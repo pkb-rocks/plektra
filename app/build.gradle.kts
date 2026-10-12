@@ -386,6 +386,10 @@ android {
             it.jvmArgumentProviders.add(objects.newInstance<MockitoInstrumentationArguments>().apply {
                 agent.from(mockitoInstrumentation.filter { file -> file.name.startsWith("byte-buddy-agent-") })
             })
+            it.systemProperty(
+                "plektra.eval.realDictionary",
+                providers.gradleProperty("plektra.eval.realDictionary").getOrElse("false")
+            )
         }
     }
 }

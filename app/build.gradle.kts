@@ -530,6 +530,10 @@ android {
             it.jvmArgumentProviders.add(objects.newInstance<RobolectricOfflineArguments>().apply {
                 runtimeDir.fileProvider(prepareRobolectricRuntime.map { task -> task.destinationDir })
             })
+            it.systemProperty(
+                "plektra.eval.realDictionary",
+                providers.gradleProperty("plektra.eval.realDictionary").getOrElse("false")
+            )
         }
     }
 }

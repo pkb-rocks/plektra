@@ -443,6 +443,7 @@ internal object BackupPreferenceContract {
             "titan2_elite_rounded_corner_insets" to PreferenceValueType.BOOLEAN,
             "smart_backlight_enabled" to PreferenceValueType.BOOLEAN,
             "backlight_tile_enabled" to PreferenceValueType.BOOLEAN,
+            "privileged_access_backend" to PreferenceValueType.STRING,
             "titan2_elite_fill_bottom_corners" to PreferenceValueType.BOOLEAN,
             "contour_plain_with_navigation_bar" to PreferenceValueType.BOOLEAN,
             "keyboard_bar_shell" to PreferenceValueType.STRING,

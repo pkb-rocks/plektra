@@ -12,6 +12,8 @@
         <!-- Consent to share typing-training sessions is given per device. -->
         <exclude domain="sharedpref" path="typing_training_local.xml"/>
         <exclude domain="sharedpref" path="auto_replace_exceptions_local.xml"/>
+        <!-- The embedded ADB private key and broker state belong to this phone's pairing. -->
+        <exclude domain="sharedpref" path="embedded_adb.xml"/>
         
         <!-- Include custom keyboard layouts directory -->
         <include domain="file" path="keyboard_layouts/"/>
@@ -46,5 +48,6 @@
         <exclude domain="database" path="unknown_word_counts.db-journal"/>
         <exclude domain="database" path="unknown_word_counts.db-wal"/>
         <exclude domain="database" path="unknown_word_counts.db-shm"/>
+        <exclude domain="sharedpref" path="embedded_adb.xml"/>
     </device-transfer>
 </data-extraction-rules>

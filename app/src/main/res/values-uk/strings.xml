@@ -1132,7 +1132,7 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="tutorial_t2e_open_settings">Відкрити налаштування кутів</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
     <string name="long_press_cycle_next_title">Утримувати довше для</string>
-    <string name="long_press_cycle_next_description">Утримуйте після першого довгого натискання, щоб перейти до другого символу, — великі літери й символи однією рукою.</string>
+    <string name="long_press_cycle_next_description">Утримуйте після першого довгого натискання, щоб перейти до другого символу (за Shift і Варіантів або SYM — потім до третього, який застосовує обидва), — великі літери й символи однією рукою.</string>
     <string name="long_press_cycle_next_off">Нічого (вимк.)</string>
     <string name="long_press_cycle_end_title">Після останнього кроку</string>
     <string name="long_press_cycle_end_stop">Залишити останній символ</string>

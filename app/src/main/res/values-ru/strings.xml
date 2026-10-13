@@ -1132,7 +1132,7 @@ Nav Mode использует физическое положение клави
     <string name="tutorial_t2e_open_settings">Открыть настройки углов</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
     <string name="long_press_cycle_next_title">Удерживать дольше для</string>
-    <string name="long_press_cycle_next_description">Удерживайте после первого долгого нажатия, чтобы перейти ко второму символу, — заглавные буквы и символы одной рукой.</string>
+    <string name="long_press_cycle_next_description">Удерживайте после первого долгого нажатия, чтобы перейти ко второму символу (при Shift и Вариантах или SYM — затем к третьему, который применяет оба), — заглавные буквы и символы одной рукой.</string>
     <string name="long_press_cycle_next_off">Ничего (выкл.)</string>
     <string name="long_press_cycle_end_title">После последнего шага</string>
     <string name="long_press_cycle_end_stop">Оставить последний символ</string>

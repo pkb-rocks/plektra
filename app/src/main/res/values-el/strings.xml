@@ -1964,7 +1964,7 @@ QWERTZ σε φυσικό QWERTY
     <string name="tutorial_t2e_open_settings">Άνοιγμα ρυθμίσεων γωνιών</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
     <string name="long_press_cycle_next_title">Συνέχεια κρατήματος για</string>
-    <string name="long_press_cycle_next_description">Κρατήστε μετά το πρώτο παρατεταμένο πάτημα για να περάσετε σε δεύτερο χαρακτήρα, ώστε κεφαλαία και σύμβολα να γίνονται με ένα χέρι.</string>
+    <string name="long_press_cycle_next_description">Κρατήστε μετά το πρώτο παρατεταμένο πάτημα για να περάσετε σε δεύτερο χαρακτήρα (με Shift και Παραλλαγές ή SYM, έπειτα σε τρίτο που εφαρμόζει και τα δύο), ώστε κεφαλαία και σύμβολα να γίνονται με ένα χέρι.</string>
     <string name="long_press_cycle_next_off">Τίποτα (ανενεργό)</string>
     <string name="long_press_cycle_end_title">Μετά το τελευταίο βήμα</string>
     <string name="long_press_cycle_end_stop">Διατήρηση του τελευταίου χαρακτήρα</string>

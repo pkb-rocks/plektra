@@ -1308,7 +1308,7 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="tutorial_t2e_open_settings">Apri impostazioni angoli</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
     <string name="long_press_cycle_next_title">Continua a tenere premuto per</string>
-    <string name="long_press_cycle_next_description">Tieni premuto oltre la prima pressione lunga per passare a un secondo carattere, così maiuscole e simboli richiedono una sola mano.</string>
+    <string name="long_press_cycle_next_description">Tieni premuto oltre la prima pressione lunga per passare a un secondo carattere (con Maiusc e Varianti o SYM, poi a un terzo che applica entrambi), così maiuscole e simboli richiedono una sola mano.</string>
     <string name="long_press_cycle_next_off">Niente (disattivato)</string>
     <string name="long_press_cycle_end_title">Dopo l\'ultimo passo</string>
     <string name="long_press_cycle_end_stop">Mantieni l\'ultimo carattere</string>

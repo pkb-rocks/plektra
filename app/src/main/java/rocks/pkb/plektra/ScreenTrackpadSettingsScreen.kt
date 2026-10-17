@@ -195,6 +195,8 @@ fun ScreenTrackpadSettingsScreen(
                 }
             )
 
+            ScreenTrackpadTerminalAppsSection(enabled = enabled)
+
             SettingsBottomSpacer()
         }
     }

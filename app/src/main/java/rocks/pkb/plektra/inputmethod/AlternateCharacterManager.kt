@@ -58,7 +58,7 @@ class AlternateCharacterManager(
          */
         fun layoutAllowsShiftLongPress(keyCode: Int, layout: Map<Int, LayoutMapping>): Boolean =
             layout.isEmpty() || layout.containsKey(keyCode)
-        // The editor snapshot only needs the text around the cursor, not the whole document.
+        // The final-choice check only needs the text around the cursor, not the whole document.
         private const val SNAPSHOT_HINT_MAX_CHARS = 512
     }
 
@@ -675,6 +675,9 @@ class AlternateCharacterManager(
             ) ?: return@Runnable
 
             val replaced = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement, longPressMode)
+            if (replaced && longPressMode == "variations") {
+                DeferredPunctuationSpaceTracker.onTextReplaced(inputConnection)
+            }
             finishLongPress(keyCode, replaced, replacement, longPressMode)
         }
 
@@ -859,6 +862,8 @@ class AlternateCharacterManager(
                 )
             } ?: captureInsertedTextAnchor(cycle.inputConnection, next)
             cycle.displayed = next
+            // The step may change the text length; the cursor moved with it.
+            DeferredPunctuationSpaceTracker.onTextReplaced(cycle.inputConnection)
         }
         cycle.index = nextIndex
         longPressActivated[keyCode] = true
@@ -874,7 +879,7 @@ class AlternateCharacterManager(
         }
         val inputConnection = cycle.inputConnection
         val isPunctuation = text.length == 1 && !text[0].isLetterOrDigit() && !text[0].isWhitespace()
-        val shownBeforeCursor = isPunctuation && readEditorSnapshot(inputConnection)
+        val shownBeforeCursor = isPunctuation && readEditorSnapshot(inputConnection, SNAPSHOT_HINT_MAX_CHARS)
             ?.let { resolveImmediatelyPrecedingTarget(it, text) } != null
         if (shownBeforeCursor) {
             // Re-commit punctuation through the Alt path so boundary handling,
@@ -1257,7 +1262,7 @@ class AlternateCharacterManager(
         return targetStart to targetEnd
     }
 
-    private fun readEditorSnapshot(inputConnection: InputConnection): EditorSnapshot? {
+    private fun readEditorSnapshot(inputConnection: InputConnection, hintMaxChars: Int = 0): EditorSnapshot? {
         fun snapshot(text: CharSequence?, offset: Int, start: Int, end: Int): EditorSnapshot? {
             if (text == null || offset !in 0..(Int.MAX_VALUE - text.length) ||
                 start !in 0..text.length || end !in 0..text.length
@@ -1265,7 +1270,7 @@ class AlternateCharacterManager(
             return EditorSnapshot(text.toString(), offset, offset + start, offset + end)
         }
 
-        val extracted = inputConnection.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = SNAPSHOT_HINT_MAX_CHARS }, 0)
+        val extracted = inputConnection.getExtractedText(ExtractedTextRequest().apply { this.hintMaxChars = hintMaxChars }, 0)
         if (extracted != null) {
             snapshot(extracted.text, extracted.startOffset, extracted.selectionStart, extracted.selectionEnd)
                 ?.let { return it }

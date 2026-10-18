@@ -42,6 +42,8 @@ object DeferredPunctuationSpaceTracker {
         InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
         InputType.TYPE_TEXT_VARIATION_FILTER
     )
+    // Only the cursor is read, so the editor need not send the document across.
+    private const val CURSOR_HINT_MAX_CHARS: Int = 64
 
     @Volatile
     private var pending: Boolean = false
@@ -183,7 +185,10 @@ object DeferredPunctuationSpaceTracker {
 
     private fun readCollapsedCursor(inputConnection: InputConnection): Int? {
         val extracted = try {
-            inputConnection.getExtractedText(ExtractedTextRequest(), 0)
+            inputConnection.getExtractedText(
+                ExtractedTextRequest().apply { hintMaxChars = CURSOR_HINT_MAX_CHARS },
+                0
+            )
         } catch (_: RuntimeException) {
             null
         } ?: return null

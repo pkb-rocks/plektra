@@ -58,6 +58,8 @@ class AlternateCharacterManager(
          */
         fun layoutAllowsShiftLongPress(keyCode: Int, layout: Map<Int, LayoutMapping>): Boolean =
             layout.isEmpty() || layout.containsKey(keyCode)
+        // The editor snapshot only needs the text around the cursor, not the whole document.
+        private const val SNAPSHOT_HINT_MAX_CHARS = 512
     }
 
     private fun autoSpacePunctuation(): String {
@@ -1263,7 +1265,7 @@ class AlternateCharacterManager(
             return EditorSnapshot(text.toString(), offset, offset + start, offset + end)
         }
 
-        val extracted = inputConnection.getExtractedText(ExtractedTextRequest(), 0)
+        val extracted = inputConnection.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = SNAPSHOT_HINT_MAX_CHARS }, 0)
         if (extracted != null) {
             snapshot(extracted.text, extracted.startOffset, extracted.selectionStart, extracted.selectionEnd)
                 ?.let { return it }

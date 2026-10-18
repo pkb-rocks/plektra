@@ -4669,6 +4669,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             val editor = if (collapsedSelection || state.shouldDisableSuggestions) null else currentInputConnection
             suggestionController.onSelectionChanged(editor, newSelStart, newSelEnd, maxOf(oldSelStart, oldSelEnd))
         }
+        if (cursorPositionChanged && collapsedSelection && forwardByOne) {
+            DeferredPunctuationSpaceTracker.onCursorAdvanced(newSelStart)
+        }
         if (cursorPositionChanged && collapsedSelection && !shouldSkipForCommit) {
             if (!forwardByOne) {
                 DeferredPunctuationSpaceTracker.onCursorMoved(currentInputConnection, newSelStart)

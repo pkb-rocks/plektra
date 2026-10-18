@@ -1,6 +1,7 @@
 package rocks.pkb.plektra
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -38,6 +39,7 @@ class TrackpadSettingsNavigationTest {
         for (id in TRACKPAD_SETTING_LINK_IDS) {
             assertEquals(id, ADVANCED_DESTINATION_TRACKPAD_GESTURES, advancedDestinationNameFor(null, id))
         }
+        assertTrue(SettingLinkIds.SCREEN_TRACKPAD_TERMINAL_APPS in TRACKPAD_SETTING_LINK_IDS)
         assertEquals(ADVANCED_DESTINATION_MAIN, advancedDestinationNameFor(null, SettingLinkIds.ADVANCED_TRACKPAD_GESTURES))
         assertEquals(ADVANCED_DESTINATION_MAIN, advancedDestinationNameFor(null, null))
         // An explicit child page wins over the link.

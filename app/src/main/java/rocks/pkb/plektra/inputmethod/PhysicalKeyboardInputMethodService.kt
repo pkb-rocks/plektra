@@ -463,6 +463,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val isRawModeApp = SettingsManager.isRawModeApp(this, info?.packageName)
         inputContextState = InputContextState.fromEditorInfo(info, isRawModeApp)
         plektraSurfacesBlocked = SettingsManager.arePlektraSurfacesBlocked(this, info?.packageName)
+        // Key correction never touches restricted, literal, raw or typing-training fields.
+        rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.editorAllowsCorrection =
+            inputContextState.restrictedReason == null && !inputContextState.isAppRawMode && !TouchTraceHub.editorAllowsTrace
+        rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.invalidateWordContext()
     }
 
     /**
@@ -2031,6 +2035,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             isStorageAvailable = { !directBootLocked }
         )
         inputEventRouter.suggestionController = suggestionController
+        rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.charContext =
+            rocks.pkb.plektra.inputmethod.aospkeyboard.CharContext { prefix -> suggestionController.nextCharWeights(prefix) }
         
         // Preload dictionary in background so it's ready when user focuses a field
         if (!lockedAtCreate) suggestionController.preloadDictionary()
@@ -4886,6 +4892,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             // The search's next key compares the app's selection with this snapshot.
             emojiSearchExternalSelectionStart = newSelStart
             emojiSearchExternalSelectionEnd = newSelEnd
+        }
+        // Typing moves the cursor forward by a character or two; anything else loses the word context.
+        if (newSelStart != newSelEnd || newSelStart < oldSelStart || newSelStart - oldSelStart > 2) {
+            rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.invalidateWordContext()
         }
         liveSpeechEditor?.let { editor ->
             val expected = if (candidatesEnd >= 0) candidatesEnd else editor.expectedCursor

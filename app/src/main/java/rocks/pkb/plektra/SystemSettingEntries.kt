@@ -4,6 +4,9 @@ package rocks.pkb.plektra
 internal fun systemSettingEntries(): List<SettingEntry> = listOf(
     SettingEntry("advanced.notes", R.string.notes_title,
         summaryRes = R.string.notes_description, route = SettingRoute(SettingsDestination.Advanced)),
+    SettingEntry("advanced.update_reminders", R.string.update_reminder_title,
+        summaryRes = R.string.update_reminder_description, route = SettingRoute(SettingsDestination.Advanced),
+        availabilityCheck = { context -> rocks.pkb.plektra.update.shouldUseGithubUpdateChecks(context) }),
     SettingEntry("advanced.corner_calibration", R.string.corner_calibration_title,
         summaryRes = R.string.corner_calibration_description, route = SettingRoute(SettingsDestination.Advanced),
         availabilityCheck = { context -> rocks.pkb.plektra.inputmethod.DisplayCorners.hasRoundedDisplay(context) || SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context) }),

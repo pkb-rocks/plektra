@@ -11,9 +11,9 @@ RUNTIME_FIXTURE = ROOT / 'app/src/test/resources/dictionaries/ro_base.dict'
 
 
 class DictionaryConversionTest(unittest.TestCase):
-    def run_script(self, script, *args):
+    def run_script(self, script, *args, cwd=None):
         return subprocess.run([sys.executable, str(ROOT / script), *map(str, args)],
-                              capture_output=True, text=True, encoding='utf-8')
+                              capture_output=True, text=True, encoding='utf-8', cwd=cwd)
 
     def test_documented_commands_produce_runtime_fixture(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -69,3 +69,18 @@ class DictionaryConversionTest(unittest.TestCase):
         result = self.run_script('scripts/preprocess_dictionaries.py', 'words.json')
         self.assertNotEqual(0, result.returncode)
         self.assertIn('_base.json', result.stderr)
+
+    def test_batch_mode_skips_invalid_entries_and_continues(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base_dir = Path(folder) / 'app/src/main/assets/common/dictionaries'
+            base_dir.mkdir(parents=True)
+            (base_dir / 'en_50k.txt').write_text(
+                'hello 100\nword nope\nonlyword\nworld 50\n', encoding='utf-8')
+            (base_dir / 'fr_50k.txt').write_text('bonjour 200\n', encoding='utf-8')
+            result = self.run_script('convert_dictionaries.py', cwd=folder)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn('Warning:', result.stdout)
+            self.assertEqual([{'w': 'hello', 'f': 100}, {'w': 'world', 'f': 50}],
+                             json.loads((base_dir / 'en_base.json').read_text(encoding='utf-8')))
+            self.assertEqual([{'w': 'bonjour', 'f': 200}],
+                             json.loads((base_dir / 'fr_base.json').read_text(encoding='utf-8')))

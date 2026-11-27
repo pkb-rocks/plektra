@@ -9,7 +9,7 @@ import json
 import math
 import os
 
-def convert_txt_to_json(txt_file, json_file, scale_frequencies=False):
+def convert_txt_to_json(txt_file, json_file, scale_frequencies=False, strict=False):
     """
     Convert a .txt dictionary file to JSON format.
     Expected format: word frequency (space-separated, one per line)
@@ -27,7 +27,10 @@ def convert_txt_to_json(txt_file, json_file, scale_frequencies=False):
             # Split by whitespace - word is everything except last token (frequency)
             parts = line.split()
             if len(parts) < 2:
-                raise ValueError(f"Line {line_num}: expected word frequency")
+                if strict:
+                    raise ValueError(f"Line {line_num}: expected word frequency")
+                print(f"Warning: Line {line_num} has invalid format: {line}")
+                continue
             
             # Last part is frequency, everything else is the word
             frequency = parts[-1]
@@ -35,16 +38,19 @@ def convert_txt_to_json(txt_file, json_file, scale_frequencies=False):
             
             try:
                 freq_int = int(frequency)
-                if not 1 <= freq_int <= 2147483647:
+                if strict and not 1 <= freq_int <= 2147483647:
                     raise ValueError("frequency must be between 1 and 2147483647")
                 entries.append({"w": word, "f": freq_int})
             except ValueError as error:
-                raise ValueError(f"Line {line_num}: invalid frequency {frequency}: {error}") from error
+                if strict:
+                    raise ValueError(f"Line {line_num}: invalid frequency {frequency}: {error}") from error
+                print(f"Warning: Line {line_num} has invalid frequency: {frequency}")
+                continue
     
-    if not entries:
+    if strict and not entries:
         raise ValueError("Input contains no dictionary entries")
 
-    if scale_frequencies:
+    if scale_frequencies and entries:
         maximum = max(entry["f"] for entry in entries)
         for entry in entries:
             entry["f"] = 1 + round(254 * math.log1p(entry["f"]) / math.log1p(maximum))
@@ -74,7 +80,7 @@ def main():
         if not args.input or not args.output:
             parser.error("input and output must be supplied together")
         try:
-            convert_txt_to_json(args.input, args.output, args.scale_frequencies)
+            convert_txt_to_json(args.input, args.output, args.scale_frequencies, strict=True)
         except (OSError, ValueError) as error:
             parser.exit(1, f"Error: {error}\n")
         return

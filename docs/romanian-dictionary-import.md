@@ -96,10 +96,17 @@ its suggestion dictionaries and the suggestion switch.
 
 ## Finding a larger Romanian list
 
-One candidate is Hermit Dave's
+One candidate is `ro_50k.txt` from Hermit Dave's
 [FrequencyWords Romanian 2018 directory](https://github.com/hermitdave/FrequencyWords/tree/master/content/2018/ro),
-which provides `ro_50k.txt` and `ro_full.txt` in word/count format. The
-[project README](https://github.com/hermitdave/FrequencyWords#license) states
+which is already in word/count format. Stick to `ro_50k.txt` (around 50,000
+entries, matching Plektra's built-in dictionaries) rather than `ro_full.txt`:
+Plektra's runtime decoder loads the entire `.dict` index into the app's JVM
+heap when activating a dictionary. A full-corpus list like `ro_full.txt`
+(~1.23 million lines) expands to roughly 268 MiB of in-memory entry objects
+alone, which exceeds a typical 256 MiB Android app heap — the file can still
+import and show **Imported**, yet fail to activate at runtime.
+
+The [project README](https://github.com/hermitdave/FrequencyWords#license) states
 **CC BY-SA 4.0 for content** and **MIT for code**, and identifies OpenSubtitles
 2018 as the source of the 2018 lists. Check the upstream terms and quality for
 your intended use, and retain the source/version and required attribution when

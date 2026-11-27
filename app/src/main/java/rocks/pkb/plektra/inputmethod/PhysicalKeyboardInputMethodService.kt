@@ -1181,6 +1181,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             ?: SettingsManager.ENTER_ADDITIONAL_SEND_SHORTCUT_NONE
     }
 
+    private fun hasExplicitEditorActionSendStrategy(info: EditorInfo?): Boolean {
+        val packageName = info?.packageName ?: return false
+        return SettingsManager.getAppEnterBehaviorOverrides(this)
+            .firstOrNull { it.packageName == packageName }
+            ?.sendStrategy == SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION
+    }
+
     private fun resolveAppEnterSendStrategy(info: EditorInfo?): String? {
         val packageName = info?.packageName ?: return null
         if (!SettingsManager.getAppEnterBehaviorEnabled(this)) return null
@@ -1395,7 +1402,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     ): Boolean {
         return when (resolveAppEnterSendStrategy(info)) {
             SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION -> {
-                val actionId = resolveConfiguredSendEditorAction(info)
+                // Only an explicit per-app choice overrides what the editor advertises; the
+                // automatic messenger default keeps sending when the editor disables its action.
+                val actionId = if (hasExplicitEditorActionSendStrategy(info)) {
+                    resolveConfiguredSendEditorAction(info)
+                } else {
+                    resolveEditorAction(info) ?: EditorInfo.IME_ACTION_SEND
+                }
                 performEnterEditorAction(
                     keyCode = keyCode,
                     actionId = actionId,

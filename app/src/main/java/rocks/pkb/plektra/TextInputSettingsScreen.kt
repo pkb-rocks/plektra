@@ -508,6 +508,8 @@ fun TextInputSettingsScreen(
                 title = stringResource(R.string.search_bar_waits_title),
                 description = stringResource(R.string.search_bar_waits_description),
                 checked = searchBarWaits,
+                dependent = true,
+                enabled = autoShowKeyboard,
                 linkId = SettingLinkIds.TEXT_INPUT_SEARCH_BAR_WAITS,
                 onCheckedChange = { enabled ->
                     searchBarWaits = enabled

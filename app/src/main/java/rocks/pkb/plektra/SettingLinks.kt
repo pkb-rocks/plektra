@@ -511,11 +511,13 @@ object SettingLinkRegistry {
             unavailableFallbackId = SettingLinkIds.TEXT_INPUT_AUTO_SHOW_KEYBOARD,
             availabilityCheck = { SettingsManager.getAutoShowKeyboard(it) }
         ),
-        entry(
-            SettingLinkIds.TEXT_INPUT_SEARCH_BAR_WAITS,
-            R.string.search_bar_waits_title,
-            R.string.search_bar_waits_description,
-            destination = SettingsDestination.TextInput
+        SettingEntry(
+            id = SettingLinkIds.TEXT_INPUT_SEARCH_BAR_WAITS,
+            titleRes = R.string.search_bar_waits_title,
+            summaryRes = R.string.search_bar_waits_description,
+            route = SettingRoute(destination = SettingsDestination.TextInput),
+            unavailableFallbackId = SettingLinkIds.TEXT_INPUT_AUTO_SHOW_KEYBOARD,
+            availabilityCheck = { SettingsManager.getAutoShowKeyboard(it) }
         ),
         entry(
             SettingLinkIds.TEXT_INPUT_EXPERIMENTAL_SMOOTH_CARET,

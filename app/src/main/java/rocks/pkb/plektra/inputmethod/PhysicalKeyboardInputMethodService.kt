@@ -3330,15 +3330,21 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     // The app whose text field last started, so a search bar can be told focused by an app as it
-    // opens from one the user went to in an app already open
+    // opens from one the user went to in an app already open. Forgotten when another app's window
+    // starts an input without a text field, such as the launcher's on Home: the app opened again
+    // from there waits again.
     private var lastTextFieldPackage: String? = null
+
+    private fun forgetTextFieldAppWhenAnotherStarts(info: EditorInfo?) {
+        if (info?.packageName != lastTextFieldPackage) lastTextFieldPackage = null
+    }
 
     /** An app opening on its search bar, with Search bars wait for typing on. */
     private fun searchBarWaitsForTyping(info: EditorInfo?): Boolean {
         val pkg = info?.packageName
         val openedApp = pkg != null && pkg != lastTextFieldPackage
         lastTextFieldPackage = pkg
-        return openedApp && pkg != packageName && SearchBarWait.isEnabled(this) && SearchBarWait.isSearchBar(info)
+        return openedApp && pkg != packageName && SearchBarWait.isActive(this) && SearchBarWait.isSearchBar(info)
     }
 
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
@@ -4065,6 +4071,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         editorHasActiveSelection = false
         
         currentPackageName = info?.packageName
+        if (!restarting) forgetTextFieldAppWhenAnotherStarts(info)
         updateDebugImeContextSnapshot(info)
         
         // Reset clipboard overlay when starting new input

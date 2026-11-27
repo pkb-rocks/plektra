@@ -19,6 +19,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import rocks.pkb.plektra.SettingLinkIds
+import rocks.pkb.plektra.SettingLinkRegistry
+import rocks.pkb.plektra.SettingsDestination
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.SettingsManager.SoftwareKeyboardMode
 
@@ -88,6 +91,61 @@ class SearchBarWaitTest {
         // Plektra's own screens are not an app opening
         startInput(searchBar, context.packageName)
         assertEquals(3, ownShows)
+    }
+
+    @Test
+    fun anAppReopenedFromTheLauncherWaitsAgain() {
+        SearchBarWait.setEnabled(context, true)
+        startInput(searchBar, "com.example.maps")
+        pressKey(KeyEvent.KEYCODE_A)
+        assertEquals(1, ownShows)
+        // Home: the launcher's window starts an input without a text field
+        startInput(InputType.TYPE_NULL, "com.example.launcher")
+        startInput(searchBar, "com.example.maps")
+        assertEquals("the app opened again from Home still waits", 1, ownShows)
+    }
+
+    @Test
+    fun theOpeningAppsOwnWindowStartingFirstStillWaits() {
+        SearchBarWait.setEnabled(context, true)
+        startInput(InputType.TYPE_NULL, "com.example.launcher")
+        // The app's window gains focus before its search bar does
+        startInput(InputType.TYPE_NULL, "com.example.maps")
+        startInput(searchBar, "com.example.maps")
+        assertEquals(0, ownShows)
+    }
+
+    @Test
+    fun aWindowWithoutTextFieldInTheSameAppKeepsItInUse() {
+        SearchBarWait.setEnabled(context, true)
+        startInput(message, "com.example.maps")
+        assertEquals(1, ownShows)
+        // A dialog of the same app closes, then its search bar is gone to on purpose
+        startInput(InputType.TYPE_NULL, "com.example.maps")
+        startInput(searchBar, "com.example.maps")
+        assertEquals(2, ownShows)
+    }
+
+    @Test
+    fun withoutShowingTheKeyboardAutomaticallyTheSwitchHasNoEffect() {
+        SearchBarWait.setEnabled(context, true)
+        SettingsManager.setAutoShowKeyboard(context, false)
+        assertFalse(SearchBarWait.isActive(context))
+        startInput(searchBar, "com.example.maps")
+        assertEquals(1, ownShows)
+    }
+
+    @Test
+    fun theSettingLinkIsAvailableOnlyWithShowKeyboardAutomatically() {
+        val entry = SettingLinkRegistry.entries.single { it.id == SettingLinkIds.TEXT_INPUT_SEARCH_BAR_WAITS }
+        assertEquals(SettingsDestination.TextInput, entry.route.destination)
+        assertTrue(entry.isAvailable(context))
+        assertEquals(entry, SettingLinkRegistry.visibleTarget(context, entry))
+        assertTrue(SettingLinkRegistry.search(context, "search bars wait").contains(entry))
+
+        SettingsManager.setAutoShowKeyboard(context, false)
+        assertFalse(entry.isAvailable(context))
+        assertEquals(SettingLinkIds.TEXT_INPUT_AUTO_SHOW_KEYBOARD, SettingLinkRegistry.visibleTarget(context, entry).id)
     }
 
     private fun startInput(inputType: Int, packageName: String) {

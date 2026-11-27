@@ -145,6 +145,49 @@ class DeferredPunctuationSpaceTrackerTest {
     }
 
     @Test
+    fun aSingleLineFieldAboutAnEmailButNotAnAddressKeepsItsSpaces() {
+        SettingsManager.setSpaceAfterPunctuation(context, ".")
+        DeferredPunctuationSpaceTracker.startField(
+            field(InputType.TYPE_CLASS_TEXT, hint = "Email subject", name = "edit_text")
+        )
+
+        type("Hi.Thanks")
+
+        assertEquals("Hi. Thanks", inputConnection.text)
+    }
+
+    @Test
+    fun aSignInFieldIsKnownByItsSeparatedFieldName() {
+        SettingsManager.setSpaceAfterPunctuation(context, ".")
+        for (name in listOf("login_email", "user-name", "loginEmail", "edit_text_email")) {
+            inputConnection = FakeInputConnection(context)
+            DeferredPunctuationSpaceTracker.startField(field(InputType.TYPE_CLASS_TEXT, name = name))
+
+            type("jane.doe")
+
+            assertEquals("field $name", "jane.doe", inputConnection.text)
+        }
+    }
+
+    @Test
+    fun punctuationWithoutANumericRoleKeepsItsSpaceBeforeADigit() {
+        SettingsManager.setSpaceAfterPunctuation(context, "!?;")
+
+        type("Platz 1!2 Punkte?3 Tore;4 Spiele")
+
+        assertEquals("Platz 1! 2 Punkte? 3 Tore; 4 Spiele", inputConnection.text)
+    }
+
+    @Test
+    fun numericSeparatorsKeepNumbersTogether() {
+        SettingsManager.setSpaceAfterPunctuation(context, ".,:'/")
+
+        type("1'000 1/2 3.5")
+
+        assertEquals("1'000 1/2 3.5", inputConnection.text)
+    }
+
+    @Test
     fun numberFieldsGetNoAutomaticSpacesAndTheNextTextFieldDoes() {
         SettingsManager.setSpaceAfterPunctuation(context, ".")
         DeferredPunctuationSpaceTracker.startField(field(InputType.TYPE_CLASS_NUMBER))
@@ -157,9 +200,10 @@ class DeferredPunctuationSpaceTrackerTest {
         assertEquals("Hi. Thanks", inputConnection.text)
     }
 
-    private fun field(inputType: Int, hint: String? = null) = EditorInfo().apply {
+    private fun field(inputType: Int, hint: String? = null, name: String? = null) = EditorInfo().apply {
         this.inputType = inputType
         hintText = hint
+        fieldName = name
     }
 
     private fun type(text: String) = text.forEach { commit(it.toString()) }

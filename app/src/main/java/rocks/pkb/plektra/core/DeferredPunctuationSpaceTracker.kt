@@ -14,8 +14,22 @@ object DeferredPunctuationSpaceTracker {
     private const val NO_SPACE_BEFORE: String = ".,;:!?/\\)]}»›"
 
     /** Words in a single-line field's hint or name that mark it as an address or a sign-in. */
-    private val ADDRESS_HINT_PATTERN =
-        Regex("""\b(?:email|e-mail|username|user name|login|sign in|url|website)\b""")
+    private val ADDRESS_WORDS = setOf("email", "username", "login", "url", "website")
+
+    /** The same words when the hint or name splits them, as in "E-mail", "user_name" or "Sign in". */
+    private val ADDRESS_WORD_PAIRS = setOf("e" to "mail", "user" to "name", "sign" to "in", "log" to "in")
+
+    /** Words that make a field about an address hold prose instead, as in "Email subject". */
+    private val PROSE_WORDS = setOf(
+        "subject", "message", "body", "compose", "reply", "note", "notes",
+        "comment", "comments", "title", "description", "signature"
+    )
+
+    /** Splits at anything but letters and digits, and between a lower-case and an upper-case letter. */
+    private val WORD_BOUNDARY = Regex("""[^\p{L}\p{N}]+|(?<=\p{Ll})(?=\p{Lu})""")
+
+    /** Punctuation that also separates digits within one number, time or date. */
+    private const val NUMBER_SEPARATORS: String = ".,:'/"
 
     private val ADDRESS_VARIATIONS = setOf(
         InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
@@ -56,8 +70,15 @@ object DeferredPunctuationSpaceTracker {
         // Sign-in fields often say what they are only in their hint or name. Single-line
         // fields only, so a message body hinted "Compose email" keeps its spaces.
         if (type and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0) return true
-        val hints = "${info.hintText ?: ""} ${info.fieldName ?: ""}".lowercase()
-        return !ADDRESS_HINT_PATTERN.containsMatchIn(hints)
+        return !namesAnAddress(info.hintText) && !namesAnAddress(info.fieldName)
+    }
+
+    private fun namesAnAddress(label: CharSequence?): Boolean {
+        if (label.isNullOrEmpty()) return false
+        val words = label.split(WORD_BOUNDARY).filter { it.isNotEmpty() }.map { it.lowercase() }
+        if (words.any { it in PROSE_WORDS }) return false
+        return words.any { it in ADDRESS_WORDS } ||
+            words.zipWithNext().any { it in ADDRESS_WORD_PAIRS }
     }
 
     fun prepareForTextCommit(
@@ -78,7 +99,9 @@ object DeferredPunctuationSpaceTracker {
         val hadPending = pending
         val after = pendingAfter
         // Numbers, times and decimals (1,000  12:30  3.14) stay together
-        if (hadPending && after != null && first.isDigit() && followsDigit(inputConnection, after)) {
+        if (hadPending && after != null && after in NUMBER_SEPARATORS && first.isDigit() &&
+            followsDigit(inputConnection, after)
+        ) {
             clear()
             return false
         }

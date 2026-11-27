@@ -210,11 +210,15 @@ class QuickLauncherActivityTest {
     /** A launcher whose only command is [AUTO_START_LABEL], with auto-start of a single match on. */
     private fun autoStartLauncher(
         mode: String = "variations",
-        labels: List<String> = listOf(AUTO_START_LABEL)
+        labels: List<String> = listOf(AUTO_START_LABEL),
+        configure: (Context) -> Unit = {}
     ): org.robolectric.android.controller.ActivityController<QuickLauncherActivity> {
         val controller = launcherControllerWithLongPress(mode) { context ->
             SettingsManager.setQuickLauncherAutoStartSingle(context, true)
+            configure(context)
         }
+        // The launcher is the focused window once it takes keys.
+        controller.windowFocusChanged(true)
         val activity = controller.get()
         // The registry load would replace the test command when it completes later.
         val deadline = System.currentTimeMillis() + 10_000L
@@ -764,6 +768,88 @@ class QuickLauncherActivityTest {
         activity.onKeyUp(KeyEvent.KEYCODE_E, keyUp(KeyEvent.KEYCODE_E))
 
         assertEquals(firstVariation('a'), activity.debugQueryText())
+    }
+
+    @Test
+    fun keyDownAfterPauseDoesNotAutoStart() {
+        val controller = autoStartLauncher()
+        val activity = controller.get()
+
+        controller.pause()
+        // M has no long press: its single match would start at once.
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_M, keyDown(KeyEvent.KEYCODE_M)))
+
+        assertEquals("m", activity.debugQueryText())
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun keyDownWithoutWindowFocusDoesNotAutoStart() {
+        val activity = autoStartLauncher().get()
+
+        activity.onWindowFocusChanged(false)
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_M, keyDown(KeyEvent.KEYCODE_M)))
+
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun canceledBackKeyUpDisarmsAutoStart() {
+        val activity = autoStartLauncher(labels = listOf(AUTO_START_LABEL, "Alpha")).get()
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_L, keyDown(KeyEvent.KEYCODE_L)))
+        activity.onKeyUp(KeyEvent.KEYCODE_L, keyUp(KeyEvent.KEYCODE_L))
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_BACK, keyDown(KeyEvent.KEYCODE_BACK)))
+        assertTrue(
+            activity.onKeyUp(
+                KeyEvent.KEYCODE_BACK,
+                KeyEvent.changeFlags(keyUp(KeyEvent.KEYCODE_BACK), KeyEvent.FLAG_CANCELED)
+            )
+        )
+        activity.debugSetCommands(testCommands(listOf(AUTO_START_LABEL)))
+
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun longPressWithTheTypedTextItselfStillSwallowsRepeats() {
+        // Uyghur Q types چ on both Shift levels: the Shift long press keeps the text, as in the IME.
+        val activity = launcherWithLongPress("shift") {
+            SettingsManager.setKeyboardLayoutAutoByLocale(it, false)
+            SettingsManager.setKeyboardLayout(it, "uyghur")
+        }
+
+        activity.holdKey(KeyEvent.KEYCODE_Q)
+
+        assertEquals("چ", activity.debugQueryText())
+    }
+
+    @Test
+    fun longPressWithTheTypedTextItselfStillHoldsBackAutoStart() {
+        val activity = autoStartLauncher(mode = "shift", labels = listOf("چاي")) {
+            SettingsManager.setKeyboardLayoutAutoByLocale(it, false)
+            SettingsManager.setKeyboardLayout(it, "uyghur")
+        }.get()
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_Q, keyDown(KeyEvent.KEYCODE_Q)))
+        assertFalse(activity.isFinishing)
+        activity.onKeyUp(KeyEvent.KEYCODE_Q, keyUp(KeyEvent.KEYCODE_Q))
+
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun shiftLongPressStartsFromTheInsertedBaseText() {
+        // At a sentence start an editor types T and a Shift long press makes it t. The launcher does
+        // no automatic capitalization: it inserts t, so the long press gives T, and with Shift
+        // held it inserts T, so the long press gives t.
+        val activity = launcherWithLongPress("shift")
+
+        activity.holdKey(KeyEvent.KEYCODE_T)
+        assertEquals("T", activity.debugQueryText())
+        activity.holdKey(KeyEvent.KEYCODE_T, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+
+        assertEquals("Tt", activity.debugQueryText())
     }
 
     private companion object {

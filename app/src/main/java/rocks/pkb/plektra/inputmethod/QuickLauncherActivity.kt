@@ -132,6 +132,8 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
      * then: pausing, losing focus or a canceled key-up disarms it until the next edit.
      */
     private var autoStartArmed = false
+    private var resumed = false
+    private var windowFocused = false
     private var registryLoadsInFlight = 0
     private var keyboardLayout: Map<Int, LayoutMapping> = emptyMap()
     private var activeLayoutName: String? = null
@@ -241,14 +243,21 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+    }
+
     override fun onPause() {
         // Long presses must not fire, nor hold back or start an auto-start, behind another window.
+        resumed = false
         leaveInteraction()
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        windowFocused = hasFocus
         if (!hasFocus) leaveInteraction()
     }
 
@@ -358,18 +367,18 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
             }
         }
 
-        // A held key with a long-press text gives that text once, as in an editor, not repeats.
+        // A held key with a long press gives its text once, as in an editor, not repeats.
         if ((event?.repeatCount ?: 0) > 0 && pendingLongPresses.containsKey(keyCode)) {
             return true
         }
 
         val text = resolveTypedText(keyCode, event)
         if (!text.isNullOrEmpty()) {
-            val longPressText = resolveLongPressText(keyCode, event, text)
+            val longPress = longPressFor(keyCode, event, text)
             cancelPendingLongPress(keyCode)
-            if (longPressText != null) {
+            if (longPress != null) {
                 // Registered before the text goes in, so auto-start waits for the long press.
-                pendingLongPresses[keyCode] = PendingLongPress(text, longPressText)
+                pendingLongPresses[keyCode] = longPress
             }
             if (hasQuerySelection()) {
                 replaceQuerySelection(text)
@@ -388,7 +397,8 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         return false
     }
 
-    private class PendingLongPress(val typedText: String, val longPressText: String) {
+    /** [longPressText] is null or [typedText] itself where the long press changes nothing. */
+    private class PendingLongPress(val typedText: String, val longPressText: String?) {
         /** Index in the query where [typedText] went in; negative until it is in. */
         var start: Int = -1
         /** True until the long press fires, is invalidated or its key comes up. */
@@ -397,29 +407,40 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
     }
 
     /**
+     * The long press of a press that typed [typedText], or null when the key has none: then the
+     * press neither waits nor swallows repeats. As in an editor, a key with a long press keeps it
+     * even where it resolves to [typedText] itself.
+     *
      * Resolves against the layout [resolveTypedText] typed with: none when the launcher ignores the
-     * keyboard layout. Variations keep the active layout's order either way, since that order
-     * follows the layout's language, not its key positions.
+     * keyboard layout. [typedText] is the text the launcher actually inserted; the launcher does
+     * no automatic capitalization, so only a held Shift makes it uppercase. Variations keep the
+     * active layout's order either way, since that order follows the layout's language, not its
+     * key positions.
      */
-    private fun resolveLongPressText(keyCode: Int, event: KeyEvent?, typedText: String): String? {
+    private fun longPressFor(keyCode: Int, event: KeyEvent?, typedText: String): PendingLongPress? {
         if (event == null || event.repeatCount > 0) return null
         // Alt, SYM and Meta presses stay on the plain layout search, as before long presses existed.
         if (event.isAltPressed || event.isSymPressed || event.isMetaPressed) return null
         val longPressMode = SettingsManager.getLongPressModifier(this)
-        if (
-            longPressMode == "shift" &&
-            !(AlternateCharacterManager.eventAllowsShiftLongPress(event) &&
-                AlternateCharacterManager.layoutAllowsShiftLongPress(keyCode, keyboardLayout))
-        ) {
+        if (longPressMode == "shift" && !AlternateCharacterManager.eventAllowsShiftLongPress(event)) {
             return null
         }
-        return longPressResolver.resolveLongPressText(
+        val hasLongPress = longPressResolver.hasLongPressPath(
             keyCode = keyCode,
             typedText = typedText,
             wasShifted = event.isShiftPressed,
             layout = keyboardLayout,
             longPressMode = longPressMode
-        )?.takeIf { it != typedText }
+        )
+        if (!hasLongPress) return null
+        val longPressText = longPressResolver.resolveLongPressText(
+            keyCode = keyCode,
+            typedText = typedText,
+            wasShifted = event.isShiftPressed,
+            layout = keyboardLayout,
+            longPressMode = longPressMode
+        )
+        return PendingLongPress(typedText, longPressText)
     }
 
     private fun scheduleLongPress(pending: PendingLongPress) {
@@ -437,12 +458,16 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         if (closing) return
         val start = pending.start
         val end = start + pending.typedText.length
-        if (start < 0 || end > query.length || query.substring(start, end) != pending.typedText) {
+        val longPressText = pending.longPressText
+        if (
+            longPressText == null || longPressText == pending.typedText ||
+            start < 0 || end > query.length || query.substring(start, end) != pending.typedText
+        ) {
             maybeAutoLaunch()
             return
         }
-        val delta = pending.longPressText.length - pending.typedText.length
-        query = query.substring(0, start) + pending.longPressText + query.substring(end)
+        val delta = longPressText.length - pending.typedText.length
+        query = query.substring(0, start) + longPressText + query.substring(end)
         if (querySelectionStart >= end) querySelectionStart += delta
         if (querySelectionEnd >= end) querySelectionEnd += delta
         pendingLongPresses.values.forEach { other ->
@@ -574,6 +599,8 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
     }
 
     private fun handleQuickLauncherKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        // A canceled press, Back and Escape included, disarms auto-start until the next edit.
+        if (event?.isCanceled == true) autoStartArmed = false
         if (closing) {
             pendingDismissKeyCode = null
             enterHandledOnKeyDown = false
@@ -591,7 +618,6 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
             return true
         }
 
-        if (event?.isCanceled == true) autoStartArmed = false
         cancelPendingLongPress(keyCode)?.let { pending ->
             // A short press ends here: auto-start, held back for the long press, may run now.
             if (pending.awaiting) maybeAutoLaunch()
@@ -631,7 +657,8 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
     private fun maybeAutoLaunch() {
         // While a long press may still change the query, the single match can still change.
         if (pendingLongPresses.values.any { it.awaiting }) return
-        if (!autoStartArmed) return
+        // Only typing in the running, focused launcher starts a command by itself.
+        if (!autoStartArmed || !resumed || !windowFocused) return
         if (autoStartSingle && query.isNotBlank() && filteredCommands.size == 1 && !launchedAutomatically) {
             launchedAutomatically = true
             launchCommand(filteredCommands.first())

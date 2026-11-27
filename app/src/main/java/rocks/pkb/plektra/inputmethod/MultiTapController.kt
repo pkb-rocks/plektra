@@ -40,6 +40,16 @@ class MultiTapController(
         }
     }
 
+    /**
+     * Ends the cycle of [keyCode] once a long press replaced its text: the next tap starts anew
+     * instead of deleting text the cycle no longer owns.
+     */
+    fun endCycleFor(keyCode: Int) {
+        if (state.active && state.lastKeyCode == keyCode) {
+            finalizeCycle()
+        }
+    }
+
     fun isLongPressSuppressed(keyCode: Int): Boolean {
         return state.active && state.suppressLongPress && state.lastKeyCode == keyCode
     }
@@ -64,7 +74,8 @@ class MultiTapController(
         val now = System.currentTimeMillis()
         val isSameKeyWithinWindow = state.active &&
             state.lastKeyCode == keyCode &&
-            now < state.expiry
+            now < state.expiry &&
+            !deletionSplitsSurrogatePair(inputConnection, replacedLength())
 
         val nextTapIndex = if (isSameKeyWithinWindow) {
             (state.tapIndex + 1) % mapping.taps.size
@@ -80,8 +91,7 @@ class MultiTapController(
             // Replace previous character atomically to avoid flicker in apps like Messages.
             inputConnection.finishComposingText()
             inputConnection.beginBatchEdit()
-            val deleteLength = if (state.lastCommitLength > 0) state.lastCommitLength else 1
-            inputConnection.deleteSurroundingText(deleteLength, 0)
+            inputConnection.deleteSurroundingText(replacedLength(), 0)
             inputConnection.commitText(text, 1)
             inputConnection.endBatchEdit()
         } else {
@@ -104,6 +114,21 @@ class MultiTapController(
         handler.removeCallbacks(timeoutRunnable)
         handler.postDelayed(timeoutRunnable, timeoutMs)
         return TapResult(handled = true, committedText = text, replacedInWindow = isSameKeyWithinWindow)
+    }
+
+    private fun replacedLength(): Int = if (state.lastCommitLength > 0) state.lastCommitLength else 1
+
+    /**
+     * True when deleting [length] characters before the cursor would cut a surrogate pair, as when
+     * the text before the cursor is no longer the cycle's own. Unreadable text counts as safe.
+     */
+    private fun deletionSplitsSurrogatePair(inputConnection: InputConnection, length: Int): Boolean {
+        val before = inputConnection.getTextBeforeCursor(length + 1, 0) ?: return false
+        if (before.length < length) return false
+        val deleted = before.subSequence(before.length - length, before.length)
+        val firstDeleted = deleted.firstOrNull() ?: return false
+        val lastKept = before.getOrNull(before.length - length - 1)
+        return (Character.isLowSurrogate(firstDeleted) && lastKept != null && Character.isHighSurrogate(lastKept))
     }
 
     fun finalizeCycle() {

@@ -37,6 +37,8 @@ class AlternateCharacterManager(
     var onNormalCharCommitted: ((String) -> Unit)? = null
     // Callback invoked before mapped punctuation is committed.
     var onBoundaryTextRequested: ((String, InputConnection) -> Boolean)? = null
+    // Callback invoked with the key code once a long press changed the key's text in the editor.
+    var onLongPressApplied: ((Int) -> Unit)? = null
 
     companion object {
         private const val TAG = "AlternateCharacterManager"
@@ -300,34 +302,12 @@ class AlternateCharacterManager(
         }
 
         // Check if this key should support long press
-        val longPressMode = context?.let {
-            SettingsManager.getLongPressModifier(it)
-        } ?: "alt"
+        val shouldScheduleLongPress = hasLongPressPath(
+            keyCode = keyCode,
+            typedText = normalChar,
+            wasShifted = keyPressWasShifted[keyCode] == true
+        )
 
-        val shouldScheduleLongPress = when (longPressMode) {
-            "variations" -> {
-                if (normalChar.isEmpty()) {
-                    false
-                } else {
-                    val variations = context?.let { ctx ->
-                        VariationRepository.loadVariations(
-                            assets = ctx.assets,
-                            context = ctx,
-                            activeLayoutName = activeLayoutNameProvider?.invoke()
-                        )
-                    } ?: emptyMap()
-                    variations[normalChar.firstOrNull()]?.isNotEmpty() == true
-                }
-            }
-            "sym", "sym_symbols", "sym_emoji" -> hasSymLongPressMapping(
-                keyCode = keyCode,
-                shiftPressed = keyPressWasShifted[keyCode] == true
-            )
-            "shift" -> layoutAllowsShiftLongPress(keyCode, LayoutMappingRepository.getLayout()) &&
-                normalChar.isNotEmpty()
-            else -> hasAltMapping(keyCode)
-        }
-        
         if (shouldScheduleLongPress) {
             scheduleLongPress(keyCode, inputConnection)
         }
@@ -458,6 +438,31 @@ class AlternateCharacterManager(
 
     private fun currentLongPressMode(): String =
         context?.let { SettingsManager.getLongPressModifier(it) } ?: "alt"
+
+    /**
+     * Whether a press of [keyCode] that typed [typedText] has a long press in [longPressMode]:
+     * the press then waits for it and its key repeats add nothing, even where the long press
+     * resolves to no other text. Editors check the event's own Shift eligibility, see
+     * [eventAllowsShiftLongPress], before they type; the quick launcher checks both.
+     */
+    fun hasLongPressPath(
+        keyCode: Int,
+        typedText: String,
+        wasShifted: Boolean,
+        layout: Map<Int, LayoutMapping> = LayoutMappingRepository.getLayout(),
+        longPressMode: String = currentLongPressMode()
+    ): Boolean = when (longPressMode) {
+        "variations" -> typedText.isNotEmpty() && context?.let { ctx ->
+            VariationRepository.loadVariations(
+                assets = ctx.assets,
+                context = ctx,
+                activeLayoutName = activeLayoutNameProvider?.invoke()
+            )[typedText[0]]
+        }?.isNotEmpty() == true
+        "sym", "sym_symbols", "sym_emoji" -> hasSymLongPressMapping(keyCode = keyCode, shiftPressed = wasShifted)
+        "shift" -> layoutAllowsShiftLongPress(keyCode, layout) && typedText.isNotEmpty()
+        else -> LayoutMappingRepository.applyAltMappings(altModifierMappings, layout).containsKey(keyCode)
+    }
 
     /**
      * The text a long press in [longPressMode] puts in place of [typedText], the text the press
@@ -614,10 +619,12 @@ class AlternateCharacterManager(
                 longPressActivated[keyCode] = true
                 insertedNormalChars.remove(keyCode)
                 keyPressWasShifted.remove(keyCode)
+                onLongPressApplied?.invoke(keyCode)
                 return
             }
             ReplacementOutcome.REPLACED -> Unit
         }
+        onLongPressApplied?.invoke(keyCode)
         longPressActivated[keyCode] = true
         insertedNormalChars.remove(keyCode)
         keyPressWasShifted.remove(keyCode)

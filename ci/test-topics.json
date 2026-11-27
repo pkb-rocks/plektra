@@ -44,7 +44,10 @@
       "rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtilsLayoutTest",
       "rocks.pkb.plektra.inputmethod.trackpad.TrackpadCoordinateMapperTest",
       "rocks.pkb.plektra.inputmethod.trackpad.TrackpadEventDeviceResolverTest",
-      "rocks.pkb.plektra.inputmethod.trackpad.TrackpadInputDeviceDiscoveryTest"
+      "rocks.pkb.plektra.inputmethod.trackpad.TrackpadInputDeviceDiscoveryTest",
+      "rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrectionTest",
+      "rocks.pkb.plektra.inputmethod.aospkeyboard.KeyNeighborScorerTest",
+      "rocks.pkb.plektra.training.KeyCorrectionCalibrationTest"
     ],
     "data-backup": [
       "rocks.pkb.plektra.MarkdownListEditingTest",
@@ -67,7 +70,14 @@
       "rocks.pkb.plektra.share.ShareContentTest",
       "rocks.pkb.plektra.share.ShareImageVerificationTest",
       "rocks.pkb.plektra.share.ShareReviewRegressionTest",
-      "rocks.pkb.plektra.share.ShareSaveRecoveryTest"
+      "rocks.pkb.plektra.share.ShareSaveRecoveryTest",
+      "rocks.pkb.plektra.training.AgeEncryptorTest",
+      "rocks.pkb.plektra.training.TypingTrainingContextTest",
+      "rocks.pkb.plektra.training.TypingTrainingContextTimelineTest",
+      "rocks.pkb.plektra.training.TypingTrainingRecorderTest",
+      "rocks.pkb.plektra.training.TypingTrainingSessionSchemaTest",
+      "rocks.pkb.plektra.training.TypingTrainingUploaderTest",
+      "rocks.pkb.plektra.training.TypingTrainingWithoutUploadServerTest"
     ],
     "ui-settings": [
       "rocks.pkb.plektra.AccessibilitySettingsLauncherTest",
@@ -179,7 +189,9 @@
       "rocks.pkb.plektra.inputmethod.expansion.TextExpansionControllerTest",
       "rocks.pkb.plektra.inputmethod.expansion.TextExpansionEngineTest",
       "rocks.pkb.plektra.inputmethod.expansion.TextExpansionPopupTest",
-      "rocks.pkb.plektra.inputmethod.telex.VietnameseTelexProcessorTest"
+      "rocks.pkb.plektra.inputmethod.telex.VietnameseTelexProcessorTest",
+      "rocks.pkb.plektra.training.TypingTrainingAlignmentTest",
+      "rocks.pkb.plektra.training.TypingTrainingContentTest"
     ],
     "app-distribution": [
       "rocks.pkb.plektra.AppPackageChangeMonitorTest",
@@ -195,7 +207,10 @@
       "rocks.pkb.plektra.inputmethod.WebApkHostTest",
       "rocks.pkb.plektra.update.UpdateAnnouncementUiTest",
       "rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest",
-      "rocks.pkb.plektra.update.UpdateGithubParserTest"
+      "rocks.pkb.plektra.update.UpdateGithubParserTest",
+      "rocks.pkb.plektra.training.TypingTrainingReminderPolicyTest",
+      "rocks.pkb.plektra.training.TypingTrainingReminderSurfacesTest",
+      "rocks.pkb.plektra.training.TypingTrainingSharingLinkTest"
     ],
     "suggestions": [
       "rocks.pkb.plektra.AutoCorrectEditScreenTest",
@@ -234,7 +249,9 @@
       "rocks.pkb.plektra.inputmethod.InputEventRouterSoftwareCtrlTest",
       "rocks.pkb.plektra.inputmethod.KeyEventTextOutputTest",
       "rocks.pkb.plektra.inputmethod.MultiTapControllerTest",
-      "rocks.pkb.plektra.inputmethod.SymEditShortcutsTest"
+      "rocks.pkb.plektra.inputmethod.SymEditShortcutsTest",
+      "rocks.pkb.plektra.inputmethod.AlternateCharacterManagerLongPressTraceTest",
+      "rocks.pkb.plektra.inputmethod.LongPressTimerTraceTest"
     ],
     "speech": [
       "rocks.pkb.plektra.inputmethod.NotificationHelperTest",

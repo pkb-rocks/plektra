@@ -135,7 +135,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
     private var showShareConsent by mutableStateOf(false)
     private val uploader by lazy {
         TypingTrainingUploader(
-            baseUrl = BuildConfig.TYPING_TRAINING_UPLOAD_URL.trimEnd('/'),
+            baseUrl = TypingTrainingSharing.uploadUrl.trimEnd('/'),
             recipient = BuildConfig.TYPING_TRAINING_AGE_RECIPIENT,
             appVersion = BuildConfig.VERSION_NAME,
             uploadedLog = File(sessionDir(), "shared-ids.txt")
@@ -363,7 +363,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
     @Composable
     private fun ShareSection() {
         if (sessions.isEmpty()) return
-        val configured = BuildConfig.TYPING_TRAINING_UPLOAD_URL.isNotBlank()
+        val configured = TypingTrainingSharing.isConfigured
         val pending = sessions.count { !it.shared }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(
@@ -412,6 +412,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
     }
 
     private fun shareAll() {
+        if (!TypingTrainingSharing.isConfigured) return
         val files = sessions.filter { !it.shared }.map { it.file }
         sharing = true
         shareStatus = getString(R.string.typing_training_share_progress, 0, files.size)

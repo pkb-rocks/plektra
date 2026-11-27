@@ -1,17 +1,32 @@
 package rocks.pkb.plektra.training
 
+import androidx.annotation.VisibleForTesting
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import rocks.pkb.plektra.BuildConfig
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
+
+/**
+ * Whether this build can share sessions. Builds without the Gradle property
+ * `plektra.typingTrainingUploadUrl` keep saving and exporting sessions but offer no sharing,
+ * reminder or What's new invitation.
+ */
+object TypingTrainingSharing {
+    /** Upload server base URL; replaceable in tests. */
+    @VisibleForTesting
+    internal var uploadUrl: String = BuildConfig.TYPING_TRAINING_UPLOAD_URL
+
+    val isConfigured: Boolean get() = uploadUrl.isNotBlank()
+}
 
 /**
  * Shares stored typing-training sessions with the maintainer. Each session is gzip-compressed

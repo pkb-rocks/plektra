@@ -10,6 +10,7 @@ internal fun systemSettingEntries(): List<SettingEntry> = listOf(
         summaryRes = R.string.typing_training_settings_description, route = SettingRoute(SettingsDestination.Advanced)),
     SettingEntry("advanced.typing_training_reminder", R.string.typing_training_reminder_setting_title,
         summaryRes = R.string.typing_training_reminder_setting_description, route = SettingRoute(SettingsDestination.Advanced),
+        unavailableFallbackId = "advanced.typing_training",
         availabilityCheck = { rocks.pkb.plektra.training.TypingTrainingReminderPolicy.isAvailable() }),
     SettingEntry("advanced.corner_calibration", R.string.corner_calibration_title,
         summaryRes = R.string.corner_calibration_description, route = SettingRoute(SettingsDestination.Advanced),

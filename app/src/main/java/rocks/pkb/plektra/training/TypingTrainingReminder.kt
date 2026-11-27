@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -25,8 +26,15 @@ object TypingTrainingReminderPolicy {
     val INTERVAL_MS: Long = TimeUnit.DAYS.toMillis(7)
     private val CHECK_SLACK_MS: Long = TimeUnit.HOURS.toMillis(6)
 
-    fun isAvailable(): Boolean =
-        BuildConfig.RELEASE_CHANNEL == "nightly" && BuildConfig.TYPING_TRAINING_UPLOAD_URL.isNotBlank()
+    /** Replaceable in tests, which run as Stable Debug. */
+    @VisibleForTesting
+    internal var releaseChannel: String = BuildConfig.RELEASE_CHANNEL
+
+    /** Nightly builds that can share; without an upload server there is nothing to remind of. */
+    fun isAvailable(): Boolean = isAvailable(releaseChannel, TypingTrainingSharing.isConfigured)
+
+    internal fun isAvailable(releaseChannel: String, sharingConfigured: Boolean): Boolean =
+        releaseChannel == "nightly" && sharingConfigured
 
     /**
      * At most weekly, and only when there is something to do: unshared sessions, or no

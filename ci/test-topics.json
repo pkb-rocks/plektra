@@ -196,7 +196,9 @@
       "rocks.pkb.plektra.update.GitHubReleaseUrlTest",
       "rocks.pkb.plektra.update.UpdateAnnouncementUiTest",
       "rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest",
-      "rocks.pkb.plektra.update.UpdateGithubParserTest"
+      "rocks.pkb.plektra.update.UpdateGithubParserTest",
+      "rocks.pkb.plektra.update.UpdateReminderPolicyTest",
+      "rocks.pkb.plektra.update.UpdateReminderSettingLinkTest"
     ],
     "suggestions": [
       "rocks.pkb.plektra.AutoCorrectEditScreenTest",

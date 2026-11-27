@@ -101,6 +101,7 @@ import rocks.pkb.plektra.ui.theme.PlektraTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.BreakIterator
 
 class QuickLauncherActivity : LocalizedComponentActivity() {
     private var commands: List<CommandTarget> = emptyList()
@@ -126,6 +127,11 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
     private var animationDurationMs by mutableStateOf(120)
     private var loadingApps by mutableStateOf(false)
     private var launchedAutomatically = false
+    /**
+     * True while the query comes from typing in the focused, running launcher. Auto-start runs only
+     * then: pausing, losing focus or a canceled key-up disarms it until the next edit.
+     */
+    private var autoStartArmed = false
     private var registryLoadsInFlight = 0
     private var keyboardLayout: Map<Int, LayoutMapping> = emptyMap()
     private var activeLayoutName: String? = null
@@ -237,13 +243,19 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
 
     override fun onPause() {
         // Long presses must not fire, nor hold back or start an auto-start, behind another window.
-        invalidatePendingLongPresses()
+        leaveInteraction()
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) invalidatePendingLongPresses()
+        if (!hasFocus) leaveInteraction()
+    }
+
+    /** Neither a pending long press nor a later command load may then start a command. */
+    private fun leaveInteraction() {
+        invalidatePendingLongPresses()
+        autoStartArmed = false
     }
 
     override fun onDestroy() {
@@ -336,11 +348,11 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
                     return true
                 }
                 if (query.isNotEmpty()) {
-                    onQueryRangeReplaced(query.length - 1, query.length, 0)
-                    query = query.dropLast(1)
+                    val start = lastCharacterStart(query)
+                    onQueryRangeReplaced(start, query.length, 0)
+                    query = query.substring(0, start)
                     collapseQuerySelectionToEnd()
-                    launchedAutomatically = false
-                    refreshFilteredCommands()
+                    onQueryEdited()
                 }
                 return true
             }
@@ -364,8 +376,7 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
             } else {
                 query += text
                 collapseQuerySelectionToEnd()
-                launchedAutomatically = false
-                refreshFilteredCommands()
+                onQueryEdited()
             }
             pendingLongPresses[keyCode]?.let { pending ->
                 pending.start = querySelectionStart - text.length
@@ -392,11 +403,22 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
      */
     private fun resolveLongPressText(keyCode: Int, event: KeyEvent?, typedText: String): String? {
         if (event == null || event.repeatCount > 0) return null
+        // Alt, SYM and Meta presses stay on the plain layout search, as before long presses existed.
+        if (event.isAltPressed || event.isSymPressed || event.isMetaPressed) return null
+        val longPressMode = SettingsManager.getLongPressModifier(this)
+        if (
+            longPressMode == "shift" &&
+            !(AlternateCharacterManager.eventAllowsShiftLongPress(event) &&
+                AlternateCharacterManager.layoutAllowsShiftLongPress(keyCode, keyboardLayout))
+        ) {
+            return null
+        }
         return longPressResolver.resolveLongPressText(
             keyCode = keyCode,
             typedText = typedText,
             wasShifted = event.isShiftPressed,
-            layout = keyboardLayout
+            layout = keyboardLayout,
+            longPressMode = longPressMode
         )?.takeIf { it != typedText }
     }
 
@@ -407,7 +429,7 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
             applyLongPress(pending)
         }
         pending.runnable = runnable
-        longPressHandler.postDelayed(runnable, SettingsManager.getLongPressThreshold(this).coerceIn(50L, 1000L))
+        longPressHandler.postDelayed(runnable, SettingsManager.getLongPressThreshold(SettingsManager.getPreferences(this)))
     }
 
     /** Puts the long-press text in place of the typed text, if the query still holds it there. */
@@ -426,6 +448,12 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         pendingLongPresses.values.forEach { other ->
             if (other !== pending && other.start >= end) other.start += delta
         }
+        onQueryEdited()
+    }
+
+    /** After the user changed the query: filters anew and may auto-start a single match. */
+    private fun onQueryEdited() {
+        autoStartArmed = true
         launchedAutomatically = false
         refreshFilteredCommands()
     }
@@ -472,6 +500,14 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         }
     }
 
+    /** Start of the last user-perceived character, so DEL never splits a surrogate pair or emoji. */
+    private fun lastCharacterStart(text: String): Int {
+        val iterator = BreakIterator.getCharacterInstance()
+        iterator.setText(text)
+        val start = iterator.preceding(text.length)
+        return if (start == BreakIterator.DONE) 0 else start
+    }
+
     internal fun debugQueryText(): String = query
 
     internal fun debugQuerySelectionStart(): Int = querySelectionStart
@@ -503,8 +539,7 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
             query += replacement
             collapseQuerySelectionToEnd()
         }
-        launchedAutomatically = false
-        refreshFilteredCommands()
+        onQueryEdited()
     }
 
     /** Copies only the active selection; returns false (clipboard untouched) without one. */
@@ -556,9 +591,10 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
             return true
         }
 
+        if (event?.isCanceled == true) autoStartArmed = false
         cancelPendingLongPress(keyCode)?.let { pending ->
             // A short press ends here: auto-start, held back for the long press, may run now.
-            if (pending.awaiting && event?.isCanceled != true) maybeAutoLaunch()
+            if (pending.awaiting) maybeAutoLaunch()
         }
 
         if (keyCode == KeyEvent.KEYCODE_ENTER) {
@@ -595,6 +631,7 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
     private fun maybeAutoLaunch() {
         // While a long press may still change the query, the single match can still change.
         if (pendingLongPresses.values.any { it.awaiting }) return
+        if (!autoStartArmed) return
         if (autoStartSingle && query.isNotBlank() && filteredCommands.size == 1 && !launchedAutomatically) {
             launchedAutomatically = true
             launchCommand(filteredCommands.first())

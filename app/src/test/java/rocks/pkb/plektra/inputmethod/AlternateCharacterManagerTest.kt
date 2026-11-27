@@ -80,6 +80,39 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
+    fun longPress_withoutStoredThreshold_firesAfterTheSettingsDefault() {
+        SettingsManager.setLongPressModifier(context, "alt")
+        val unsetPrefs = context.getSharedPreferences("alt_sym_manager_tests_default", Context.MODE_PRIVATE)
+        unsetPrefs.edit().clear().commit()
+        val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
+        manager.addAltKeyMapping(KeyEvent.KEYCODE_A, "x")
+        val recorder = RecordingInputConnection()
+        val defaultMs = SettingsManager.getDefaultLongPressThreshold()
+
+        manager.handleKeyWithAltMapping(KeyEvent.KEYCODE_A, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A), false, recorder.asProxy())
+        shadowOf(Looper.getMainLooper()).idleFor(defaultMs - 20L, TimeUnit.MILLISECONDS)
+        assertEquals("a", recorder.text)
+        shadowOf(Looper.getMainLooper()).idleFor(40L, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
+
+        assertEquals("x", recorder.text)
+    }
+
+    @Test
+    fun symLongPress_readsTheSymPageWhenItFires() {
+        SettingsManager.setLongPressModifier(context, "sym_emoji")
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val recorder = RecordingInputConnection()
+
+        manager.handleKeyWithAltMapping(KeyEvent.KEYCODE_A, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A), false, recorder.asProxy())
+        SettingsManager.setLongPressModifier(context, "sym_symbols")
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
+
+        assertEquals(manager.getSymMappings2()[KeyEvent.KEYCODE_A], recorder.text)
+    }
+
+    @Test
     fun shiftLongPress_replacesWholeMultiCharacterOutput() {
         SettingsManager.setLongPressModifier(context, "shift")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)

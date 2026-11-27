@@ -193,22 +193,24 @@ class QuickLauncherActivityTest {
     private fun launcherWithLongPress(
         mode: String,
         configure: (Context) -> Unit = {}
-    ): QuickLauncherActivity = launcherControllerWithLongPress(mode, configure).get()
+    ): QuickLauncherActivity = launcherControllerWithLongPress(mode, configure = configure).get()
 
     private fun launcherControllerWithLongPress(
         mode: String,
+        thresholdMs: Long? = LONG_PRESS_THRESHOLD_MS,
         configure: (Context) -> Unit = {}
     ): org.robolectric.android.controller.ActivityController<QuickLauncherActivity> {
         val context = RuntimeEnvironment.getApplication()
         SettingsManager.setLongPressModifier(context, mode)
-        SettingsManager.setLongPressThreshold(context, LONG_PRESS_THRESHOLD_MS)
+        thresholdMs?.let { SettingsManager.setLongPressThreshold(context, it) }
         configure(context)
         return Robolectric.buildActivity(QuickLauncherActivity::class.java).setup()
     }
 
     /** A launcher whose only command is [AUTO_START_LABEL], with auto-start of a single match on. */
     private fun autoStartLauncher(
-        mode: String = "variations"
+        mode: String = "variations",
+        labels: List<String> = listOf(AUTO_START_LABEL)
     ): org.robolectric.android.controller.ActivityController<QuickLauncherActivity> {
         val controller = launcherControllerWithLongPress(mode) { context ->
             SettingsManager.setQuickLauncherAutoStartSingle(context, true)
@@ -221,19 +223,19 @@ class QuickLauncherActivityTest {
             Thread.sleep(10)
             shadowOf(Looper.getMainLooper()).idle()
         }
-        activity.debugSetCommands(
-            listOf(
-                CommandTarget(
-                    id = "test:auto-start",
-                    source = CommandSourceId.Apps,
-                    kind = CommandKind.PlektraAction,
-                    label = AUTO_START_LABEL,
-                    launch = CommandLaunchSpec.InternalAction(PlektraCommandSource.ACTION_OPEN_MAIN_ACTIVITY)
-                )
-            )
-        )
+        activity.debugSetCommands(testCommands(labels))
         assertFalse(activity.isFinishing)
         return controller
+    }
+
+    private fun testCommands(labels: List<String>) = labels.map { label ->
+        CommandTarget(
+            id = "test:$label",
+            source = CommandSourceId.Apps,
+            kind = CommandKind.PlektraAction,
+            label = label,
+            launch = CommandLaunchSpec.InternalAction(PlektraCommandSource.ACTION_OPEN_MAIN_ACTIVITY)
+        )
     }
 
     private fun ctrl(keyCode: Int) =
@@ -619,6 +621,149 @@ class QuickLauncherActivityTest {
 
         assertEquals("m", activity.debugQueryText())
         assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun commandsLoadedAfterFocusLossDoNotAutoStart() {
+        val activity = autoStartLauncher(labels = listOf(AUTO_START_LABEL, "Alpha")).get()
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        activity.onWindowFocusChanged(false)
+        // The command load finishes behind the other window with a single match.
+        activity.debugSetCommands(testCommands(listOf(AUTO_START_LABEL)))
+
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun commandsLoadedAfterPauseDoNotAutoStart() {
+        val controller = autoStartLauncher(labels = listOf(AUTO_START_LABEL, "Alpha"))
+        val activity = controller.get()
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        controller.pause()
+        activity.debugSetCommands(testCommands(listOf(AUTO_START_LABEL)))
+
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun commandsLoadedAfterCanceledKeyUpDoNotAutoStart() {
+        val activity = autoStartLauncher(labels = listOf(AUTO_START_LABEL, "Alpha")).get()
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        activity.onKeyUp(KeyEvent.KEYCODE_A, KeyEvent.changeFlags(keyUp(KeyEvent.KEYCODE_A), KeyEvent.FLAG_CANCELED))
+        activity.debugSetCommands(testCommands(listOf(AUTO_START_LABEL)))
+
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun nextEditAfterFocusLossAutoStartsAgain() {
+        val activity = autoStartLauncher(labels = listOf(AUTO_START_LABEL, "Alpha")).get()
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_L, keyDown(KeyEvent.KEYCODE_L)))
+        activity.onWindowFocusChanged(false)
+        activity.onKeyUp(KeyEvent.KEYCODE_L, keyUp(KeyEvent.KEYCODE_L))
+        activity.debugSetCommands(testCommands(listOf(AUTO_START_LABEL)))
+        assertFalse(activity.isFinishing)
+        activity.onWindowFocusChanged(true)
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_DEL, keyDown(KeyEvent.KEYCODE_DEL)))
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_M, keyDown(KeyEvent.KEYCODE_M)))
+
+        assertEquals("m", activity.debugQueryText())
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun deleteRemovesAWholeEmojiFromALongPress() {
+        val activity = launcherWithLongPress("sym_emoji")
+
+        activity.holdKey(KeyEvent.KEYCODE_M)
+        activity.holdKey(KeyEvent.KEYCODE_A)
+        assertEquals(4, activity.debugQueryText().length)
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_DEL, keyDown(KeyEvent.KEYCODE_DEL)))
+
+        val context = RuntimeEnvironment.getApplication()
+        val expected = KeyMappingLoader.loadSymKeyMappings(context.assets).getValue(KeyEvent.KEYCODE_M)
+        assertEquals(expected, activity.debugQueryText())
+        assertEquals(expected.length, activity.debugQuerySelectionStart())
+    }
+
+    @Test
+    fun deleteRemovesAWholeGraphemeCluster() {
+        val activity = launcherWithLongPress("variations")
+        setClipboard("a\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67e\u0301")
+
+        activity.pressCtrl(KeyEvent.KEYCODE_V)
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_DEL, keyDown(KeyEvent.KEYCODE_DEL)))
+        assertEquals("a\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67", activity.debugQueryText())
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_DEL, keyDown(KeyEvent.KEYCODE_DEL)))
+
+        assertEquals("a", activity.debugQueryText())
+        assertEquals(1, activity.debugQuerySelectionStart())
+    }
+
+    @Test
+    fun withoutStoredThresholdTheLauncherWaitsForTheDefault() {
+        val defaultMs = SettingsManager.getDefaultLongPressThreshold()
+        val activity = launcherControllerWithLongPress("variations", thresholdMs = null).get()
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(defaultMs - 20L))
+        assertEquals("a", activity.debugQueryText())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40L))
+
+        assertEquals(firstVariation('a'), activity.debugQueryText())
+    }
+
+    @Test
+    fun shiftLongPressNeedsALetterKeyAsInTheEditor() {
+        // Uyghur maps 1 to 1 and ! but the editor gives no Shift long press to a non-letter key.
+        val activity = launcherWithLongPress("shift") {
+            SettingsManager.setKeyboardLayoutAutoByLocale(it, false)
+            SettingsManager.setKeyboardLayout(it, "uyghur")
+        }
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_1, keyDown(KeyEvent.KEYCODE_1)))
+        holdPastLongPressThreshold()
+        activity.onKeyUp(KeyEvent.KEYCODE_1, keyUp(KeyEvent.KEYCODE_1))
+        activity.holdKey(KeyEvent.KEYCODE_J)
+
+        assertEquals("1ج", activity.debugQueryText())
+    }
+
+    @Test
+    fun heldAltKeyStaysOnTheLayoutSearch() {
+        val activity = launcherWithLongPress("sym_emoji") {
+            SettingsManager.setKeyboardLayoutAutoByLocale(it, false)
+            SettingsManager.setKeyboardLayout(it, "uyghur")
+        }
+        val alt = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_J, keyDown(KeyEvent.KEYCODE_J, metaState = alt)))
+        holdPastLongPressThreshold()
+        activity.onKeyUp(KeyEvent.KEYCODE_J, keyUp(KeyEvent.KEYCODE_J, alt))
+        holdPastLongPressThreshold()
+
+        assertEquals("ق", activity.debugQueryText())
+    }
+
+    @Test
+    fun typingOverTheTextOfAHeldKeyCancelsOnlyThatLongPress() {
+        val activity = launcherWithLongPress("variations")
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_E, keyDown(KeyEvent.KEYCODE_E)))
+        activity.pressCtrl(KeyEvent.KEYCODE_A)
+        // E is still held while A types over its selected text and is held in turn.
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        assertEquals("a", activity.debugQueryText())
+        holdPastLongPressThreshold()
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_E, keyDown(KeyEvent.KEYCODE_E, 1)))
+        activity.onKeyUp(KeyEvent.KEYCODE_A, keyUp(KeyEvent.KEYCODE_A))
+        activity.onKeyUp(KeyEvent.KEYCODE_E, keyUp(KeyEvent.KEYCODE_E))
+
+        assertEquals(firstVariation('a'), activity.debugQueryText())
     }
 
     private companion object {

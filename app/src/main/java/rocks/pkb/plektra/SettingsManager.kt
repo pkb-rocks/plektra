@@ -1770,6 +1770,11 @@ object SettingsManager {
     fun getLongPressThreshold(context: Context): Long {
         return getPreferences(context).getLong(KEY_LONG_PRESS_THRESHOLD, DEFAULT_LONG_PRESS_THRESHOLD)
     }
+
+    /** The hardware long-press threshold stored in [prefs], with the same default, clamped to its range. */
+    fun getLongPressThreshold(prefs: SharedPreferences): Long =
+        prefs.getLong(KEY_LONG_PRESS_THRESHOLD, DEFAULT_LONG_PRESS_THRESHOLD)
+            .coerceIn(MIN_LONG_PRESS_THRESHOLD, MAX_LONG_PRESS_THRESHOLD)
     
     /**
      * Sets the long-press threshold in milliseconds.

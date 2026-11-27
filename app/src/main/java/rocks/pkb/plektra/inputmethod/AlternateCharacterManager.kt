@@ -40,6 +40,20 @@ class AlternateCharacterManager(
 
     companion object {
         private const val TAG = "AlternateCharacterManager"
+
+        /**
+         * A Shift long press needs a key whose own character, as the key event reports it, is a
+         * letter. Editors and the quick launcher both check this before they schedule one.
+         */
+        fun eventAllowsShiftLongPress(event: KeyEvent?): Boolean =
+            event != null && event.unicodeChar != 0 && event.unicodeChar.toChar().isLetter()
+
+        /**
+         * A Shift long press needs a key that [layout] maps; without a layout, as in a quick
+         * launcher that ignores the keyboard layout, every key counts as mapped.
+         */
+        fun layoutAllowsShiftLongPress(keyCode: Int, layout: Map<Int, LayoutMapping>): Boolean =
+            layout.isEmpty() || layout.containsKey(keyCode)
     }
 
     private fun autoSpacePunctuation(): String {
@@ -90,7 +104,7 @@ class AlternateCharacterManager(
     }
 
     fun reloadLongPressThreshold() {
-        longPressThreshold = prefs.getLong("long_press_threshold", 500L).coerceIn(50L, 1000L)
+        longPressThreshold = SettingsManager.getLongPressThreshold(prefs)
     }
 
     fun reloadModifierAndDeviceSymMappings() {
@@ -309,7 +323,8 @@ class AlternateCharacterManager(
                 keyCode = keyCode,
                 shiftPressed = keyPressWasShifted[keyCode] == true
             )
-            "shift" -> LayoutMappingRepository.isMapped(keyCode) && normalChar.isNotEmpty()
+            "shift" -> layoutAllowsShiftLongPress(keyCode, LayoutMappingRepository.getLayout()) &&
+                normalChar.isNotEmpty()
             else -> hasAltMapping(keyCode)
         }
         
@@ -450,14 +465,15 @@ class AlternateCharacterManager(
      * layout the key was typed with. Null when the key has no long-press text in that mode.
      *
      * Editors and the quick launcher, which has no editor, resolve long presses through this
-     * function so both give the same text.
+     * function so both give the same text. [symPage] is the SYM page the SYM modes read.
      */
     fun resolveLongPressText(
         keyCode: Int,
         typedText: String?,
         wasShifted: Boolean,
         layout: Map<Int, LayoutMapping> = LayoutMappingRepository.getLayout(),
-        longPressMode: String = currentLongPressMode()
+        longPressMode: String = currentLongPressMode(),
+        symPage: Int = context?.let { SettingsManager.resolveLongPressSymPage(it, longPressMode) } ?: 1
     ): String? {
         val text = when (longPressMode) {
             "variations" -> {
@@ -480,8 +496,7 @@ class AlternateCharacterManager(
             }
 
             "sym", "sym_symbols", "sym_emoji" -> {
-                val page = context?.let { SettingsManager.resolveLongPressSymPage(it, longPressMode) } ?: 1
-                if (page == 1) {
+                if (symPage == 1) {
                     if (wasShifted && symKeyMapUppercase.containsKey(keyCode)) {
                         symKeyMapUppercase[keyCode]
                     } else {
@@ -531,7 +546,9 @@ class AlternateCharacterManager(
                 typedText = insertedChar,
                 wasShifted = keyPressWasShifted[keyCode] ?: false,
                 layout = layout,
-                longPressMode = longPressMode
+                longPressMode = longPressMode,
+                // The SYM page follows the setting when the long press fires.
+                symPage = context?.let(SettingsManager::resolveLongPressSymPage) ?: 1
             ) ?: return@Runnable
 
             when (longPressMode) {

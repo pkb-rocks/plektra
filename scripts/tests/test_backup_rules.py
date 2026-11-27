@@ -1,4 +1,4 @@
-"""Verify that Android backup allowlists never include generated Direct Boot data."""
+"""Verify that Android backup rules preserve durable settings and exclude temporary data."""
 from pathlib import Path
 import unittest
 import xml.etree.ElementTree as ET
@@ -19,6 +19,16 @@ def backed_up(rules, domain, path):
 
 
 class BackupRulesTest(unittest.TestCase):
+    def test_settings_staging_directory_is_excluded_from_every_backup_transport(self):
+        legacy = ET.parse(RES / 'backup_rules.xml').getroot()
+        modern = ET.parse(RES / 'data_extraction_rules.xml').getroot()
+        for rules in (legacy, modern.find('cloud-backup'), modern.find('device-transfer')):
+            with self.subTest(transport=rules.tag):
+                self.assertTrue(any(matches(rule, 'file', 'settings-staging')
+                                    for rule in rules.findall('exclude')))
+                self.assertFalse(backed_up(rules, 'file', 'settings-staging/settings-123.tmp'))
+                self.assertTrue(backed_up(rules, 'file', 'user_defaults.json'))
+
     def test_direct_boot_cache_is_excluded_from_every_backup_transport(self):
         legacy = ET.parse(RES / 'backup_rules.xml').getroot()
         modern = ET.parse(RES / 'data_extraction_rules.xml').getroot()

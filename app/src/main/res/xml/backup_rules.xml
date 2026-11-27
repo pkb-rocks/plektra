@@ -3,7 +3,7 @@
    Backup rules for Plektra keyboard app.
    Ensures user customizations (layouts, mappings, settings) are preserved during updates.
    See https://developer.android.com/guide/topics/data/autobackup for details.
-   Note: This file is ignored for devices older than API 31
+   Android 12 and newer use data_extraction_rules.xml.
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
@@ -14,6 +14,7 @@
     <exclude domain="device_sharedpref" path="direct_boot_keyboard_config.xml"/>
     <exclude domain="sharedpref" path="recent_emojis_prefs.xml"/>
     <exclude domain="sharedpref" path="speech_credentials.xml"/>
+    <exclude domain="file" path="settings-staging/"/>
     <!-- Share folder grants belong to this installation. -->
     <exclude domain="sharedpref" path="share_local.xml"/>
     

@@ -29,6 +29,7 @@ class SettingsFileWriterTest {
     @Test
     fun overlappingWritersPublishOnlyCompletePayloads() {
         val target = File(folder.root, "variations.json")
+        val stagingDirectory = File(folder.root, "settings-staging")
         target.writeText("old")
         val staged = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -45,16 +46,42 @@ class SettingsFileWriterTest {
 
             assertTrue(staged.await(10, TimeUnit.SECONDS))
             assertEquals("old", target.readText())
-            target.writeSettingsFileAtomically("fast complete")
+            val slowFile = stagingDirectory.listFiles().orEmpty().single()
+            assertEquals("slow ", slowFile.readText())
+            target.writeSettingsFileAtomically { out ->
+                assertEquals(2, stagingDirectory.listFiles()!!.size)
+                out.write("fast complete".toByteArray())
+            }
             assertEquals("fast complete", target.readText())
+            assertEquals(listOf(slowFile), stagingDirectory.listFiles()!!.toList())
             release.countDown()
             slow.get(10, TimeUnit.SECONDS)
             assertEquals("slow complete", target.readText())
-            assertEquals(listOf(target.name), folder.root.list()!!.toList())
+            assertEquals(emptyList<File>(), stagingDirectory.listFiles()!!.toList())
         } finally {
             release.countDown()
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun firstWriteCleansOrphansBeforeWritingTheNewPayload() {
+        val target = File(folder.root, "user_defaults.json").apply { writeText("old") }
+        val stagingDirectory = folder.newFolder("settings-staging")
+        val orphan = File(stagingDirectory, "settings-123.tmp").apply { writeText("partial") }
+        val legacyOrphan = folder.newFile("settings-456.tmp")
+        val otherFile = folder.newFile("other.tmp")
+
+        target.writeSettingsFileAtomically { out ->
+            assertFalse(orphan.exists())
+            assertFalse(legacyOrphan.exists())
+            assertTrue(otherFile.isFile)
+            assertEquals("old", target.readText())
+            out.write("new".toByteArray())
+        }
+
+        assertEquals("new", target.readText())
+        assertEquals(emptyList<File>(), stagingDirectory.listFiles()!!.toList())
     }
 
     @Test
@@ -70,7 +97,8 @@ class SettingsFileWriterTest {
         }
 
         assertEquals("old", target.readText())
-        assertEquals(listOf(target.name), folder.root.list()!!.toList())
+        assertTrue(File(folder.root, "settings-staging").listFiles().orEmpty().isEmpty())
+        assertFalse(folder.root.list()!!.any { it.endsWith(".tmp") })
     }
 
     @Test

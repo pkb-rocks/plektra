@@ -4,14 +4,19 @@ import rocks.pkb.plektra.inputmethod.DirectBootKeyboardConfig
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
+private const val STAGING_PREFIX = "settings-"
+private const val STAGING_SUFFIX = ".tmp"
+private val preparedStagingDirectories = mutableSetOf<File>()
+
 /** Publishes a complete file or throws before replacing the previous file. */
 internal fun File.writeSettingsFileAtomically(write: (OutputStream) -> Unit) {
-    val staged = File.createTempFile("settings-", ".tmp", requireNotNull(absoluteFile.parentFile))
+    val staged = File.createTempFile(STAGING_PREFIX, STAGING_SUFFIX, prepareSettingsStagingDirectory())
     try {
         FileOutputStream(staged).use { output ->
             write(output)
@@ -21,6 +26,27 @@ internal fun File.writeSettingsFileAtomically(write: (OutputStream) -> Unit) {
     } finally {
         staged.delete()
     }
+}
+
+private fun File.prepareSettingsStagingDirectory(): File {
+    val parent = requireNotNull(absoluteFile.parentFile).canonicalFile
+    val staging = File(parent, "settings-staging")
+    synchronized(preparedStagingDirectories) {
+        // All settings writers share the app process. Sweep before any writer can stage a file.
+        if (staging !in preparedStagingDirectories) {
+            if (!staging.mkdir() && !staging.isDirectory) {
+                throw IOException("Could not create settings staging directory: $staging")
+            }
+            // Older builds staged directly in the parent directory.
+            for (directory in listOf(staging, parent)) {
+                directory.listFiles { file ->
+                    file.isFile && file.name.startsWith(STAGING_PREFIX) && file.name.endsWith(STAGING_SUFFIX)
+                }?.forEach { it.delete() }
+            }
+            preparedStagingDirectories += staging
+        }
+    }
+    return staging
 }
 
 internal fun File.writeSettingsFileAtomically(text: String) =

@@ -11,6 +11,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.data.layout.LayoutMapping
 import rocks.pkb.plektra.data.layout.LayoutMappingRepository
 import rocks.pkb.plektra.data.layout.isRealMultiTap
 import rocks.pkb.plektra.data.mappings.KeyMappingLoader
@@ -413,9 +414,13 @@ class AlternateCharacterManager(
      * (auto-capitalized, one-shot Shift, Caps Lock), so Shift always toggles case.
      * Null when the key has no case to toggle.
      */
-    private fun resolveShiftLongPressText(keyCode: Int, typedText: String?): String? {
-        if (LayoutMappingRepository.isMapped(keyCode)) {
-            val mapping = LayoutMappingRepository.getMapping(keyCode) ?: return null
+    private fun resolveShiftLongPressText(
+        keyCode: Int,
+        typedText: String?,
+        layout: Map<Int, LayoutMapping>
+    ): String? {
+        val mapping = layout[keyCode]
+        if (mapping != null) {
             val tap = if (mapping.isRealMultiTap) {
                 mapping.taps.firstOrNull { typedText == it.lowercase || typedText == it.uppercase }
             } else {
@@ -436,113 +441,136 @@ class AlternateCharacterManager(
         return typedText.lowercase().takeIf { it != typedText } ?: upper
     }
 
+    private fun currentLongPressMode(): String =
+        context?.let { SettingsManager.getLongPressModifier(it) } ?: "alt"
+
+    /**
+     * The text a long press in [longPressMode] puts in place of [typedText], the text the press
+     * of [keyCode] typed; [wasShifted] tells whether Shift applied to that press. [layout] is the
+     * layout the key was typed with. Null when the key has no long-press text in that mode.
+     *
+     * Editors and the quick launcher, which has no editor, resolve long presses through this
+     * function so both give the same text.
+     */
+    fun resolveLongPressText(
+        keyCode: Int,
+        typedText: String?,
+        wasShifted: Boolean,
+        layout: Map<Int, LayoutMapping> = LayoutMappingRepository.getLayout(),
+        longPressMode: String = currentLongPressMode()
+    ): String? {
+        val text = when (longPressMode) {
+            "variations" -> {
+                if (typedText.isNullOrEmpty()) return null
+                val baseChar = typedText[0]
+                val lookupChar = if (wasShifted && baseChar.isLowerCase()) {
+                    baseChar.uppercaseChar()
+                } else if (!wasShifted && baseChar.isUpperCase()) {
+                    baseChar.lowercaseChar()
+                } else {
+                    baseChar
+                }
+                context?.let { ctx ->
+                    VariationRepository.loadVariations(
+                        assets = ctx.assets,
+                        context = ctx,
+                        activeLayoutName = activeLayoutNameProvider?.invoke()
+                    )[lookupChar]
+                }?.firstOrNull()
+            }
+
+            "sym", "sym_symbols", "sym_emoji" -> {
+                val page = context?.let(SettingsManager::resolveLongPressSymPage) ?: 1
+                if (page == 1) {
+                    if (wasShifted && symKeyMapUppercase.containsKey(keyCode)) {
+                        symKeyMapUppercase[keyCode]
+                    } else {
+                        symKeyMap[keyCode]
+                    }
+                } else {
+                    if (wasShifted && symKeyMap2Uppercase.containsKey(keyCode)) {
+                        symKeyMap2Uppercase[keyCode]
+                    } else {
+                        symKeyMap2[keyCode]
+                    }
+                }
+            }
+
+            // Long press with Shift toggles case: uppercase from the layout (always use JSON for
+            // mapped keys), or lowercase when the typed letter is already uppercase
+            // (auto-capitalized, one-shot Shift, Caps Lock).
+            "shift" -> if (layout.containsKey(keyCode)) {
+                resolveShiftLongPressText(keyCode, typedText, layout)
+            } else if (!typedText.isNullOrEmpty() && typedText[0].isLetter()) {
+                // Fallback for unmapped keys only: use Kotlin case conversion.
+                resolveShiftLongPressText(keyCode, typedText, layout) ?: typedText.uppercase()
+            } else {
+                null
+            }
+
+            // Long press with Alt: use existing Alt mapping (default).
+            else -> LayoutMappingRepository.applyAltMappings(altModifierMappings, layout)[keyCode]
+        }
+        return text?.takeIf { it.isNotEmpty() }
+    }
+
     private fun scheduleLongPress(
         keyCode: Int,
         inputConnection: InputConnection
     ) {
         reloadLongPressThreshold()
 
-        val longPressMode = context?.let {
-            SettingsManager.getLongPressModifier(it)
-        } ?: "alt"
+        val longPressMode = currentLongPressMode()
 
         val runnable = Runnable {
-            if (pressedKeys.containsKey(keyCode)) {
-                val insertedChar = insertedNormalChars[keyCode]
+            if (!pressedKeys.containsKey(keyCode)) return@Runnable
+            val insertedChar = insertedNormalChars[keyCode]
+            val layout = LayoutMappingRepository.getLayout()
+            val replacement = resolveLongPressText(
+                keyCode = keyCode,
+                typedText = insertedChar,
+                wasShifted = keyPressWasShifted[keyCode] ?: false,
+                layout = layout,
+                longPressMode = longPressMode
+            ) ?: return@Runnable
 
-                when (longPressMode) {
-                    "variations" -> {
-                        if (!insertedChar.isNullOrEmpty()) {
-                            val wasShifted = keyPressWasShifted[keyCode] ?: false
-                            val baseChar = insertedChar[0]
-                            val lookupChar = if (wasShifted && baseChar.isLowerCase()) {
-                                baseChar.uppercaseChar()
-                            } else if (!wasShifted && baseChar.isUpperCase()) {
-                                baseChar.lowercaseChar()
-                            } else {
-                                baseChar
-                            }
+            when (longPressMode) {
+                "variations" -> {
+                    val outcome = replaceInsertedText(
+                        keyCode = keyCode,
+                        inputConnection = inputConnection,
+                        insertedText = insertedChar,
+                        replacement = replacement,
+                        commitAtCursor = null
+                    )
+                    finishLongPress(keyCode, outcome, replacement, "Variations")
+                }
 
-                            val variations = context?.let { ctx ->
-                                VariationRepository.loadVariations(
-                                    assets = ctx.assets,
-                                    context = ctx,
-                                    activeLayoutName = activeLayoutNameProvider?.invoke()
-                                )[lookupChar]
-                            }
-                            if (!variations.isNullOrEmpty()) {
-                                val firstVariation = variations.first()
-                                val outcome = replaceInsertedText(
-                                    keyCode = keyCode,
-                                    inputConnection = inputConnection,
-                                    insertedText = insertedChar,
-                                    replacement = firstVariation,
-                                    commitAtCursor = null
-                                )
-                                finishLongPress(keyCode, outcome, firstVariation, "Variations")
-                            }
-                        }
+                "sym", "sym_symbols", "sym_emoji" -> {
+                    val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement) {
+                        commitSymbolAtCursor(replacement, inputConnection, "Sym")
                     }
+                    finishLongPress(keyCode, outcome, replacement, "Sym")
+                }
 
-                    "sym", "sym_symbols", "sym_emoji" -> {
-                        val page = context?.let(SettingsManager::resolveLongPressSymPage) ?: 1
-                        val wasShifted = keyPressWasShifted[keyCode] ?: false
-                        val symChar = if (page == 1) {
-                            if (wasShifted && symKeyMapUppercase.containsKey(keyCode)) {
-                                symKeyMapUppercase[keyCode]
-                            } else {
-                                symKeyMap[keyCode]
-                            }
-                        } else {
-                            if (wasShifted && symKeyMap2Uppercase.containsKey(keyCode)) {
-                                symKeyMap2Uppercase[keyCode]
-                            } else {
-                                symKeyMap2[keyCode]
-                            }
-                        }
-
-                        if (!symChar.isNullOrEmpty()) {
-                            val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, symChar) {
-                                commitSymbolAtCursor(symChar, inputConnection, "Sym")
-                            }
-                            finishLongPress(keyCode, outcome, symChar, "Sym")
-                        }
+                "shift" -> if (layout.containsKey(keyCode)) {
+                    val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement) {
+                        handleBoundaryTextBeforeCommit(replacement, inputConnection) ||
+                            inputConnection.commitText(replacement, 1)
                     }
-
-                    "shift" -> {
-                        // Long press with Shift toggles case: uppercase from the layout (always use
-                        // JSON for mapped keys), or lowercase when the typed letter is already
-                        // uppercase (auto-capitalized, one-shot Shift, Caps Lock).
-                        if (LayoutMappingRepository.isMapped(keyCode)) {
-                            val shiftChar = resolveShiftLongPressText(keyCode, insertedChar)
-                            if (shiftChar != null) {
-                                val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, shiftChar) {
-                                    handleBoundaryTextBeforeCommit(shiftChar, inputConnection) ||
-                                        inputConnection.commitText(shiftChar, 1)
-                                }
-                                finishLongPress(keyCode, outcome, shiftChar, "Shift")
-                            }
-                        } else if (insertedChar != null && insertedChar.isNotEmpty() && insertedChar[0].isLetter()) {
-                            // Fallback for unmapped keys only: use Kotlin case conversion.
-                            val shiftChar = resolveShiftLongPressText(keyCode, insertedChar) ?: insertedChar.uppercase()
-                            val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, shiftChar) {
-                                inputConnection.commitText(shiftChar, 1)
-                            }
-                            finishLongPress(keyCode, outcome, shiftChar, "Shift (fallback)")
-                        }
+                    finishLongPress(keyCode, outcome, replacement, "Shift")
+                } else {
+                    val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement) {
+                        inputConnection.commitText(replacement, 1)
                     }
+                    finishLongPress(keyCode, outcome, replacement, "Shift (fallback)")
+                }
 
-                    else -> {
-                        // Long press with Alt: use existing Alt mapping (default).
-                        val altChar = getAltModifierMappings()[keyCode]
-
-                        if (!altChar.isNullOrEmpty()) {
-                            val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, altChar) {
-                                commitSymbolAtCursor(altChar, inputConnection, "Alt")
-                            }
-                            finishLongPress(keyCode, outcome, altChar, "Alt")
-                        }
+                else -> {
+                    val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement) {
+                        commitSymbolAtCursor(replacement, inputConnection, "Alt")
                     }
+                    finishLongPress(keyCode, outcome, replacement, "Alt")
                 }
             }
         }

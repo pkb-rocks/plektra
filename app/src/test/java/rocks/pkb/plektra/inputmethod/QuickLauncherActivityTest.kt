@@ -1,6 +1,11 @@
 package rocks.pkb.plektra.inputmethod
 
+import android.os.Looper
 import android.view.KeyEvent
+import java.time.Duration
+import org.junit.Assert.assertNotNull
+import rocks.pkb.plektra.data.layout.LayoutMappingRepository
+import rocks.pkb.plektra.data.variation.VariationRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.robolectric.Shadows.shadowOf
@@ -167,5 +172,147 @@ class QuickLauncherActivityTest {
 
         assertNotEquals(0, toggleFlags and android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)
         assertNotEquals(0, openFlags and android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)
+    }
+
+    private fun keyDown(keyCode: Int, repeatCount: Int = 0, metaState: Int = 0) =
+        KeyEvent(1_000L, 1_000L + repeatCount * 50L, KeyEvent.ACTION_DOWN, keyCode, repeatCount, metaState)
+
+    private fun keyUp(keyCode: Int, metaState: Int = 0) =
+        KeyEvent(1_000L, 2_000L, KeyEvent.ACTION_UP, keyCode, 0, metaState)
+
+    private fun launcherWithLongPress(mode: String): QuickLauncherActivity {
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setLongPressModifier(context, mode)
+        SettingsManager.setLongPressThreshold(context, LONG_PRESS_THRESHOLD_MS)
+        return Robolectric.buildActivity(QuickLauncherActivity::class.java).setup().get()
+    }
+
+    private fun holdPastLongPressThreshold() {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LONG_PRESS_THRESHOLD_MS + 50L))
+    }
+
+    private fun firstVariation(base: Char): String {
+        val context = RuntimeEnvironment.getApplication()
+        val variation = VariationRepository.loadVariations(context.assets, context)[base]?.firstOrNull()
+        assertNotNull("no variation for $base", variation)
+        return variation!!
+    }
+
+    /** Holds [keyCode] past the threshold, with the key repeats a held key sends meanwhile. */
+    private fun QuickLauncherActivity.holdKey(keyCode: Int, metaState: Int = 0) {
+        assertTrue(onKeyDown(keyCode, keyDown(keyCode, metaState = metaState)))
+        holdPastLongPressThreshold()
+        for (repeat in 1..3) {
+            assertTrue(onKeyDown(keyCode, keyDown(keyCode, repeat, metaState)))
+        }
+        onKeyUp(keyCode, keyUp(keyCode, metaState))
+        holdPastLongPressThreshold()
+    }
+
+    @Test
+    fun longPressInVariationsModeTypesFirstVariationOnce() {
+        val activity = launcherWithLongPress("variations")
+        val expected = firstVariation('a')
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        assertEquals("a", activity.debugQueryText())
+        holdPastLongPressThreshold()
+        assertEquals(expected, activity.debugQueryText())
+        // Key repeats of the held key add nothing.
+        for (repeat in 1..3) {
+            assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A, repeat)))
+        }
+        activity.onKeyUp(KeyEvent.KEYCODE_A, keyUp(KeyEvent.KEYCODE_A))
+
+        assertEquals(expected, activity.debugQueryText())
+        assertEquals(expected.length, activity.debugQuerySelectionStart())
+        assertEquals(expected.length, activity.debugQuerySelectionEnd())
+    }
+
+    @Test
+    fun shortPressKeepsBaseCharacter() {
+        val activity = launcherWithLongPress("variations")
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        activity.onKeyUp(KeyEvent.KEYCODE_A, keyUp(KeyEvent.KEYCODE_A))
+        holdPastLongPressThreshold()
+
+        assertEquals("a", activity.debugQueryText())
+    }
+
+    @Test
+    fun longPressReplacesOnlyItsOwnCharacterInLongerQuery() {
+        val activity = launcherWithLongPress("variations")
+        val expected = "m" + firstVariation('a') + "n"
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_M, keyDown(KeyEvent.KEYCODE_M)))
+        activity.onKeyUp(KeyEvent.KEYCODE_M, keyUp(KeyEvent.KEYCODE_M))
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        // Rolled typing: the next key goes down before A comes up.
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_N, keyDown(KeyEvent.KEYCODE_N)))
+        activity.onKeyUp(KeyEvent.KEYCODE_N, keyUp(KeyEvent.KEYCODE_N))
+        holdPastLongPressThreshold()
+        activity.onKeyUp(KeyEvent.KEYCODE_A, keyUp(KeyEvent.KEYCODE_A))
+
+        assertEquals(expected, activity.debugQueryText())
+    }
+
+    @Test
+    fun shiftedLongPressInVariationsModeTypesUppercaseVariation() {
+        val activity = launcherWithLongPress("variations")
+
+        activity.holdKey(KeyEvent.KEYCODE_A, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+
+        assertEquals(firstVariation('A'), activity.debugQueryText())
+    }
+
+    @Test
+    fun longPressInShiftModeTogglesCase() {
+        val activity = launcherWithLongPress("shift")
+
+        activity.holdKey(KeyEvent.KEYCODE_A)
+        activity.holdKey(KeyEvent.KEYCODE_B, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+
+        assertEquals("Ab", activity.debugQueryText())
+    }
+
+    @Test
+    fun longPressInAltModeTypesTheEditorsAltCharacter() {
+        val context = RuntimeEnvironment.getApplication()
+        val previousLayout = LayoutMappingRepository.getLayout()
+        try {
+            // The editor's Alt text for Q, with the same active layout loaded as in the IME.
+            LayoutMappingRepository.loadLayout(context.assets, SettingsManager.getKeyboardLayout(context), context)
+            val editorAltText = AlternateCharacterManager(
+                assets = context.assets,
+                prefs = SettingsManager.getPreferences(context),
+                context = context
+            ).getAltModifierMappings()[KeyEvent.KEYCODE_Q]
+            assertNotNull(editorAltText)
+
+            val activity = launcherWithLongPress("alt")
+            activity.holdKey(KeyEvent.KEYCODE_Q)
+
+            assertEquals(editorAltText, activity.debugQueryText())
+        } finally {
+            LayoutMappingRepository.setLayout(previousLayout)
+        }
+    }
+
+    @Test
+    fun keyWithoutLongPressTextStillRepeats() {
+        val activity = launcherWithLongPress("variations")
+        val context = RuntimeEnvironment.getApplication()
+        assertNull(VariationRepository.loadVariations(context.assets, context)['q'])
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_Q, keyDown(KeyEvent.KEYCODE_Q)))
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_Q, keyDown(KeyEvent.KEYCODE_Q, 1)))
+        activity.onKeyUp(KeyEvent.KEYCODE_Q, keyUp(KeyEvent.KEYCODE_Q))
+
+        assertEquals("qq", activity.debugQueryText())
+    }
+
+    private companion object {
+        const val LONG_PRESS_THRESHOLD_MS = 300L
     }
 }

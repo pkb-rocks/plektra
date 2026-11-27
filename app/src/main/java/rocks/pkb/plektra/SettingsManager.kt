@@ -3966,7 +3966,11 @@ object SettingsManager {
     }
 
     /** Returns 1 for Emoji and 2 for Symbols. */
-    fun resolveLongPressSymPage(context: Context): Int = when (getLongPressModifier(context)) {
+    fun resolveLongPressSymPage(context: Context): Int =
+        resolveLongPressSymPage(context, getLongPressModifier(context))
+
+    /** The SYM page a long press in [longPressMode] reads. */
+    fun resolveLongPressSymPage(context: Context, longPressMode: String): Int = when (longPressMode) {
         "sym_emoji" -> 1
         "sym_symbols" -> 2
         else -> if (getSymPagesConfig(context).prefersEmojiLongPressLayer()) 1 else 2

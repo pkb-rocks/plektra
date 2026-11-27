@@ -126,9 +126,9 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
     private var animationDurationMs by mutableStateOf(120)
     private var loadingApps by mutableStateOf(false)
     private var launchedAutomatically = false
+    private var registryLoadsInFlight = 0
     private var keyboardLayout: Map<Int, LayoutMapping> = emptyMap()
     private var activeLayoutName: String? = null
-    private var activeLayout: Map<Int, LayoutMapping> = emptyMap()
     /**
      * Resolves long presses exactly as in an editor. The launcher has no editor, so the IME never
      * sees its keys as typing and the launcher runs the long press itself.
@@ -181,8 +181,8 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         staticTopHighlight = SettingsManager.getQuickLauncherStaticTopHighlight(this)
         staticTopHighlightColor = SettingsManager.getQuickLauncherStaticTopHighlightColor(this)
         animationDurationMs = SettingsManager.getQuickLauncherAnimationDurationMs(this)
-        activeLayout = loadActiveKeyboardLayout()
-        keyboardLayout = if (respectKeyboardLayout) activeLayout else emptyMap()
+        activeLayoutName = resolveActiveLayoutName()
+        keyboardLayout = if (respectKeyboardLayout) loadActiveKeyboardLayout() else emptyMap()
         commands = quickLauncherCommandsFromCachedApps()
         loadingApps = commands.isEmpty()
         refreshFilteredCommands()
@@ -233,6 +233,17 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_TOGGLE_REQUEST, false)) {
             requestAnimatedDismiss()
         }
+    }
+
+    override fun onPause() {
+        // Long presses must not fire, nor hold back or start an auto-start, behind another window.
+        invalidatePendingLongPresses()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) invalidatePendingLongPresses()
     }
 
     override fun onDestroy() {
@@ -325,6 +336,7 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
                     return true
                 }
                 if (query.isNotEmpty()) {
+                    onQueryRangeReplaced(query.length - 1, query.length, 0)
                     query = query.dropLast(1)
                     collapseQuerySelectionToEnd()
                     launchedAutomatically = false
@@ -366,20 +378,25 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
     }
 
     private class PendingLongPress(val typedText: String, val longPressText: String) {
-        /** Index in the query where [typedText] went in. */
-        var start: Int = 0
-        /** True until the long press fires or the key is released. */
+        /** Index in the query where [typedText] went in; negative until it is in. */
+        var start: Int = -1
+        /** True until the long press fires, is invalidated or its key comes up. */
         var awaiting: Boolean = true
         var runnable: Runnable? = null
     }
 
+    /**
+     * Resolves against the layout [resolveTypedText] typed with: none when the launcher ignores the
+     * keyboard layout. Variations keep the active layout's order either way, since that order
+     * follows the layout's language, not its key positions.
+     */
     private fun resolveLongPressText(keyCode: Int, event: KeyEvent?, typedText: String): String? {
         if (event == null || event.repeatCount > 0) return null
         return longPressResolver.resolveLongPressText(
             keyCode = keyCode,
             typedText = typedText,
             wasShifted = event.isShiftPressed,
-            layout = activeLayout
+            layout = keyboardLayout
         )?.takeIf { it != typedText }
     }
 
@@ -424,6 +441,37 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         pendingLongPresses.keys.toList().forEach(::cancelPendingLongPress)
     }
 
+    /**
+     * Stops [pending] from firing. The entry stays until its key comes up, so the key's repeats
+     * still add nothing.
+     */
+    private fun invalidateLongPress(pending: PendingLongPress) {
+        pending.runnable?.let(longPressHandler::removeCallbacks)
+        pending.runnable = null
+        pending.awaiting = false
+    }
+
+    private fun invalidatePendingLongPresses() {
+        pendingLongPresses.values.forEach(::invalidateLongPress)
+    }
+
+    /**
+     * Keeps pending long presses in step with an edit that replaced the query range [start, end)
+     * with [replacementLength] characters: one the edit touches no longer fires, later ones move.
+     */
+    private fun onQueryRangeReplaced(start: Int, end: Int, replacementLength: Int) {
+        val delta = replacementLength - (end - start)
+        pendingLongPresses.values.forEach { pending ->
+            if (pending.start < 0) return@forEach
+            val pendingEnd = pending.start + pending.typedText.length
+            when {
+                pendingEnd <= start -> Unit
+                pending.start >= end -> pending.start += delta
+                else -> invalidateLongPress(pending)
+            }
+        }
+    }
+
     internal fun debugQueryText(): String = query
 
     internal fun debugQuerySelectionStart(): Int = querySelectionStart
@@ -447,6 +495,7 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         val start = querySelectionStart.coerceIn(0, query.length)
         val end = querySelectionEnd.coerceIn(0, query.length)
         if (end > start) {
+            onQueryRangeReplaced(start, end, replacement.length)
             query = query.substring(0, start) + replacement + query.substring(end)
             querySelectionStart = start + replacement.length
             querySelectionEnd = querySelectionStart
@@ -509,7 +558,7 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
 
         cancelPendingLongPress(keyCode)?.let { pending ->
             // A short press ends here: auto-start, held back for the long press, may run now.
-            if (pending.awaiting) maybeAutoLaunch()
+            if (pending.awaiting && event?.isCanceled != true) maybeAutoLaunch()
         }
 
         if (keyCode == KeyEvent.KEYCODE_ENTER) {
@@ -613,6 +662,15 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
 
     internal fun debugIsClosing(): Boolean = closing
 
+    internal fun debugIsLoadingCommands(): Boolean = registryLoadsInFlight > 0
+
+    internal fun debugSetCommands(commands: List<CommandTarget>) {
+        this.commands = commands
+        loadingApps = false
+        launchedAutomatically = false
+        refreshFilteredCommands()
+    }
+
     private fun isDismissKey(keyCode: Int): Boolean {
         return keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE
     }
@@ -649,9 +707,14 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
     }
 
     private fun reloadCommandsFromRegistry() {
+        registryLoadsInFlight += 1
         lifecycleScope.launch {
-            val loadedCommands = withContext(Dispatchers.IO) {
-                CommandRegistry(this@QuickLauncherActivity).getCommands(CommandSurface.QuickLauncher)
+            val loadedCommands = try {
+                withContext(Dispatchers.IO) {
+                    CommandRegistry(this@QuickLauncherActivity).getCommands(CommandSurface.QuickLauncher)
+                }
+            } finally {
+                registryLoadsInFlight -= 1
             }
             commands = loadedCommands
             loadingApps = false
@@ -693,8 +756,8 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         }
     }
 
-    private fun loadActiveKeyboardLayout(): Map<Int, LayoutMapping> {
-        val layoutName = try {
+    private fun resolveActiveLayoutName(): String {
+        return try {
             val imm = getSystemService(InputMethodManager::class.java)
             AdditionalSubtypeUtils.resolveActiveLayout(
                 assets,
@@ -704,7 +767,10 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         } catch (error: Exception) {
             SettingsManager.getKeyboardLayout(this)
         }
-        activeLayoutName = layoutName
+    }
+
+    private fun loadActiveKeyboardLayout(): Map<Int, LayoutMapping> {
+        val layoutName = activeLayoutName ?: resolveActiveLayoutName()
         return JsonLayoutLoader.loadLayout(assets, layoutName, this).orEmpty()
     }
 

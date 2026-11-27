@@ -480,7 +480,7 @@ class AlternateCharacterManager(
             }
 
             "sym", "sym_symbols", "sym_emoji" -> {
-                val page = context?.let(SettingsManager::resolveLongPressSymPage) ?: 1
+                val page = context?.let { SettingsManager.resolveLongPressSymPage(it, longPressMode) } ?: 1
                 if (page == 1) {
                     if (wasShifted && symKeyMapUppercase.containsKey(keyCode)) {
                         symKeyMapUppercase[keyCode]

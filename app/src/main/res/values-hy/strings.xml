@@ -978,4 +978,13 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="keyboard_backlight_outcome_record_failed">Պահպանված ժամանակը հնարավոր չեղավ թարմացնել։</string>
     <string name="keyboard_backlight_outcome_write_failed">Սարքը չընդունեց փոփոխությունը։</string>
     <string name="keyboard_backlight_outcome_uncertain">Փոփոխությունը հնարավոր չեղավ հաստատել, և այն դեռ կարող է ուժի մեջ մտնել։ Նախորդ ժամանակը պահպանված է։ Հաջորդ փոփոխությունից առաջ վերագործարկեք հեռախոսը։</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Թարմացման հիշեցումներ</string>
+    <string name="update_reminder_description">Որքան հաճախ է Plektra-ն հիշեցնում նոր տարբերակի մասին, մինչև այն տեղադրվի։</string>
+    <string name="update_reminder_once">Մեկ անգամ՝ թողարկման պահին</string>
+    <string name="update_reminder_daily">Ամեն օր՝ մինչև տեղադրումը</string>
+    <string name="update_reminder_every_3_days">3 օրը մեկ՝ մինչև տեղադրումը</string>
+    <string name="update_reminder_weekly">Շաբաթը մեկ՝ մինչև տեղադրումը</string>
+    <string name="update_reminder_off">Անջատված</string>
 </resources>

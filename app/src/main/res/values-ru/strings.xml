@@ -980,4 +980,13 @@ Nav Mode использует физическое положение клави
     <string name="keyboard_backlight_outcome_record_failed">Не удалось обновить сохранённое время.</string>
     <string name="keyboard_backlight_outcome_write_failed">Устройство не приняло изменение.</string>
     <string name="keyboard_backlight_outcome_uncertain">Не удалось подтвердить изменение, и оно ещё может вступить в силу. Прежнее время сохранено. Перезапустите телефон перед следующим изменением.</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Напоминания об обновлениях</string>
+    <string name="update_reminder_description">Как часто Plektra напоминает о новой версии, пока она не установлена.</string>
+    <string name="update_reminder_once">Один раз при выходе</string>
+    <string name="update_reminder_daily">Ежедневно до установки</string>
+    <string name="update_reminder_every_3_days">Каждые 3 дня до установки</string>
+    <string name="update_reminder_weekly">Еженедельно до установки</string>
+    <string name="update_reminder_off">Выключены</string>
 </resources>

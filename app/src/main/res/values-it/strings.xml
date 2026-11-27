@@ -1157,4 +1157,13 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="keyboard_backlight_outcome_record_failed">Impossibile aggiornare il tempo salvato.</string>
     <string name="keyboard_backlight_outcome_write_failed">Il dispositivo non ha accettato la modifica.</string>
     <string name="keyboard_backlight_outcome_uncertain">Impossibile confermare la modifica, che potrebbe ancora avere effetto. Il tempo precedente resta salvato. Riavvia il telefono prima di un’altra modifica.</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Promemoria aggiornamenti</string>
+    <string name="update_reminder_description">Quanto spesso Plektra ti ricorda una nuova versione finché non è installata.</string>
+    <string name="update_reminder_once">Una volta alla pubblicazione</string>
+    <string name="update_reminder_daily">Ogni giorno finché non è installata</string>
+    <string name="update_reminder_every_3_days">Ogni 3 giorni finché non è installata</string>
+    <string name="update_reminder_weekly">Ogni settimana finché non è installata</string>
+    <string name="update_reminder_off">Disattivati</string>
 </resources>

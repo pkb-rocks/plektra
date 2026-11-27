@@ -980,4 +980,13 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="keyboard_backlight_outcome_record_failed">Nie udało się zaktualizować zapisanego czasu.</string>
     <string name="keyboard_backlight_outcome_write_failed">Urządzenie nie przyjęło zmiany.</string>
     <string name="keyboard_backlight_outcome_uncertain">Nie udało się potwierdzić zmiany i może ona jeszcze zadziałać. Poprzedni czas pozostaje zapisany. Uruchom telefon ponownie przed kolejną zmianą.</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Przypomnienia o aktualizacjach</string>
+    <string name="update_reminder_description">Jak często Plektra przypomina o nowej wersji, dopóki nie zostanie zainstalowana.</string>
+    <string name="update_reminder_once">Raz po wydaniu</string>
+    <string name="update_reminder_daily">Codziennie aż do instalacji</string>
+    <string name="update_reminder_every_3_days">Co 3 dni aż do instalacji</string>
+    <string name="update_reminder_weekly">Co tydzień aż do instalacji</string>
+    <string name="update_reminder_off">Wyłączone</string>
 </resources>

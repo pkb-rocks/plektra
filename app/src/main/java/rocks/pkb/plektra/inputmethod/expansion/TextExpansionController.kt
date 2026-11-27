@@ -5,6 +5,7 @@ import android.os.Handler
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.InputConnection
+import java.util.Locale
 import rocks.pkb.plektra.core.InputContextState
 
 class TextExpansionController(
@@ -20,7 +21,9 @@ class TextExpansionController(
     private val requestSurfaceUpdate: () -> Unit,
     private val onCommitted: (String) -> Unit,
     /** The clipboard's text for a snippet's {clipboard}; read only when a snippet asks for it. */
-    private val clipboardTextProvider: () -> String? = { primaryClipText(context) }
+    private val clipboardTextProvider: () -> String? = { SnippetPlaceholders.clipboardText(context) },
+    /** The locale a snippet's dates are written in; asked only when a snippet has placeholders. */
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) {
     companion object {
         private const val REFRESH_DELAY_MS = 24L
@@ -169,8 +172,11 @@ class TextExpansionController(
             clear()
             return
         }
-        val replacement = if (match.provider == ExpansionProvider.SNIPPET) {
-            SnippetPlaceholders.fill(match.replacement, clipboard = clipboardTextProvider)
+        val replacement = if (
+            match.provider == ExpansionProvider.SNIPPET &&
+            SnippetPlaceholders.hasPlaceholders(match.replacement)
+        ) {
+            SnippetPlaceholders.fill(match.replacement, locale = localeProvider(), clipboard = clipboardTextProvider)
         } else {
             match.replacement
         }
@@ -243,9 +249,3 @@ class TextExpansionController(
         return true
     }
 }
-
-/** The text of the clipboard's first item, or null when it is empty or can't be read. */
-private fun primaryClipText(context: Context): String? = runCatching {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-    clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-}.getOrNull()

@@ -54,6 +54,18 @@ class SnippetPlaceholdersTest {
     }
 
     @Test
+    fun datesFollowTheInputLanguageAndKeepTheDevicesRegionalFormat() {
+        // Typing German on an English device: German dates
+        assertEquals(Locale.forLanguageTag("de-DE"), SnippetPlaceholders.dateLocale("de_DE", Locale.US))
+        // Same language as the device: its own region (en-GB writes 4 Mar 2026, not Mar 4)
+        assertEquals(Locale.UK, SnippetPlaceholders.dateLocale("en_US", Locale.UK))
+        assertEquals(Locale.forLanguageTag("de-AT"), SnippetPlaceholders.dateLocale("de-DE", Locale.forLanguageTag("de-AT")))
+        // No language to go by (a private-use layout tag, none at all): the device's
+        assertEquals(Locale.UK, SnippetPlaceholders.dateLocale("x-plektra", Locale.UK))
+        assertEquals(Locale.UK, SnippetPlaceholders.dateLocale(null, Locale.UK))
+    }
+
+    @Test
     fun otherBracesStayAsWritten() {
         val text = "{name}, {} and {DATE}"
         assertFalse(SnippetPlaceholders.hasPlaceholders(text))

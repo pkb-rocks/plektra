@@ -1,17 +1,32 @@
 package rocks.pkb.plektra.inputmethod.expansion
 
+import android.app.KeyguardManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.res.AssetFileDescriptor
+import android.database.Cursor
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
+import android.os.PersistableBundle
 import android.os.Looper
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.core.InputContextState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import java.util.Locale
 import org.robolectric.annotation.Config
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
@@ -277,6 +292,122 @@ class TextExpansionControllerTest {
         assertTrue(controller.handleKeyDown(KeyEvent.KEYCODE_SPACE))
         verify(inputConnection).commitText("{clipboard} ", 1)
     }
+
+    @Test
+    fun snippetDatesAreWrittenInTheProvidedLocaleAskedOnlyForPlaceholders() {
+        val inputConnection = mock(InputConnection::class.java)
+        `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0)).thenReturn("!d")
+        var asked = 0
+        var committed: String? = null
+        val controller = TextExpansionController(
+            context = RuntimeEnvironment.getApplication(),
+            handler = Handler(Looper.getMainLooper()),
+            inputConnectionProvider = { inputConnection },
+            inputContextProvider = { editableState },
+            anchorProvider = { null },
+            configsProvider = { listOf(prefixConfig(SnippetExpansionSource { mapOf("d" to "{day}", "s" to "Regards") })) },
+            showSuggestionBar = { _, _ -> },
+            clearSuggestionBar = {},
+            requestSurfaceUpdate = {},
+            onCommitted = { committed = it },
+            localeProvider = { asked++; Locale.GERMANY }
+        )
+        assertTrue(controller.handleKeyDown(KeyEvent.KEYCODE_SPACE))
+        val today = java.text.SimpleDateFormat("EEEE", Locale.GERMANY).format(java.util.Date())
+        assertEquals("$today ", committed)
+        assertEquals(1, asked)
+
+        `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0)).thenReturn("!s")
+        assertTrue(controller.handleKeyDown(KeyEvent.KEYCODE_SPACE))
+        assertEquals("Regards ", committed)
+        assertEquals("a snippet without placeholders asks for no locale", 1, asked)
+    }
+
+    @Test
+    fun snippetClipboardIsTheCopiedText() {
+        assertEquals("[copied] ", expandWithSystemClipboard(ClipData.newPlainText("text", "copied")))
+    }
+
+    @Test
+    fun snippetClipboardLeavesOutCopiesMarkedSensitive() {
+        val clip = ClipData.newPlainText("password", "hunter2").apply {
+            description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        }
+        assertEquals("[] ", expandWithSystemClipboard(clip))
+    }
+
+    @Test
+    fun snippetClipboardNeverResolvesACopiedFile() {
+        // Resolving a content URI would read another app's provider on the typing path
+        RecordingProvider.opened = false
+        Robolectric.buildContentProvider(RecordingProvider::class.java).create(RecordingProvider.AUTHORITY)
+        val copiedFile = Uri.parse("content://${RecordingProvider.AUTHORITY}/notes/1")
+        assertEquals("[] ", expandWithSystemClipboard(ClipData.newRawUri("file", copiedFile)))
+        assertFalse("the copied file was opened", RecordingProvider.opened)
+    }
+
+    class RecordingProvider : ContentProvider() {
+        companion object {
+            const val AUTHORITY = "rocks.pkb.plektra.test.copied"
+            @Volatile var opened = false
+        }
+
+        override fun openTypedAssetFile(uri: Uri, mimeTypeFilter: String, opts: Bundle?): AssetFileDescriptor? {
+            opened = true
+            return null
+        }
+
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+        override fun getType(uri: Uri): String = "text/plain"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+    }
+
+    @Test
+    fun snippetClipboardStaysEmptyWhileTheDeviceIsLocked() {
+        val keyguard = RuntimeEnvironment.getApplication().getSystemService(KeyguardManager::class.java)
+        shadowOf(keyguard).setIsDeviceLocked(true)
+        assertEquals("[] ", expandWithSystemClipboard(ClipData.newPlainText("text", "copied")))
+    }
+
+    /** "!clip" expanded to "[{clipboard}]" with [clip] on the system clipboard, as the keyboard reads it. */
+    private fun expandWithSystemClipboard(clip: ClipData): String? {
+        val app = RuntimeEnvironment.getApplication()
+        (app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+        val inputConnection = mock(InputConnection::class.java)
+        `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0)).thenReturn("!clip")
+        var committed: String? = null
+        val controller = TextExpansionController(
+            context = app,
+            handler = Handler(Looper.getMainLooper()),
+            inputConnectionProvider = { inputConnection },
+            inputContextProvider = { editableState },
+            anchorProvider = { null },
+            configsProvider = { listOf(prefixConfig(SnippetExpansionSource { mapOf("clip" to "[{clipboard}]") })) },
+            showSuggestionBar = { _, _ -> },
+            clearSuggestionBar = {},
+            requestSurfaceUpdate = {},
+            onCommitted = { committed = it }
+        )
+        assertTrue(controller.handleKeyDown(KeyEvent.KEYCODE_SPACE))
+        return committed
+    }
+
+    private fun prefixConfig(source: ExpansionSource) = ExpansionRuntimeConfig(
+        source = source,
+        triggerKind = ExpansionTriggerKind.PREFIX,
+        enabled = true,
+        prefix = '!',
+        presentation = ExpansionPresentation.OFF,
+        activationPolicy = ExpansionActivationPolicy(
+            exactOnSpace = true,
+            acceptPrefixWithSpace = false,
+            acceptWithTab = true,
+            acceptWithEnter = false
+        )
+    )
 
     private fun prefixController(
         inputConnection: InputConnection,

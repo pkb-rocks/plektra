@@ -2054,8 +2054,8 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="typing_training_share_all">Alle teilen (%1$d neu)</string>
     <string name="typing_training_share_not_configured">In diesem Build ist kein Upload-Server eingerichtet.</string>
     <string name="typing_training_share_progress">Teile %1$d von %2$d …</string>
-    <string name="typing_training_share_done">%1$d Sitzungen geteilt.</string>
-    <string name="typing_training_share_failed">%1$d Sitzungen konnten nicht geteilt werden. Versuche es später erneut.</string>
+    <string name="typing_training_share_done">Geteilte Sitzungen: %1$d.</string>
+    <string name="typing_training_share_failed">Sitzungen, die nicht geteilt werden konnten: %1$d. Versuche es später erneut.</string>
     <string name="typing_training_share_consent_title">Tippsitzungen teilen?</string>
     <string name="typing_training_share_consent_text">Deine gespeicherten Sitzungen gehen an den Plektra-Maintainer, um Tastenerkennung und Korrektur zu verbessern. Sie enthalten die Übungstexte, deine Eingabe, jede Berührung der Bildschirmtastatur und jeden Tastendruck einer Hardware-Tastatur mit Zeitpunkt und Position sowie Diagnosedaten zu Verzögerungen. Dazu kommt der technische Kontext: Gerät und Android-Build, App-Version, Display und Faltzustand, Tastaturlayout und -geometrie, angeschlossene Eingabegeräte und deine Plektra-Einstellungen ohne Zugangsdaten und persönliche Inhalte wie Textbausteine, dein Wörterbuch oder App-Verknüpfungen. Anderer Text, den du tippst, ist nicht enthalten.\n\nJede Sitzung wird auf diesem Gerät so verschlüsselt, dass nur der Maintainer sie lesen kann. Der Server speichert nur verschlüsselte Daten und keine IP-Adressen; sein Quellcode ist frei verfügbar (AGPL): github.com/pkb-rocks/plektra-datadrop. Bereits geteilte Sitzungen werden erkannt und nicht erneut gesendet.</string>
     <string name="typing_training_reminder_setting_title">An Tipptraining erinnern</string>
@@ -2085,7 +2085,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="software_keyboard_key_correction_title">Tastenkorrektur</string>
     <string name="software_keyboard_key_correction_description">Wählt zwischen zwei Tasten den Buchstaben, der zu deinem Tippmuster und zum bisherigen Wort passt. Klare Treffer bleiben, wie getippt. Unabhängig von der Autokorrektur; kalibrieren im Tipptraining.</string>
     <string name="typing_training_calibration_run">Aus Sitzungen kalibrieren</string>
-    <string name="typing_training_calibration_done">%1$d Profile aus %2$d Tipps kalibriert.</string>
+    <string name="typing_training_calibration_done">Kalibrierte Profile: %1$d (aus %2$d Berührungen).</string>
     <string name="typing_training_content_unavailable">Dieser Übungstext ist in diesem Build nicht verfügbar.</string>
     <string name="key_correction_calibration_title">Tastenkorrektur kalibrieren</string>
     <string name="key_correction_calibration_summary">Touchmodelle pro Bildschirmgröße und Layout aus deinen Tipptraining-Sitzungen</string>
@@ -2094,11 +2094,11 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="key_correction_reset">Kalibrierung zurücksetzen</string>
     <string name="key_correction_reset_done">Kalibrierung entfernt.</string>
     <string name="key_correction_no_profiles">Noch keine Kalibrierung. Ohne sie nutzt die Tastenkorrektur Standardstreuungen und den Wortkontext.</string>
-    <string name="key_correction_calibration_explanation">Die Kalibrierung misst pro Taste, wie weit deine Tipps neben ihrer Mitte landen, getrennt nach Bildschirmgröße (zu- oder aufgeklappt), Ausrichtung und Layout. Die Tipptraining-Sitzungen bleiben unverändert, kalibrieren lässt sich jederzeit neu. Versätze werden nur genutzt, wenn das Nachspielen deiner eigenen Sitzungen zeigt, dass sie Fehler verringern.</string>
-    <string name="key_correction_profile_summary">%1$d Sitzungen · %2$d Tipps · Streuung %3$.1f × %4$.1f mm</string>
-    <string name="key_correction_offsets_enabled">Tastenversätze aktiv: Sie verringern Fehler auf zurückgehaltenen Sitzungen.</string>
-    <string name="key_correction_offsets_disabled">Tastenversätze aus: Sie haben auf zurückgehaltenen Sitzungen keine Fehler eingespart.</string>
+    <string name="key_correction_calibration_explanation">Die Kalibrierung misst pro Taste, wie weit deine Berührungen von ihrer Mitte abweichen, getrennt nach Bildschirmgröße (zu- oder aufgeklappt), Ausrichtung und Layout. Die Tipptraining-Sitzungen bleiben unverändert, kalibrieren lässt sich jederzeit neu. Versätze werden nur genutzt, wenn das Nachspielen deiner eigenen Sitzungen zeigt, dass sie Fehler verringern.</string>
+    <string name="key_correction_profile_summary">Sitzungen: %1$d · Berührungen: %2$d · Streuung %3$.1f × %4$.1f mm</string>
+    <string name="key_correction_offsets_enabled">Tastenversätze aktiv: Sie verringern Fehler auf Sitzungen, die für die Prüfung zurückgehalten wurden.</string>
+    <string name="key_correction_offsets_disabled">Tastenversätze aus: Sie haben auf Sitzungen, die für die Prüfung zurückgehalten wurden, keine Fehler eingespart.</string>
     <string name="key_correction_offsets_unvalidated">Tastenversätze aus: Für die Prüfung braucht es mindestens zwei Sitzungen.</string>
-    <string name="key_correction_validation">Prüfung auf %1$d Tipps: Hit-Test %2$.1f %% · ohne Versatz %3$.1f %% · mit Versatz %4$.1f %% falsch</string>
-    <string name="key_correction_offset_row">%1$s: %2$+.1f mm horizontal, %3$+.1f mm vertikal (%4$d Tipps)</string>
+    <string name="key_correction_validation">Prüfung (Berührungen: %1$d): nur Tastenfläche %2$.1f %% · ohne Versatz %3$.1f %% · mit Versatz %4$.1f %% falsch</string>
+    <string name="key_correction_offset_row">%1$s: %2$+.1f mm horizontal, %3$+.1f mm vertikal (Berührungen: %4$d)</string>
 </resources>

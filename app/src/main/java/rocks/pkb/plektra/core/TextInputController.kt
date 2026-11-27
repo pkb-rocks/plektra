@@ -74,7 +74,9 @@ class TextInputController(
         // Only after something typed: not at the start of the field or a line, and not after
         // other punctuation ("Hello, " never becomes "Hello,. ")
         val beforeSpaces = textBeforeCursor.trimEnd(' ').lastOrNull()
-        if (beforeSpaces == null || beforeSpaces.isWhitespace() || beforeSpaces in NO_FULL_STOP_AFTER) {
+        if (beforeSpaces == null || beforeSpaces.isWhitespace() ||
+            Punctuation.isOpeningPunctuation(beforeSpaces) || beforeSpaces in NO_FULL_STOP_AFTER
+        ) {
             lastSpacePressTime = currentTime
             return false
         }
@@ -326,4 +328,4 @@ class TextInputController(
 }
 
 /** Characters after which a double space adds no full stop: they continue the sentence. */
-private const val NO_FULL_STOP_AFTER = ",;:-–—([{/\\"
+private const val NO_FULL_STOP_AFTER = ",;:，、；：-–—/\\"

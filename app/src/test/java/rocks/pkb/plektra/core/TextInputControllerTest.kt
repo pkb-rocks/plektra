@@ -90,6 +90,30 @@ class TextInputControllerTest {
     }
 
     @Test
+    fun doubleSpaceToPeriod_keepsSpacesAfterOpeningQuotes() {
+        SettingsManager.setDoubleSpaceToPeriod(context, true)
+        for (quote in listOf('„', '“', '«', '‹', '»', '›', '「')) {
+            val before = "Quote $quote"
+            val inputConnection = FakeInputConnection(context, before)
+
+            assertFalse(before, typeTwoSpaces(inputConnection))
+            assertEquals(before + "  ", inputConnection.text)
+        }
+    }
+
+    @Test
+    fun doubleSpaceToPeriod_keepsSpacesAfterContinuingCjkPunctuation() {
+        SettingsManager.setDoubleSpaceToPeriod(context, true)
+        for (punctuation in listOf('，', '、', '；', '：')) {
+            val before = "你好$punctuation"
+            val inputConnection = FakeInputConnection(context, before)
+
+            assertFalse(before, typeTwoSpaces(inputConnection))
+            assertEquals(before + "  ", inputConnection.text)
+        }
+    }
+
+    @Test
     fun doubleSpaceToPeriod_stillEndsTheSentenceAfterAWordOrClosingBracket() {
         SettingsManager.setDoubleSpaceToPeriod(context, true)
         for (before in listOf("hello", "(see above)", "42")) {

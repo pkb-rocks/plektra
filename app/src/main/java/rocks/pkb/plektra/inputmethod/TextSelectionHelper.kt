@@ -287,7 +287,7 @@ object TextSelectionHelper {
                     
                     if (newPos >= 0) {
                         // Move cursor without creating selection (same start and end)
-                        inputConnection.setSelection(newPos, newPos)
+                        if (!inputConnection.setSelection(newPos, newPos)) return false
                         clearSelectionAnchor()
                         Log.d(TAG, "moveCursorLeft: cursor moved from $currentPos to $newPos")
                         return true
@@ -304,25 +304,20 @@ object TextSelectionHelper {
                 return false
             }
             
-            // If there's a selection, collapse it to the start position first
-            val currentPos = if (selectionStart != selectionEnd) {
-                selectionStart // Collapse selection to start
+            val newPos = if (selectionStart != selectionEnd) {
+                extractedText.firstSelectionEdge
             } else {
-                selectionStart // Already at cursor position
+                if (selectionStart <= 0) {
+                    Log.d(TAG, "moveCursorLeft: cursor already at start of text")
+                    return false
+                }
+                selectionStart - 1
             }
-            
-            // Can't move left if already at start
-            if (currentPos <= 0) {
-                Log.d(TAG, "moveCursorLeft: cursor already at start of text")
-                return false
-            }
-            
-            val newPos = currentPos - 1
             
             // Move cursor without creating selection (same start and end)
-            inputConnection.setSelection(newPos, newPos)
+            if (!inputConnection.setSelection(newPos, newPos)) return false
             clearSelectionAnchor()
-            Log.d(TAG, "moveCursorLeft: cursor moved from $currentPos to $newPos")
+            Log.d(TAG, "moveCursorLeft: cursor moved from $selectionStart to $newPos")
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Error in moveCursorLeft", e)
@@ -351,7 +346,7 @@ object TextSelectionHelper {
                     val newPos = currentPos + 1
                     
                     // Move cursor without creating selection (same start and end)
-                    inputConnection.setSelection(newPos, newPos)
+                    if (!inputConnection.setSelection(newPos, newPos)) return false
                     clearSelectionAnchor()
                     Log.d(TAG, "moveCursorRight: cursor moved from $currentPos to $newPos")
                     return true
@@ -367,12 +362,15 @@ object TextSelectionHelper {
                 return false
             }
             
-            val currentPos = extractedText.lastSelectionEdge
-            if (!extractedText.hasCharacterAfter(inputConnection, currentPos)) return false
-            val newPos = currentPos + 1
+            val newPos = if (selectionStart != selectionEnd) {
+                extractedText.lastSelectionEdge
+            } else {
+                if (!extractedText.hasCharacterAfter(inputConnection, selectionEnd)) return false
+                selectionEnd + 1
+            }
             if (!inputConnection.setSelection(newPos, newPos)) return false
             clearSelectionAnchor()
-            Log.d(TAG, "moveCursorRight: cursor moved from $currentPos to $newPos")
+            Log.d(TAG, "moveCursorRight: cursor moved from $selectionEnd to $newPos")
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Error in moveCursorRight", e)

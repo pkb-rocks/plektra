@@ -1146,15 +1146,26 @@ class SuggestionController(
     }
 
     /**
-     * Clears the pending add-word candidate if the cursor is no longer on that word.
-     * Keeps the candidate only while the cursor remains on the originating token.
+     * Synchronizes the pending add-word candidate with the word at the cursor so rapid typing
+     * through debounced cursor updates keeps the current word without a blank gap, while
+     * clearing the candidate whenever the cursor leaves any word or suggestions are disabled.
      */
     fun clearPendingAddWordIfCursorOutside(inputConnection: InputConnection?) {
         val pending = pendingAddUserWord ?: return
-        val currentWord = extractWordAtCursor(inputConnection)
-        if (currentWord == null || !currentWord.equals(pending, ignoreCase = true)) {
+        if (!isEnabled() || !settingsProvider().suggestionsEnabled) {
+            cancelPendingWordSuggestions()
             pendingAddUserWord = null
+            return
         }
+        val currentWord = extractWordAtCursor(inputConnection)
+        if (currentWord == null) {
+            cancelPendingWordSuggestions()
+            pendingAddUserWord = null
+            return
+        }
+        if (currentWord == pending) return
+        cancelPendingWordSuggestions()
+        pendingAddUserWord = addWordCandidateFor(currentWord)
     }
 
     private fun extractWordAtCursor(

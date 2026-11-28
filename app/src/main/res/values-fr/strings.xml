@@ -1155,6 +1155,10 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="screen_trackpad_hint_enabled_title">Afficher l\'indication à l\'écran</string>
     <string name="screen_trackpad_hint_enabled_description">Petite pastille en haut de l\'écran tant que le trackpad est actif</string>
     <string name="screen_trackpad_hint_cursor">✥ Curseur</string>
+    <string name="trackpad_exclusive_dialog_title">Une seule fonction trackpad à la fois</string>
+    <string name="trackpad_exclusive_screen_trackpad_message">Activer « Trackpad d\'écran » désactive « Suggestions de Gestes Trackpad ». Les deux fonctions transforment les touchers en mouvements du curseur et ne peuvent donc pas être activées en même temps. Continuer ?</string>
+    <string name="trackpad_exclusive_trackpad_gestures_message">Activer « Suggestions de Gestes Trackpad » désactive « Trackpad d\'écran ». Les deux fonctions transforment les touchers en mouvements du curseur et ne peuvent donc pas être activées en même temps. Continuer ?</string>
+    <string name="trackpad_exclusive_continue">Continuer</string>
     <string name="screen_trackpad_hint_select">⇧ Sélection</string>
     <string name="screen_trackpad_hint_sticky">✥ Curseur · toucher pour quitter</string>
     <string name="kw_screen_trackpad">trackpad, curseur, glisser, écran tactile, barre d\'espace, maintenir, flèches, sélectionner, swipe</string>

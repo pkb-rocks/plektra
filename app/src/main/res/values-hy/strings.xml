@@ -256,6 +256,8 @@
     <string name="static_variation_base_layer_description">Ակտիվացնում է նախադրված նշանները վերևի հիմնական տողի համար։ Shift և Alt շերտերը մնում են առանձին հասանելի։</string>
     <string name="static_variation_layer_sticky_title">Ֆիքսվող շերտ</string>
     <string name="static_variation_layer_sticky_description">Եթե Shift/Alt շերտը ֆիքսված է կրկնահպումով, այն մնում է ակտիվ այդ շերտից նշան ընտրելուց հետո։</string>
+    <string name="variation_email_shortcuts_title">Էլ․ փոստի դյուրանցումներ տարբերակների գոտում</string>
+    <string name="variation_email_shortcuts_description">Էլ․ փոստի դաշտերում ցուցադրել արագ տիրույթներ և @՝ ստատիկ տարբերակների նշանների փոխարեն։</string>
     <string name="sym_tab_emoji">Էմոջի</string>
     <string name="sym_tab_characters">Նշաններ</string>
     <string name="titan2_layout_title">Titan 2 դասավորության հավասարեցում</string>

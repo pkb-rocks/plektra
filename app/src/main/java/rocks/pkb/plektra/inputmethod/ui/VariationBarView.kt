@@ -412,7 +412,7 @@ class VariationBarView(
     }
 
     fun resolveStaticVariations(snapshot: StatusBarController.StatusSnapshot): List<String> {
-        return if (snapshot.isEmailField) {
+        return if (snapshot.isEmailField && SettingsManager.isEmailVariationsEnabled(context)) {
                     if (emailVariations.isEmpty()) {
                         emailVariations = VariationRepository.loadEmailVariations(context.assets, context)
                     }

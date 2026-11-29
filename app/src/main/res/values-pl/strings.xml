@@ -247,6 +247,8 @@
     <string name="static_variation_base_layer_description">Wlacza domyslne symbole dla gornego rzedu bazowego. Warstwy Shift i Alt pozostaja dostepne niezaleznie.</string>
     <string name="static_variation_layer_sticky_title">Warstwa zatrzaskiwana</string>
     <string name="static_variation_layer_sticky_description">Gdy warstwa Shift/Alt jest zablokowana podwojnym nacisnieciem, pozostaje aktywna po wybraniu symbolu z tej warstwy.</string>
+    <string name="variation_email_shortcuts_title">Skróty e-mail na pasku wariantów</string>
+    <string name="variation_email_shortcuts_description">Wyświetlaj szybkie domeny e-mail i @ w polach e-mail zamiast znaków statycznych wariantów.</string>
     <string name="sym_tab_emoji">Emoji</string>
     <string name="sym_tab_characters">Znaki</string>
     <string name="titan2_layout_title">Wyrównanie układu Titan 2</string>

@@ -156,6 +156,9 @@ fun VariationCustomizationScreen(
     var staticVariationLayerSticky by remember {
         mutableStateOf(SettingsManager.isStaticVariationBarLayerStickyEnabled(context))
     }
+    var emailVariationsEnabled by remember {
+        mutableStateOf(SettingsManager.isEmailVariationsEnabled(context))
+    }
     var showGlobalOverrideMenu by remember { mutableStateOf(false) }
     
     Scaffold(
@@ -294,6 +297,19 @@ fun VariationCustomizationScreen(
                 onCheckedChange = { enabled ->
                     staticVariationLayerSticky = enabled
                     SettingsManager.setStaticVariationBarLayerStickyEnabled(context, enabled)
+                }
+            )
+
+            // Email shortcuts in variation bar toggle
+            SettingsToggleRow(
+                title = stringResource(R.string.variation_email_shortcuts_title),
+                description = stringResource(R.string.variation_email_shortcuts_description),
+                icon = Icons.Filled.TextFields,
+                checked = emailVariationsEnabled,
+                linkId = "variations.email_shortcuts",
+                onCheckedChange = { enabled ->
+                    emailVariationsEnabled = enabled
+                    SettingsManager.setEmailVariationsEnabled(context, enabled)
                 }
             )
             

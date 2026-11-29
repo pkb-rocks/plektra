@@ -441,7 +441,8 @@ class ClipboardHistoryTest {
         assertEquals(ClipboardHistoryManager.Status.READY, manager.uiState().status)
         assertEquals(listOf("stored"), texts(manager))
         assertEquals(listOf("stored"), store.rows().map { it.text })
-        assertTrue(visibleTexts(view).contains("stored"))
+        // The list diffs on a background thread once one has been shown: wait for it to land
+        layoutUntil(view, "the stored clip") { visibleTexts(view).contains("stored") }
     }
 
     @Test

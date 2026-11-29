@@ -1821,4 +1821,7 @@ QWERTZ σε φυσικό QWERTY
     <string name="keyboard_backlight_outcome_record_failed">Δεν ήταν δυνατή η ενημέρωση του αποθηκευμένου χρόνου.</string>
     <string name="keyboard_backlight_outcome_write_failed">Η συσκευή δεν δέχτηκε την αλλαγή.</string>
     <string name="keyboard_backlight_outcome_uncertain">Δεν ήταν δυνατή η επιβεβαίωση της αλλαγής, η οποία μπορεί ακόμη να εφαρμοστεί. Ο προηγούμενος χρόνος παραμένει αποθηκευμένος. Επανεκκινήστε το τηλέφωνο πριν από άλλη αλλαγή.</string>
+    <string name="hardware_keyboard_typing_timing_title">Χρονισμός πλήκτρων</string>
+    <string name="multi_tap_timeout_title">Χρονικό όριο πολλαπλού πατήματος</string>
+    <string name="multi_tap_timeout_description">Χρονικό παράθυρο σε χιλιοστά του δευτερολέπτου για εναλλαγή χαρακτήρων πολλαπλού πατήματος σε φυσικό πλήκτρο</string>
 </resources>

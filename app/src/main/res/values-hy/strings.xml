@@ -978,4 +978,7 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="keyboard_backlight_outcome_record_failed">Պահպանված ժամանակը հնարավոր չեղավ թարմացնել։</string>
     <string name="keyboard_backlight_outcome_write_failed">Սարքը չընդունեց փոփոխությունը։</string>
     <string name="keyboard_backlight_outcome_uncertain">Փոփոխությունը հնարավոր չեղավ հաստատել, և այն դեռ կարող է ուժի մեջ մտնել։ Նախորդ ժամանակը պահպանված է։ Հաջորդ փոփոխությունից առաջ վերագործարկեք հեռախոսը։</string>
+    <string name="hardware_keyboard_typing_timing_title">Ստեղների ժամանակաչափում</string>
+    <string name="multi_tap_timeout_title">Բազմակի սեղմման սպասման ժամանակ</string>
+    <string name="multi_tap_timeout_description">Ժամանակային միջակայք միլիվայրկյաններով՝ ֆիզիկական ստեղնի կրկնակի սեղմումներով նիշերը փոխելու համար</string>
 </resources>

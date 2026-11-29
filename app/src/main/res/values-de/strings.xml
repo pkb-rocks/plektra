@@ -2015,4 +2015,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="app_appearance_settings_fullscreen_description">Blendet in den Einstellungen und Notizen die Statusleiste aus. Seitentitel und Aktionen nutzen die oberste Zeile. Vom oberen Rand nach unten wischen zeigt die Statusleiste kurz an.</string>
     <string name="kw_app_appearance_settings_fullscreen">Vollbild, Statusleiste, ausblenden, immersiv, Kopfzeile, oberste Zeile, Notch, Kameraaussparung</string>
     <string name="settings_search_close">Suche schließen</string>
+    <string name="hardware_keyboard_typing_timing_title">Tasten-Timing</string>
+    <string name="multi_tap_timeout_title">Multi-Tap-Zeitlimit</string>
+    <string name="multi_tap_timeout_description">Zeitfenster in Millisekunden, in dem wiederholtes Drücken einer physischen Taste Multi-Tap-Zeichen durchschaltet</string>
 </resources>

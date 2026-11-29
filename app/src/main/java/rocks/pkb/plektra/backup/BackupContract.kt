@@ -212,6 +212,7 @@ internal object BackupPreferenceContract {
         prefName = "plektra_prefs",
         fixedKeys = mapOf(
             "long_press_threshold" to PreferenceValueType.LONG,
+            "multi_tap_timeout_ms" to PreferenceValueType.LONG,
             "auto_capitalize_first_letter" to PreferenceValueType.BOOLEAN,
             "auto_capitalize_respect_manual_shift_off" to PreferenceValueType.BOOLEAN,
             "auto_capitalize_restricted_fields" to PreferenceValueType.BOOLEAN,

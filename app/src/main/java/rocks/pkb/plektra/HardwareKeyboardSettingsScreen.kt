@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import rocks.pkb.plektra.backlight.KeyboardBacklightFeature
 import rocks.pkb.plektra.inputmethod.DeviceSpecific
+import kotlin.math.roundToInt
 
 private val hardwareKeyboardProfiles = listOf(
     "auto" to R.string.keyboard_profile_option_auto,
@@ -111,6 +114,19 @@ private fun HardwareKeyboardListScreen(
     }
     var titan2LayoutEnabled by remember {
         mutableStateOf(SettingsManager.isTitan2LayoutEnabled(context))
+    }
+    var multiTapTimeoutMs by remember {
+        mutableStateOf(SettingsManager.getMultiTapTimeoutMs(context))
+    }
+    DisposableEffect(context) {
+        val prefs = SettingsManager.getPreferences(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "multi_tap_timeout_ms") {
+                multiTapTimeoutMs = SettingsManager.getMultiTapTimeoutMs(context)
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val detectedProfiles = remember { DeviceSpecific.detectedInputProfiles() }
     val detectedProfileLabels = detectedProfiles
@@ -222,6 +238,27 @@ private fun HardwareKeyboardListScreen(
                 icon = Icons.Filled.Edit,
                 status = FeatureStatus.Construction,
                 onClick = onDeviceSymLayerEditor
+            )
+
+            SettingsSectionDivider(stringResource(R.string.hardware_keyboard_typing_timing_title))
+            SettingsSliderRow(
+                title = stringResource(R.string.multi_tap_timeout_title),
+                description = stringResource(R.string.multi_tap_timeout_description),
+                valueLabel = stringResource(R.string.keyboard_timing_long_press_value, multiTapTimeoutMs),
+                icon = Icons.Filled.Timer,
+                value = multiTapTimeoutMs.toFloat(),
+                onValueChange = { value ->
+                    val snapped = ((value / 20f).roundToInt() * 20L).coerceIn(
+                        SettingsManager.getMinMultiTapTimeoutMs(),
+                        SettingsManager.getMaxMultiTapTimeoutMs()
+                    )
+                    multiTapTimeoutMs = snapped
+                    SettingsManager.setMultiTapTimeoutMs(context, snapped)
+                },
+                valueRange = SettingsManager.getMinMultiTapTimeoutMs().toFloat()..
+                    SettingsManager.getMaxMultiTapTimeoutMs().toFloat(),
+                steps = 44,
+                linkId = "hardware.multi_tap_timeout"
             )
 
             SettingsSectionDivider(stringResource(R.string.hardware_keyboard_behavior_title))

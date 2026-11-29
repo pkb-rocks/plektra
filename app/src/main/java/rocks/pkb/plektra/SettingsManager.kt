@@ -42,6 +42,7 @@ object SettingsManager {
     
     // Settings keys
     private const val KEY_LONG_PRESS_THRESHOLD = "long_press_threshold"
+    private const val KEY_MULTI_TAP_TIMEOUT_MS = "multi_tap_timeout_ms"
     const val KEY_TYPING_SOUND_MODE = "typing_sound_mode"
     const val KEY_TYPING_SOUND_OUTPUT_MODE = "typing_sound_output_mode"
     const val KEY_TYPING_SOUND_CUSTOM_FILE_NAME = "typing_sound_custom_file_name"
@@ -343,6 +344,9 @@ object SettingsManager {
     internal val TYPING_SOUND_AUDIO_EXTENSIONS = setOf("ogg", "wav", "mp3", "m4a")
     private const val MIN_LONG_PRESS_THRESHOLD = 50L
     private const val MAX_LONG_PRESS_THRESHOLD = 1000L
+    private const val DEFAULT_MULTI_TAP_TIMEOUT_MS = 400L
+    private const val MIN_MULTI_TAP_TIMEOUT_MS = 100L
+    private const val MAX_MULTI_TAP_TIMEOUT_MS = 1000L
     private const val DEFAULT_SWIPE_INCREMENTAL_THRESHOLD = 9.6f
     private const val MIN_SWIPE_INCREMENTAL_THRESHOLD = 3f
     private const val MAX_SWIPE_INCREMENTAL_THRESHOLD = 25f
@@ -1781,6 +1785,32 @@ object SettingsManager {
             .putLong(KEY_LONG_PRESS_THRESHOLD, clampedValue)
             .apply()
     }
+
+    /**
+     * Returns the physical-keyboard multi-tap timeout in milliseconds.
+     */
+    fun getMultiTapTimeoutMs(context: Context): Long {
+        return getPreferences(context)
+            .getLong(KEY_MULTI_TAP_TIMEOUT_MS, DEFAULT_MULTI_TAP_TIMEOUT_MS)
+            .coerceIn(MIN_MULTI_TAP_TIMEOUT_MS, MAX_MULTI_TAP_TIMEOUT_MS)
+    }
+
+    /**
+     * Sets the physical-keyboard multi-tap timeout in milliseconds.
+     * The value is automatically clamped between MIN and MAX.
+     */
+    fun setMultiTapTimeoutMs(context: Context, timeoutMs: Long) {
+        val clampedValue = timeoutMs.coerceIn(MIN_MULTI_TAP_TIMEOUT_MS, MAX_MULTI_TAP_TIMEOUT_MS)
+        getPreferences(context).edit()
+            .putLong(KEY_MULTI_TAP_TIMEOUT_MS, clampedValue)
+            .apply()
+    }
+
+    fun getMinMultiTapTimeoutMs(): Long = MIN_MULTI_TAP_TIMEOUT_MS
+
+    fun getMaxMultiTapTimeoutMs(): Long = MAX_MULTI_TAP_TIMEOUT_MS
+
+    fun getDefaultMultiTapTimeoutMs(): Long = DEFAULT_MULTI_TAP_TIMEOUT_MS
 
     fun getShiftTapLatches(context: Context): Boolean {
         return getPreferences(context).getBoolean(

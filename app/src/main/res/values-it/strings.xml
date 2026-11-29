@@ -1157,4 +1157,7 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="keyboard_backlight_outcome_record_failed">Impossibile aggiornare il tempo salvato.</string>
     <string name="keyboard_backlight_outcome_write_failed">Il dispositivo non ha accettato la modifica.</string>
     <string name="keyboard_backlight_outcome_uncertain">Impossibile confermare la modifica, che potrebbe ancora avere effetto. Il tempo precedente resta salvato. Riavvia il telefono prima di un’altra modifica.</string>
+    <string name="hardware_keyboard_typing_timing_title">Tempistiche tasti</string>
+    <string name="multi_tap_timeout_title">Timeout multi-tap</string>
+    <string name="multi_tap_timeout_description">Finestra di tempo in millisecondi in cui pressioni ripetute di un tasto fisico scorrono i caratteri multi-tap</string>
 </resources>

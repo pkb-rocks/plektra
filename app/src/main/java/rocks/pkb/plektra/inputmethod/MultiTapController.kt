@@ -22,8 +22,15 @@ data class MultiTapState(
  */
 class MultiTapController(
     private val handler: Handler,
-    private val timeoutMs: Long
+    private val timeoutMsProvider: () -> Long,
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
+    constructor(
+        handler: Handler,
+        timeoutMs: Long,
+        clockMs: () -> Long = { System.currentTimeMillis() }
+    ) : this(handler, { timeoutMs }, clockMs)
+
     companion object {
         const val TIMEOUT_MS = 400L
     }
@@ -61,7 +68,8 @@ class MultiTapController(
             return TapResult(handled = false, committedText = null, replacedInWindow = false)
         }
 
-        val now = System.currentTimeMillis()
+        val now = clockMs()
+        val timeoutMs = timeoutMsProvider().coerceAtLeast(1L)
         val isSameKeyWithinWindow = state.active &&
             state.lastKeyCode == keyCode &&
             now < state.expiry

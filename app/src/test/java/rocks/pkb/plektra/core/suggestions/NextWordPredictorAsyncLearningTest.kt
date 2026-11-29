@@ -67,8 +67,65 @@ class NextWordPredictorAsyncLearningTest {
         }
     }
 
+    @Test
+    fun predictNeverMissesBigramWhenAsyncWriteCompletesMidPredict() {
+        val store = BlockingNGramRepository()
+        val predictor = NextWordPredictor(store)
+
+        try {
+            predictor.learn(Locale.GERMANY, "ich", "bin")
+            assertTrue(store.writeStarted.await(1, TimeUnit.SECONDS))
+
+            // Simulate handleLearn persisting to store and clearing pendingLearning right
+            // as store.predict() finishes reading the pre-write snapshot.
+            store.onPredictAfterRead = {
+                store.releaseWrites()
+                predictor.flushLearningForTests()
+            }
+
+            assertEquals(
+                listOf("bin"),
+                predictor.predict(Locale.GERMANY, "ich").map { it.candidate }
+            )
+            store.onPredictAfterRead = null
+            assertEquals(listOf("bin"), store.predict("de-DE", "ich", 3).map { it.word })
+        } finally {
+            store.onPredictAfterRead = null
+            store.releaseWrites()
+            predictor.destroy()
+        }
+    }
+
+    @Test
+    fun predictDeduplicatesBigramVisibleInBothPendingAndStoreDuringHandoff() {
+        val store = BlockingNGramRepository()
+        val predictor = NextWordPredictor(store)
+
+        try {
+            predictor.learn(Locale.GERMANY, "ich", "bin")
+            assertTrue(store.writeStarted.await(1, TimeUnit.SECONDS))
+
+            // Pending is read first, then handleLearn writes to store before store.predict() reads.
+            store.onPredictBeforeRead = {
+                store.releaseWrites()
+                predictor.flushLearningForTests()
+            }
+
+            assertEquals(
+                listOf("bin"),
+                predictor.predict(Locale.GERMANY, "ich").map { it.candidate }
+            )
+        } finally {
+            store.onPredictBeforeRead = null
+            store.releaseWrites()
+            predictor.destroy()
+        }
+    }
+
     private class BlockingNGramRepository : UserNGramRepository {
         val writeStarted = CountDownLatch(1)
+        @Volatile var onPredictBeforeRead: (() -> Unit)? = null
+        @Volatile var onPredictAfterRead: (() -> Unit)? = null
         private val releaseWrites = CountDownLatch(1)
         private val lock = Any()
         private val learned = mutableListOf<LearnedBigram>()
@@ -82,8 +139,9 @@ class NextWordPredictorAsyncLearningTest {
         }
 
         override fun predict(locale: String, prefix: String, limit: Int): List<UserNGramStore.Prediction> {
-            synchronized(lock) {
-                return learned
+            onPredictBeforeRead?.invoke()
+            val result = synchronized(lock) {
+                learned
                     .filter { it.locale == locale && it.prefix == prefix }
                     .groupBy { it.nextWord }
                     .map { (word, rows) ->
@@ -99,6 +157,8 @@ class NextWordPredictorAsyncLearningTest {
                     )
                     .take(limit)
             }
+            onPredictAfterRead?.invoke()
+            return result
         }
 
         override fun delete(locale: String, prefix: String, nextWord: String): Int {

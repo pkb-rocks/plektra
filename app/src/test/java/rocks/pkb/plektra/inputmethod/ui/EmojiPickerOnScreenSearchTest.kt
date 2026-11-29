@@ -1,6 +1,8 @@
 package rocks.pkb.plektra.inputmethod.ui
 
+import android.app.Activity
 import android.os.Bundle
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -11,10 +13,17 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputConnection
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import java.util.concurrent.TimeUnit
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.data.emoji.EmojiRepository
 import rocks.pkb.plektra.data.emoji.EmojiSearchRepository
 import rocks.pkb.plektra.data.emoji.RecentEmojiManager
+import rocks.pkb.plektra.data.emoji.TestEmojiFont
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,8 +35,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -394,6 +405,99 @@ class EmojiPickerOnScreenSearchTest {
         val recyclerView = view.privateField("recyclerView").get(view) as androidx.recyclerview.widget.RecyclerView
 
         assertNull(recyclerView.itemAnimator)
+    }
+
+    @Test
+    fun firstRecentPickedWhileScrolledInSearchAddsRecentsTabWithoutMovingSearchGrid() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        SettingsManager.getPreferences(activity).edit().clear().commit()
+        activity.getSharedPreferences("recent_emojis_prefs", 0).edit().clear().commit()
+        SettingsManager.setEmojiPickerStaysOpen(activity, true)
+        TestEmojiFont.install(activity, drawable = false)
+
+        val picker = EmojiPickerView(activity)
+        val ic = RecordingInputConnection()
+        picker.setInputConnection(ic)
+        val widthPx = 1080
+        val heightPx = EmojiPickerView.configuredHeightPx(activity)
+        val root = FrameLayout(activity).apply {
+            addView(picker, FrameLayout.LayoutParams(widthPx, heightPx))
+        }
+        activity.setContentView(root)
+
+        fun layOut() {
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, widthPx, heightPx)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        fun cells(): List<TextView> {
+            val grid = picker.privateField("recyclerView").get(picker) as RecyclerView
+            return (0 until grid.childCount).mapNotNull { grid.getChildAt(it) as? TextView }
+                .filter { it.text.isNotEmpty() && it.contentDescription != null }
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        fun results(): List<EmojiSearchRepository.EmojiSearchResult> =
+            picker.privateField("lastSearchResults").get(picker) as List<EmojiSearchRepository.EmojiSearchResult>
+
+        fun idleUntil(what: String, condition: () -> Boolean) {
+            val deadline = System.currentTimeMillis() + 10_000
+            while (!condition()) {
+                check(System.currentTimeMillis() < deadline) { "timed out waiting for $what" }
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+        }
+
+        idleUntil("the picker to load") {
+            layOut()
+            (picker.privateField("loadingView").get(picker) as View).visibility == View.GONE &&
+                cells().isNotEmpty()
+        }
+
+        picker.showSearch()
+        layOut()
+        picker.searchField().setText("")
+        assertTrue(picker.handleSearchTextInput("face"))
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+
+        val searchAdapter = picker.privateField("searchAdapter").get(picker) as ListAdapter<*, *>
+        idleUntil("the search results in the grid") {
+            layOut()
+            val shown = cells().size
+            searchAdapter.currentList == results() && shown in 1..results().size
+        }
+
+        val grid = picker.privateField("recyclerView").get(picker) as RecyclerView
+        val lm = grid.layoutManager as GridLayoutManager
+        val columns = lm.spanCount
+        assertTrue("enough results to scroll past row 0", results().size > columns * 2)
+
+        // Scroll past row 0 so browse-mode isNearTop() would be false
+        lm.scrollToPositionWithOffset(columns, 0)
+        layOut()
+        val scrollBefore = lm.findFirstVisibleItemPosition()
+        assertTrue("scrolled past row 0 (got $scrollBefore)", scrollBefore > 0)
+
+        // Pick a visible result: recents tab must appear and search scroll position must stay put
+        cells().first().performClick()
+        assertEquals(1, ic.committedTexts.size)
+
+        idleUntil("the recents tab to appear while scrolled in search") {
+            ic.committedTexts.single() in RecentEmojiManager.getRecentEmojis(activity) &&
+                EmojiRepository.RECENTS_CATEGORY_ID in
+                (picker.privateField("tabCategoryIds").get(picker) as List<*>)
+        }
+        val sectionAdapter = picker.privateField("sectionAdapter").get(picker) as ListAdapter<*, *>
+        idleUntil("sectionAdapter to include the recents section") {
+            sectionAdapter.currentList.size == (picker.privateField("sectionItems").get(picker) as List<*>).size
+        }
+        layOut()
+        assertEquals(scrollBefore, lm.findFirstVisibleItemPosition())
     }
 
     private fun invokeOnDetachedFromWindow(view: EmojiPickerView) {

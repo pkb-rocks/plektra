@@ -1852,6 +1852,10 @@ QWERTZ σε φυσικό QWERTY
     <string name="trackpad_exclusive_continue">Συνέχεια</string>
     <string name="screen_trackpad_hint_select">⇧ Επιλογή</string>
     <string name="screen_trackpad_hint_sticky">✥ Δρομέας · πατήστε για έξοδο</string>
+    <string name="screen_trackpad_terminal_apps_title">Εφαρμογές τερματικού</string>
+    <string name="screen_trackpad_terminal_apps_description">Σε αυτές τις εφαρμογές το trackpad λειτουργεί και όταν δεν υπάρχει εστιασμένο πεδίο κειμένου, όπως σε τερματικά και πελάτες SSH, και στέλνει πλήκτρα βελών. Σε κάθε άλλη εφαρμογή παραμένει περιορισμένο σε πεδία κειμένου.</string>
+    <string name="screen_trackpad_terminal_apps_empty">Καμία εφαρμογή. Το trackpad λειτουργεί μόνο σε πεδία κειμένου.</string>
+    <string name="screen_trackpad_terminal_apps_reset">Επαναφορά προεπιλεγμένης λίστας</string>
     <string name="kw_screen_trackpad">trackpad, δρομέας, σύρσιμο, οθόνη αφής, πλήκτρο διαστήματος, παρατεταμένο πάτημα, βέλη, επιλογή, cursor, swipe</string>
     <string name="kw_screen_trackpad_terminal_apps">τερματικό, SSH, Termux, κέλυφος, βέλη, εφαρμογές, χωρίς πεδίο κειμένου, terminal, arrow keys</string>
 </resources>

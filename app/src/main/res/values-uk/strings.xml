@@ -1012,6 +1012,10 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="trackpad_exclusive_continue">Продовжити</string>
     <string name="screen_trackpad_hint_select">⇧ Виділення</string>
     <string name="screen_trackpad_hint_sticky">✥ Курсор · торкніться, щоб вийти</string>
+    <string name="screen_trackpad_terminal_apps_title">Застосунки термінала</string>
+    <string name="screen_trackpad_terminal_apps_description">У цих застосунках трекпад працює навіть тоді, коли жодне текстове поле не у фокусі, як у терміналах і SSH-клієнтах, та надсилає клавіші зі стрілками. В усіх інших застосунках він і далі обмежений текстовими полями.</string>
+    <string name="screen_trackpad_terminal_apps_empty">Немає застосунків. Трекпад працює лише в текстових полях.</string>
+    <string name="screen_trackpad_terminal_apps_reset">Відновити типовий список</string>
     <string name="kw_screen_trackpad">трекпад, курсор, свайп, сенсорний екран, пробіл, утримувати, стрілки, виділення, trackpad, cursor, swipe</string>
     <string name="kw_screen_trackpad_terminal_apps">термінал, SSH, Termux, консоль, стрілки, застосунки, без текстового поля, terminal, shell</string>
 </resources>

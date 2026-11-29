@@ -1009,6 +1009,10 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="trackpad_exclusive_continue">Tiếp tục</string>
     <string name="screen_trackpad_hint_select">⇧ Chọn</string>
     <string name="screen_trackpad_hint_sticky">✥ Con trỏ · chạm để thoát</string>
+    <string name="screen_trackpad_terminal_apps_title">Ứng dụng terminal</string>
+    <string name="screen_trackpad_terminal_apps_description">Trong các ứng dụng này, bàn di chuột vẫn hoạt động ngay cả khi không có trường văn bản nào được chọn, như trong terminal và ứng dụng SSH, và gửi các phím mũi tên. Ở mọi ứng dụng khác, tính năng này chỉ hoạt động trong trường văn bản.</string>
+    <string name="screen_trackpad_terminal_apps_empty">Chưa có ứng dụng nào. Bàn di chuột chỉ hoạt động trong trường văn bản.</string>
+    <string name="screen_trackpad_terminal_apps_reset">Khôi phục danh sách mặc định</string>
     <string name="kw_screen_trackpad">bàn di chuột, con trỏ, vuốt, màn hình cảm ứng, phím cách, giữ, phím mũi tên, chọn, trackpad, cursor, swipe</string>
     <string name="kw_screen_trackpad_terminal_apps">terminal, SSH, Termux, dòng lệnh, phím mũi tên, ứng dụng, không có ô nhập văn bản, shell</string>
 </resources>

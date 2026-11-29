@@ -1012,6 +1012,10 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="trackpad_exclusive_continue">Kontynuuj</string>
     <string name="screen_trackpad_hint_select">⇧ Zaznaczanie</string>
     <string name="screen_trackpad_hint_sticky">✥ Kursor · dotknij, aby wyjść</string>
+    <string name="screen_trackpad_terminal_apps_title">Aplikacje terminalowe</string>
+    <string name="screen_trackpad_terminal_apps_description">W tych aplikacjach trackpad działa również wtedy, gdy żadne pole tekstowe nie jest aktywne, na przykład w terminalach i klientach SSH, i wysyła klawisze strzałek. W pozostałych aplikacjach pozostaje ograniczony do pól tekstowych.</string>
+    <string name="screen_trackpad_terminal_apps_empty">Brak aplikacji. Trackpad działa tylko w polach tekstowych.</string>
+    <string name="screen_trackpad_terminal_apps_reset">Przywróć listę domyślną</string>
     <string name="kw_screen_trackpad">trackpad, kursor, przesuwanie, ekran dotykowy, spacja, przytrzymaj, strzałki, zaznacz, swipe</string>
     <string name="kw_screen_trackpad_terminal_apps">terminal, SSH, Termux, konsola, strzałki, aplikacje, bez pola tekstowego, shell</string>
 </resources>

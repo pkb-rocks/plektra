@@ -1010,6 +1010,10 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="trackpad_exclusive_continue">Շարունակել</string>
     <string name="screen_trackpad_hint_select">⇧ Ընտրել</string>
     <string name="screen_trackpad_hint_sticky">✥ Կուրսոր · հպեք՝ դուրս գալու համար</string>
+    <string name="screen_trackpad_terminal_apps_title">Տերմինալի հավելվածներ</string>
+    <string name="screen_trackpad_terminal_apps_description">Այս հավելվածներում թաչփադն աշխատում է նաև այն դեպքում, երբ ոչ մի տեքստային դաշտ ընտրված չէ, օրինակ՝ տերմինալներում և SSH հաճախորդներում, և ուղարկում է սլաքների ստեղներ։ Մնացած բոլոր հավելվածներում այն սահմանափակվում է տեքստային դաշտերով։</string>
+    <string name="screen_trackpad_terminal_apps_empty">Հավելվածներ չկան։ Թաչփադն աշխատում է միայն տեքստային դաշտերում։</string>
+    <string name="screen_trackpad_terminal_apps_reset">Վերականգնել լռելյայն ցանկը</string>
     <string name="kw_screen_trackpad">թրեքփեդ, կուրսոր, սահեցնել, հպէկրան, բացատ, պահել, սլաքներ, ընտրել, trackpad, cursor, swipe</string>
     <string name="kw_screen_trackpad_terminal_apps">տերմինալ, SSH, Termux, կոնսոլ, սլաքներ, հավելվածներ, terminal, arrow keys</string>
 </resources>

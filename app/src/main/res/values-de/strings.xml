@@ -2046,6 +2046,10 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="trackpad_exclusive_continue">Weiter</string>
     <string name="screen_trackpad_hint_select">⇧ Auswählen</string>
     <string name="screen_trackpad_hint_sticky">✥ Cursor · tippen zum Beenden</string>
+    <string name="screen_trackpad_terminal_apps_title">Terminal-Apps</string>
+    <string name="screen_trackpad_terminal_apps_description">In diesen Apps funktioniert das Trackpad auch dann, wenn kein Textfeld fokussiert ist, etwa in Terminals und SSH-Clients, und sendet Pfeiltasten. In allen anderen Apps bleibt es auf Textfelder beschränkt.</string>
+    <string name="screen_trackpad_terminal_apps_empty">Keine Apps. Das Trackpad funktioniert nur in Textfeldern.</string>
+    <string name="screen_trackpad_terminal_apps_reset">Standardliste wiederherstellen</string>
     <string name="kw_screen_trackpad">Trackpad, Cursor, Wischen, Touchscreen, Leertaste, halten, Pfeiltasten, markieren, trackpad, cursor, swipe</string>
     <string name="kw_screen_trackpad_terminal_apps">Terminal, SSH, Termux, Shell, Konsole, Pfeiltasten, Apps, kein Textfeld, terminal, ssh</string>
 </resources>

@@ -1012,6 +1012,10 @@ Nav Mode использует физическое положение клави
     <string name="trackpad_exclusive_continue">Продолжить</string>
     <string name="screen_trackpad_hint_select">⇧ Выделение</string>
     <string name="screen_trackpad_hint_sticky">✥ Курсор · нажмите для выхода</string>
+    <string name="screen_trackpad_terminal_apps_title">Приложения терминала</string>
+    <string name="screen_trackpad_terminal_apps_description">В этих приложениях трекпад работает даже без фокуса в текстовом поле, как в терминалах и SSH-клиентах, и отправляет клавиши со стрелками. Во всех остальных приложениях он по-прежнему работает только в текстовых полях.</string>
+    <string name="screen_trackpad_terminal_apps_empty">Нет приложений. Трекпад работает только в текстовых полях.</string>
+    <string name="screen_trackpad_terminal_apps_reset">Восстановить список по умолчанию</string>
     <string name="kw_screen_trackpad">трекпад, курсор, свайп, сенсорный экран, пробел, удерживать, стрелки, выделение, trackpad, cursor, swipe</string>
     <string name="kw_screen_trackpad_terminal_apps">терминал, SSH, Termux, консоль, стрелки, приложения, без текстового поля, terminal, shell</string>
 </resources>

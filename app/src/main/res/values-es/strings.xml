@@ -1011,6 +1011,10 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="trackpad_exclusive_continue">Continuar</string>
     <string name="screen_trackpad_hint_select">⇧ Seleccionar</string>
     <string name="screen_trackpad_hint_sticky">✥ Cursor · toque para salir</string>
+    <string name="screen_trackpad_terminal_apps_title">Aplicaciones de terminal</string>
+    <string name="screen_trackpad_terminal_apps_description">En estas aplicaciones el trackpad también funciona cuando ningún campo de texto tiene el foco, como en terminales y clientes SSH, y envía teclas de flecha. En el resto de aplicaciones sigue limitado a campos de texto.</string>
+    <string name="screen_trackpad_terminal_apps_empty">Sin aplicaciones. El trackpad solo funciona en campos de texto.</string>
+    <string name="screen_trackpad_terminal_apps_reset">Restaurar lista predeterminada</string>
     <string name="kw_screen_trackpad">trackpad, cursor, deslizar, pantalla táctil, barra espaciadora, mantener, flechas, seleccionar, swipe</string>
     <string name="kw_screen_trackpad_terminal_apps">terminal, SSH, Termux, consola, flechas, aplicaciones, sin campo de texto, shell</string>
 </resources>

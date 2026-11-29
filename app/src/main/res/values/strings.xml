@@ -151,6 +151,8 @@
     <string name="static_variation_base_layer_description">Switch the top static row between default symbols and an alternative bracket/special-character set. Shift and Device SYM layers stay independent.</string>
     <string name="static_variation_layer_sticky_title">Sticky Layer</string>
     <string name="static_variation_layer_sticky_description">When the Shift or Device SYM layer is latched by double tap, keep it active after selecting a symbol from that layer.</string>
+    <string name="variation_email_shortcuts_title">Email shortcuts in variation bar</string>
+    <string name="variation_email_shortcuts_description">Show quick email domains and @ in email fields instead of static variation characters.</string>
     <string name="swipe_to_move_cursor">Swipe to move cursor</string>
     
     <!-- Info Section -->

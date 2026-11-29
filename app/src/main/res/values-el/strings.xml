@@ -135,6 +135,8 @@
     <string name="static_variation_base_layer_description">Εναλλάσσει την επάνω στατική γραμμή μεταξύ προεπιλεγμένων συμβόλων και εναλλακτικού συνόλου αγκυλών/ειδικών χαρακτήρων. Τα επίπεδα Shift και Device SYM παραμένουν ανεξάρτητα.</string>
     <string name="static_variation_layer_sticky_title">Κολλημένο επίπεδο</string>
     <string name="static_variation_layer_sticky_description">Όταν το επίπεδο Shift ή Device SYM κλειδωθεί με διπλό πάτημα, παραμένει ενεργό μετά την επιλογή συμβόλου από αυτό το επίπεδο.</string>
+    <string name="variation_email_shortcuts_title">Συντομεύσεις email στη γραμμή παραλλαγών</string>
+    <string name="variation_email_shortcuts_description">Εμφάνιση γρήγορων τομέων email και του @ σε πεδία email αντί για τους στατικούς χαρακτήρες παραλλαγών.</string>
     <string name="swipe_to_move_cursor">Σάρωση για μετακίνηση δρομέα</string>
 
     <!-- Info Section -->

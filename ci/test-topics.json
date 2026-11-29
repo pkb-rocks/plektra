@@ -138,6 +138,7 @@
       "rocks.pkb.plektra.inputmethod.QuickLauncherCtrlASelectAllTest",
       "rocks.pkb.plektra.inputmethod.QuickLauncherSelectionClipboardTest",
       "rocks.pkb.plektra.inputmethod.StatusBarControllerSoftwareSymTest",
+      "rocks.pkb.plektra.inputmethod.VariationBarEmailShortcutsTest",
       "rocks.pkb.plektra.inputmethod.VariationButtonHandlerTest",
       "rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardViewTest",
       "rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBarMenuButtonsTest",

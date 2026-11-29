@@ -1307,4 +1307,7 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="tutorial_t2e_description">Due impostazioni adattano Plektra al display arrotondato.</string>
     <string name="tutorial_t2e_open_settings">Apri impostazioni angoli</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
+    <string name="hardware_keyboard_typing_timing_title">Tempistiche tasti</string>
+    <string name="multi_tap_timeout_title">Timeout multi-tap</string>
+    <string name="multi_tap_timeout_description">Finestra di tempo in millisecondi in cui pressioni ripetute di un tasto fisico scorrono i caratteri multi-tap</string>
 </resources>

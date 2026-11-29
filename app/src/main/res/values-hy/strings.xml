@@ -1127,4 +1127,7 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="tutorial_t2e_description">Երկու կարգավորում Plektra-ն հարմարեցնում են կլորացված էկրանին։</string>
     <string name="tutorial_t2e_open_settings">Բացել անկյունների կարգավորումները</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
+    <string name="hardware_keyboard_typing_timing_title">Ստեղների ժամանակաչափում</string>
+    <string name="multi_tap_timeout_title">Բազմակի սեղմման սպասման ժամանակ</string>
+    <string name="multi_tap_timeout_description">Ժամանակային միջակայք միլիվայրկյաններով՝ ֆիզիկական ստեղնի կրկնակի սեղմումներով նիշերը փոխելու համար</string>
 </resources>

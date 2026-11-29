@@ -1131,4 +1131,7 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="tutorial_t2e_description">Два налаштування адаптують Plektra до заокругленого екрана.</string>
     <string name="tutorial_t2e_open_settings">Відкрити налаштування кутів</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
+    <string name="hardware_keyboard_typing_timing_title">Таймінги клавіш</string>
+    <string name="multi_tap_timeout_title">Затримка мультитапу</string>
+    <string name="multi_tap_timeout_description">Часове вікно в мілісекундах для перебору символів повторними натисканнями фізичної клавіші</string>
 </resources>

@@ -1129,4 +1129,7 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="tutorial_t2e_description">Deux paramètres adaptent Plektra à l’écran arrondi.</string>
     <string name="tutorial_t2e_open_settings">Ouvrir les paramètres des coins</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
+    <string name="hardware_keyboard_typing_timing_title">Minutage des touches</string>
+    <string name="multi_tap_timeout_title">Délai d\'appui multiple</string>
+    <string name="multi_tap_timeout_description">Fenêtre en millisecondes pendant laquelle des appuis répétés sur une touche physique font défiler les caractères</string>
 </resources>

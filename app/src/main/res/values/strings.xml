@@ -2288,4 +2288,7 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="app_appearance_urbanist_font_title">Urbanist typeface</string>
     <string name="app_appearance_urbanist_font_description">Geometric typeface for app and keyboard text, drawn slightly wider. Off: system font.</string>
     <string name="kw_app_appearance_urbanist_font">font, typeface, urbanist, text, letters</string>
+    <string name="hardware_keyboard_typing_timing_title">Key timing</string>
+    <string name="multi_tap_timeout_title">Multi-tap timeout</string>
+    <string name="multi_tap_timeout_description">Time window in milliseconds for repeated presses of a physical key to cycle multi-tap characters</string>
 </resources>

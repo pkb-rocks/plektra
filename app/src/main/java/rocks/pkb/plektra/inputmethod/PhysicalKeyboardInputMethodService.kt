@@ -314,6 +314,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
      * including the caret badge, while hardware input keeps working. See [refreshPlektraSurfaceBlock].
      */
     private var plektraSurfacesBlocked = false
+    private var blockedPlaceholderView: View? = null
     
     // Constants
     private val DOUBLE_TAP_THRESHOLD = 500L
@@ -511,11 +512,15 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Exact Typing: the raw-mode choice also covers WebAPKs (matched via their host browser).
         val isRawModeApp = SettingsManager.isRawModeApp(this, info?.packageName)
         inputContextState = InputContextState.fromEditorInfo(info, isRawModeApp)
+        val wasBlocked = plektraSurfacesBlocked
         plektraSurfacesBlocked = SettingsManager.arePlektraSurfacesBlocked(this, info?.packageName)
         // Key correction never touches restricted, literal, raw or typing-training fields.
         rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.editorAllowsCorrection =
             inputContextState.restrictedReason == null && !inputContextState.isAppRawMode && !TouchTraceHub.editorAllowsTrace
         rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.invalidateWordContext()
+        if (wasBlocked != plektraSurfacesBlocked) {
+            applyImeCaptionBarVisibility()
+        }
     }
 
     /**
@@ -534,7 +539,27 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             endTemporaryKeypad()
         }
         if (::smoothCaretOverlayController.isInitialized) refreshSmoothCaretExperiment()
+        applyImeCaptionBarVisibility()
     }
+
+    /**
+     * 1px transparent, non-touchable, accessibility-hidden placeholder view used while Plektra
+     * surfaces are blocked on Unihertz hardware-keyboard devices so the vendor firmware still sees
+     * an active IME window and does not intercept Spacebar as Home (`persist.sys.space_key_gohome`).
+     */
+    private fun getOrCreateBlockedPlaceholderView(): View =
+        blockedPlaceholderView ?: View(this).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                1
+            )
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            isClickable = false
+            isFocusable = false
+            isFocusableInTouchMode = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            blockedPlaceholderView = this
+        }
 
     private fun markSelectionUpdateSkipAfterCommit() {
         editorSession.markCommitPendingSelectionUpdate()
@@ -2649,11 +2674,17 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     !LauncherEditorPolicy.isNiagaraHomeEditor(currentInputEditorInfo)
             },
             isSurfaceBlocked = { plektraSurfacesBlocked },
+            keepHiddenInputWindowWhenBlocked = { DeviceSpecific.hasUnihertzKeyboard() },
+            createBlockedPlaceholderView = ::getOrCreateBlockedPlaceholderView,
             isNavModeLatched = { ctrlLatchFromNavMode },
             currentInputConnection = { currentInputConnection },
             isInputViewShown = { isInputViewShown },
             renderedSurface = {
+                val placeholder = blockedPlaceholderView
                 when {
+                    placeholder != null && placeholder.isAttachedToWindow &&
+                        placeholder.windowVisibility == View.VISIBLE && placeholder.isShown ->
+                        KeyboardVisibilityController.RenderedSurface.BLOCKED_PLACEHOLDER
                     candidatesBarController.isInputViewActuallyRendered() ->
                         KeyboardVisibilityController.RenderedSurface.FULL_INPUT_VIEW
                     candidatesBarController.isCandidatesViewActuallyRendered() ->
@@ -3611,7 +3642,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
-        if (!keyboardVisibilityController.allowsSurface()) return false
+        if (!keyboardVisibilityController.allowsSurface()) {
+            if (keyboardVisibilityController.usesBlockedPlaceholderWindow()) {
+                keyboardVisibilityController.ensureImeSurfaceVisible()
+                return true
+            }
+            return false
+        }
         // Decide before Plektra answers with its own show request, which settles an open decision.
         val openKeypad = hardwareKeypadAutoOpen.onShowRequested(configChange)
         val accepted = super.onShowInputRequested(flags, configChange)
@@ -4475,9 +4512,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val imeWindow = window?.window ?: return
         val decor = imeWindow.peekDecorView()
         val captionBarVisible = ImeCaptionBarController.captionBarVisible(decor)
+        val hideCaptionBar = SettingsManager.getHideImeCaptionBar(this) ||
+            (::keyboardVisibilityController.isInitialized &&
+                keyboardVisibilityController.usesBlockedPlaceholderWindow())
         val waiting = imeCaptionBarController.update(
             imeWindow.insetsController,
-            SettingsManager.getHideImeCaptionBar(this),
+            hideCaptionBar,
             captionBarVisible
         )
         // Without a decor, onWindowShown applies the choice again.
@@ -5586,6 +5626,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
         // If any SYM page or clipboard overlay is open, close on BACK and consume
         if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (::keyboardVisibilityController.isInitialized &&
+                keyboardVisibilityController.usesBlockedPlaceholderWindow()
+            ) {
+                return false
+            }
             if (candidatesBarController.handleBackPressed()) {
                 return true
             }

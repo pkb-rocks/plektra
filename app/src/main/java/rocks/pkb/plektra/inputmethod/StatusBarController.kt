@@ -768,9 +768,16 @@ class StatusBarController(
                     )
                     // The caption bar is part of Plektra's own window; its hidden state is the
                     // system's report, whoever hid it.
+                    val captionBarVisible = Build.VERSION.SDK_INT >= 34 &&
+                        insets.isVisible(WindowInsetsCompat.Type.captionBar())
+                    val captionBarBottom = if (captionBarVisible) {
+                        insets.getInsets(WindowInsetsCompat.Type.captionBar()).bottom
+                    } else {
+                        0
+                    }
                     val compactCaptionArea = Build.VERSION.SDK_INT >= 34 &&
                         SettingsManager.getHideImeCaptionBar(context) &&
-                        !insets.isVisible(WindowInsetsCompat.Type.captionBar())
+                        !captionBarVisible
                     // Stable insets keep the hidden caption height; the visible zone does not.
                     lastMandatoryGesturesBottom = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom
                     val bottomInset = ImeBottomInsetPolicy.resolve(
@@ -779,7 +786,8 @@ class StatusBarController(
                         mandatoryGestures = lastMandatoryGesturesBottom,
                         cutout = cutout.bottom,
                         compactCaptionArea = compactCaptionArea,
-                        compactClearance = ImeCaptionBarDefaults.compactClearance()
+                        compactClearance = ImeCaptionBarDefaults.compactClearance(),
+                        captionBar = captionBarBottom
                     )
                     val appliedBottomPadding = baseBottomPadding + bottomInset
                     (view as? ImeChromeLayout)?.bottomCornerRadiiPx =

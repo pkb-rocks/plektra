@@ -27,4 +27,10 @@ class ImeBottomInsetPolicyTest {
     @Test fun withoutGestureZoneNothingIsReserved() {
         assertEquals(0, ImeBottomInsetPolicy.resolve(0, 0, 0, 0, true))
     }
+    @Test fun visibleCaptionBarTallerThanGesturesReservesFullCaptionHeight() {
+        assertEquals(144, ImeBottomInsetPolicy.resolve(0, 64, 64, 0, false, NONE, captionBar = 144))
+        assertEquals(144, ImeBottomInsetPolicy.resolve(0, 64, 64, 0, false, HALF, captionBar = 144))
+        assertEquals(0, ImeBottomInsetPolicy.resolve(0, 64, 64, 0, true, NONE, captionBar = 144))
+        assertEquals(32, ImeBottomInsetPolicy.resolve(0, 64, 64, 0, true, HALF, captionBar = 144))
+    }
 }

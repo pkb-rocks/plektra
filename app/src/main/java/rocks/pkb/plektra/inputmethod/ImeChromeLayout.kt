@@ -26,6 +26,9 @@ import rocks.pkb.plektra.inputmethod.ui.LedStatusView
 
 internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
     val geometry = KeyboardBarGeometry(context)
+    /** Bottom edge of keyboard chrome above bottom padding (e.g. a visible IME caption bar). */
+    internal val contentBottom: Int
+        get() = (height - paddingBottom).coerceAtLeast(0)
     var ledOnlyReservedHeightPx: Int? = null
         set(value) {
             if (field == value) return
@@ -109,8 +112,9 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
             super.draw(canvas)
             return
         }
-        val path = geometry.displayPathRef(width.toFloat(), height.toFloat()) ?: return
-        val bottomContour = geometry.bottomContourPathRef(width.toFloat(), height.toFloat()) ?: return
+        val chromeBottom = contentBottom.toFloat()
+        val path = geometry.displayPathRef(width.toFloat(), chromeBottom) ?: return
+        val bottomContour = geometry.bottomContourPathRef(width.toFloat(), chromeBottom) ?: return
         cornerFillPaint.color = bottomFillColors.first
         cornerFillPaint.style = Paint.Style.STROKE
         cornerFillPaint.strokeWidth = 2f * resources.displayMetrics.density
@@ -145,12 +149,13 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         val row = nestedRow ?: return
         val radii = bottomCornerRadiiPx ?: return
         val colors = if (row === compactStatusRow) compactCornerColors else regularCornerColors
-        // Continue the row's themed surface to the bottom of the display.
+        val chromeBottom = contentBottom.toFloat()
+        // Continue the row's themed surface to the bottom of the chrome content area.
         // Children draw afterward, keeping the modifier lights above the fill.
         cornerFillPaint.color = if (row === compactStatusRow) bottomFillColors.second else bottomFillColors.first
-        canvas.drawRect(0f, row.bottom.toFloat(), width.toFloat(), height.toFloat(), cornerFillPaint)
+        canvas.drawRect(0f, row.bottom.toFloat(), width.toFloat(), chromeBottom, cornerFillPaint)
         cornerFillPaint.color = colors.second
-        canvas.drawRect((width - radii.second).toFloat(), row.bottom.toFloat(), width.toFloat(), height.toFloat(), cornerFillPaint)
+        canvas.drawRect((width - radii.second).toFloat(), row.bottom.toFloat(), width.toFloat(), chromeBottom, cornerFillPaint)
     }
     var indicatorView: View? = null
     var expandedSurfaceView: View? = null
@@ -330,7 +335,8 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         geometry.ledRowRadius = row?.radius ?: 0f
         geometry.leftSurface = row?.left
         geometry.rightSurface = row?.right
-        geometry.prepare(width.toFloat(), height.toFloat())
+        val chromeBottom = contentBottom
+        geometry.prepare(width.toFloat(), chromeBottom.toFloat())
         if (!contourIntegratedIndicators || indicator == null) {
             onLedGeometryChanged?.invoke()
             return
@@ -339,17 +345,17 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
             offsetDescendantRectToMyCoords(indicator, it)
         }
         val calibration = geometry.calibration
-        val arcTop = kotlin.math.floor(height -
+        val arcTop = kotlin.math.floor(chromeBottom -
             maxOf(bottomCornerRadiiPx?.first ?: 0, bottomCornerRadiiPx?.second ?: 0) * calibration.size +
             calibration.shiftYPx).toInt()
         val targetTop = minOf(top ?: arcTop, arcTop)
-        val targetHeight = height - targetTop
+        val targetHeight = (chromeBottom - targetTop).coerceAtLeast(0)
         if (targetHeight > 0 && (indicator.height != targetHeight || bounds.top != targetTop ||
-                bounds.bottom != height || indicator.width != width)) {
+                bounds.bottom != chromeBottom || indicator.width != width)) {
             val parentTop = bounds.top - indicator.top
             indicator.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(targetHeight, MeasureSpec.EXACTLY))
-            indicator.layout(indicator.left, targetTop - parentTop, indicator.left + width, height - parentTop)
+            indicator.layout(indicator.left, targetTop - parentTop, indicator.left + width, chromeBottom - parentTop)
             bounds.top = targetTop
         }
         onLedGeometryChanged?.invoke()
@@ -405,7 +411,7 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         screenAwakeController.onTouchAction(event.actionMasked)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             ledTouchActive = ledOnlyReservedHeightPx == null &&
-                geometry.ledsVisible && geometry.ledContains(width.toFloat(), height.toFloat(), event.x, event.y)
+                geometry.ledsVisible && geometry.ledContains(width.toFloat(), contentBottom.toFloat(), event.x, event.y)
         }
         if (ledTouchActive) {
             val indicator = indicatorView?.takeIf { it.visibility == View.VISIBLE } ?: return false
@@ -430,10 +436,18 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         androidx.core.view.ViewCompat.requestApplyInsets(this)
     }
 
+    override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
+        val bottomChanged = bottom != paddingBottom
+        super.setPadding(left, top, right, bottom)
+        if (bottomChanged && width > 0 && height > 0) {
+            applyBottomCornerClip()
+        }
+    }
+
     // Extend the shape above the view so even a bar shorter than the display
     // radius follows the original arc, rather than shrinking it to fit the bar.
     private fun applyBottomCornerClip() {
-        geometry.prepare(width.toFloat(), height.toFloat())
+        geometry.prepare(width.toFloat(), contentBottom.toFloat())
         if (clipRevision == geometry.revision) return
         clipRevision = geometry.revision
         fun refresh(view: View) {
@@ -453,8 +467,10 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
             override fun getOutline(view: View, outline: Outline) {
                 val left = radii!!.first.coerceIn(0, view.width / 2).toFloat()
                 val right = radii.second.coerceIn(0, view.width / 2).toFloat()
+                val outlineBottom = (view as? ImeChromeLayout)?.contentBottom?.toFloat()
+                    ?: (view.height - view.paddingBottom).coerceAtLeast(0).toFloat()
                 val path = rocks.pkb.plektra.T2eCornerGeometry.path(
-                    view.width.toFloat(), view.height.toFloat(), left, right,
+                    view.width.toFloat(), outlineBottom, left, right,
                     geometry.calibration
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

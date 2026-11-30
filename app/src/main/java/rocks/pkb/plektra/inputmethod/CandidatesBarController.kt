@@ -330,7 +330,8 @@ class CandidatesBarController(
         val bounds = Rect()
         if (!view.getLocalVisibleRect(bounds)) return null
         (view as? ImeChromeLayout)?.ledOnlyReservedHeightPx?.let { stripHeight ->
-            bounds.top = maxOf(bounds.top, bounds.bottom - stripHeight)
+            val contentBottom = (bounds.bottom - view.paddingBottom).coerceAtLeast(bounds.top)
+            bounds.top = maxOf(bounds.top, contentBottom - stripHeight)
         }
         val location = IntArray(2)
         view.getLocationInWindow(location)

@@ -42,9 +42,11 @@ class KeyboardVisibilityController(
     private val refreshStatusBar: () -> Unit,
     private val trace: (String) -> Unit = {},
     private val allowsPersistentSurface: () -> Boolean = { true },
-    private val isSurfaceBlocked: () -> Boolean = { false }
+    private val isSurfaceBlocked: () -> Boolean = { false },
+    private val keepHiddenInputWindowWhenBlocked: () -> Boolean = { false },
+    private val createBlockedPlaceholderView: (() -> View)? = null
 ) {
-    enum class RenderedSurface { HIDDEN, FULL_INPUT_VIEW, CANDIDATES_VIEW }
+    enum class RenderedSurface { HIDDEN, FULL_INPUT_VIEW, CANDIDATES_VIEW, BLOCKED_PLACEHOLDER }
 
     private var generation = 0
     private var pending = false
@@ -56,22 +58,29 @@ class KeyboardVisibilityController(
     private var hardwareConnectionRecovery = false
     private var hardwareConnectionTicket = 0
 
+    fun usesBlockedPlaceholderWindow(): Boolean =
+        isSurfaceBlocked() && keepHiddenInputWindowWhenBlocked() && createBlockedPlaceholderView != null
+
     fun usesCandidatesView(): Boolean =
         SettingsManager.getExperimentalCandidatesViewEnabled(context) &&
             SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) !=
             SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
 
-    private fun expectedSurface() = if (usesCandidatesView()) {
-        RenderedSurface.CANDIDATES_VIEW
-    } else {
-        RenderedSurface.FULL_INPUT_VIEW
+    private fun expectedSurface() = when {
+        usesBlockedPlaceholderWindow() -> RenderedSurface.BLOCKED_PLACEHOLDER
+        usesCandidatesView() -> RenderedSurface.CANDIDATES_VIEW
+        else -> RenderedSurface.FULL_INPUT_VIEW
     }
 
-    fun onCreateInputView(): View =
-        candidatesBarController.getInputView(symLayoutController.emojiMapTextForLayout()).also {
+    fun onCreateInputView(): View {
+        if (usesBlockedPlaceholderWindow()) {
+            return requireNotNull(createBlockedPlaceholderView).invoke().also(::detachFromParent)
+        }
+        return candidatesBarController.getInputView(symLayoutController.emojiMapTextForLayout()).also {
             detachFromParent(it)
             refreshStatusBar()
         }
+    }
 
     fun onCreateCandidatesView(): View {
         setCandidatesSurfaceActive(usesCandidatesView())
@@ -85,6 +94,9 @@ class KeyboardVisibilityController(
         SoftwareKeyboardAutoDetector.updateSystemInputViewDecision(shouldShowInputView)
         // The stable backend deliberately uses an input view even for the compact hardware row.
         // Keep evaluation pure: a show from here re-enters Android's unfinished show operation.
+        if (usesBlockedPlaceholderWindow()) {
+            return isInputViewActive() && currentInputConnection() != null && !isNavModeLatched()
+        }
         return !usesCandidatesView() && hasConfiguredContent()
     }
 
@@ -97,11 +109,14 @@ class KeyboardVisibilityController(
             SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL ||
             symLayoutController.currentSymPage() > 0 || candidatesBarController.hasTransientContent())
 
-    private fun canShow(): Boolean = hasConfiguredContent() && isInputViewActive() &&
+    private fun canShow(): Boolean = (usesBlockedPlaceholderWindow() || hasConfiguredContent()) && isInputViewActive() &&
         currentInputConnection() != null && !isNavModeLatched()
 
     fun onKeyboardBarConfigurationChanged() {
-        if (hasConfiguredContent()) {
+        if (usesBlockedPlaceholderWindow()) {
+            if (canShow()) ensureImeSurfaceVisible()
+            else closeSurface()
+        } else if (hasConfiguredContent()) {
             ensureImeSurfaceVisible()
         } else {
             closeSurface()
@@ -151,10 +166,16 @@ class KeyboardVisibilityController(
         trace("show target=${expectedSurface()} attempt=$attempt rendered=${renderedSurface()}")
         changingSurface = true
         try {
-            val candidates = usesCandidatesView()
+            val placeholder = usesBlockedPlaceholderWindow()
+            val candidates = !placeholder && usesCandidatesView()
             setRequestedInputViewShown(!candidates)
             setCandidatesSurfaceActive(candidates)
-            if (candidates) {
+            if (placeholder) {
+                setCandidatesViewShown(false)
+                attachInputView(onCreateInputView())
+                if (attempt == 0) requestShowInputView()
+                else showInputWindow(true)
+            } else if (candidates) {
                 // Rebind the actual child, even when Android still reports candidates-started.
                 // setCandidatesViewShown(true) alone is an idempotent no-op in that ghost state.
                 attachCandidatesView(onCreateCandidatesView())
@@ -171,7 +192,7 @@ class KeyboardVisibilityController(
                 if (attempt == 0) requestShowInputView()
                 else showInputWindow(true)
             }
-            refreshStatusBar()
+            if (!placeholder) refreshStatusBar()
         } catch (error: RuntimeException) {
             // A disappearing editor/window can reject a request. Retry within the same bound.
             trace("show_rejected target=${expectedSurface()} error=${error.javaClass.simpleName}")
@@ -199,10 +220,23 @@ class KeyboardVisibilityController(
         windowShown = shown
         trace("window shown=$shown changing=$changingSurface")
         if (shown && isSurfaceBlocked()) {
+            if (usesBlockedPlaceholderWindow()) {
+                if (renderedSurface() != RenderedSurface.BLOCKED_PLACEHOLDER) {
+                    postToUi {
+                        if (windowShown && usesBlockedPlaceholderWindow() &&
+                            renderedSurface() != RenderedSurface.BLOCKED_PLACEHOLDER
+                        ) {
+                            if (canShow()) ensureImeSurfaceVisible()
+                            else closeSurface()
+                        }
+                    }
+                }
+                return
+            }
             // Android can still show the window itself, e.g. after a config change or a
             // show request raced with the app switch. Hide once the framework show settles.
             postToUi {
-                if (windowShown && isSurfaceBlocked()) {
+                if (windowShown && isSurfaceBlocked() && !usesBlockedPlaceholderWindow()) {
                     trace("blocked_surface_hidden")
                     closeSurface()
                 }
@@ -297,7 +331,12 @@ class KeyboardVisibilityController(
     fun onKeyboardSurfaceChanged(ensureInputViewShown: Boolean, requireActiveTextField: Boolean = false) {
         cancelPendingSurfaceTransition()
         if (isSurfaceBlocked()) {
-            if (windowShown) closeSurface()
+            if (usesBlockedPlaceholderWindow()) {
+                if (canShow()) ensureImeSurfaceVisible()
+                else if (windowShown) closeSurface()
+            } else if (windowShown) {
+                closeSurface()
+            }
             return
         }
         if (requireActiveTextField && !hasActiveTextField()) return
@@ -342,7 +381,7 @@ class KeyboardVisibilityController(
 
     fun isCandidatesOnlySurface() = usesCandidatesView()
     fun isExpectedSurfaceRequestedOrShown(): Boolean = windowShown && renderedSurface() == expectedSurface() &&
-        (usesCandidatesView() || isInputViewShown())
+        ((!usesBlockedPlaceholderWindow() && usesCandidatesView()) || isInputViewShown())
     fun shouldRecoverSurfaceOnHardwareKey() = !isExpectedSurfaceRequestedOrShown()
     internal fun isCandidatesSurfaceExplicitlyDismissedForTests() = dismissed
 

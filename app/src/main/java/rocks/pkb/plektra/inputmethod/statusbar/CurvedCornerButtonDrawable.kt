@@ -53,7 +53,7 @@ internal class CurvedCornerButtonDrawable(
         val chrome = ancestor as? ImeChromeLayout
         geometry = chrome?.geometry ?: standaloneGeometry
         val width = chrome?.width?.toFloat() ?: view.width.toFloat()
-        val height = chrome?.contentBottom?.toFloat() ?: view.height.toFloat()
+        val height = chrome?.height?.toFloat() ?: view.height.toFloat()
         geometry.prepare(width, height)
         val location = IntArray(2).also(view::getLocationInWindow)
         val origin = IntArray(2).also { chrome?.getLocationInWindow(it) }

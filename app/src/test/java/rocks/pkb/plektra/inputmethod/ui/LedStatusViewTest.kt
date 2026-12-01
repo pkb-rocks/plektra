@@ -129,6 +129,40 @@ class LedStatusViewTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun ledsRemainPaintedInsideStripWhenChromeHasCaptionBarPadding() {
+        val context = RuntimeEnvironment.getApplication()
+        val chrome = rocks.pkb.plektra.inputmethod.ImeChromeLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            bottomCornerRadiiPx = 100 to 100
+            setPadding(0, 0, 0, 96)
+        }
+        val leds = LedStatusView(context).apply {
+            layout = ModifierLedLayouts.TITAN_2_ELITE
+            bottomCornerRadiiPx = 100 to 100
+            barGeometry = chrome.geometry
+        }
+        val view = leds.ensureView()
+        chrome.addView(view, android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, 110))
+        chrome.indicatorView = view
+        chrome.surfaceView = view
+        chrome.measure(
+            View.MeasureSpec.makeMeasureSpec(1_000, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(206, View.MeasureSpec.EXACTLY)
+        )
+        chrome.layout(0, 0, chrome.measuredWidth, chrome.measuredHeight)
+        assertEquals(110, chrome.contentBottom)
+
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val hasPaintedLed = (0 until bitmap.width).any { x ->
+            (0 until bitmap.height).any { y -> Color.alpha(bitmap.getPixel(x, y)) > 0 }
+        }
+        assertTrue("LEDs must render inside the visible strip above caption bar padding", hasPaintedLed)
+    }
+
+    @Test
     fun titan2EliteLayoutProjectsFiveSegmentsOntoTwoRows() {
         val ledStatusView = LedStatusView(RuntimeEnvironment.getApplication()).apply {
             layout = ModifierLedLayouts.TITAN_2_ELITE

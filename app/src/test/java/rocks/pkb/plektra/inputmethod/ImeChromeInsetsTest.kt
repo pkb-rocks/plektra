@@ -99,13 +99,21 @@ class ImeChromeInsetsTest {
         assertNull(chrome(captionVisible = false, radius = 60).bottomCornerRadiiPx)
     }
 
-    private fun chrome(captionVisible: Boolean, radius: Int = 0): ImeChromeLayout {
+    @Test
+    fun visibleCaptionBarTallerThanGesturesClearsFullCaptionHeight() {
+        titan2Elite()
+        SettingsManager.setHideImeCaptionBar(activity, false)
+        val chrome = chrome(captionVisible = true, radius = 60, captionHeight = 144)
+        assertEquals(144, chrome.paddingBottom)
+    }
+
+    private fun chrome(captionVisible: Boolean, radius: Int = 0, captionHeight: Int = 96): ImeChromeLayout {
         val controller = StatusBarController(activity, clipboardHistoryManager = ClipboardHistoryManager(activity))
         val chrome = controller.getOrCreateLayout() as ImeChromeLayout
         val platform = WindowInsets.Builder()
             .setInsetsIgnoringVisibility(WindowInsets.Type.systemGestures(), android.graphics.Insets.of(0, 0, 0, 96))
             .setInsets(WindowInsets.Type.mandatorySystemGestures(), android.graphics.Insets.of(0, 0, 0, 64))
-            .setInsets(WindowInsets.Type.captionBar(), android.graphics.Insets.of(0, 0, 0, if (captionVisible) 96 else 0))
+            .setInsets(WindowInsets.Type.captionBar(), android.graphics.Insets.of(0, 0, 0, if (captionVisible) captionHeight else 0))
             .setVisible(WindowInsets.Type.captionBar(), captionVisible)
             // The builder writes into a shared empty corner set; set both corners every time.
             .setRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT, corner(RoundedCorner.POSITION_BOTTOM_LEFT, radius, radius))

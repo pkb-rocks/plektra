@@ -26,6 +26,9 @@ import rocks.pkb.plektra.inputmethod.ui.LedStatusView
 
 internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
     val geometry = KeyboardBarGeometry(context)
+    /** Bottom edge of keyboard chrome above bottom padding (e.g. a visible IME caption bar). */
+    internal val contentBottom: Int
+        get() = (height - paddingBottom).coerceAtLeast(0)
     var ledOnlyReservedHeightPx: Int? = null
         set(value) {
             if (field == value) return
@@ -331,6 +334,7 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         geometry.leftSurface = row?.left
         geometry.rightSurface = row?.right
         geometry.prepare(width.toFloat(), height.toFloat())
+        val chromeBottom = contentBottom
         if (!contourIntegratedIndicators || indicator == null) {
             onLedGeometryChanged?.invoke()
             return
@@ -339,17 +343,17 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
             offsetDescendantRectToMyCoords(indicator, it)
         }
         val calibration = geometry.calibration
-        val arcTop = kotlin.math.floor(height -
+        val arcTop = kotlin.math.floor(chromeBottom -
             maxOf(bottomCornerRadiiPx?.first ?: 0, bottomCornerRadiiPx?.second ?: 0) * calibration.size +
             calibration.shiftYPx).toInt()
         val targetTop = minOf(top ?: arcTop, arcTop)
-        val targetHeight = height - targetTop
+        val targetHeight = (chromeBottom - targetTop).coerceAtLeast(0)
         if (targetHeight > 0 && (indicator.height != targetHeight || bounds.top != targetTop ||
-                bounds.bottom != height || indicator.width != width)) {
+                bounds.bottom != chromeBottom || indicator.width != width)) {
             val parentTop = bounds.top - indicator.top
             indicator.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(targetHeight, MeasureSpec.EXACTLY))
-            indicator.layout(indicator.left, targetTop - parentTop, indicator.left + width, height - parentTop)
+            indicator.layout(indicator.left, targetTop - parentTop, indicator.left + width, chromeBottom - parentTop)
             bounds.top = targetTop
         }
         onLedGeometryChanged?.invoke()
@@ -405,7 +409,7 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         screenAwakeController.onTouchAction(event.actionMasked)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             ledTouchActive = ledOnlyReservedHeightPx == null &&
-                geometry.ledsVisible && geometry.ledContains(width.toFloat(), height.toFloat(), event.x, event.y)
+                geometry.ledsVisible && geometry.ledContains(width.toFloat(), contentBottom.toFloat(), event.x, event.y)
         }
         if (ledTouchActive) {
             val indicator = indicatorView?.takeIf { it.visibility == View.VISIBLE } ?: return false

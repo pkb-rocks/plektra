@@ -136,7 +136,7 @@ class LedStatusView(
             ?: return GeometryFrame(view.width.toFloat(), view.height.toFloat(), 0f, 0f)
         val location = IntArray(2).also(view::getLocationInWindow)
         val origin = IntArray(2).also(chrome::getLocationInWindow)
-        return GeometryFrame(chrome.width.toFloat(), chrome.height.toFloat(),
+        return GeometryFrame(chrome.width.toFloat(), chrome.contentBottom.toFloat(),
             (location[0] - origin[0]).toFloat(), (location[1] - origin[1]).toFloat())
     }
 

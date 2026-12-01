@@ -87,6 +87,21 @@ class SlimNestedRowLedTest {
         }
     }
 
+    @Test fun visibleCaptionBarPaddingKeepsIndicatorsAbovePadding() {
+        for (contour in listOf(false, true)) {
+            val case = "contour=$contour"
+            val setup = setup(contour, slim = true)
+            val captionPadding = 96
+            setup.chrome.setPadding(0, 0, 0, captionPadding)
+            measure(setup.chrome)
+            assertEquals(case, setup.chrome.height - captionPadding, setup.chrome.contentBottom)
+            assertEquals("$case indicators must stay above caption bar padding",
+                setup.chrome.contentBottom, setup.indicators.bottom)
+            assertTrue("$case indicators stay visible below the slim row",
+                setup.indicators.bottom > setup.frame.height)
+        }
+    }
+
     private fun setup(contour: Boolean, slim: Boolean): Setup {
         val chrome = ImeChromeLayout(context).apply {
             orientation = LinearLayout.VERTICAL

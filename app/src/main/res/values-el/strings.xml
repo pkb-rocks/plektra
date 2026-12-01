@@ -1707,7 +1707,7 @@ QWERTZ σε φυσικό QWERTY
     <string name="kw_status_bar_presentation">Slim, κανονικό, προφίλ, μίνιμαλ, συμπαγές</string>
     <string name="kw_main_app_language">γλώσσα, γλώσσα εφαρμογής, locale, μετάφραση, language, app language, translation</string>
     <string name="kw_main_customization">προσαρμογή, εμφάνιση, customize, customization, appearance</string>
-    <string name="kw_main_advanced">για προχωρημένους, αντίγραφο ασφαλείας, επαναφορά, debug, ειδικός, advanced, backup, restore, expert</string>
+    <string name="kw_main_advanced">για προχωρημένους, αντίγραφο ασφαλείας, επαναφορά, μηδενισμός ρυθμίσεων, προεπιλογές, debug, ειδικός, advanced, backup, restore, reset, defaults, expert</string>
     <string name="kw_main_accessibility">προσβασιμότητα, καθυστέρηση, bounce keys, επικαλυπτόμενα πλήκτρα, screen reader, accessibility, delay, overlapping keys</string>
     <string name="kw_main_about">σχετικά, έκδοση, υποστήριξη, ko-fi, δωρεά, about, version, support, donate</string>
     <string name="kw_text_input_auto_space_punctuation">διαστήματα, διάστημα, στίξη, spacing, space, punctuation</string>
@@ -1821,4 +1821,18 @@ QWERTZ σε φυσικό QWERTY
     <string name="keyboard_backlight_outcome_record_failed">Δεν ήταν δυνατή η ενημέρωση του αποθηκευμένου χρόνου.</string>
     <string name="keyboard_backlight_outcome_write_failed">Η συσκευή δεν δέχτηκε την αλλαγή.</string>
     <string name="keyboard_backlight_outcome_uncertain">Δεν ήταν δυνατή η επιβεβαίωση της αλλαγής, η οποία μπορεί ακόμη να εφαρμοστεί. Ο προηγούμενος χρόνος παραμένει αποθηκευμένος. Επανεκκινήστε το τηλέφωνο πριν από άλλη αλλαγή.</string>
+    <string name="reset_all_settings">Επαναφορά όλων των ρυθμίσεων</string>
+    <string name="reset_all_settings_description">Επιστροφή κάθε ρύθμισης στην προεπιλογή της</string>
+    <string name="reset_backup_first_title">Αντίγραφο ασφαλείας πρώτα;</string>
+    <string name="reset_backup_first_message">Με ένα αντίγραφο ασφαλείας ZIP μπορείτε να αναιρέσετε αυτή την επαναφορά: επαναφέρετέ το από Για προχωρημένους → Επαναφορά από αρχείο. Δημιουργία αντιγράφου τώρα;</string>
+    <string name="reset_backup_now">Δημιουργία αντιγράφου τώρα</string>
+    <string name="reset_skip_backup">Παράλειψη αντιγράφου</string>
+    <string name="reset_confirm_title">Επαναφορά όλων των ρυθμίσεων;</string>
+    <string name="reset_confirm_message">Κάθε ρύθμιση επιστρέφει στην προεπιλογή της: προτιμήσεις, προσαρμοσμένες διατάξεις πληκτρολογίου, θέματα και φωτογραφίες θεμάτων, αντιστοιχίσεις συντομεύσεων Ctrl, παραλλαγές χαρακτήρων και ο προσαρμοσμένος ήχος πληκτρολόγησης.\n\nΔιατηρούνται: τα ληφθέντα λεξικά, το λεξικό χρήστη και οι λέξεις σας, οι κανόνες αυτόματης διόρθωσης, τα αποσπάσματα, οι σημειώσεις, το ιστορικό πρόχειρου (για τα ευαίσθητα στοιχεία ισχύει ξανά το προεπιλεγμένο όριο των 30 λεπτών), ο φάκελος για κοινόχρηστα αρχεία, η συσκευή trackpad του Shizuku, το ιστορικό μπαταρίας, η βαθμονόμηση και οι ρυθμίσεις φόρτισης του Clicks, το προφίλ της συσκευής που εντοπίστηκε και ο οδηγός ρύθμισης. Το Plektra παραμένει το πληκτρολόγιό σας.\n\nΠληκτρολογήστε «%1$s» για επιβεβαίωση.</string>
+    <string name="reset_confirm_field_label">Πληκτρολογήστε %1$s</string>
+    <string name="reset_confirm_button">Επαναφορά</string>
+    <string name="reset_completed">Οι ρυθμίσεις επανήλθαν στις προεπιλογές</string>
+    <string name="reset_failed">Η επαναφορά απέτυχε: %1$s</string>
+    <string name="reset_backup_failed_not_reset">Το αντίγραφο ασφαλείας απέτυχε, οπότε δεν έγινε καμία επαναφορά: %1$s</string>
+    <string name="kw_advanced_reset_all">επαναφορά, επαναφορά όλων, προεπιλογές, εργοστασιακές ρυθμίσεις, διαγραφή ρυθμίσεων, reset, reset all, defaults, factory reset</string>
 </resources>

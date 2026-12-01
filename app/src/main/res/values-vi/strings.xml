@@ -977,4 +977,19 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="keyboard_backlight_outcome_record_failed">Không thể cập nhật thời gian đã lưu.</string>
     <string name="keyboard_backlight_outcome_write_failed">Thiết bị không chấp nhận thay đổi.</string>
     <string name="keyboard_backlight_outcome_uncertain">Không thể xác nhận thay đổi và nó vẫn có thể có hiệu lực. Thời gian trước đó vẫn được lưu. Hãy khởi động lại điện thoại trước khi thay đổi tiếp.</string>
+    <string name="reset_all_settings">Đặt lại tất cả cài đặt</string>
+    <string name="reset_all_settings_description">Đưa mọi cài đặt về mặc định</string>
+    <string name="reset_backup_first_title">Sao lưu trước?</string>
+    <string name="reset_backup_first_message">Tệp ZIP sao lưu cho phép hoàn tác lần đặt lại này: khôi phục từ Nâng cao → Khôi phục từ tệp. Sao lưu ngay?</string>
+    <string name="reset_backup_now">Sao lưu ngay</string>
+    <string name="reset_skip_backup">Bỏ qua sao lưu</string>
+    <string name="reset_confirm_title">Đặt lại tất cả cài đặt?</string>
+    <string name="reset_confirm_message">Thao tác này đưa mọi cài đặt về mặc định: tùy chọn, bố cục bàn phím tùy chỉnh, chủ đề và ảnh chủ đề, các gán phím tắt Ctrl, biến thể ký tự và âm gõ tùy chỉnh.\n\nNhững mục được giữ lại: từ điển đã tải xuống, từ điển người dùng và các từ của bạn, quy tắc tự động sửa lỗi, đoạn văn bản, ghi chú, lịch sử bộ nhớ tạm (mục nhạy cảm lại theo giới hạn mặc định 30 phút), thư mục cho tệp được chia sẻ, thiết bị bàn di chuột Shizuku, lịch sử pin, hiệu chuẩn và cài đặt sạc của Clicks, hồ sơ thiết bị đã phát hiện và hướng dẫn thiết lập. Plektra vẫn là bàn phím của bạn.\n\nNhập “%1$s” để xác nhận.</string>
+    <string name="reset_confirm_field_label">Nhập %1$s</string>
+    <string name="reset_confirm_button">Đặt lại</string>
+    <string name="reset_completed">Đã đưa cài đặt về mặc định</string>
+    <string name="reset_failed">Đặt lại không thành công: %1$s</string>
+    <string name="reset_backup_failed_not_reset">Sao lưu không thành công nên chưa đặt lại gì: %1$s</string>
+    <string name="kw_advanced_reset_all">đặt lại, đặt lại tất cả, mặc định, xuất xưởng, khôi phục cài đặt gốc, khôi phục mặc định, xóa cài đặt, reset</string>
+    <string name="kw_main_advanced">nâng cao, sao lưu, khôi phục, đặt lại, mặc định, gỡ lỗi, chuyên gia</string>
 </resources>

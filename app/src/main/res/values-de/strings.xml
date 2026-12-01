@@ -1508,7 +1508,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="kw_status_bar_presentation">Slim, normal, Profil, Profile, minimal, kompakt</string>
     <string name="kw_main_app_language">Sprache, App-Sprache, Locale, Übersetzung</string>
     <string name="kw_main_customization">Anpassen, Anpassung, Erscheinungsbild</string>
-    <string name="kw_main_advanced">Erweitert, Backup, Wiederherstellung, Debug, Experte</string>
+    <string name="kw_main_advanced">Erweitert, Backup, Wiederherstellung, Zurücksetzen, Standardwerte, Debug, Experte</string>
     <string name="kw_main_accessibility">Barrierefreiheit, Verzögerung, Bounce-Tasten, überlappende Tasten, Screenreader</string>
     <string name="kw_main_about">Über, Version, Unterstützung, Ko-fi, Spende</string>
     <string name="kw_text_input_auto_space_punctuation">Abstände, Leerzeichen, Zeichensetzung</string>
@@ -2015,4 +2015,18 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="app_appearance_settings_fullscreen_description">Blendet in den Einstellungen und Notizen die Statusleiste aus. Seitentitel und Aktionen nutzen die oberste Zeile. Vom oberen Rand nach unten wischen zeigt die Statusleiste kurz an.</string>
     <string name="kw_app_appearance_settings_fullscreen">Vollbild, Statusleiste, ausblenden, immersiv, Kopfzeile, oberste Zeile, Notch, Kameraaussparung</string>
     <string name="settings_search_close">Suche schließen</string>
+    <string name="reset_all_settings">Alle Einstellungen zurücksetzen</string>
+    <string name="reset_all_settings_description">Jede Einstellung auf den Standardwert zurücksetzen</string>
+    <string name="reset_backup_first_title">Zuerst sichern?</string>
+    <string name="reset_backup_first_message">Mit einer Backup-ZIP-Datei kannst du dieses Zurücksetzen rückgängig machen: Stelle sie unter Erweitert → Von Datei wiederherstellen wieder her. Jetzt sichern?</string>
+    <string name="reset_backup_now">Jetzt sichern</string>
+    <string name="reset_skip_backup">Ohne Backup fortfahren</string>
+    <string name="reset_confirm_title">Alle Einstellungen zurücksetzen?</string>
+    <string name="reset_confirm_message">Damit wird jede Einstellung auf den Standardwert zurückgesetzt: Voreinstellungen, eigene Tastaturlayouts, Designs und Designfotos, die Zuordnungen der Ctrl-Kurzbefehle, Zeichenvarianten und der eigene Tippton.\n\nErhalten bleiben: heruntergeladene Wörterbücher, dein Benutzerwörterbuch und deine Wörter, Autokorrekturregeln, Textbausteine, Notizen, der Zwischenablageverlauf (für sensible Einträge gilt wieder die Standardgrenze von 30 Minuten), der Ordner für geteilte Dateien, das Shizuku-Trackpad-Gerät, Akkuverlauf, Kalibrierung und Ladeeinstellungen für Clicks, das erkannte Geräteprofil und das Einrichtungs-Tutorial. Plektra bleibt deine Tastatur.\n\nGib zur Bestätigung „%1$s“ ein.</string>
+    <string name="reset_confirm_field_label">%1$s eingeben</string>
+    <string name="reset_confirm_button">Zurücksetzen</string>
+    <string name="reset_completed">Einstellungen auf Standardwerte zurückgesetzt</string>
+    <string name="reset_failed">Zurücksetzen fehlgeschlagen: %1$s</string>
+    <string name="reset_backup_failed_not_reset">Backup fehlgeschlagen, daher wurde nichts zurückgesetzt: %1$s</string>
+    <string name="kw_advanced_reset_all">zurücksetzen, alles zurücksetzen, Standardwerte, Werkseinstellungen, Standard wiederherstellen, Einstellungen löschen, reset</string>
 </resources>

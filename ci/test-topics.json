@@ -58,6 +58,7 @@
       "rocks.pkb.plektra.backup.PastieraBackupImportTest",
       "rocks.pkb.plektra.backup.RestoreManagerAndBackupContractTest",
       "rocks.pkb.plektra.backup.RestoreManagerIntegrationTest",
+      "rocks.pkb.plektra.backup.SettingsResetManagerTest",
       "rocks.pkb.plektra.backup.ThemePhotoBackgroundBackupTest",
       "rocks.pkb.plektra.backup.ZipHelperTest",
       "rocks.pkb.plektra.clipboard.ClipboardHistoryPrivacyTest",

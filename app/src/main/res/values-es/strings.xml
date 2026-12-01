@@ -979,4 +979,19 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="keyboard_backlight_outcome_record_failed">No se pudo actualizar el tiempo guardado.</string>
     <string name="keyboard_backlight_outcome_write_failed">El dispositivo no aceptó el cambio.</string>
     <string name="keyboard_backlight_outcome_uncertain">No se pudo confirmar el cambio y aún puede aplicarse. El tiempo anterior sigue guardado. Reinicia el teléfono antes de realizar otro cambio.</string>
+    <string name="reset_all_settings">Restablecer todos los ajustes</string>
+    <string name="reset_all_settings_description">Devolver cada ajuste a su valor predeterminado</string>
+    <string name="reset_backup_first_title">¿Hacer una copia de seguridad antes?</string>
+    <string name="reset_backup_first_message">Un ZIP de copia de seguridad permite deshacer este restablecimiento: restáuralo desde Avanzado → Restaurar desde archivo. ¿Hacer la copia ahora?</string>
+    <string name="reset_backup_now">Hacer copia ahora</string>
+    <string name="reset_skip_backup">Omitir la copia</string>
+    <string name="reset_confirm_title">¿Restablecer todos los ajustes?</string>
+    <string name="reset_confirm_message">Esto devuelve cada ajuste a su valor predeterminado: preferencias, distribuciones de teclado personalizadas, temas y fotos de temas, las asignaciones de atajos con Ctrl, las variantes de caracteres y el sonido de escritura personalizado.\n\nEsto se conserva: los diccionarios descargados, tu diccionario de usuario y tus palabras, las reglas de autocorrección, los fragmentos, las notas, el historial del portapapeles (los elementos sensibles vuelven a seguir el límite predeterminado de 30 minutos), la carpeta de los archivos compartidos, el dispositivo de trackpad de Shizuku, el historial de batería, la calibración y los ajustes de carga de Clicks, el perfil de dispositivo detectado y el tutorial de configuración. Plektra sigue siendo tu teclado.\n\nEscribe «%1$s» para confirmar.</string>
+    <string name="reset_confirm_field_label">Escribe %1$s</string>
+    <string name="reset_confirm_button">Restablecer</string>
+    <string name="reset_completed">Ajustes restablecidos a los valores predeterminados</string>
+    <string name="reset_failed">Error al restablecer: %1$s</string>
+    <string name="reset_backup_failed_not_reset">La copia de seguridad falló, así que no se restableció nada: %1$s</string>
+    <string name="kw_advanced_reset_all">restablecer, restablecer todo, valores predeterminados, fábrica, restablecimiento de fábrica, restaurar valores, borrar ajustes, reset</string>
+    <string name="kw_main_advanced">avanzado, copia de seguridad, restaurar, restablecer, valores predeterminados, depuración, experto</string>
 </resources>

@@ -1,6 +1,9 @@
 package rocks.pkb.plektra.inputmethod
 
+import android.os.SystemClock
 import android.text.InputType
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedText
@@ -732,6 +735,69 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertTrue(recorder.sentKeyEvents.all { it.isCtrlPressed })
         assertTrue(recorder.editorActions.isEmpty())
         assertFalse(recorder.committedTexts.contains("\n"))
+    }
+
+    @Test
+    fun appEnter_manualPlainEnter_populatesEnterScanCodeDeviceSourceAndUptime() {
+        configureAppEnterOverride(
+            packageName = "com.openbubbles.messaging",
+            strategy = SettingsManager.ENTER_SEND_STRATEGY_PLAIN_ENTER
+        )
+        val beforeUptime = SystemClock.uptimeMillis()
+        val remappedEnter = KeyEvent(
+            2_775L,
+            2_775L,
+            KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_ENTER,
+            0,
+            0,
+            7,
+            54, // remapped physical key scanCode (e.g. Right Shift -> Enter)
+            0,
+            InputDevice.SOURCE_KEYBOARD
+        )
+
+        val handled = service.onKeyDown(KeyEvent.KEYCODE_ENTER, remappedEnter)
+        val afterUptime = SystemClock.uptimeMillis()
+
+        assertTrue(handled)
+        assertEquals(2, recorder.sentKeyEvents.size)
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), recorder.sentKeyEvents.map { it.action })
+        recorder.sentKeyEvents.forEach { dispatched ->
+            assertEquals(KeyEvent.KEYCODE_ENTER, dispatched.keyCode)
+            assertEquals(28, dispatched.scanCode)
+            assertEquals(7, dispatched.deviceId)
+            assertEquals(InputDevice.SOURCE_KEYBOARD, dispatched.source)
+            assertTrue("downTime should use SystemClock.uptimeMillis()", dispatched.downTime in beforeUptime..afterUptime)
+            assertTrue("eventTime should use SystemClock.uptimeMillis()", dispatched.eventTime in beforeUptime..afterUptime)
+        }
+    }
+
+    @Test
+    fun appEnter_manualCtrlEnter_populatesEnterScanCodeAndFallbackMetadata() {
+        configureAppEnterOverride(
+            packageName = "com.openbubbles.messaging",
+            strategy = SettingsManager.ENTER_SEND_STRATEGY_CTRL_ENTER
+        )
+        val beforeUptime = SystemClock.uptimeMillis()
+
+        val handled = service.onKeyDown(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_780L, 2_780L)
+        )
+        val afterUptime = SystemClock.uptimeMillis()
+
+        assertTrue(handled)
+        assertEquals(2, recorder.sentKeyEvents.size)
+        recorder.sentKeyEvents.forEach { dispatched ->
+            assertEquals(KeyEvent.KEYCODE_ENTER, dispatched.keyCode)
+            assertTrue(dispatched.isCtrlPressed)
+            assertEquals(28, dispatched.scanCode)
+            assertEquals(KeyCharacterMap.VIRTUAL_KEYBOARD, dispatched.deviceId)
+            assertEquals(InputDevice.SOURCE_KEYBOARD, dispatched.source)
+            assertTrue("downTime should use SystemClock.uptimeMillis()", dispatched.downTime in beforeUptime..afterUptime)
+            assertTrue("eventTime should use SystemClock.uptimeMillis()", dispatched.eventTime in beforeUptime..afterUptime)
+        }
     }
 
     @Test

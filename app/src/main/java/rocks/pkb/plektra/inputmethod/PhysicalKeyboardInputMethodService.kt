@@ -100,6 +100,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         private const val MODIFIER_ICON_OFF = 0
         private const val MODIFIER_ICON_ACTIVE = 1
         private const val MODIFIER_ICON_LOCKED = 2
+        // Linux evdev KEY_ENTER scan code (mapped to PhysicalKeyboardKey.enter by Flutter/Android).
+        private const val LINUX_KEY_ENTER_SCAN_CODE = 28
         private const val DISCORD_PACKAGE_NAME = "com.discord"
         private const val FACEBOOK_MESSENGER_PACKAGE_NAME = "com.facebook.orca"
         private val MESSENGER_ENTER_BEHAVIOR_PACKAGES = setOf(
@@ -1212,6 +1214,34 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return true
     }
 
+    /**
+     * Synthesizes a hardware-compatible Enter [KeyEvent] using the [SystemClock.uptimeMillis]
+     * timebase and Linux `KEY_ENTER` scan code (28), so frameworks like Flutter that inspect
+     * [KeyEvent.getScanCode] for `PhysicalKeyboardKey.enter` recognize it even when the source
+     * key was remapped (e.g., Right Shift → Enter) or synthesized without a scan code.
+     */
+    private fun buildEnterSendKeyEvent(
+        action: Int,
+        metaState: Int,
+        event: KeyEvent?,
+        now: Long
+    ): KeyEvent {
+        val deviceId = event?.deviceId?.takeIf { it >= 0 } ?: android.view.KeyCharacterMap.VIRTUAL_KEYBOARD
+        val source = event?.source?.takeIf { it != 0 } ?: InputDevice.SOURCE_KEYBOARD
+        return KeyEvent(
+            now,
+            now,
+            action,
+            KeyEvent.KEYCODE_ENTER,
+            0,
+            metaState,
+            deviceId,
+            LINUX_KEY_ENTER_SCAN_CODE,
+            0,
+            source
+        )
+    }
+
     private fun performPlainEnterSend(
         keyCode: Int,
         inputConnection: InputConnection,
@@ -1219,9 +1249,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         outputKeyCodeName: String
     ): Boolean {
         inputConnection.finishComposingText()
-        val now = System.currentTimeMillis()
-        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0, 0)
-        val up = KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0, 0)
+        val now = SystemClock.uptimeMillis()
+        val down = buildEnterSendKeyEvent(KeyEvent.ACTION_DOWN, 0, event, now)
+        val up = buildEnterSendKeyEvent(KeyEvent.ACTION_UP, 0, event, now)
         val downPerformed = inputConnection.sendKeyEvent(down)
         val upPerformed = inputConnection.sendKeyEvent(up)
         val performed = downPerformed && upPerformed
@@ -1253,10 +1283,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         outputKeyCodeName: String
     ): Boolean {
         inputConnection.finishComposingText()
-        val now = System.currentTimeMillis()
+        val now = SystemClock.uptimeMillis()
         val metaState = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
-        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0, metaState)
-        val up = KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0, metaState)
+        val down = buildEnterSendKeyEvent(KeyEvent.ACTION_DOWN, metaState, event, now)
+        val up = buildEnterSendKeyEvent(KeyEvent.ACTION_UP, metaState, event, now)
         val downPerformed = inputConnection.sendKeyEvent(down)
         val upPerformed = inputConnection.sendKeyEvent(up)
         val performed = downPerformed && upPerformed

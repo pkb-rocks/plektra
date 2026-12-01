@@ -13,7 +13,7 @@ BLOCK_SCALAR_RE = re.compile(r'^([|>])(?:([+-])(\d*)|(\d+)([+-]?))?$')
 EXPR_OPEN_RE = re.compile(r'\$\{\{')
 READ_ONLY_LEVELS = frozenset({'read', 'none'})
 VALID_LEVELS = frozenset({'read', 'write', 'none'})
-UNSUPPORTED_PREFIXES = ('{', '[', '&', '*', '!')
+UNSUPPORTED_PREFIXES = ('{', '[', '&', '*', '!', '?', ':')
 ON_FLOW_KEYS = frozenset({
     'branches',
     'branches-ignore',
@@ -26,14 +26,39 @@ ON_FLOW_KEYS = frozenset({
 
 
 def _has_forbidden_dq_escape(segment: str) -> bool:
-    """Return True if double-quoted YAML segment contains hex/unicode/named escapes."""
+    """Return True if double-quoted YAML segment has hex/unicode/named or EOL escapes."""
     i = 0
     while i < len(segment):
-        if segment[i] == '\\' and i + 1 < len(segment):
-            if segment[i + 1] in ('x', 'u', 'U', 'N'):
-                return True
-            i += 2
-            continue
+        if segment[i] == '\\':
+            if i + 1 < len(segment):
+                if segment[i + 1] in ('x', 'u', 'U', 'N'):
+                    return True
+                i += 2
+                continue
+        i += 1
+    trimmed = segment.rstrip('\r\n')
+    trailing = len(trimmed) - len(trimmed.rstrip('\\'))
+    return trailing % 2 == 1
+
+
+def _has_escaped_dq_key(text: str) -> bool:
+    """Return True when a mapping line uses backslashes inside a double-quoted key."""
+    s = text.lstrip()
+    if not s.startswith('"'):
+        return False
+    i = 1
+    escaped = False
+    saw_bs = False
+    while i < len(s):
+        ch = s[i]
+        if escaped:
+            escaped = False
+        elif ch == '\\':
+            escaped = True
+            saw_bs = True
+        elif ch == '"':
+            rest = s[i + 1:].lstrip()
+            return saw_bs and rest.startswith(':') and (len(rest) == 1 or rest[1].isspace())
         i += 1
     return False
 
@@ -391,8 +416,14 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
 
         if body.lstrip().startswith(UNSUPPORTED_PREFIXES):
             errors.append(
-                f'{source}:{lineno}: unsupported YAML flow, anchor, alias, or tag syntax '
+                f'{source}:{lineno}: unsupported YAML flow, anchor, alias, explicit-key, or tag syntax '
                 'rejected fail-closed'
+            )
+            continue
+
+        if _has_escaped_dq_key(body):
+            errors.append(
+                f'{source}:{lineno}: escaped double-quoted YAML mapping keys are unsupported'
             )
             continue
 
@@ -408,7 +439,7 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
         if val and val.lstrip().startswith(UNSUPPORTED_PREFIXES):
             if not _allows_flow_value(stack, depth, is_list_item, key, val):
                 errors.append(
-                    f'{source}:{lineno}: unsupported YAML flow, anchor, alias, or tag syntax '
+                    f'{source}:{lineno}: unsupported YAML flow, anchor, alias, explicit-key, or tag syntax '
                     f'on {key!r} rejected fail-closed'
                 )
                 continue
@@ -433,7 +464,7 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
                 explicit_indent = (key_indent + int(digit)) if digit else None
                 block_mode = {
                     'kind': kind,
-                    'min_indent': raw_indent + 1,
+                    'min_indent': key_indent + 1,
                     'explicit_indent': explicit_indent,
                     'content_indent': None,
                 }

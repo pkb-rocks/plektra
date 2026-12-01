@@ -358,7 +358,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val multiTapHandler = Handler(Looper.getMainLooper())
     private val multiTapController = MultiTapController(
         handler = multiTapHandler,
-        timeoutMs = MultiTapController.TIMEOUT_MS
+        timeoutMsProvider = { SettingsManager.getMultiTapTimeoutMs(this) }
     )
     private val bounceKeyFilter = BounceKeyFilter()
     private val clicksPowerShiftTapFilter = ClicksPowerShiftTapFilter()

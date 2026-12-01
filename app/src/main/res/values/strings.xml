@@ -2142,4 +2142,7 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="quick_launcher_choose_color">Entry color</string>
     <string name="quick_launcher_entry_appearance_title">Entry appearance</string>
     <string name="settings_style_label">Style</string>
+    <string name="hardware_keyboard_typing_timing_title">Key timing</string>
+    <string name="multi_tap_timeout_title">Multi-tap timeout</string>
+    <string name="multi_tap_timeout_description">Time window in milliseconds for repeated presses of a physical key to cycle multi-tap characters</string>
 </resources>

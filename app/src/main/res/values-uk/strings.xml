@@ -980,4 +980,7 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="keyboard_backlight_outcome_record_failed">Не вдалося оновити збережений час.</string>
     <string name="keyboard_backlight_outcome_write_failed">Пристрій не прийняв зміну.</string>
     <string name="keyboard_backlight_outcome_uncertain">Не вдалося підтвердити зміну, і вона ще може набути чинності. Попередній час збережено. Перезапустіть телефон перед наступною зміною.</string>
+    <string name="hardware_keyboard_typing_timing_title">Таймінги клавіш</string>
+    <string name="multi_tap_timeout_title">Затримка мультитапу</string>
+    <string name="multi_tap_timeout_description">Часове вікно в мілісекундах для перебору символів повторними натисканнями фізичної клавіші</string>
 </resources>

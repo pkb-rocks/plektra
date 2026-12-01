@@ -979,4 +979,7 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="keyboard_backlight_outcome_record_failed">No se pudo actualizar el tiempo guardado.</string>
     <string name="keyboard_backlight_outcome_write_failed">El dispositivo no aceptó el cambio.</string>
     <string name="keyboard_backlight_outcome_uncertain">No se pudo confirmar el cambio y aún puede aplicarse. El tiempo anterior sigue guardado. Reinicia el teléfono antes de realizar otro cambio.</string>
+    <string name="hardware_keyboard_typing_timing_title">Temporización de teclas</string>
+    <string name="multi_tap_timeout_title">Tiempo de espera de pulsación múltiple</string>
+    <string name="multi_tap_timeout_description">Ventana de tiempo en milisegundos para alternar caracteres mediante pulsaciones repetidas de una tecla física</string>
 </resources>

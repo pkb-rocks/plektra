@@ -92,8 +92,11 @@ class NextWordPredictor(
 
     private fun predictForPrefix(locale: Locale, prefix: String, limit: Int): List<SuggestionResult> {
         val localeTag = locale.toLanguageTag()
-        val stored = store.predict(localeTag, prefix, limit)
+        // Read pending before store: handleLearn persists to store before removing from
+        // pendingLearning, so reading in the opposite order ensures a just-learned entry
+        // is never missed during the handoff between the two.
         val pending = pendingLearning.predict(localeTag, prefix)
+        val stored = store.predict(localeTag, prefix, limit)
         return mergePredictions(stored, pending)
             .take(limit)
             .map { prediction ->

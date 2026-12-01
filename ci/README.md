@@ -18,7 +18,7 @@ python3 scripts/ci-tests.py run --topic keys-modifiers
 
 ## PR checks
 
-One Android job checks workflow security guards (`ci-workflows.py`: read-only top-level `permissions:`, full 40-char commit SHA pinning on external `uses:`, and no `${{ ... }}` template interpolation inside `run:` scripts), checks the test catalog, runs the Python guard unit tests, then generates and verifies BuildConfig and merged manifests for all six flavors in Debug and Release, with and without the F-Droid flag. These tasks do not compile variant Kotlin or Java.
+One Android job checks workflow security guards (`ci-workflows.py`: read-only top-level `permissions:`, full 40-char commit SHA pinning on external `uses:`, and no `${{ ... }}` template interpolation inside `run:` scripts, rejecting unsupported YAML flow collections, tags, and anchors/aliases outside allowlisted `on:`/`needs:`/`permissions:` syntax), checks the test catalog, runs the Python guard unit tests, then generates and verifies BuildConfig and merged manifests for all six flavors in Debug and Release, with and without the F-Droid flag. These tasks do not compile variant Kotlin or Java.
 Contracts cover package/channel identity, update flags, version channel, icons,
 launcher aliases, provider authorities, IME identity and accessibility-service
 presence. Existing `FlavorBuildConfigTest`, `ImeIdentityTest`,

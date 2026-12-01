@@ -322,13 +322,43 @@ jobs:
             ('flow_step', base.replace('      - run: echo "release ok"', '      - { run: "echo ${{ inputs.version_name }}" }', 1)),
             ('flow_steps_key', base.replace('    steps:\n      - run: echo "release ok"', '    steps: [{ uses: actions/checkout@v4 }]', 1)),
             ('flow_jobs_key', 'name: Flow\npermissions: { contents: read }\njobs: { build: { runs-on: ubuntu-latest } }\n'),
+            ('job_flow_mapping', 'name: FlowJob\npermissions:\n  contents: read\njobs:\n  build: { runs-on: x, permissions: write-all, steps: [ {uses: actions/checkout@v4}, {run: "echo ${{ github.head_ref }}"} ] }\n'),
+            ('steps_flow_next_line', base.replace('    steps:\n      - run: echo "release ok"', '    steps:\n      [ { run: "echo ${{ github.head_ref }}" } ]', 1)),
+            ('dash_alone_then_flow', base.replace('      - run: echo "release ok"', '      -\n        { run: "echo ${{ github.head_ref }}" }', 1)),
             ('perm_alias', base.replace('    permissions:\n      contents: write', '    permissions: *shared_perms', 1)),
+            ('perm_anchor_key', base.replace('    permissions:\n      contents: write', '    &p permissions: write-all', 1)),
+            ('perm_block_scalar', base.replace('    permissions:\n      contents: write', '    permissions: >-\n      write-all', 1)),
             ('uses_anchor', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', '      - uses: &chk actions/checkout@v4', 1)),
+            ('uses_tag_key', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', '      - !!str uses: actions/checkout@v4', 1)),
+            ('uses_block_scalar', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', '      - uses: >-\n          actions/checkout@v4', 1)),
+            ('job_uses_block_scalar', 'name: Reuse\npermissions:\n  contents: read\njobs:\n  call:\n    uses: >-\n      org/repo/.github/workflows/ci.yml@v4\n'),
             ('run_alias', base.replace('      - run: echo "release ok"', '      - run: *shared_cmd', 1)),
+            ('run_anchor_key', base.replace('      - run: echo "release ok"', '      - &k run: echo ${{ github.head_ref }}', 1)),
+            ('run_tag_key', base.replace('      - run: echo "release ok"', '      - !!str run: echo ${{ github.head_ref }}', 1)),
+            ('tagged_block_run', base.replace('      - run: echo "release ok"', '      - run: !!str |\n          echo a: ${{ github.head_ref }}', 1)),
+            ('step_alias_list_item', base.replace('      - run: echo "release ok"', '      - *s', 1)),
+            ('plain_cont_dash', base.replace('      - run: echo "release ok"', '      - run: echo hi\n          - ${{ github.head_ref }}', 1)),
+            ('dq_hex_escape', base.replace('      - run: echo "release ok"', r'      - run: "echo \x24{{ github.head_ref }}"', 1)),
+            ('dq_unicode_escape', base.replace('      - run: echo "release ok"', r'      - run: "echo \u0024{{ github.head_ref }}"', 1)),
         ]
         for label, text in cases:
             with self.subTest(case=label), self.assertRaises(ValueError):
                 workflows.validate_workflow_text(text, source=f'{label}.yml')
+
+    def test_explicit_dash_indent_and_literal_backslash_do_not_false_positive(self):
+        base = self.valid_workflow()
+        workflow = base.replace(
+            '      - run: echo "release ok"',
+            (
+                '      - run: |2\n'
+                '          echo "indented block"\n'
+                '        env:\n'
+                '          X: ${{ inputs.version_name }}\n'
+                '      - run: "echo \\\\\\\\x24"'
+            ),
+            1,
+        )
+        workflows.validate_workflow_text(workflow, source='explicit-indent.yml')
 
 
 if __name__ == '__main__':

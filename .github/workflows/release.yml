@@ -37,19 +37,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-
       - name: Validate dispatch inputs
         env:
           VERSION_NAME: ${{ inputs.version_name }}
           VERSION_CODE: ${{ inputs.version_code }}
         run: |
-          if [[ ! "$VERSION_NAME" =~ ^[0-9]{2}\.(0[1-9]|1[0-2])(\.[0-9]+)?$ ]]; then
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]{2}\.(0[1-9]|1[0-2])(\.[1-9][0-9]*)?$ ]]; then
             echo "version_name must use CalVer YY.MM or YY.MM.N" >&2
             exit 1
           fi
@@ -57,6 +50,13 @@ jobs:
             echo "version_code must be a positive integer" >&2
             exit 1
           fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
 
       - name: Make Gradle executable
         run: chmod +x ./gradlew

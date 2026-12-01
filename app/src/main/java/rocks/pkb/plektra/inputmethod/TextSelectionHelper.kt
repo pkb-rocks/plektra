@@ -9,6 +9,7 @@ import android.util.Log
  */
 object TextSelectionHelper {
     private const val TAG = "TextSelectionHelper"
+    private const val WORD_CONTEXT_CHARS = 1000
 
     private data class SelectionAnchorState(
         val anchor: Int,
@@ -23,8 +24,65 @@ object TextSelectionHelper {
 
     private var selectionAnchorState: SelectionAnchorState? = null
 
-    private fun clearSelectionAnchor() {
+    /**
+     * The field's text and selection. An app may hand over only part of a long field ([text]
+     * starting at [offset]). Store selection positions relative to the entire field.
+     */
+    private class Extracted(val text: String?, val offset: Int, val selectionStart: Int, val selectionEnd: Int) {
+        val end: Int get() = offset + (text?.length ?: 0)
+        val firstSelectionEdge: Int get() = minOf(selectionStart, selectionEnd)
+        val lastSelectionEdge: Int get() = maxOf(selectionStart, selectionEnd)
+        /** [position] in the whole field, as a position in [text]. */
+        fun local(position: Int): Int = (position - offset).coerceIn(0, text?.length ?: 0)
+    }
+
+    private fun extract(inputConnection: InputConnection): Extracted? {
+        val extracted = inputConnection.getExtractedText(
+            ExtractedTextRequest().apply { flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING },
+            0
+        ) ?: return null
+        val offset = extracted.startOffset.coerceAtLeast(0)
+        fun whole(position: Int) = if (position < 0) position else position + offset
+        return Extracted(extracted.text?.toString(), offset, whole(extracted.selectionStart), whole(extracted.selectionEnd))
+    }
+
+    fun clearSelectionAnchor() {
         selectionAnchorState = null
+    }
+
+    private fun Extracted.hasCharacterAfter(connection: InputConnection, position: Int): Boolean =
+        position < end ||
+            (position == lastSelectionEdge && !connection.getTextAfterCursor(1, 0).isNullOrEmpty())
+
+    private fun Extracted.wordStartToLeft(connection: InputConnection, position: Int): Int {
+        val value = text ?: return position
+        val localStart = previousWordStart(value, local(position))
+        if (localStart > 0 || offset == 0) return offset + localStart
+
+        val earlier = connection.getTextBeforeCursor(WORD_CONTEXT_CHARS, 0)?.toString()
+            ?: return offset
+        val firstSelected = local(firstSelectionEdge)
+        if (earlier.length <= firstSelected) return offset
+        val context = earlier + value.substring(firstSelected, local(position))
+        return position - (context.length - previousWordStart(context, context.length))
+    }
+
+    private fun Extracted.wordBoundaryToRight(
+        connection: InputConnection,
+        position: Int,
+        extendSelection: Boolean
+    ): Int {
+        val value = text ?: return position
+        val findBoundary = if (extendSelection) ::nextWordEnd else ::nextWordStart
+        val boundary = findBoundary(value, local(position))
+        if (boundary < value.length) return offset + boundary
+
+        val later = connection.getTextAfterCursor(WORD_CONTEXT_CHARS, 0)?.toString()
+            ?: return end
+        val lastSelected = local(lastSelectionEdge)
+        if (later.length <= value.length - lastSelected) return end
+        val context = value.substring(local(position), lastSelected) + later
+        return position + findBoundary(context, 0)
     }
 
     private fun selectionAnchor(
@@ -54,14 +112,14 @@ object TextSelectionHelper {
         newMovingEdge: Int
     ): Boolean {
         if (newMovingEdge == anchor) {
-            inputConnection.setSelection(anchor, anchor)
+            if (!inputConnection.setSelection(anchor, anchor)) return false
             clearSelectionAnchor()
             return true
         }
 
         val newStart = minOf(anchor, newMovingEdge)
         val newEnd = maxOf(anchor, newMovingEdge)
-        inputConnection.setSelection(newStart, newEnd)
+        if (!inputConnection.setSelection(newStart, newEnd)) return false
         selectionAnchorState = SelectionAnchorState(
             anchor = anchor,
             selectionStart = newStart,
@@ -110,12 +168,7 @@ object TextSelectionHelper {
     fun expandSelectionLeft(inputConnection: InputConnection): Boolean {
         try {
             // Ottieni la selezione corrente usando ExtractedTextRequest
-            val extractedText = inputConnection.getExtractedText(
-                ExtractedTextRequest().apply {
-                    flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING
-                },
-                0
-            )
+            val extractedText = extract(inputConnection)
             
             if (extractedText == null) {
                 // Fallback: usa getTextBeforeCursor e getTextAfterCursor per stimare la posizione
@@ -171,12 +224,7 @@ object TextSelectionHelper {
     fun expandSelectionRight(inputConnection: InputConnection): Boolean {
         try {
             // Ottieni la selezione corrente usando ExtractedTextRequest
-            val extractedText = inputConnection.getExtractedText(
-                ExtractedTextRequest().apply {
-                    flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING
-                },
-                0
-            )
+            val extractedText = extract(inputConnection)
             
             if (extractedText == null) {
                 // Fallback: usa getTextBeforeCursor e getTextAfterCursor per stimare la posizione
@@ -205,18 +253,10 @@ object TextSelectionHelper {
                 return false
             }
             
-            // Verify total text length
-            val fullText = extractedText.text?.toString() ?: ""
-            val textLength = fullText.length
-            
             val anchor = selectionAnchor(selectionStart, selectionEnd, SelectionDirection.Right)
             val movingEdge = movingSelectionEdge(selectionStart, selectionEnd, anchor)
+            if (!extractedText.hasCharacterAfter(inputConnection, movingEdge)) return false
             val newMovingEdge = movingEdge + 1
-            if (newMovingEdge > textLength) {
-                Log.d(TAG, "expandSelectionRight: selection already at end of text (movingEdge: $movingEdge, textLength: $textLength), can't move edge right")
-                return false
-            }
-
             val handled = applySelectionMove(inputConnection, anchor, newMovingEdge)
             Log.d(TAG, "expandSelectionRight: selection moved from [$selectionStart, $selectionEnd] to edge $newMovingEdge with anchor $anchor")
             return handled
@@ -235,12 +275,7 @@ object TextSelectionHelper {
     fun moveCursorLeft(inputConnection: InputConnection): Boolean {
         try {
             // Get current cursor position using ExtractedTextRequest
-            val extractedText = inputConnection.getExtractedText(
-                ExtractedTextRequest().apply {
-                    flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING
-                },
-                0
-            )
+            val extractedText = extract(inputConnection)
             
             if (extractedText == null) {
                 // Fallback: use getTextBeforeCursor to estimate position
@@ -252,7 +287,7 @@ object TextSelectionHelper {
                     
                     if (newPos >= 0) {
                         // Move cursor without creating selection (same start and end)
-                        inputConnection.setSelection(newPos, newPos)
+                        if (!inputConnection.setSelection(newPos, newPos)) return false
                         clearSelectionAnchor()
                         Log.d(TAG, "moveCursorLeft: cursor moved from $currentPos to $newPos")
                         return true
@@ -269,25 +304,20 @@ object TextSelectionHelper {
                 return false
             }
             
-            // If there's a selection, collapse it to the start position first
-            val currentPos = if (selectionStart != selectionEnd) {
-                selectionStart // Collapse selection to start
+            val newPos = if (selectionStart != selectionEnd) {
+                extractedText.firstSelectionEdge
             } else {
-                selectionStart // Already at cursor position
+                if (selectionStart <= 0) {
+                    Log.d(TAG, "moveCursorLeft: cursor already at start of text")
+                    return false
+                }
+                selectionStart - 1
             }
-            
-            // Can't move left if already at start
-            if (currentPos <= 0) {
-                Log.d(TAG, "moveCursorLeft: cursor already at start of text")
-                return false
-            }
-            
-            val newPos = currentPos - 1
             
             // Move cursor without creating selection (same start and end)
-            inputConnection.setSelection(newPos, newPos)
+            if (!inputConnection.setSelection(newPos, newPos)) return false
             clearSelectionAnchor()
-            Log.d(TAG, "moveCursorLeft: cursor moved from $currentPos to $newPos")
+            Log.d(TAG, "moveCursorLeft: cursor moved from $selectionStart to $newPos")
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Error in moveCursorLeft", e)
@@ -304,12 +334,7 @@ object TextSelectionHelper {
     fun moveCursorRight(inputConnection: InputConnection): Boolean {
         try {
             // Get current cursor position using ExtractedTextRequest
-            val extractedText = inputConnection.getExtractedText(
-                ExtractedTextRequest().apply {
-                    flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING
-                },
-                0
-            )
+            val extractedText = extract(inputConnection)
             
             if (extractedText == null) {
                 // Fallback: use getTextBeforeCursor and getTextAfterCursor to estimate position
@@ -321,7 +346,7 @@ object TextSelectionHelper {
                     val newPos = currentPos + 1
                     
                     // Move cursor without creating selection (same start and end)
-                    inputConnection.setSelection(newPos, newPos)
+                    if (!inputConnection.setSelection(newPos, newPos)) return false
                     clearSelectionAnchor()
                     Log.d(TAG, "moveCursorRight: cursor moved from $currentPos to $newPos")
                     return true
@@ -337,29 +362,15 @@ object TextSelectionHelper {
                 return false
             }
             
-            // Verify total text length
-            val fullText = extractedText.text?.toString() ?: ""
-            val textLength = fullText.length
-            
-            // If there's a selection, collapse it to the end position first
-            val currentPos = if (selectionStart != selectionEnd) {
-                selectionEnd // Collapse selection to end
+            val newPos = if (selectionStart != selectionEnd) {
+                extractedText.lastSelectionEdge
             } else {
-                selectionEnd // Already at cursor position
+                if (!extractedText.hasCharacterAfter(inputConnection, selectionEnd)) return false
+                selectionEnd + 1
             }
-            
-            // Can't move right if already at end
-            if (currentPos >= textLength) {
-                Log.d(TAG, "moveCursorRight: cursor already at end of text (pos: $currentPos, length: $textLength)")
-                return false
-            }
-            
-            val newPos = currentPos + 1
-            
-            // Move cursor without creating selection (same start and end)
-            inputConnection.setSelection(newPos, newPos)
+            if (!inputConnection.setSelection(newPos, newPos)) return false
             clearSelectionAnchor()
-            Log.d(TAG, "moveCursorRight: cursor moved from $currentPos to $newPos")
+            Log.d(TAG, "moveCursorRight: cursor moved from $selectionEnd to $newPos")
             return true
         } catch (e: Exception) {
             Log.e(TAG, "Error in moveCursorRight", e)
@@ -369,12 +380,7 @@ object TextSelectionHelper {
 
     fun moveCursorWordLeft(inputConnection: InputConnection): Boolean {
         try {
-            val extractedText = inputConnection.getExtractedText(
-                ExtractedTextRequest().apply {
-                    flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING
-                },
-                0
-            )
+            val extractedText = extract(inputConnection)
 
             if (extractedText == null) {
                 val textBefore = inputConnection.getTextBeforeCursor(1000, 0)?.toString() ?: return false
@@ -389,11 +395,10 @@ object TextSelectionHelper {
             val selectionEnd = extractedText.selectionEnd
             if (selectionStart < 0 || selectionEnd < 0) return false
 
-            val text = extractedText.text?.toString() ?: return false
-            val currentPosition = if (selectionStart != selectionEnd) selectionStart else selectionStart
-            val newPosition = previousWordStart(text, currentPosition)
+            val currentPosition = extractedText.firstSelectionEdge
+            val newPosition = extractedText.wordStartToLeft(inputConnection, currentPosition)
             if (newPosition == currentPosition) return false
-            inputConnection.setSelection(newPosition, newPosition)
+            if (!inputConnection.setSelection(newPosition, newPosition)) return false
             clearSelectionAnchor()
             Log.d(TAG, "moveCursorWordLeft: cursor moved from $currentPosition to $newPosition")
             return true
@@ -405,12 +410,7 @@ object TextSelectionHelper {
 
     fun moveCursorWordRight(inputConnection: InputConnection): Boolean {
         try {
-            val extractedText = inputConnection.getExtractedText(
-                ExtractedTextRequest().apply {
-                    flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING
-                },
-                0
-            )
+            val extractedText = extract(inputConnection)
 
             if (extractedText == null) {
                 val textBefore = inputConnection.getTextBeforeCursor(1000, 0)?.toString() ?: ""
@@ -428,11 +428,10 @@ object TextSelectionHelper {
             val selectionEnd = extractedText.selectionEnd
             if (selectionStart < 0 || selectionEnd < 0) return false
 
-            val text = extractedText.text?.toString() ?: return false
-            val currentPosition = if (selectionStart != selectionEnd) selectionEnd else selectionEnd
-            val newPosition = nextWordStart(text, currentPosition)
+            val currentPosition = extractedText.lastSelectionEdge
+            val newPosition = extractedText.wordBoundaryToRight(inputConnection, currentPosition, extendSelection = false)
             if (newPosition == currentPosition) return false
-            inputConnection.setSelection(newPosition, newPosition)
+            if (!inputConnection.setSelection(newPosition, newPosition)) return false
             clearSelectionAnchor()
             Log.d(TAG, "moveCursorWordRight: cursor moved from $currentPosition to $newPosition")
             return true
@@ -444,21 +443,15 @@ object TextSelectionHelper {
 
     fun expandSelectionWordLeft(inputConnection: InputConnection): Boolean {
         try {
-            val extractedText = inputConnection.getExtractedText(
-                ExtractedTextRequest().apply {
-                    flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING
-                },
-                0
-            ) ?: return false
+            val extractedText = extract(inputConnection) ?: return false
 
             val selectionStart = extractedText.selectionStart
             val selectionEnd = extractedText.selectionEnd
             if (selectionStart < 0 || selectionEnd < 0) return false
 
-            val text = extractedText.text?.toString() ?: return false
             val anchor = selectionAnchor(selectionStart, selectionEnd, SelectionDirection.Left)
             val movingEdge = movingSelectionEdge(selectionStart, selectionEnd, anchor)
-            val newMovingEdge = previousWordStart(text, movingEdge)
+            val newMovingEdge = extractedText.wordStartToLeft(inputConnection, movingEdge)
             if (newMovingEdge == movingEdge) return false
             val handled = applySelectionMove(inputConnection, anchor, newMovingEdge)
             Log.d(TAG, "expandSelectionWordLeft: selection moved from [$selectionStart, $selectionEnd] to edge $newMovingEdge with anchor $anchor")
@@ -471,21 +464,15 @@ object TextSelectionHelper {
 
     fun expandSelectionWordRight(inputConnection: InputConnection): Boolean {
         try {
-            val extractedText = inputConnection.getExtractedText(
-                ExtractedTextRequest().apply {
-                    flags = android.view.inputmethod.ExtractedText.FLAG_SELECTING
-                },
-                0
-            ) ?: return false
+            val extractedText = extract(inputConnection) ?: return false
 
             val selectionStart = extractedText.selectionStart
             val selectionEnd = extractedText.selectionEnd
             if (selectionStart < 0 || selectionEnd < 0) return false
 
-            val text = extractedText.text?.toString() ?: return false
             val anchor = selectionAnchor(selectionStart, selectionEnd, SelectionDirection.Right)
             val movingEdge = movingSelectionEdge(selectionStart, selectionEnd, anchor)
-            val newMovingEdge = nextWordEnd(text, movingEdge)
+            val newMovingEdge = extractedText.wordBoundaryToRight(inputConnection, movingEdge, extendSelection = true)
             if (newMovingEdge == movingEdge) return false
             val handled = applySelectionMove(inputConnection, anchor, newMovingEdge)
             Log.d(TAG, "expandSelectionWordRight: selection moved from [$selectionStart, $selectionEnd] to edge $newMovingEdge with anchor $anchor")

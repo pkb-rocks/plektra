@@ -115,7 +115,8 @@ class InputEventRouter(
         ctrlLatchActive: Boolean,
         editorInfo: EditorInfo?,
         currentPackageName: String?,
-        powerShortcutsEnabled: Boolean
+        powerShortcutsEnabled: Boolean,
+        allowNavMode: Boolean = true
     ): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             // Commented out: Nav mode is now persistent and won't close on back button press
@@ -134,7 +135,7 @@ class InputEventRouter(
             return true // Consumiamo l'evento
         }
 
-        if (navModeController.isNavModeKey(keyCode)) {
+        if (allowNavMode && navModeController.isNavModeKey(keyCode)) {
             return navModeController.handleNavModeKey(
                 keyCode,
                 event,
@@ -194,13 +195,14 @@ class InputEventRouter(
         keyCode: Int,
         event: KeyEvent?,
         ctrlKeyMap: Map<Int, KeyMappingLoader.CtrlMapping>,
-        callbacks: NoEditableFieldCallbacks
+        callbacks: NoEditableFieldCallbacks,
+        allowNavMode: Boolean = true
     ): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             return callbacks.callSuper()
         }
 
-        if (navModeController.isNavModeKey(keyCode)) {
+        if (allowNavMode && navModeController.isNavModeKey(keyCode)) {
             return navModeController.handleNavModeKey(
                 keyCode,
                 event,

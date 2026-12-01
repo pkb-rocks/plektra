@@ -3558,6 +3558,13 @@ object SettingsManager {
     }
 
     /**
+     * Whether dictionary corrections run at Space and Enter: they draw on the experimental
+     * suggestion engine, so they stay off while it is off even if the switch is on.
+     */
+    fun isAutoReplaceOnSpaceEnterActive(context: Context): Boolean =
+        isExperimentalSuggestionsEnabled(context) && getAutoReplaceOnSpaceEnter(context)
+
+    /**
      * Returns whether auto-replace on space/enter is enabled.
      */
     fun getAutoReplaceOnSpaceEnter(context: Context): Boolean {

@@ -152,7 +152,7 @@
     <string name="auto_correct_add_word_button_description">Zeigt die +-Taste in der Vorschlagsleiste für unbekannte Wörter an. Ausgeschaltet wird der Platz für einen dritten Vorschlag genutzt.</string>
     <string name="auto_correct_accent_matching_title">Akzente &amp; Schreibzeichen</string>
     <string name="auto_correct_auto_replace_title">Automatische Korrektur</string>
-    <string name="auto_correct_auto_replace_description">Wörterbuchvorschläge nutzen, um wahrscheinliche Tippfehler bei Leerzeichen oder Enter zu korrigieren.</string>
+    <string name="auto_correct_auto_replace_description">Wörterbuchvorschläge nutzen, um wahrscheinliche Tippfehler bei Leerzeichen oder Enter zu korrigieren. Ausgeschaltet bleiben Rechtschreibvorschläge ohne Wörterbuchkorrektur erhalten. Textersetzungen und Großschreibung haben eigene Einstellungen.</string>
     <string name="auto_correct_max_distance_title">Maximale Korrekturdistanz</string>
     <string name="auto_correct_max_distance_off">Aus</string>
     <string name="auto_correct_max_distance_description">Erlaubte Zeichenunterschiede (0 = aus, 1–3 = toleranter)</string>

@@ -172,7 +172,7 @@
     <string name="auto_correct_suggestions_toggle_title">Suggerimenti durante la digitazione</string>
     <string name="auto_correct_accent_matching_title">Accenti e segni ortografici</string>
     <string name="auto_correct_auto_replace_title">Correzione automatica</string>
-    <string name="auto_correct_auto_replace_description">Usa i suggerimenti del dizionario per correggere probabili errori quando premi Spazio o Invio.</string>
+    <string name="auto_correct_auto_replace_description">Usa i suggerimenti del dizionario per correggere probabili errori quando premi Spazio o Invio. Se disattivata, restano i suggerimenti ortografici senza correzioni dal dizionario. Le sostituzioni testo e le maiuscole hanno impostazioni proprie.</string>
     <string name="auto_correct_max_distance_title">Distanza massima correzione</string>
     <string name="auto_correct_max_distance_off">Disattivato</string>
     <string name="auto_correct_max_distance_description">Numero massimo di differenze di caratteri consentite per l\'auto-correzione. 0 = disabilitato, 1-3 = tolleranza crescente.</string>

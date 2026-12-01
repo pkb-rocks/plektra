@@ -110,7 +110,7 @@
     <string name="auto_correct_suggestions_toggle_title">Пропозиції під час введення</string>
     <string name="auto_correct_accent_matching_title">Акценти й знаки письма</string>
     <string name="auto_correct_auto_replace_title">Автоматична корекція</string>
-    <string name="auto_correct_auto_replace_description">Використовує пропозиції словника для виправлення ймовірних помилок після пробілу або Enter.</string>
+    <string name="auto_correct_auto_replace_description">Використовує пропозиції словника для виправлення ймовірних помилок після пробілу або Enter. Якщо вимкнено, пропозиції правопису залишаються без виправлень за словником. Для текстових замін і великих літер є окремі налаштування.</string>
     <string name="auto_correct_max_distance_title">Максимальна відстань корекції</string>
     <string name="auto_correct_max_distance_off">Вимкнено</string>
     <string name="auto_correct_max_distance_description">Максимальна кількість відмінностей символів для автокорекції. 0 = вимкнено, 1-3 = збільшення толерантності.</string>

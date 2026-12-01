@@ -100,7 +100,7 @@
     <string name="auto_correct_suggestions_toggle_title">Sugerencias mientras se escribe</string>
     <string name="auto_correct_accent_matching_title">Acentos y signos ortográficos</string>
     <string name="auto_correct_auto_replace_title">Corrección automática</string>
-    <string name="auto_correct_auto_replace_description">Usa sugerencias del diccionario para corregir errores probables al pulsar Espacio o Enter.</string>
+    <string name="auto_correct_auto_replace_description">Usa sugerencias del diccionario para corregir errores probables al pulsar Espacio o Enter. Si está desactivada, se mantienen las sugerencias ortográficas sin correcciones del diccionario. Los reemplazos de texto y las mayúsculas tienen sus propios ajustes.</string>
     <string name="auto_correct_max_distance_title">Distancia máxima de corrección</string>
     <string name="auto_correct_max_distance_off">Desactivado</string>
     <string name="auto_correct_max_distance_description">Número máximo de diferencias de caracteres permitidas para la auto-corrección. 0 = desactivado, 1-3 = tolerancia creciente.</string>

@@ -1056,7 +1056,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             starterWordsEnabled = SettingsManager.getSuggestionStarterWordsEnabled(this),
             showAddWordButton = SettingsManager.getSuggestionsAddWordButtonEnabled(this),
             accentMatching = SettingsManager.getAccentMatchingEnabled(this),
-            autoReplaceOnSpaceEnter = SettingsManager.getAutoReplaceOnSpaceEnter(this),
+            autoReplaceOnSpaceEnter = SettingsManager.isAutoReplaceOnSpaceEnterActive(this),
             maxAutoReplaceDistance = SettingsManager.getMaxAutoReplaceDistance(this),
             maxSuggestions = 3,
             useKeyboardProximity = SettingsManager.getUseKeyboardProximity(this),

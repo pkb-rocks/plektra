@@ -100,7 +100,7 @@
     <string name="auto_correct_suggestions_toggle_title">Sugestie podczas pisania</string>
     <string name="auto_correct_accent_matching_title">Akcenty i znaki pisowni</string>
     <string name="auto_correct_auto_replace_title">Automatyczna korekta</string>
-    <string name="auto_correct_auto_replace_description">Używa sugestii słownika do poprawiania prawdopodobnych literówek po spacji lub Enter.</string>
+    <string name="auto_correct_auto_replace_description">Używa sugestii słownika do poprawiania prawdopodobnych literówek po spacji lub Enter. Gdy jest wyłączona, sugestie pisowni pozostają bez poprawek ze słownika. Zamiany tekstu i wielkie litery mają własne ustawienia.</string>
     <string name="auto_correct_max_distance_title">Maksymalna odległość korekty</string>
     <string name="auto_correct_max_distance_off">Wyłączone</string>
     <string name="auto_correct_max_distance_description">Maksymalna liczba różnic znaków dozwolonych dla auto-korekty. 0 = wyłączone, 1-3 = rosnąca tolerancja.</string>

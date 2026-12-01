@@ -340,6 +340,12 @@ jobs:
             ('plain_cont_dash', base.replace('      - run: echo "release ok"', '      - run: echo hi\n          - ${{ github.head_ref }}', 1)),
             ('dq_hex_escape', base.replace('      - run: echo "release ok"', r'      - run: "echo \x24{{ github.head_ref }}"', 1)),
             ('dq_unicode_escape', base.replace('      - run: echo "release ok"', r'      - run: "echo \u0024{{ github.head_ref }}"', 1)),
+            ('dq_escaped_eol_break', base.replace('      - run: echo "release ok"', '      - run: "echo $\\\n          {{ github.head_ref }}"', 1)),
+            ('dash_empty_block_other_key', base.replace('      - run: echo "release ok"', '      - name: |\n        run: echo ${{ github.head_ref }}', 1)),
+            ('explicit_question_key', base.replace('      - run: echo "release ok"', '      - ? run\n        : echo ${{ github.head_ref }}', 1)),
+            ('escaped_dq_run_key', base.replace('      - run: echo "release ok"', r'      - "r\x75n": echo ${{ github.head_ref }}', 1)),
+            ('escaped_dq_uses_key', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', r'      - "\x75ses": actions/checkout@v4', 1)),
+            ('escaped_dq_perm_key', base.replace('    permissions:\n      contents: write', '    "p\\x65rmissions": write-all', 1)),
         ]
         for label, text in cases:
             with self.subTest(case=label), self.assertRaises(ValueError):

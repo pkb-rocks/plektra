@@ -110,22 +110,47 @@ object DeviceSpecific {
         }
     }
 
+    /**
+     * The key code [remapHardwareKeyEvent] returns for this event, without changing any state
+     * (the Q25 path keeps a meta state across events): for callers that must know what a key is
+     * before they pass it on.
+     */
+    fun normalizedKeyCode(
+        keyCode: Int,
+        event: KeyEvent?,
+        physicalProfileOverride: String? = null
+    ): Int {
+        val model = resolveKeyboardModel(event, physicalProfileOverride)
+        val canonicalKeyCode = canonicalPositionKeyCode(model, keyCode, event)
+        return if (model == KeyboardModel.Q25) q25NormalizedKeyCode(canonicalKeyCode) else canonicalKeyCode
+    }
+
+    private fun canonicalPositionKeyCode(
+        model: KeyboardModel,
+        keyCode: Int,
+        event: KeyEvent?
+    ): Int {
+        val usesCanonicalAlphabeticPositions =
+            model == KeyboardModel.KEY2 || model == KeyboardModel.Q25 ||
+                model == KeyboardModel.CLICKS_POWER
+        if (!usesCanonicalAlphabeticPositions) return keyCode
+        return PhysicalKeyPositionNormalizer
+            .canonicalAlphabeticKeyCode(event?.scanCode ?: -1)
+            ?: keyCode
+    }
+
     private fun normalizePhysicalKeyPosition(
         model: KeyboardModel,
         keyCode: Int,
         event: KeyEvent?
     ): RemappedHardwareEvent {
-        val usesCanonicalAlphabeticPositions =
-            model == KeyboardModel.KEY2 || model == KeyboardModel.Q25 ||
-                model == KeyboardModel.CLICKS_POWER
-        if (!usesCanonicalAlphabeticPositions) {
-            return RemappedHardwareEvent(keyCode, event)
-        }
+        return patchKeyCodeIfNeeded(keyCode, event, canonicalPositionKeyCode(model, keyCode, event))
+    }
 
-        val canonicalKeyCode = PhysicalKeyPositionNormalizer
-            .canonicalAlphabeticKeyCode(event?.scanCode ?: -1)
-            ?: keyCode
-        return patchKeyCodeIfNeeded(keyCode, event, canonicalKeyCode)
+    private fun q25NormalizedKeyCode(keyCode: Int): Int = when (keyCode) {
+        KEYCODE_Q25_CTRL -> KEYCODE_CTRL
+        KEYCODE_Q25_SYM -> KEYCODE_SYM
+        else -> keyCode
     }
 
     // Backward-compatible API used by existing callers.
@@ -146,14 +171,8 @@ object DeviceSpecific {
             return RemappedHardwareEvent(keyCode, event)
         }
 
-        val normalizedKeyCode = when (keyCode) {
-            KEYCODE_Q25_CTRL -> KEYCODE_CTRL
-            KEYCODE_Q25_SYM -> KEYCODE_SYM
-            else -> keyCode
-        }
-
         return RemappedHardwareEvent(
-            keyCode = normalizedKeyCode,
+            keyCode = q25NormalizedKeyCode(keyCode),
             event = patchQ25MetaState(event)
         )
     }

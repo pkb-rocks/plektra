@@ -1,11 +1,13 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.text.InputType
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.AltModifierBinding
+import rocks.pkb.plektra.HardwareKeyRemapPresets
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.SymPagesConfig
 import rocks.pkb.plektra.core.InputContextState
@@ -1978,6 +1980,2328 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         }
     }
 
+    // ---- User key remaps: "Swap right Shift and Enter" on the Titan 2 Elite ----
+    // Physical keys by Linux scan code: Enter 28, right Shift 54, left Alt 56, A 30, Tab 15.
+
+    private val rightShiftMeta = KeyEvent.META_SHIFT_RIGHT_ON or KeyEvent.META_SHIFT_ON
+    private var remapClock = 20_000L
+
+    private fun tick(ms: Long = 100L): Long {
+        remapClock += ms
+        return remapClock
+    }
+
+    /** A Titan 2 Elite whose keys come from a built-in keyboard device, with the swap switched on. */
+    private fun enableShiftEnterSwap() {
+        useTitan2EliteBuiltInKeyboard()
+        assertTrue(
+            SettingsManager.setKeyRemapPresetEnabled(
+                RuntimeEnvironment.getApplication(),
+                HardwareKeyRemapPresets.SWAP_SHIFT_RIGHT_ENTER,
+                true
+            )
+        )
+    }
+
+    /** A Titan 2 Elite reports itself as a Titan 2; its board and display name tell it apart. */
+    private fun useTitan2EliteBuiltInKeyboard() {
+        DeviceSpecific.setBuildFingerprintForTests(
+            brand = "unihertz",
+            manufacturer = "unihertz",
+            model = "Titan 2",
+            device = "Titan_2",
+            product = "Titan_2_EEA",
+            board = "G72BoardV1",
+            display = "Titan 2 Elite"
+        )
+        setField(service, "physicalKeyboardProfileOverride", "auto")
+        FakeKeyboards.register()
+    }
+
+    // The vendor Key setting makes physical right Shift (scan 54) arrive as Alt: with the swap on,
+    // scan 54 must act as Enter, and the physical Enter key (scan 28) as Shift, in an app on the
+    // messenger preset.
+    private fun enableSwapOnVendorShiftAsAlt() {
+        enableShiftEnterSwap()
+        focusNewField(
+            newRecorder = RecordingInputConnection(),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            packageName = "com.beeper.android"
+        )
+        recorder.performEditorActionResult = true
+    }
+
+    /** The swap in a plain QWERTY text field where nothing but a held Shift capitalizes. */
+    private fun enableSwapInPlainTextField() {
+        enableShiftEnterSwap()
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setAutoCapitalizeFirstLetter(context, false)
+        SettingsManager.setAutoCapitalizeAfterPeriod(context, false)
+        editorInfo.inputType = InputType.TYPE_CLASS_TEXT
+        useLayout("qwerty")
+    }
+
+    private fun plainTextField() = focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT)
+
+    /**
+     * A field without an editor (a terminal): the IME leaves Enter, Tab and Shift to the app.
+     * [fieldId] is the id of its view, 0 for a view the framework reports none for.
+     */
+    private fun keyEventField(
+        connection: RecordingInputConnection = RecordingInputConnection(),
+        fieldId: Int = 0,
+        packageName: String = "com.example.remote"
+    ): RecordingInputConnection {
+        SettingsManager.setPowerShortcutsEnabled(RuntimeEnvironment.getApplication(), false)
+        focusNewField(connection, EditorInfo.TYPE_NULL, packageName, fieldId)
+        return connection
+    }
+
+    /** An id as a view declared in a layout has; the framework reports it as the field id. */
+    private val viewId = 0x7f0a0101
+
+    /**
+     * The framework starts input without finishing the previous one, as it does on the device:
+     * it installs [connection] (null: the start has none) and a new EditorInfo as the current
+     * ones first, and calls onStartInput after that.
+     */
+    private fun startInput(
+        connection: InputConnection?,
+        restarting: Boolean,
+        packageName: String? = editorInfo.packageName,
+        fieldId: Int = editorInfo.fieldId
+    ) {
+        val previous = editorInfo
+        editorInfo = EditorInfo().apply {
+            inputType = previous.inputType
+            this.packageName = packageName
+            this.fieldId = fieldId
+        }
+        setField(service, "mInputConnection", connection)
+        setField(service, "mStartedInputConnection", connection)
+        setField(service, "mInputEditorInfo", editorInfo)
+        service.onStartInput(editorInfo, restarting)
+    }
+
+    /**
+     * The framework starts input again without finishing it (the client already had an editor):
+     * the IME gets another connection, for the same view or for another one. The editor keeps
+     * its package and field id unless the test names others.
+     */
+    private fun restartInputWithNewConnection(
+        connection: RecordingInputConnection = RecordingInputConnection(),
+        packageName: String? = editorInfo.packageName,
+        fieldId: Int = editorInfo.fieldId,
+        restarting: Boolean = true
+    ): RecordingInputConnection {
+        recorder = connection
+        inputConnection = connection.asProxy()
+        startInput(inputConnection, restarting, packageName, fieldId)
+        return connection
+    }
+
+    /** Key code, action, repeat count and cancel flag of each event. */
+    private fun presses(events: List<KeyEvent>): List<String> = events.map {
+        val action = if (it.action == KeyEvent.ACTION_DOWN) "down" else "up"
+        "${it.keyCode} $action repeat=${it.repeatCount}" + if (it.isCanceled) " cancelled" else ""
+    }
+
+    private fun remapper(): HardwareKeyRemapper = getField(service, "hardwareKeyRemapper")
+
+    /** The physical Enter key of the built-in keyboard (scan 28), as the remapper names it. */
+    private fun enterKeyId(): Long =
+        HardwareKeyRemapper.physicalKeyId(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, 0L, 0L))
+
+    private fun scanKey(
+        action: Int,
+        keyCode: Int,
+        scanCode: Int,
+        downTime: Long,
+        eventTime: Long,
+        metaState: Int = 0,
+        repeatCount: Int = 0,
+        deviceId: Int = FakeKeyboards.BUILT_IN,
+        flags: Int = KeyEvent.FLAG_FROM_SYSTEM
+    ): KeyEvent = KeyEvent(
+        downTime, eventTime, action, keyCode, repeatCount, metaState, deviceId, scanCode, flags,
+        InputDevice.SOURCE_KEYBOARD
+    )
+
+    /** Types the A key of the built-in keyboard and returns what it committed. */
+    private fun typeA(metaState: Int = 0): String {
+        recorder.committedTexts.clear()
+        val time = tick()
+        service.onKeyDown(
+            KeyEvent.KEYCODE_A,
+            scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 30, time, time, metaState)
+        )
+        service.onKeyUp(
+            KeyEvent.KEYCODE_A,
+            scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_A, 30, time, time + 20L, metaState)
+        )
+        return recorder.committedTexts.joinToString("")
+    }
+
+    private fun enterKey(
+        action: Int,
+        downTime: Long,
+        eventTime: Long,
+        repeatCount: Int = 0,
+        deviceId: Int = FakeKeyboards.BUILT_IN,
+        flags: Int = KeyEvent.FLAG_FROM_SYSTEM
+    ): KeyEvent = scanKey(
+        action, KeyEvent.KEYCODE_ENTER, 28, downTime, eventTime,
+        repeatCount = repeatCount, deviceId = deviceId, flags = flags
+    )
+
+    private fun rightShiftKey(action: Int, downTime: Long, eventTime: Long, repeatCount: Int = 0): KeyEvent =
+        scanKey(
+            action, KeyEvent.KEYCODE_SHIFT_RIGHT, 54, downTime, eventTime,
+            metaState = if (action == KeyEvent.ACTION_UP) 0 else rightShiftMeta,
+            repeatCount = repeatCount
+        )
+
+    private fun sentKeys(connection: RecordingInputConnection): List<String> = keys(connection.sentKeyEvents)
+
+    private fun keys(events: List<KeyEvent>): List<String> =
+        events.map {
+            val action = if (it.action == KeyEvent.ACTION_DOWN) "down" else "up"
+            val key = when (it.keyCode) {
+                KeyEvent.KEYCODE_ENTER -> "ENTER"
+                KeyEvent.KEYCODE_TAB -> "TAB"
+                KeyEvent.KEYCODE_SHIFT_RIGHT -> "SHIFT_RIGHT"
+                else -> it.keyCode.toString()
+            }
+            "$key $action repeat=${it.repeatCount} shift=${it.isShiftPressed}"
+        }
+
+    @Test
+    fun swapOn_vendorRewrittenRightShiftAlone_sendsInMessengerApp() {
+        enableSwapOnVendorShiftAsAlt()
+
+        service.onKeyDown(
+            KeyEvent.KEYCODE_ALT_RIGHT,
+            scanKey(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_RIGHT, 54, 9_000L, 9_000L,
+                KeyEvent.META_ALT_RIGHT_ON or KeyEvent.META_ALT_ON
+            )
+        )
+
+        assertEquals(
+            "sent=${recorder.editorActions} text=${recorder.committedTexts}",
+            listOf(EditorInfo.IME_ACTION_SEND),
+            recorder.editorActions
+        )
+        assertFalse(recorder.committedTexts.contains("\n"))
+    }
+
+    @Test
+    fun swapOn_heldPhysicalEnterThenRightShift_isNewlineInMessengerApp() {
+        enableSwapOnVendorShiftAsAlt()
+
+        // Physical Enter (scan 28) is held and acts as Shift.
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, 9_100L, 9_100L))
+        // Physical right Shift (scan 54, arrives as Alt) acts as Enter.
+        service.onKeyDown(
+            KeyEvent.KEYCODE_ALT_RIGHT,
+            scanKey(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_RIGHT, 54, 9_100L, 9_200L,
+                KeyEvent.META_ALT_RIGHT_ON or KeyEvent.META_ALT_ON
+            )
+        )
+
+        assertTrue(
+            "text=${recorder.committedTexts} sent=${recorder.editorActions}",
+            recorder.committedTexts.contains("\n")
+        )
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    @Test
+    fun swapOn_heldVendorShiftThenRightShift_isNewlineInMessengerApp() {
+        enableSwapOnVendorShiftAsAlt()
+
+        // Physical Alt (scan 56) arrives as Shift through the vendor Key setting.
+        service.onKeyDown(
+            KeyEvent.KEYCODE_SHIFT_LEFT,
+            scanKey(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 56, 9_300L, 9_300L,
+                KeyEvent.META_SHIFT_LEFT_ON or KeyEvent.META_SHIFT_ON
+            )
+        )
+        service.onKeyDown(
+            KeyEvent.KEYCODE_ALT_RIGHT,
+            scanKey(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_RIGHT, 54, 9_300L, 9_400L,
+                KeyEvent.META_SHIFT_LEFT_ON or KeyEvent.META_SHIFT_ON or
+                    KeyEvent.META_ALT_RIGHT_ON or KeyEvent.META_ALT_ON
+            )
+        )
+
+        assertTrue(
+            "text=${recorder.committedTexts} sent=${recorder.editorActions}",
+            recorder.committedTexts.contains("\n")
+        )
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    @Test
+    fun swapOn_anotherKeyThatSendsRightShift_staysAShift() {
+        enableSwapInPlainTextField()
+        // The vendor Key setting may give another key (here the Alt key, scan 100) the right
+        // Shift's key code: only the key at scan 54 is the one the swap turns into Enter.
+        val down = tick()
+        service.onKeyDown(
+            KeyEvent.KEYCODE_SHIFT_RIGHT,
+            scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_RIGHT, 100, down, down, rightShiftMeta)
+        )
+        assertEquals("A", typeA(rightShiftMeta))
+        service.onKeyUp(
+            KeyEvent.KEYCODE_SHIFT_RIGHT,
+            scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_RIGHT, 100, down, tick())
+        )
+        assertEquals("a", typeA())
+        assertTrue(recorder.editorActions.isEmpty())
+        assertTrue(sentKeys(recorder).toString(), recorder.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun swapOn_tappedEnterArmsTheUsersOneShotShift_soTheNextEnterIsANewline() {
+        enableSwapOnVendorShiftAsAlt()
+        modifierController().consumeShiftOneShot()
+
+        // Physical Enter tapped alone: a Shift tap.
+        val tap = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, tap, tap))
+        service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, tap, tap + 40L))
+        assertTrue(recorder.editorActions.isEmpty())
+        assertTrue(modifierController().shiftOneShot)
+        assertTrue(modifierController().shiftOneShotFromUserTap)
+
+        // The Enter that follows (physical right Shift) is Shift+Enter: a newline, not a send.
+        val enter = tick(200L)
+        service.onKeyDown(
+            KeyEvent.KEYCODE_SHIFT_RIGHT,
+            rightShiftKey(KeyEvent.ACTION_DOWN, enter, enter)
+        )
+        assertTrue(
+            "text=${recorder.committedTexts} sent=${recorder.editorActions}",
+            recorder.committedTexts.contains("\n")
+        )
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    @Test
+    fun swapOff_tappedShiftThenEnter_insertsNewlineInAMessenger() {
+        val context = RuntimeEnvironment.getApplication()
+        assertTrue(SettingsManager.getHardwareKeyRemaps(context).isEmpty)
+        focusNewField(RecordingInputConnection(),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE, "com.beeper.android")
+        modifierController().consumeShiftOneShot()
+
+        tapShift(3_000L)
+        assertTrue(modifierController().shiftOneShotFromUserTap)
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 3_200L, 3_200L))
+
+        assertTrue(
+            "text=${recorder.committedTexts} sent=${recorder.editorActions}",
+            recorder.committedTexts.contains("\n")
+        )
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    @Test
+    fun swapOff_enterOnAnAutoCapOneShot_stillSendsInAMessenger() {
+        val context = RuntimeEnvironment.getApplication()
+        assertTrue(SettingsManager.getHardwareKeyRemaps(context).isEmpty)
+        SettingsManager.setAutoCapitalizeFirstLetter(context, true)
+        SettingsManager.setAutoCapitalizeAfterPeriod(context, true)
+        focusNewField(
+            RecordingInputConnection().apply { textBeforeCursor = "Previous line\n" },
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+            "com.beeper.android"
+        )
+        assertTrue(modifierController().shiftOneShot)
+        assertFalse(modifierController().shiftOneShotFromUserTap)
+
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 3_200L, 3_200L))
+
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+        assertFalse(recorder.committedTexts.contains("\n"))
+    }
+
+    @Test
+    fun swapOn_appliesToTheBuiltInKeyboardOnly() {
+        enableSwapOnVendorShiftAsAlt()
+        fun enterSends(down: KeyEvent, up: KeyEvent): Boolean {
+            recorder.editorActions.clear()
+            service.onKeyDown(KeyEvent.KEYCODE_ENTER, down)
+            service.onKeyUp(KeyEvent.KEYCODE_ENTER, up)
+            return recorder.editorActions == listOf(EditorInfo.IME_ACTION_SEND)
+        }
+
+        var time = tick()
+        assertTrue(
+            "accessory keyboard",
+            enterSends(
+                enterKey(KeyEvent.ACTION_DOWN, time, time, deviceId = FakeKeyboards.ACCESSORY),
+                enterKey(KeyEvent.ACTION_UP, time, time + 20L, deviceId = FakeKeyboards.ACCESSORY)
+            )
+        )
+        time = tick(500L)
+        assertTrue(
+            "event without a device",
+            enterSends(
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, time, time),
+                keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, time, time + 20L)
+            )
+        )
+        time = tick(500L)
+        assertTrue(
+            "on-screen key",
+            enterSends(
+                enterKey(KeyEvent.ACTION_DOWN, time, time, flags = KeyEvent.FLAG_SOFT_KEYBOARD),
+                enterKey(KeyEvent.ACTION_UP, time, time + 20L, flags = KeyEvent.FLAG_SOFT_KEYBOARD)
+            )
+        )
+        // The control: the same key from the built-in keyboard acts as Shift.
+        time = tick(500L)
+        assertFalse(
+            "built-in keyboard",
+            enterSends(enterKey(KeyEvent.ACTION_DOWN, time, time), enterKey(KeyEvent.ACTION_UP, time, time + 20L))
+        )
+    }
+
+    @Test
+    fun swapOn_heldEnterKeepsShiftingThroughEditorChanges() {
+        enableSwapInPlainTextField()
+        assertEquals("a", typeA())
+
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down))
+        assertEquals("A", typeA())
+
+        service.onStartInput(editorInfo, true)
+        assertEquals("after a restarting start", "A", typeA())
+        service.onFinishInput()
+        plainTextField()
+        assertEquals("in the next field", "A", typeA())
+        service.onFinishInputView(false)
+        service.onWindowHidden()
+        assertEquals("with the keyboard hidden", "A", typeA())
+
+        service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick()))
+        assertEquals("a", typeA())
+        assertTrue(recorder.editorActions.isEmpty())
+        assertTrue(sentKeys(recorder).toString(), recorder.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun swapOn_heldEnterRepeatingInTheNextEditor_armsNoOneShotShift() {
+        enableSwapInPlainTextField()
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down))
+        assertEquals("A", typeA())
+
+        // The new editor resets the modifiers; the key is still down as Shift.
+        service.onFinishInput()
+        plainTextField()
+        assertTrue(modifierController().shiftPressed)
+        assertTrue(modifierController().shiftPhysicallyPressed)
+
+        // Its repeat is no new press and its release no tap: nothing is left armed.
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1))
+        assertFalse(modifierController().shiftOneShot)
+        service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick()))
+        assertFalse(modifierController().shiftOneShot)
+        assertFalse(modifierController().shiftPressed)
+        assertFalse(modifierController().shiftPhysicallyPressed)
+        assertEquals("a", typeA())
+    }
+
+    @Test
+    fun swapOn_heldEnterReleasedInAFieldWithoutAnEditor_leavesNoShiftPressed() {
+        enableSwapInPlainTextField()
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down))
+        assertEquals("A", typeA())
+
+        // Focus moves to a view that reads keys itself, where the IME releases no modifiers.
+        service.onFinishInput()
+        keyEventField()
+        assertTrue(modifierController().shiftPressed)
+        service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick()))
+        assertFalse(modifierController().shiftPressed)
+        assertFalse(modifierController().shiftPhysicallyPressed)
+
+        service.onFinishInput()
+        plainTextField()
+        assertFalse(modifierController().shiftOneShot)
+        assertEquals("a", typeA())
+    }
+
+    @Test
+    fun swapOn_heldEnterEndsWhereTheClientUnbinds_andTheRestOfThePressIsSwallowed() {
+        enableSwapInPlainTextField()
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down))
+        assertEquals("A", typeA())
+
+        service.onUnbindInput()
+        plainTextField()
+        assertEquals("a", typeA())
+        assertFalse(modifierController().shiftPressed)
+        assertFalse(modifierController().shiftPhysicallyPressed)
+
+        // The key is still down: its repeat and its UP are neither Shift nor a raw Enter.
+        recorder.committedTexts.clear()
+        assertTrue(
+            service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1))
+        )
+        assertEquals("a", typeA())
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertFalse(modifierController().shiftOneShot)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertTrue(sentKeys(recorder).toString(), recorder.sentKeyEvents.isEmpty())
+
+        // The next press is a Shift again.
+        val again = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, again, again))
+        assertEquals("A", typeA())
+        service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, again, tick()))
+    }
+
+    @Test
+    fun swapOn_rightShiftCutOffByAnUnbind_doesNotTurnIntoAShift() {
+        enableSwapInPlainTextField()
+        val down = tick()
+        // Physical right Shift goes down as Enter, and the client unbinds under it.
+        service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down))
+        service.onUnbindInput()
+        plainTextField()
+
+        // The framework goes on reporting the held Shift; the key never acted as one.
+        assertEquals("a", typeA(rightShiftMeta))
+        // Another Shift held with it still shifts.
+        assertEquals("A", typeA(rightShiftMeta or KeyEvent.META_SHIFT_LEFT_ON))
+        recorder.committedTexts.clear()
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1)
+            )
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, tick())))
+        assertTrue(recorder.committedTexts.toString(), recorder.committedTexts.isEmpty())
+        assertTrue(recorder.editorActions.isEmpty())
+        assertTrue(sentKeys(recorder).toString(), recorder.sentKeyEvents.isEmpty())
+        assertEquals("a", typeA())
+    }
+
+    @Test
+    fun swapOn_heldRightShiftRepeatsEnterIntoTheNextField_withoutAnOrphanUp() {
+        enableShiftEnterSwap()
+        val first = keyEventField()
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+        assertEquals(listOf("ENTER down repeat=0 shift=false"), sentKeys(first))
+
+        // Tab while the key is held: the app must see Tab, not Shift+Tab.
+        val tab = tick()
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_TAB,
+                scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 15, tab, tab, rightShiftMeta)
+            )
+        )
+        assertTrue(
+            service.onKeyUp(
+                KeyEvent.KEYCODE_TAB,
+                scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, tab, tab + 20L, rightShiftMeta)
+            )
+        )
+        assertEquals(
+            listOf(
+                "ENTER down repeat=0 shift=false",
+                "TAB down repeat=0 shift=false",
+                "TAB up repeat=0 shift=false"
+            ),
+            sentKeys(first)
+        )
+
+        // Focus moved: the held key repeats into the new field and is released there.
+        val second = keyEventField()
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1)
+            )
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(
+            listOf("ENTER down repeat=1 shift=false", "ENTER up repeat=0 shift=false"),
+            sentKeys(second)
+        )
+        // The field it left got its release, as a cancelled press, and nothing after it.
+        assertEquals(4, first.sentKeyEvents.size)
+        assertEquals("ENTER up repeat=0 shift=false", sentKeys(first)[3])
+        assertTrue(first.sentKeyEvents[3].isCanceled)
+
+        // Released in a field that never saw it go down: the UP goes nowhere.
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, again, again)))
+        assertEquals(3, second.sentKeyEvents.size)
+        val third = keyEventField()
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, again, tick())))
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+        assertEquals(4, second.sentKeyEvents.size)
+        assertTrue(second.sentKeyEvents[3].isCanceled)
+    }
+
+    @Test
+    fun swapOn_keyHeldOverARestartIntoAnotherView_endsWhereItWentDown_andSendsNoUpIntoTheNewOne() {
+        enableShiftEnterSwap()
+        val firstView = mutableListOf<KeyEvent>()
+        val secondView = mutableListOf<KeyEvent>()
+        val thirdView = mutableListOf<KeyEvent>()
+        keyEventField(RecordingInputConnection(firstView))
+
+        // Right Shift as Enter. Focus moves inside the window: a restarting start, another view.
+        val shift = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        restartInputWithNewConnection(RecordingInputConnection(secondView))
+        assertEquals(
+            listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"),
+            keys(firstView)
+        )
+        assertFalse(firstView[0].isCanceled)
+        assertTrue(firstView[1].isCanceled)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, shift, tick())))
+        assertEquals(2, firstView.size)
+        assertTrue(keys(secondView).toString(), secondView.isEmpty())
+
+        // Enter as Shift.
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+        restartInputWithNewConnection(RecordingInputConnection(thirdView))
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            keys(secondView)
+        )
+        assertTrue(secondView[1].isCanceled)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, enter, tick())))
+        assertEquals(2, secondView.size)
+        assertTrue(keys(thirdView).toString(), thirdView.isEmpty())
+    }
+
+    @Test
+    fun swapOn_keyHeldOverARestartOfTheSameView_endsThereAsCancelled_once() {
+        enableShiftEnterSwap()
+        // One view, a connection per start: each sends its key events to that view.
+        val view = mutableListOf<KeyEvent>()
+        keyEventField(RecordingInputConnection(view))
+
+        // Right Shift as Enter, released before it repeats.
+        val shift = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        tick()
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertEquals(listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"), keys(view))
+        // The release is the DOWN's own: its key, down time, device and scan code, cancelled.
+        val release = view[1]
+        assertTrue(release.isCanceled)
+        assertEquals(shift, release.downTime)
+        assertEquals(FakeKeyboards.BUILT_IN, release.deviceId)
+        assertEquals(54, release.scanCode)
+        assertEquals(InputDevice.SOURCE_KEYBOARD, release.source)
+        // It went through the connection that took the DOWN, not through the new one.
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, shift, tick())))
+        assertEquals("the view sees one release", 2, view.size)
+
+        // Enter as Shift, held on: its repeat brings it back to the view, and its UP ends that.
+        view.clear()
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+        restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(
+            service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, tick(), repeatCount = 1))
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, enter, tick())))
+        assertEquals(
+            listOf(
+                "SHIFT_RIGHT down repeat=0 shift=true",
+                "SHIFT_RIGHT up repeat=0 shift=false",
+                "SHIFT_RIGHT down repeat=1 shift=true",
+                "SHIFT_RIGHT up repeat=0 shift=false"
+            ),
+            keys(view)
+        )
+        assertEquals(listOf(false, true, false, false), view.map { it.isCanceled })
+        assertEquals(listOf(enter, enter, enter, enter), view.map { it.downTime })
+        assertEquals(listOf(28, 28, 28, 28), view.map { it.scanCode })
+    }
+
+    @Test
+    fun swapOn_releaseThePreviousConnectionDoesNotTake_isNotRetriedInTheNewOne_andTheKeyStaysHeld() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        // A view without an id: the IME has nothing to take a restart of the same field by.
+        val first = keyEventField(RecordingInputConnection(view))
+
+        // Enter as Shift goes down; the view starts input again and its old connection refuses.
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+        first.sendKeyEventResult = false
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        // One attempt, through the connection that took the DOWN.
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            sentKeys(first)
+        )
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(view))
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+
+        // The key is still held and still a Shift: a Tab arrives shifted.
+        val tab = tick()
+        assertTrue(
+            service.onKeyDown(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 15, tab, tab))
+        )
+        assertTrue(
+            service.onKeyUp(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, tab, tab + 20L))
+        )
+        assertEquals(listOf("TAB down repeat=0 shift=true", "TAB up repeat=0 shift=true"), sentKeys(second))
+
+        // Its UP goes nowhere: the new connection saw no DOWN, the old one is not tried again.
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, enter, tick())))
+        assertEquals(2, first.sentKeyEvents.size)
+        assertEquals(2, second.sentKeyEvents.size)
+
+        // The same when the old connection takes the release and the app drops it, as the
+        // framework does for a connection the app has replaced: the IME cannot tell, and the
+        // view keeps the press until the key comes back to it.
+        view.clear()
+        val shift = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        second.replacedByTheApp = true
+        val third = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertEquals(listOf("ENTER down repeat=0 shift=false"), keys(view))
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, shift, tick(), repeatCount = 1)
+            )
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, shift, tick())))
+        assertEquals(
+            listOf(
+                "ENTER down repeat=0 shift=false",
+                "ENTER down repeat=1 shift=false",
+                "ENTER up repeat=0 shift=false"
+            ),
+            keys(view)
+        )
+        assertFalse(view[2].isCanceled)
+    }
+
+    private fun metaOf(modifier: Int): Int = when (modifier) {
+        KeyEvent.KEYCODE_SHIFT_LEFT -> KeyEvent.META_SHIFT_LEFT_ON or KeyEvent.META_SHIFT_ON
+        KeyEvent.KEYCODE_SHIFT_RIGHT -> KeyEvent.META_SHIFT_RIGHT_ON or KeyEvent.META_SHIFT_ON
+        KeyEvent.KEYCODE_CTRL_LEFT -> KeyEvent.META_CTRL_LEFT_ON or KeyEvent.META_CTRL_ON
+        KeyEvent.KEYCODE_CTRL_RIGHT -> KeyEvent.META_CTRL_RIGHT_ON or KeyEvent.META_CTRL_ON
+        KeyEvent.KEYCODE_ALT_LEFT -> KeyEvent.META_ALT_LEFT_ON or KeyEvent.META_ALT_ON
+        KeyEvent.KEYCODE_ALT_RIGHT -> KeyEvent.META_ALT_RIGHT_ON or KeyEvent.META_ALT_ON
+        else -> error("not a Shift, Ctrl or Alt key: $modifier")
+    }
+
+    /**
+     * The Enter key (scan 28) remapped to the modifier [target], held in a view that reads keys
+     * itself and has an id. The view starts its input again: the app has replaced the connection
+     * the key went down through, which takes what the IME sends and drops it, as the framework
+     * does. The release goes through the connection of the restart instead, once.
+     */
+    private fun heldModifierIsReleasedThroughTheConnectionOfARestartOfItsEditor(target: Int) {
+        remapEnterTo(target)
+        // With nav mode on the IME keeps a Ctrl key to itself outside text fields: the app gets
+        // no Ctrl DOWN from it, and there is nothing to release.
+        SettingsManager.setNavModeEnabled(RuntimeEnvironment.getApplication(), false)
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+
+        // Released before it repeats.
+        val down = tick(1_000L)
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        assertEquals(listOf("$target down repeat=0"), presses(view))
+        first.replacedByTheApp = true
+        tick()
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertEquals(listOf("$target down repeat=0", "$target up repeat=0 cancelled"), presses(view))
+        // One release, and through one connection: the old one got nothing after the DOWN.
+        assertEquals(listOf("$target down repeat=0"), presses(first.sentKeyEvents))
+        assertEquals(listOf("$target up repeat=0 cancelled"), presses(second.sentKeyEvents))
+        // It is the DOWN's own release: its down time, device, scan code and source, and its
+        // meta state without the key's own bits.
+        val pressed = view[0]
+        val release = view[1]
+        assertEquals(down, release.downTime)
+        assertEquals(FakeKeyboards.BUILT_IN, release.deviceId)
+        assertEquals(28, release.scanCode)
+        assertEquals(InputDevice.SOURCE_KEYBOARD, release.source)
+        assertEquals(metaOf(target), pressed.metaState and metaOf(target))
+        assertEquals(0, release.metaState and metaOf(target))
+        // The key itself is still held, as the modifier.
+        assertEquals(target, remapper().heldTargetOf(enterKeyId()))
+
+        // A second restart owes the view nothing, and neither does the key's own UP.
+        second.replacedByTheApp = true
+        val third = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertEquals(target, remapper().heldTargetOf(enterKeyId()))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(2, view.size)
+        assertEquals(1, first.sentKeyEvents.size)
+        assertEquals(1, second.sentKeyEvents.size)
+        assertTrue(presses(third.sentKeyEvents).toString(), third.sentKeyEvents.isEmpty())
+        assertEquals(KeyEvent.KEYCODE_UNKNOWN, remapper().heldTargetOf(enterKeyId()))
+
+        // Held on instead: its repeat is a DOWN in the new connection, and its UP ends that.
+        view.clear()
+        val again = tick(1_000L)
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, again, again)))
+        third.replacedByTheApp = true
+        val fourth = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_ENTER,
+                enterKey(KeyEvent.ACTION_DOWN, again, tick(), repeatCount = 1)
+            )
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, again, tick())))
+        assertEquals(
+            listOf(
+                "$target down repeat=0",
+                "$target up repeat=0 cancelled",
+                "$target down repeat=1",
+                "$target up repeat=0"
+            ),
+            presses(view)
+        )
+        assertEquals(listOf(again, again, again, again), view.map { it.downTime })
+        assertEquals(listOf("$target down repeat=0"), presses(third.sentKeyEvents))
+        assertEquals(3, fourth.sentKeyEvents.size)
+    }
+
+    @Test
+    fun keyRemappedToLeftShift_heldOverARestartOfItsEditor_isReleasedThroughTheNewConnection_once() =
+        heldModifierIsReleasedThroughTheConnectionOfARestartOfItsEditor(KeyEvent.KEYCODE_SHIFT_LEFT)
+
+    @Test
+    fun keyRemappedToRightShift_heldOverARestartOfItsEditor_isReleasedThroughTheNewConnection_once() =
+        heldModifierIsReleasedThroughTheConnectionOfARestartOfItsEditor(KeyEvent.KEYCODE_SHIFT_RIGHT)
+
+    @Test
+    fun keyRemappedToLeftCtrl_heldOverARestartOfItsEditor_isReleasedThroughTheNewConnection_once() =
+        heldModifierIsReleasedThroughTheConnectionOfARestartOfItsEditor(KeyEvent.KEYCODE_CTRL_LEFT)
+
+    @Test
+    fun keyRemappedToRightCtrl_heldOverARestartOfItsEditor_isReleasedThroughTheNewConnection_once() =
+        heldModifierIsReleasedThroughTheConnectionOfARestartOfItsEditor(KeyEvent.KEYCODE_CTRL_RIGHT)
+
+    @Test
+    fun keyRemappedToLeftAlt_heldOverARestartOfItsEditor_isReleasedThroughTheNewConnection_once() =
+        heldModifierIsReleasedThroughTheConnectionOfARestartOfItsEditor(KeyEvent.KEYCODE_ALT_LEFT)
+
+    @Test
+    fun keyRemappedToRightAlt_heldOverARestartOfItsEditor_isReleasedThroughTheNewConnection_once() =
+        heldModifierIsReleasedThroughTheConnectionOfARestartOfItsEditor(KeyEvent.KEYCODE_ALT_RIGHT)
+
+    /**
+     * Enter as Shift, held in a view that reads keys ([packageName], [fieldId]) whose connection
+     * the app then replaces. [change] is what happens to the editor next; it returns the
+     * connection that came with it, if one did. The release kept the old route: one cancelled
+     * UP into the connection the key went down through (which drops it), nothing into the next
+     * one, and the key still held.
+     */
+    private fun heldShiftKeepsTheOldRouteOfItsRelease(
+        packageName: String = "com.example.remote",
+        fieldId: Int = viewId,
+        change: (view: MutableList<KeyEvent>) -> RecordingInputConnection?
+    ) {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId, packageName)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        first.replacedByTheApp = true
+
+        val next = change(view)
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            sentKeys(first)
+        )
+        assertTrue(first.sentKeyEvents[1].isCanceled)
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(view))
+        assertTrue(next == null || next.sentKeyEvents.isEmpty())
+        assertEquals(KeyEvent.KEYCODE_SHIFT_RIGHT, remapper().heldTargetOf(enterKeyId()))
+
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(2, first.sentKeyEvents.size)
+        assertTrue(next == null || next.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun heldShift_restartForAnotherPackage_keepsTheOldRouteOfItsRelease() =
+        heldShiftKeepsTheOldRouteOfItsRelease { view ->
+            restartInputWithNewConnection(RecordingInputConnection(view), packageName = "com.example.other")
+        }
+
+    @Test
+    fun heldShift_restartForAnotherFieldId_keepsTheOldRouteOfItsRelease() =
+        heldShiftKeepsTheOldRouteOfItsRelease { view ->
+            restartInputWithNewConnection(RecordingInputConnection(view), fieldId = viewId + 1)
+        }
+
+    @Test
+    fun heldShift_restartOfAFieldWithoutAnId_keepsTheOldRouteOfItsRelease() {
+        // The same view as far as the test goes, and nothing for the IME to know it by: this
+        // is the case the id filter leaves as it was.
+        heldShiftKeepsTheOldRouteOfItsRelease(fieldId = 0) { view ->
+            restartInputWithNewConnection(RecordingInputConnection(view))
+        }
+    }
+
+    @Test
+    fun heldShift_restartOfAFieldWhoseViewHasNoId_keepsTheOldRouteOfItsRelease() =
+        heldShiftKeepsTheOldRouteOfItsRelease(fieldId = -1) { view ->
+            restartInputWithNewConnection(RecordingInputConnection(view))
+        }
+
+    @Test
+    fun heldShift_restartOfAFieldWithoutAPackage_keepsTheOldRouteOfItsRelease() =
+        heldShiftKeepsTheOldRouteOfItsRelease(packageName = "") { view ->
+            restartInputWithNewConnection(RecordingInputConnection(view))
+        }
+
+    @Test
+    fun heldShift_startThatIsNotARestart_keepsTheOldRouteOfItsRelease() =
+        heldShiftKeepsTheOldRouteOfItsRelease { view ->
+            // The same package and field id, in a start the framework does not call restarting.
+            restartInputWithNewConnection(RecordingInputConnection(view), restarting = false)
+        }
+
+    @Test
+    fun heldShift_restartWithoutAConnection_keepsTheOldRouteOfItsRelease() =
+        heldShiftKeepsTheOldRouteOfItsRelease {
+            startInput(null, restarting = true)
+            null
+        }
+
+    @Test
+    fun heldShift_finishedInput_keepsTheOldRouteOfItsRelease_andTheNextStartOwesNothing() =
+        heldShiftKeepsTheOldRouteOfItsRelease { view ->
+            service.onFinishInput()
+            // The editor comes back with the same ids, in a start that is not a restart.
+            restartInputWithNewConnection(RecordingInputConnection(view), restarting = false)
+        }
+
+    @Test
+    fun heldShift_thatWentDownAfterAFinish_keepsTheOldRouteOfItsRelease_thoughTheEditorLeftBehindMatches() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+
+        // Input is finished. The framework leaves the EditorInfo of the finished input in
+        // place, and the client's connection: a key that goes down now is sent through it,
+        // into no editor.
+        service.onFinishInput()
+        assertEquals(viewId, service.currentInputEditorInfo.fieldId)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), sentKeys(first))
+        first.replacedByTheApp = true
+
+        // A restarting start for the package and field id the leftover names: it is not the
+        // editor the key went down in, for there was none.
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            sentKeys(first)
+        )
+        assertTrue(first.sentKeyEvents[1].isCanceled)
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(view))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun heldShift_isKnownByTheEditorItWentDownIn_whateverThatEditorInfoSaysLater() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        val wentDownIn = editorInfo
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        first.replacedByTheApp = true
+
+        // The EditorInfo object the ids were read from says something else afterwards. The
+        // restart is for the ids it had when the key went down: the release goes into it.
+        wentDownIn.packageName = "com.example.other"
+        wentDownIn.fieldId = viewId + 1
+        val second = restartInputWithNewConnection(
+            RecordingInputConnection(view), packageName = "com.example.remote", fieldId = viewId
+        )
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), sentKeys(first))
+        assertEquals(listOf("SHIFT_RIGHT up repeat=0 shift=false"), sentKeys(second))
+        assertTrue(second.sentKeyEvents.single().isCanceled)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(1, second.sentKeyEvents.size)
+
+        // The other way round: ids the object takes on after the DOWN do not make a restart
+        // for those ids a restart of the editor the key went down in.
+        view.clear()
+        second.sentKeyEvents.clear()
+        val wentDownInNext = editorInfo
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, again, again)))
+        second.replacedByTheApp = true
+        wentDownInNext.packageName = "com.example.other"
+        wentDownInNext.fieldId = viewId + 1
+        val third = restartInputWithNewConnection(
+            RecordingInputConnection(view), packageName = "com.example.other", fieldId = viewId + 1
+        )
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            sentKeys(second)
+        )
+        assertTrue(second.sentKeyEvents[1].isCanceled)
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(view))
+    }
+
+    @Test
+    fun heldShift_finishedInput_isReleasedAtTheFinish_throughTheConnectionItWentDownThrough() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+
+        // A finish replaces no connection: the release is sent there and then, not left for
+        // a start that may never come, and it arrives.
+        service.onFinishInput()
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            keys(view)
+        )
+        assertTrue(view[1].isCanceled)
+        assertEquals(down, view[1].downTime)
+        assertEquals(KeyEvent.KEYCODE_SHIFT_RIGHT, remapper().heldTargetOf(enterKeyId()))
+
+        // Nothing is owed after it: not at the key's UP, and not at a start.
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        val second = restartInputWithNewConnection(RecordingInputConnection(view), restarting = false)
+        assertEquals(2, first.sentKeyEvents.size)
+        assertEquals(2, view.size)
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun debugBuild_logsTheRouteOfEachRelease_andWhatKeptItOutOfTheNewConnection() {
+        fun keyDeliveryLog(): List<String> =
+            org.robolectric.shadows.ShadowLog.getLogsForTag("PlektraInputMethod")
+                .map { it.msg }
+                .filter { it.startsWith("keyDelivery: ") }
+        val shift = KeyEvent.KEYCODE_SHIFT_RIGHT
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        org.robolectric.shadows.ShadowLog.clear()
+
+        // An eligible restart: the ids of the DOWN, the start as the IME got it, the route.
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        restartInputWithNewConnection(RecordingInputConnection(view))
+        var log = keyDeliveryLog()
+        assertEquals(log.toString(), 4, log.size)
+        assertTrue(log[0], log[0].startsWith("keyDelivery: sent DOWN keyCode=$shift repeat=0 through #"))
+        assertTrue(log[0], log[0].endsWith(" package=com.example.remote fieldId=$viewId"))
+        assertTrue(
+            log[1],
+            log[1].startsWith("keyDelivery: onStartInput restarting=true package=com.example.remote fieldId=$viewId ")
+        )
+        assertEquals(
+            "keyDelivery: release of keyCode=$shift that went down in package=com.example.remote " +
+                "fieldId=$viewId: route=new",
+            log[2]
+        )
+        assertTrue(log[3], log[3].startsWith("keyDelivery: cancelled UP keyCode=$shift downTime=$down through #"))
+        assertTrue(log[3], log[3].endsWith(" taken=true"))
+        // The connection named in the start is the one the release went through, and not the
+        // one the key went down through.
+        val newConnection = log[1].substringAfter("connection=")
+        val oldConnection = log[0].substringAfter("through ").substringBefore(" ")
+        assertTrue(log[3], log[3].contains("through $newConnection (went down through $oldConnection)"))
+        assertFalse(newConnection == oldConnection)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+
+        // Kept out: the reason is the condition that failed.
+        org.robolectric.shadows.ShadowLog.clear()
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, again, again)))
+        restartInputWithNewConnection(RecordingInputConnection(view), fieldId = viewId + 1)
+        log = keyDeliveryLog()
+        assertEquals(log.toString(), 4, log.size)
+        assertEquals(
+            "keyDelivery: release of keyCode=$shift that went down in package=com.example.remote " +
+                "fieldId=$viewId: route=old (another field id)",
+            log[2]
+        )
+        val wentDownThrough = log[0].substringAfter("through ").substringBefore(" ")
+        assertTrue(log[3], log[3].contains("through $wentDownThrough (went down through $wentDownThrough)"))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, again, tick())))
+
+        // A finish redirects nothing, and says so.
+        org.robolectric.shadows.ShadowLog.clear()
+        val third = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, third, third)))
+        service.onFinishInput()
+        log = keyDeliveryLog()
+        assertEquals(log.toString(), 4, log.size)
+        assertTrue(log[1], log[1].startsWith("keyDelivery: onFinishInput connection=#"))
+        assertTrue(log[2], log[2].endsWith(": route=old (not a restarting start)"))
+    }
+
+    @Test
+    fun upSentInTheGapOfARestart_isSentAgainAsCancelled_throughTheNewConnection_once() {
+        fun keyDeliveryLog(): List<String> =
+            org.robolectric.shadows.ShadowLog.getLogsForTag("PlektraInputMethod")
+                .map { it.msg }
+                .filter { it.startsWith("keyDelivery: ") }
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(view))
+
+        // The app has called restartInput: its side has dropped the old connection, the IME has
+        // not heard of the start yet. The key comes up now; the connection still says it took it.
+        first.replacedByTheApp = true
+        org.robolectric.shadows.ShadowLog.clear()
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            sentKeys(first)
+        )
+        assertEquals("the app dropped the UP", listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(view))
+
+        // The start arrives: the UP goes again through the new connection, as a cancelled one.
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertEquals(listOf("SHIFT_RIGHT up repeat=0 shift=false"), sentKeys(second))
+        val resent = second.sentKeyEvents.single()
+        assertTrue(resent.isCanceled)
+        assertEquals(down, resent.downTime)
+        assertEquals(28, resent.scanCode)
+        assertEquals(FakeKeyboards.BUILT_IN, resent.deviceId)
+        assertEquals(
+            "the app now sees the key go up",
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            keys(view)
+        )
+        assertEquals(2, first.sentKeyEvents.size)
+        val log = keyDeliveryLog()
+        assertEquals(log.toString(), 3, log.size)
+        assertTrue(log[0], log[0].startsWith("keyDelivery: onStartInput restarting=true "))
+        assertTrue(
+            log[1],
+            log[1].startsWith("keyDelivery: release of keyCode=${KeyEvent.KEYCODE_SHIFT_RIGHT} whose UP went through #") &&
+                log[1].endsWith(" package=com.example.remote fieldId=$viewId: route=new (sent again)")
+        )
+        assertTrue(log[2], log[2].startsWith("keyDelivery: cancelled UP keyCode=${KeyEvent.KEYCODE_SHIFT_RIGHT} "))
+
+        // Once: the next restart finds nothing to send, and the key's own later press is its own.
+        val third = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+        assertEquals(1, second.sentKeyEvents.size)
+    }
+
+    @Test
+    fun upSentNormally_isNotSentAgain_byAStartThatIsNotARestart() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            keys(view)
+        )
+
+        // A start for the same ids that is not a restart: nothing to send, and the record is gone.
+        val second = restartInputWithNewConnection(RecordingInputConnection(view), restarting = false)
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        val third = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+        assertEquals(2, view.size)
+    }
+
+    @Test
+    fun upSentInTheGap_isNotSentAgain_whereTheRestartIsForAnotherEditor() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        first.replacedByTheApp = true
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+
+        // Restarting, but for another field id, and then another package: not this editor.
+        val second = restartInputWithNewConnection(RecordingInputConnection(view), fieldId = viewId + 1)
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        // The record went with that start: a restart for the editor the key was in finds none.
+        val third = restartInputWithNewConnection(
+            RecordingInputConnection(view), packageName = "com.example.remote", fieldId = viewId
+        )
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+
+        // Another package, with the same field id.
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, again, again)))
+        third.replacedByTheApp = true
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, again, tick())))
+        val fourth = restartInputWithNewConnection(RecordingInputConnection(view), packageName = "com.example.other")
+        assertTrue(sentKeys(fourth).toString(), fourth.sentKeyEvents.isEmpty())
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(view).take(1))
+    }
+
+    @Test
+    fun heldShift_restartWhoseConnectionTakesNoKeys_isTriedThereOnce_andNotInTheOldOne() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        first.replacedByTheApp = true
+
+        val second = RecordingInputConnection(view).apply { sendKeyEventResult = false }
+        restartInputWithNewConnection(second)
+        // One destination is chosen, and a refusal there is not made up for in the other.
+        assertEquals(listOf("SHIFT_RIGHT up repeat=0 shift=false"), sentKeys(second))
+        assertTrue(second.sentKeyEvents[0].isCanceled)
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), sentKeys(first))
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(view))
+        assertEquals(KeyEvent.KEYCODE_SHIFT_RIGHT, remapper().heldTargetOf(enterKeyId()))
+
+        // Nothing is owed after the attempt: the next restart and the key's UP send nothing.
+        second.sendKeyEventResult = true
+        val third = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(1, first.sentKeyEvents.size)
+        assertEquals(1, second.sentKeyEvents.size)
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun heldShift_restartOverTheConnectionItWentDownThrough_isReleasedThereOnce() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val connection = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+
+        // The connection outlives the start (the IME, or the system, started input over it).
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        startInput(inputConnection, restarting = true)
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            keys(view)
+        )
+        assertTrue(view[1].isCanceled)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(2, connection.sentKeyEvents.size)
+
+        // The same without ids, where the release takes the old route to the same place.
+        view.clear()
+        connection.sentKeyEvents.clear()
+        startInput(inputConnection, restarting = false, fieldId = 0)
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, again, again)))
+        startInput(inputConnection, restarting = true)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, again, tick())))
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            keys(view)
+        )
+        assertTrue(view[1].isCanceled)
+        assertEquals(2, connection.sentKeyEvents.size)
+    }
+
+    @Test
+    fun swapOn_enterHeldOverARestartOfItsEditor_keepsTheOldRouteOfItsRelease() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+
+        // Right Shift as Enter: a key that acts. Its release is never sent into the new
+        // connection, where a view could act on an Enter UP it saw no DOWN for.
+        val shift = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        first.replacedByTheApp = true
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertEquals(listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"), sentKeys(first))
+        assertTrue(first.sentKeyEvents[1].isCanceled)
+        assertEquals(listOf("ENTER down repeat=0 shift=false"), keys(view))
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, shift, tick())))
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun keyRemappedToSym_heldOverARestartOfItsEditor_keepsTheOldRouteOfItsRelease() {
+        remapEnterTo(KeyEvent.KEYCODE_SYM)
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        val sym = KeyEvent.KEYCODE_SYM
+
+        val down = tick(1_000L)
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        assertEquals(listOf("$sym down repeat=0"), presses(first.sentKeyEvents))
+        first.replacedByTheApp = true
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertEquals(listOf("$sym down repeat=0", "$sym up repeat=0 cancelled"), presses(first.sentKeyEvents))
+        assertEquals(listOf("$sym down repeat=0"), presses(view))
+        assertTrue(presses(second.sentKeyEvents).toString(), second.sentKeyEvents.isEmpty())
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertTrue(presses(second.sentKeyEvents).toString(), second.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun swapOn_bothKeysHeldOverARestartOfTheirEditor_eachIsReleasedOnce_byItsOwnRoute() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+
+        // Right Shift as Enter, then Enter as Shift while it is down (the device reports the
+        // physical Shift in the Enter key's meta state).
+        val shift = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        val enter = tick()
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_ENTER,
+                scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 28, enter, enter, rightShiftMeta)
+            )
+        )
+        assertEquals(
+            listOf("ENTER down repeat=0 shift=false", "SHIFT_RIGHT down repeat=0 shift=true"),
+            sentKeys(first)
+        )
+
+        first.replacedByTheApp = true
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        // The Shift ends in the view, through the new connection; the Enter only in the old one.
+        assertEquals(listOf("SHIFT_RIGHT up repeat=0 shift=false"), sentKeys(second))
+        assertTrue(second.sentKeyEvents[0].isCanceled)
+        assertEquals(enter, second.sentKeyEvents[0].downTime)
+        assertEquals(
+            listOf(
+                "ENTER down repeat=0 shift=false",
+                "SHIFT_RIGHT down repeat=0 shift=true",
+                "ENTER up repeat=0 shift=false"
+            ),
+            sentKeys(first)
+        )
+        assertTrue(first.sentKeyEvents[2].isCanceled)
+        assertEquals(shift, first.sentKeyEvents[2].downTime)
+        assertEquals(
+            listOf(
+                "ENTER down repeat=0 shift=false",
+                "SHIFT_RIGHT down repeat=0 shift=true",
+                "SHIFT_RIGHT up repeat=0 shift=false"
+            ),
+            keys(view)
+        )
+    }
+
+    @Test
+    fun restartOfAnEditor_sendsNothingForAKeyTheImeSentNoDownFor() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+
+        // No key is down.
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(first.sentKeyEvents.isEmpty())
+        assertTrue(second.sentKeyEvents.isEmpty())
+
+        // Right Shift as Enter cannot be sent, so the system delivers the raw Shift: a Shift
+        // key the app holds, and not one the IME sent. It is the system's to end.
+        second.sendKeyEventResult = false
+        val shift = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        second.sentKeyEvents.clear()
+        second.sendKeyEventResult = true
+        val third = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+        // The restart changed nothing about that: the system delivers the raw UP as well.
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, shift, tick())))
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+
+        // Enter as Shift cannot be sent, and ends in the IME: the app holds nothing.
+        third.sendKeyEventResult = false
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+        third.sentKeyEvents.clear()
+        third.sendKeyEventResult = true
+        val fourth = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+        assertTrue(sentKeys(fourth).toString(), fourth.sentKeyEvents.isEmpty())
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, enter, tick())))
+        assertTrue(sentKeys(fourth).toString(), fourth.sentKeyEvents.isEmpty())
+        assertTrue(keys(view).toString(), view.isEmpty())
+    }
+
+    @Test
+    fun heldShift_restartIntoAnotherViewWithTheSameIds_isReleasedThere_whichTheIdFilterCannotPrevent() {
+        // Two views that report one package and one field id: rows of a list, or two fields of
+        // one web view. Focus moves from one to the other under the held key. To the IME this
+        // is the same as one view starting its input again.
+        enableShiftEnterSwap()
+        val viewThatSawTheDown = mutableListOf<KeyEvent>()
+        val otherView = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(viewThatSawTheDown), fieldId = viewId)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        first.replacedByTheApp = true
+        val second = restartInputWithNewConnection(RecordingInputConnection(otherView))
+
+        // Known limit: the release lands in the view that saw no DOWN, and the view that did
+        // keeps the press. It is a cancelled Shift UP, and the only event that goes astray.
+        assertEquals(listOf("SHIFT_RIGHT up repeat=0 shift=false"), keys(otherView))
+        assertTrue(otherView[0].isCanceled)
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), keys(viewThatSawTheDown))
+        assertEquals(1, first.sentKeyEvents.size)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(1, second.sentKeyEvents.size)
+        assertEquals(1, otherView.size)
+    }
+
+    @Test
+    fun swapOn_enterAsShiftReachesAnAppThatReadsKeys_asAPairedShiftPress() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            sentKeys(connection)
+        )
+    }
+
+    @Test
+    fun swapOn_connectionThatTakesNoKeys_rawShiftGoesToTheSystem_rawEnterGoesNowhere() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+        connection.sendKeyEventResult = false
+
+        // Right Shift as Enter cannot be sent: the system delivers the raw pair.
+        val shift = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, shift, tick())))
+
+        // Enter as Shift cannot be sent: a raw Enter would act, so the press ends in the IME.
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, enter, tick())))
+    }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_staysARawShift_whenTheConnectionTakesKeysAgain() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+        connection.sendKeyEventResult = false
+        val down = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+        val refused = listOf("ENTER down repeat=0 shift=false")
+        assertEquals(refused, sentKeys(connection))
+
+        // The app holds the raw Shift. An Enter repeat or an Enter UP now would belong to no press.
+        connection.sendKeyEventResult = true
+        assertFalse(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1)
+            )
+        )
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(refused, sentKeys(connection))
+
+        // The next press is an Enter again.
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, again, again)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, again, tick())))
+        assertEquals(
+            refused + listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"),
+            sentKeys(connection)
+        )
+    }
+
+    @Test
+    fun swapOn_enterTheAppHolds_neverTurnsIntoARawShift_whenTheConnectionStopsTakingKeys() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+
+        // Returning false here would let the system deliver a Shift into the app's Enter press.
+        connection.sendKeyEventResult = false
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1)
+            )
+        )
+        // The connection takes keys again: the press goes on, and ends, as Enter.
+        connection.sendKeyEventResult = true
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 2)
+            )
+        )
+        connection.sendKeyEventResult = false
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, tick())))
+        // Every attempt was an Enter, the refused ones included.
+        assertEquals(
+            listOf(
+                "ENTER down repeat=0 shift=false",
+                "ENTER down repeat=1 shift=false",
+                "ENTER down repeat=2 shift=false",
+                "ENTER up repeat=0 shift=false"
+            ),
+            sentKeys(connection)
+        )
+    }
+
+    @Test
+    fun swapOn_shiftTheConnectionRefused_staysSwallowed_whenTheConnectionTakesKeysAgain() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+        connection.sendKeyEventResult = false
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        val refused = listOf("SHIFT_RIGHT down repeat=0 shift=true")
+        assertEquals(refused, sentKeys(connection))
+
+        // The app saw no Shift go down: no repeat and no UP of one, and no raw Enter either.
+        connection.sendKeyEventResult = true
+        assertTrue(
+            service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1))
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(refused, sentKeys(connection))
+    }
+
+    @Test
+    fun swapOn_shiftTheAppHolds_neverTurnsIntoARawEnter_whenTheConnectionStopsTakingKeys() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+
+        connection.sendKeyEventResult = false
+        assertTrue(
+            service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1))
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(
+            listOf(
+                "SHIFT_RIGHT down repeat=0 shift=true",
+                "SHIFT_RIGHT down repeat=1 shift=true",
+                "SHIFT_RIGHT up repeat=0 shift=false"
+            ),
+            sentKeys(connection)
+        )
+    }
+
+    @Test
+    fun swapOn_upTheImeConsumes_stillEndsTheKeyTheAppHolds() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+
+        // The handler takes this Enter UP for itself (the tail of an Alt+Enter).
+        setField(service, "consumeAltEnterUntilKeyUp", true)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, tick())))
+        assertFalse(getField<Boolean>(service, "consumeAltEnterUntilKeyUp"))
+        assertEquals(
+            listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"),
+            sentKeys(connection)
+        )
+    }
+
+    @Test
+    fun swapOn_upTheImeConsumes_endsTheRawShiftTheSystemDeliveredInPlaceOfEnter() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+
+        // Right Shift as Enter cannot be sent: the system delivers the raw Shift DOWN.
+        connection.sendKeyEventResult = false
+        val down = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+        connection.sentKeyEvents.clear()
+
+        // The handler takes the UP for itself, as an Enter (the tail of an Alt+Enter): the app
+        // would be left holding the Shift. It gets that Shift's UP, cancelled.
+        connection.sendKeyEventResult = true
+        setField(service, "consumeAltEnterUntilKeyUp", true)
+        val up = tick()
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, up)))
+        assertFalse(getField<Boolean>(service, "consumeAltEnterUntilKeyUp"))
+        assertEquals(listOf("SHIFT_RIGHT up repeat=0 shift=false"), sentKeys(connection))
+        val release = connection.sentKeyEvents.single()
+        assertTrue(release.isCanceled)
+        assertEquals(down, release.downTime)
+        assertEquals(up, release.eventTime)
+        assertEquals(FakeKeyboards.BUILT_IN, release.deviceId)
+        assertEquals(54, release.scanCode)
+
+        // The connection still takes no key events at the UP: the system delivers the raw UP,
+        // as it delivered the DOWN.
+        connection.sentKeyEvents.clear()
+        connection.sendKeyEventResult = false
+        val again = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, again, again)))
+        setField(service, "consumeAltEnterUntilKeyUp", true)
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, again, tick())))
+        assertFalse(getField<Boolean>(service, "consumeAltEnterUntilKeyUp"))
+    }
+
+    /**
+     * Right Shift as Enter cannot be sent, so the system delivers the raw Shift DOWN. [change]
+     * is what happens to the editor under the held key; it returns the connection the IME has
+     * afterwards, which takes keys. The app still holds the raw Shift, and the system still
+     * ends it: the IME leaves the repeat and the UP to the system and sends nothing itself.
+     */
+    private fun rawShiftTheSystemDeliveredStaysTheSystemsOver(
+        change: (first: RecordingInputConnection, view: MutableList<KeyEvent>) -> RecordingInputConnection
+    ) {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        first.sendKeyEventResult = false
+        val down = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+        first.sentKeyEvents.clear()
+        first.sendKeyEventResult = true
+
+        val now = change(first, view)
+        // An Enter repeat or an Enter UP would belong to no press, in this connection too.
+        assertFalse(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1)
+            )
+        )
+        // Without its UP from the system the app would hold the Shift from here on.
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, tick())))
+        assertTrue(sentKeys(first).toString(), first.sentKeyEvents.isEmpty())
+        assertTrue(sentKeys(now).toString(), now.sentKeyEvents.isEmpty())
+        assertTrue(keys(view).toString(), view.isEmpty())
+
+        // The next press is an Enter again, through the connection of now.
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, again, again)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, again, tick())))
+        assertEquals(listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"), sentKeys(now))
+    }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_heldOverARestartOfItsEditor_getsItsRepeatAndItsUpFromTheSystem() =
+        rawShiftTheSystemDeliveredStaysTheSystemsOver { _, view ->
+            // The same package and field id, restarting: what a held Shift the IME sent is
+            // redirected by. This Shift is not the IME's, and nothing is sent for it.
+            restartInputWithNewConnection(RecordingInputConnection(view))
+        }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_heldIntoAnotherField_getsItsRepeatAndItsUpFromTheSystem() =
+        rawShiftTheSystemDeliveredStaysTheSystemsOver { _, view ->
+            restartInputWithNewConnection(RecordingInputConnection(view), fieldId = viewId + 1, restarting = false)
+        }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_heldOverAFinish_getsItsRepeatAndItsUpFromTheSystem() =
+        rawShiftTheSystemDeliveredStaysTheSystemsOver { first, _ ->
+            service.onFinishInput()
+            first
+        }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_heldOverAFinishAndTwoStarts_getsItsRepeatAndItsUpFromTheSystem() =
+        rawShiftTheSystemDeliveredStaysTheSystemsOver { _, view ->
+            service.onFinishInput()
+            restartInputWithNewConnection(RecordingInputConnection(view), restarting = false)
+            restartInputWithNewConnection(RecordingInputConnection(view))
+        }
+
+    @Test
+    fun swapOn_upTheImeConsumes_ofARawShiftHeldOverAStart_isLeftToTheSystem_andNotSentIntoTheNewConnection() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        first.sendKeyEventResult = false
+        val down = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+        first.sentKeyEvents.clear()
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+
+        // The handler takes the UP for itself, as an Enter (the tail of an Alt+Enter). Within
+        // one connection the IME then ends the raw Shift with a cancelled UP through it. This
+        // connection saw nothing of the press: the UP is the system's, though it was consumed.
+        setField(service, "consumeAltEnterUntilKeyUp", true)
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, tick())))
+        assertFalse(getField<Boolean>(service, "consumeAltEnterUntilKeyUp"))
+        assertTrue(sentKeys(first).toString(), first.sentKeyEvents.isEmpty())
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        assertTrue(keys(view).toString(), view.isEmpty())
+    }
+
+    @Test
+    fun swapOn_keyTheSystemDelivered_heldOverARestartUnderAHeldEnterAsShift_stillGetsItsUp() {
+        enableShiftEnterSwap()
+        val first = keyEventField()
+
+        // Tab goes down as itself (the system delivers it), then Enter as Shift.
+        val tab = tick()
+        assertFalse(
+            service.onKeyDown(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 15, tab, tab))
+        )
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+        val second = restartInputWithNewConnection()
+        assertEquals(
+            listOf("SHIFT_RIGHT down repeat=0 shift=true", "SHIFT_RIGHT up repeat=0 shift=false"),
+            sentKeys(first)
+        )
+
+        // The app holds the Tab the system delivered. Its UP is the key's own, with the Shift
+        // the held key adds, as any key's is under a held remapped Shift; it was swallowed
+        // when a start made the IME forget the Tab.
+        assertTrue(
+            service.onKeyUp(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, tab, tick()))
+        )
+        assertEquals(listOf("TAB up repeat=0 shift=true"), sentKeys(second))
+        assertFalse(second.sentKeyEvents.single().isCanceled)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, enter, tick())))
+        assertEquals(1, second.sentKeyEvents.size)
+    }
+
+    @Test
+    fun keyNoRemapTouched_heldOverAStart_keepsWhatTheHandlerMakesOfItsUp() {
+        // No swap: Enter is Enter, the system delivers it, before a start and after.
+        useTitan2EliteBuiltInKeyboard()
+        keyEventField()
+        val down = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        val second = restartInputWithNewConnection()
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+
+        // An UP the handler consumes stays consumed: that the app held the key since before
+        // the start is no reason to hand it the UP.
+        val again = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, again, again)))
+        val third = restartInputWithNewConnection()
+        setField(service, "consumeAltEnterUntilKeyUp", true)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, again, tick())))
+        assertFalse(getField<Boolean>(service, "consumeAltEnterUntilKeyUp"))
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        assertTrue(sentKeys(third).toString(), third.sentKeyEvents.isEmpty())
+    }
+
+    /**
+     * Right Shift as Enter cannot be sent, so the system delivers the raw Shift DOWN, and the
+     * client unbinds under the held key. [afterwards] is what follows before the key's events
+     * reach the IME again; it returns the connections made by then. The remapped key has ended
+     * at the unbind, as every held remapped key does (its repeat does nothing any more), but
+     * the app still holds the raw Shift and only the system can end that: the IME leaves it the
+     * UP and sends nothing through any connection. Returns the last of those connections.
+     */
+    private fun rawShiftTheSystemDeliveredGetsItsUpFromTheSystemAfterAnUnbind(
+        afterwards: (view: MutableList<KeyEvent>) -> List<RecordingInputConnection>
+    ): RecordingInputConnection? {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        first.sendKeyEventResult = false
+        val down = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+        first.sentKeyEvents.clear()
+        first.sendKeyEventResult = true
+
+        service.onUnbindInput()
+        val later = afterwards(view)
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1)
+            )
+        )
+        // Swallowed with the rest of the press, this UP would leave the Shift down in the app.
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, down, tick())))
+        for (connection in later + first) {
+            assertTrue(sentKeys(connection).toString(), connection.sentKeyEvents.isEmpty())
+        }
+        assertTrue(keys(view).toString(), view.isEmpty())
+        return later.lastOrNull()
+    }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_heldOverAnUnbind_getsItsUpFromTheSystem_whereTheClientBindsAgain() {
+        val now = rawShiftTheSystemDeliveredGetsItsUpFromTheSystemAfterAnUnbind { view ->
+            listOf(keyEventField(RecordingInputConnection(view), fieldId = viewId))
+        }!!
+
+        // The next press is an Enter again, through the connection of now.
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, again, again)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, again, tick())))
+        assertEquals(listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"), sentKeys(now))
+    }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_heldOverAnUnbind_getsItsUpFromTheSystem_notThroughTheConnectionLeftBehind() {
+        // An unbind is no finish: the connection of before can still be the current one, and it
+        // takes keys. A cancelled UP of the raw Shift through it is not the system's UP.
+        rawShiftTheSystemDeliveredGetsItsUpFromTheSystemAfterAnUnbind { emptyList() }
+    }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_heldOverAnUnbind_getsItsUpFromTheSystem_whenNoConnectionIsLeft() {
+        rawShiftTheSystemDeliveredGetsItsUpFromTheSystemAfterAnUnbind {
+            setField(service, "mInputConnection", null)
+            setField(service, "mStartedInputConnection", null)
+            emptyList()
+        }
+    }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_heldOverAnUnbind_getsItsUpFromTheSystem_alsoAfterARestartOfTheNextEditor() {
+        rawShiftTheSystemDeliveredGetsItsUpFromTheSystemAfterAnUnbind { view ->
+            val second = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+            // The same package and field id, restarting: what a held Shift the IME sent is
+            // redirected by. Nothing of this press is the IME's to release.
+            listOf(second, restartInputWithNewConnection(RecordingInputConnection(view)))
+        }
+    }
+
+    @Test
+    fun swapOn_keyTheSystemDelivered_heldOverAnUnbind_stillGetsItsUp_underAHeldEnterAsShiftOfTheNextClient() {
+        enableShiftEnterSwap()
+        keyEventField()
+        // Tab goes down as itself (the system delivers it), and the client unbinds under it.
+        val tab = tick()
+        assertFalse(
+            service.onKeyDown(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 15, tab, tab))
+        )
+        service.onUnbindInput()
+        val second = keyEventField()
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+
+        // The app holds the Tab: its UP is the key's own, with the Shift the held key adds. It
+        // was swallowed when the unbind made the IME forget what the system had delivered.
+        assertTrue(
+            service.onKeyUp(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, tab, tick()))
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, enter, tick())))
+        assertEquals(
+            listOf(
+                "SHIFT_RIGHT down repeat=0 shift=true",
+                "TAB up repeat=0 shift=true",
+                "SHIFT_RIGHT up repeat=0 shift=false"
+            ),
+            sentKeys(second)
+        )
+        assertFalse(second.sentKeyEvents[1].isCanceled)
+    }
+
+    @Test
+    fun swapOn_keyTheSystemDelivered_heldOverAnUnbind_stillGetsItsUp_underTheRightShiftTheUnbindCutOff() {
+        enableShiftEnterSwap()
+        val first = keyEventField()
+        val tab = tick()
+        assertFalse(
+            service.onKeyDown(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 15, tab, tab))
+        )
+        // Right Shift goes down as Enter, sent by the IME; the client unbinds under both keys.
+        val shift = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        val sentToFirst = listOf("ENTER down repeat=0 shift=false")
+        assertEquals(sentToFirst, sentKeys(first))
+        service.onUnbindInput()
+        // What the IME sent ends there unreleased: the client it went to is gone.
+        assertEquals(sentToFirst, sentKeys(first))
+        val second = keyEventField()
+
+        // The framework still reports the held right Shift, which never acted as one: Tab's UP
+        // comes without it. Tab was swallowed here too before the delivery outlived the unbind.
+        assertTrue(
+            service.onKeyUp(
+                KeyEvent.KEYCODE_TAB,
+                scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, tab, tick(), metaState = rightShiftMeta)
+            )
+        )
+        assertEquals(listOf("TAB up repeat=0 shift=false"), sentKeys(second))
+
+        // The rest of the cut-off Enter is swallowed as before: the app held no raw key for it.
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, shift, tick(), repeatCount = 1)
+            )
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, shift, tick())))
+        assertEquals(sentToFirst, sentKeys(first))
+        assertEquals(1, second.sentKeyEvents.size)
+    }
+
+    @Test
+    fun swapOn_shiftTheImeSent_heldOverAnUnbind_endsThereUnreleased_andTheRestOfItsPressIsSwallowed() {
+        enableShiftEnterSwap()
+        val view = mutableListOf<KeyEvent>()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+        val sent = listOf("SHIFT_RIGHT down repeat=0 shift=true")
+        assertEquals(sent, sentKeys(first))
+
+        // Nothing is sent after the client, and nothing is kept to send later: a restarting
+        // start of the same package and field id finds no Shift of the IME's to release.
+        service.onUnbindInput()
+        assertEquals(sent, sentKeys(first))
+        val second = restartInputWithNewConnection(RecordingInputConnection(view))
+        assertTrue(
+            service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1))
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertEquals(sent, sentKeys(first))
+        assertTrue(sentKeys(second).toString(), second.sentKeyEvents.isEmpty())
+        assertEquals(sent, keys(view))
+    }
+
+    /**
+     * Tab goes down as itself (the system delivers it), the client unbinds under it, and its UP
+     * never reaches the IME: the record of the Tab stays. Another client binds, and Enter goes
+     * down there as Shift. Returns the connection of that client, which has taken the Shift.
+     */
+    private fun tabTheSystemDeliveredLosesItsUpAfterAnUnbind_andEnterIsHeldAsShiftInTheNextClient():
+        RecordingInputConnection {
+        enableShiftEnterSwap()
+        keyEventField()
+        val tab = tick()
+        assertFalse(
+            service.onKeyDown(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 15, tab, tab))
+        )
+        service.onUnbindInput()
+        val second = keyEventField()
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+        assertEquals(listOf("SHIFT_RIGHT down repeat=0 shift=true"), sentKeys(second))
+        return second
+    }
+
+    @Test
+    fun swapOn_keyTheSystemDelivered_whoseUpWasLostAfterAnUnbind_passesTheUpOfALaterPressItSawNoDownOf_once() {
+        val second = tabTheSystemDeliveredLosesItsUpAfterAnUnbind_andEnterIsHeldAsShiftInTheNextClient()
+
+        // The UP of another press of Tab (another down time), whose DOWN went elsewhere as
+        // well. The record is that of the key, not of a press: this UP is taken for the one
+        // it waits for, and goes through the connection with the Shift the held key adds.
+        val later = tick()
+        assertTrue(
+            service.onKeyUp(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, later, tick()))
+        )
+        val sent = listOf("SHIFT_RIGHT down repeat=0 shift=true", "TAB up repeat=0 shift=true")
+        assertEquals(sent, sentKeys(second))
+        assertFalse(second.sentKeyEvents[1].isCanceled)
+
+        // The record went with it. Without one, such an UP is that of a key the app never saw
+        // go down, and is swallowed.
+        val last = tick()
+        assertTrue(
+            service.onKeyUp(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, last, tick()))
+        )
+        assertEquals(sent, sentKeys(second))
+    }
+
+    @Test
+    fun swapOn_keyTheSystemDelivered_whoseUpWasLostAfterAnUnbind_isPressedAgainAsAFirstPress() {
+        val second = tabTheSystemDeliveredLosesItsUpAfterAnUnbind_andEnterIsHeldAsShiftInTheNextClient()
+
+        // A new press replaces the record of the lost one: under the held Shift the Tab is
+        // the IME's to send, DOWN and UP, as a Tab pressed for the first time is.
+        val again = tick()
+        assertTrue(
+            service.onKeyDown(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 15, again, again))
+        )
+        assertTrue(
+            service.onKeyUp(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, again, tick()))
+        )
+        val sent = listOf(
+            "SHIFT_RIGHT down repeat=0 shift=true",
+            "TAB down repeat=0 shift=true",
+            "TAB up repeat=0 shift=true"
+        )
+        assertEquals(sent, sentKeys(second))
+
+        // Nothing of the lost press is left over: one more UP is an orphan.
+        val last = tick()
+        assertTrue(
+            service.onKeyUp(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB, 15, last, tick()))
+        )
+        assertEquals(sent, sentKeys(second))
+    }
+
+    /**
+     * Right Shift as Enter cannot be sent, so the system delivers the raw Shift DOWN; the
+     * client unbinds under it, and the key's UP never reaches the IME: the record of the raw
+     * Shift stays, and so does the tombstone of the remapped key. Returns the connection of
+     * the client that binds next, which takes keys; [view] is what the app has seen through
+     * any connection.
+     */
+    private fun rawShiftTheSystemDeliveredLosesItsUpAfterAnUnbind(
+        view: MutableList<KeyEvent>
+    ): RecordingInputConnection {
+        enableShiftEnterSwap()
+        val first = keyEventField(RecordingInputConnection(view), fieldId = viewId)
+        first.sendKeyEventResult = false
+        val down = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+        service.onUnbindInput()
+        assertTrue(keys(view).toString(), view.isEmpty())
+        return keyEventField(RecordingInputConnection(view), fieldId = viewId)
+    }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_whoseUpWasLostAfterAnUnbind_leavesALaterUpToTheSystem_underEnterAsShiftToo() {
+        val view = mutableListOf<KeyEvent>()
+        val second = rawShiftTheSystemDeliveredLosesItsUpAfterAnUnbind(view)
+        val enter = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, enter, enter)))
+        val sent = listOf("SHIFT_RIGHT down repeat=0 shift=true")
+        assertEquals(sent, sentKeys(second))
+
+        // The UP of another press of right Shift (another down time). Unlike the Tab above,
+        // the raw key that stood in for an Enter never goes through a connection, whatever
+        // modifier is held by now: the UP is the system's.
+        val later = tick()
+        assertFalse(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, later, tick())))
+        assertEquals(sent, sentKeys(second))
+        assertEquals(sent, keys(view))
+
+        // The Shift of the held Enter is the IME's as before.
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, enter, tick())))
+        assertEquals(sent + "SHIFT_RIGHT up repeat=0 shift=false", sentKeys(second))
+    }
+
+    @Test
+    fun swapOn_rawShiftTheSystemDelivered_whoseUpWasLostAfterAnUnbind_isPressedAgainAsEnter() {
+        val view = mutableListOf<KeyEvent>()
+        val second = rawShiftTheSystemDeliveredLosesItsUpAfterAnUnbind(view)
+
+        // A new press replaces the record of the lost one, and the tombstone with it. The
+        // connection of now takes keys, so the key is an Enter again, the IME's from its
+        // DOWN to its UP: kept, the old record would hand this press to the system as a Shift.
+        val again = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, again, again)))
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                rightShiftKey(KeyEvent.ACTION_DOWN, again, tick(), repeatCount = 1)
+            )
+        )
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_UP, again, tick())))
+        val sent = listOf(
+            "ENTER down repeat=0 shift=false",
+            "ENTER down repeat=1 shift=false",
+            "ENTER up repeat=0 shift=false"
+        )
+        assertEquals(sent, sentKeys(second))
+        assertEquals(sent, keys(view))
+    }
+
+    @Test
+    fun upTheImeConsumes_ofAKeyNoRemapTouched_staysConsumed() {
+        // The same keyboard and field without the swap: Enter is Enter, the system delivers it.
+        useTitan2EliteBuiltInKeyboard()
+        val connection = keyEventField()
+        val down = tick()
+        assertFalse(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down)))
+
+        setField(service, "consumeAltEnterUntilKeyUp", true)
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick())))
+        assertFalse(getField<Boolean>(service, "consumeAltEnterUntilKeyUp"))
+        assertTrue(sentKeys(connection).toString(), connection.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun swapOn_keyTheAppHolds_isReleasedAsCancelled_whenItsOwnUpIsLost() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+
+        // Physical Enter went down as Shift and its UP never came: the next press says so.
+        val first = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, first, first)))
+        val second = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, second, second)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, second, tick())))
+        assertEquals(
+            listOf(
+                "SHIFT_RIGHT down repeat=0 shift=true",
+                "SHIFT_RIGHT up repeat=0 shift=false",
+                "SHIFT_RIGHT down repeat=0 shift=true",
+                "SHIFT_RIGHT up repeat=0 shift=false"
+            ),
+            sentKeys(connection)
+        )
+        assertEquals(listOf(false, true, false, false), connection.sentKeyEvents.map { it.isCanceled })
+        assertEquals(FakeKeyboards.BUILT_IN, connection.sentKeyEvents[1].deviceId)
+        assertEquals(28, connection.sentKeyEvents[1].scanCode)
+        assertEquals("the lost press's own down time", first, connection.sentKeyEvents[1].downTime)
+
+        // Physical right Shift went down as Enter; a later key no longer carries its Shift bit.
+        connection.sentKeyEvents.clear()
+        val shift = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, shift, shift)))
+        val tab = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_TAB, scanKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 15, tab, tab))
+        assertEquals(
+            listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"),
+            sentKeys(connection)
+        )
+        assertTrue(connection.sentKeyEvents[1].isCanceled)
+        assertEquals(54, connection.sentKeyEvents[1].scanCode)
+    }
+
+    @Test
+    fun swapOn_keyTheAppHolds_isReleasedAsCancelled_whenItsKeyboardGoesAway() {
+        enableShiftEnterSwap()
+        val connection = keyEventField()
+        val down = tick()
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SHIFT_RIGHT, rightShiftKey(KeyEvent.ACTION_DOWN, down, down)))
+
+        getField<android.hardware.input.InputManager.InputDeviceListener>(service, "inputDeviceListener")
+            .onInputDeviceRemoved(FakeKeyboards.BUILT_IN)
+
+        assertEquals(
+            listOf("ENTER down repeat=0 shift=false", "ENTER up repeat=0 shift=false"),
+            sentKeys(connection)
+        )
+        assertTrue(connection.sentKeyEvents[1].isCanceled)
+    }
+
+    @Test
+    fun swapOn_overlappingKeysFilter_treatsEnterAsTheModifierItActsAs() {
+        enableSwapInPlainTextField()
+        SettingsManager.setOverlappingKeysEnabled(RuntimeEnvironment.getApplication(), true)
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down))
+        assertEquals("A", typeA())
+        assertEquals("A", typeA())
+        service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick()))
+        assertEquals("a", typeA())
+    }
+
+    @Test
+    fun userKeyRemap_seesTheKeyAfterDeviceNormalization() {
+        // The Q25's Ctrl key sends the right Shift key code, and device normalization makes it
+        // Ctrl: the user's rules apply to that Ctrl, not to the key code that arrived.
+        DeviceSpecific.setBuildFingerprintForTests(
+            brand = "zinwa",
+            manufacturer = "zinwa",
+            model = "Q25",
+            device = "Q25",
+            product = "q25"
+        )
+        setField(service, "physicalKeyboardProfileOverride", "auto")
+        FakeKeyboards.register()
+        assertTrue(
+            SettingsManager.setHardwareKeyRemapRules(
+                RuntimeEnvironment.getApplication(),
+                "q25",
+                listOf(
+                    KeyRemapRule(KeySource.key(KeyEvent.KEYCODE_SHIFT_RIGHT), KeyEvent.KEYCODE_ENTER),
+                    KeyRemapRule(KeySource.key(KeyEvent.KEYCODE_CTRL_LEFT), KeyEvent.KEYCODE_TAB)
+                )
+            )
+        )
+        val connection = keyEventField()
+        val down = tick()
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                scanKey(
+                    KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_RIGHT, 54, down, down,
+                    KeyEvent.META_SHIFT_RIGHT_ON
+                )
+            )
+        )
+        assertTrue(
+            service.onKeyUp(
+                KeyEvent.KEYCODE_SHIFT_RIGHT,
+                scanKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_RIGHT, 54, down, tick())
+            )
+        )
+        assertEquals(
+            listOf("TAB down repeat=0 shift=false", "TAB up repeat=0 shift=false"),
+            sentKeys(connection)
+        )
+    }
+
+    @Test
+    fun keyRemappedToSym_actsAsSym_andAnUnbindLeavesNoPressedStateBehind() {
+        useTitan2EliteBuiltInKeyboard()
+        val context = RuntimeEnvironment.getApplication()
+        assertTrue(
+            SettingsManager.setHardwareKeyRemapRules(
+                context,
+                "titan2elite_qwerty",
+                listOf(KeyRemapRule(KeySource.key(KeyEvent.KEYCODE_ALT_RIGHT), KeyEvent.KEYCODE_SYM))
+            )
+        )
+        plainTextField()
+        val altMeta = KeyEvent.META_ALT_RIGHT_ON or KeyEvent.META_ALT_ON
+        fun altKey(action: Int, downTime: Long, eventTime: Long) = scanKey(
+            action, KeyEvent.KEYCODE_ALT_RIGHT, 100, downTime, eventTime,
+            metaState = if (action == KeyEvent.ACTION_UP) 0 else altMeta
+        )
+
+        // A tap is a Sym tap: the Sym page opens and Alt never shows.
+        val tap = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ALT_RIGHT, altKey(KeyEvent.ACTION_DOWN, tap, tap))
+        assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+        assertFalse(modifierController().altPressed)
+        assertFalse(modifierController().altPhysicallyPressed)
+        service.onKeyUp(KeyEvent.KEYCODE_ALT_RIGHT, altKey(KeyEvent.ACTION_UP, tap, tap + 40L))
+        assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+        assertTrue(symLayout().isSymActive())
+        assertFalse(modifierController().altOneShot)
+
+        // Held when the client unbinds: the pressed state ends, and the late UP toggles nothing.
+        val held = tick(1_000L)
+        service.onKeyDown(KeyEvent.KEYCODE_ALT_RIGHT, altKey(KeyEvent.ACTION_DOWN, held, held))
+        assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+        service.onUnbindInput()
+        assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+        assertFalse(getField<Boolean>(service, "symTogglePendingOnKeyUp"))
+        plainTextField()
+        val symActive = symLayout().isSymActive()
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_ALT_RIGHT, altKey(KeyEvent.ACTION_UP, held, tick())))
+        assertEquals(symActive, symLayout().isSymActive())
+        assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+        assertFalse(modifierController().altPressed)
+    }
+
+    /** The right Alt key (scan 100) of the Titan 2 Elite acts as Sym, in a plain text field. */
+    private fun remapRightAltToSym() {
+        useTitan2EliteBuiltInKeyboard()
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setAutoCapitalizeFirstLetter(context, false)
+        SettingsManager.setAutoCapitalizeAfterPeriod(context, false)
+        assertTrue(
+            SettingsManager.setHardwareKeyRemapRules(
+                context,
+                "titan2elite_qwerty",
+                listOf(KeyRemapRule(KeySource.key(KeyEvent.KEYCODE_ALT_RIGHT), KeyEvent.KEYCODE_SYM))
+            )
+        )
+        useLayout("qwerty")
+        plainTextField()
+    }
+
+    private val rightAltMeta = KeyEvent.META_ALT_RIGHT_ON or KeyEvent.META_ALT_ON
+
+    private fun rightAltKey(action: Int, downTime: Long, eventTime: Long) = scanKey(
+        action, KeyEvent.KEYCODE_ALT_RIGHT, 100, downTime, eventTime,
+        metaState = if (action == KeyEvent.ACTION_UP) 0 else rightAltMeta
+    )
+
+    @Test
+    fun keyRemappedToSym_heldAcrossEditorChanges_keepsTypingSymbols_andItsReleaseIsNoTap() {
+        remapRightAltToSym()
+        assertEquals("a", typeA())
+
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ALT_RIGHT, rightAltKey(KeyEvent.ACTION_DOWN, down, down))
+        val symbol = typeA(rightAltMeta)
+        assertTrue("held Sym types a symbol, got '$symbol'", symbol.isNotEmpty() && !symbol.equals("a", ignoreCase = true))
+
+        service.onStartInput(editorInfo, true)
+        assertEquals("after a restarting start", symbol, typeA(rightAltMeta))
+
+        service.onFinishInput()
+        plainTextField()
+        assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+        assertEquals("in the next field", symbol, typeA(rightAltMeta))
+
+        service.onFinishInputView(false)
+        service.onWindowHidden()
+        assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+        assertEquals("with the keyboard hidden", symbol, typeA(rightAltMeta))
+
+        assertFalse(symLayout().isSymActive())
+        service.onKeyUp(KeyEvent.KEYCODE_ALT_RIGHT, rightAltKey(KeyEvent.ACTION_UP, down, tick()))
+        assertFalse(symLayout().isSymActive())
+        assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+        assertFalse(getField<Boolean>(service, "symTogglePendingOnKeyUp"))
+        assertFalse(modifierController().altPressed)
+        assertEquals("a", typeA())
+    }
+
+    @Test
+    fun keyRemappedToSym_heldIntoANewEditorAndReleasedUnused_opensNoSymPage() {
+        remapRightAltToSym()
+
+        // Without the editor change this press would be a Sym tap.
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ALT_RIGHT, rightAltKey(KeyEvent.ACTION_DOWN, down, down))
+        service.onFinishInput()
+        plainTextField()
+        assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+        service.onKeyUp(KeyEvent.KEYCODE_ALT_RIGHT, rightAltKey(KeyEvent.ACTION_UP, down, tick()))
+        assertFalse(symLayout().isSymActive())
+        assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+
+        // A tap in the new editor is one.
+        val tap = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ALT_RIGHT, rightAltKey(KeyEvent.ACTION_DOWN, tap, tap))
+        service.onKeyUp(KeyEvent.KEYCODE_ALT_RIGHT, rightAltKey(KeyEvent.ACTION_UP, tap, tap + 40L))
+        assertTrue(symLayout().isSymActive())
+    }
+
+    @Test
+    fun keyRemappedToSym_heldIntoAFieldWithoutAnEditor_isNotLeftPressedThere() {
+        remapRightAltToSym()
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ALT_RIGHT, rightAltKey(KeyEvent.ACTION_DOWN, down, down))
+        service.onFinishInput()
+        keyEventField()
+        assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+
+        service.onKeyUp(KeyEvent.KEYCODE_ALT_RIGHT, rightAltKey(KeyEvent.ACTION_UP, down, tick()))
+        assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+        assertFalse(getField<Boolean>(service, "symTogglePendingOnKeyUp"))
+    }
+
     @Test
     fun hiddenBarApp_refusesShowRequestsButHardwareTypingAndSymLayerStillWork() {
         val context = RuntimeEnvironment.getApplication()
@@ -2186,19 +4510,121 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     private fun visibilityController(): KeyboardVisibilityController =
         getField(service, "keyboardVisibilityController")
 
+    /** The Enter key (scan 28) of the Titan 2 Elite acts as [target], in a plain text field. */
+    private fun remapEnterTo(target: Int) {
+        useTitan2EliteBuiltInKeyboard()
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setAutoCapitalizeFirstLetter(context, false)
+        SettingsManager.setAutoCapitalizeAfterPeriod(context, false)
+        assertTrue(
+            SettingsManager.setHardwareKeyRemapRules(
+                context,
+                "titan2elite_qwerty",
+                listOf(KeyRemapRule(KeySource.key(KeyEvent.KEYCODE_ENTER), target))
+            )
+        )
+        useLayout("qwerty")
+        plainTextField()
+    }
+
+    /** Pressed and physically pressed, as the IME keeps it for Ctrl or Alt. */
+    private fun heldAs(target: Int): Pair<Boolean, Boolean> = modifierController().let {
+        if (target == KeyEvent.KEYCODE_CTRL_LEFT) {
+            it.ctrlPressed to it.ctrlPhysicallyPressed
+        } else {
+            it.altPressed to it.altPhysicallyPressed
+        }
+    }
+
+    /** One-shot or latch, as a tap or a double tap of Ctrl or Alt leaves it. */
+    private fun armed(target: Int): Boolean = modifierController().let {
+        if (target == KeyEvent.KEYCODE_CTRL_LEFT) {
+            it.ctrlOneShot || it.ctrlLatchActive
+        } else {
+            it.altOneShot || it.altLatchActive
+        }
+    }
+
+    private fun heldRemappedModifierStaysPressedThroughEditorChanges(target: Int) {
+        remapEnterTo(target)
+        assertEquals("a", typeA())
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down))
+        assertEquals(true to true, heldAs(target))
+
+        service.onStartInput(editorInfo, true)
+        assertEquals("after a restarting start", true to true, heldAs(target))
+
+        // A new editor resets the modifiers; the key is still down as this one, and no tap.
+        service.onFinishInput()
+        plainTextField()
+        assertEquals("in the next field", true to true, heldAs(target))
+        assertFalse("in the next field", armed(target))
+
+        service.onFinishInputView(false)
+        service.onWindowHidden()
+        assertEquals("with the keyboard hidden", true to true, heldAs(target))
+        assertFalse("with the keyboard hidden", armed(target))
+
+        // Its repeat is no new press and its release no tap: nothing is left pressed or armed.
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, tick(), repeatCount = 1))
+        assertFalse("after a repeat", armed(target))
+        service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick()))
+        assertEquals(false to false, heldAs(target))
+        assertFalse("after the release", armed(target))
+        assertEquals("a", typeA())
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    private fun heldRemappedModifierIsNotLeftPressedWithoutAnEditor(target: Int) {
+        remapEnterTo(target)
+        val down = tick()
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_DOWN, down, down))
+
+        // Focus moves to a view that reads keys itself, where the IME releases no modifiers.
+        service.onFinishInput()
+        keyEventField()
+        assertEquals(true to true, heldAs(target))
+        service.onKeyUp(KeyEvent.KEYCODE_ENTER, enterKey(KeyEvent.ACTION_UP, down, tick()))
+        assertEquals(false to false, heldAs(target))
+
+        service.onFinishInput()
+        plainTextField()
+        assertFalse(armed(target))
+        assertEquals("a", typeA())
+    }
+
+    @Test
+    fun keyRemappedToCtrl_heldAcrossEditorChanges_staysPressed_andItsReleaseIsNoTap() =
+        heldRemappedModifierStaysPressedThroughEditorChanges(KeyEvent.KEYCODE_CTRL_LEFT)
+
+    @Test
+    fun keyRemappedToAlt_heldAcrossEditorChanges_staysPressed_andItsReleaseIsNoTap() =
+        heldRemappedModifierStaysPressedThroughEditorChanges(KeyEvent.KEYCODE_ALT_LEFT)
+
+    @Test
+    fun keyRemappedToCtrl_heldIntoAFieldWithoutAnEditor_isNotLeftPressedThere() =
+        heldRemappedModifierIsNotLeftPressedWithoutAnEditor(KeyEvent.KEYCODE_CTRL_LEFT)
+
+    @Test
+    fun keyRemappedToAlt_heldIntoAFieldWithoutAnEditor_isNotLeftPressedThere() =
+        heldRemappedModifierIsNotLeftPressedWithoutAnEditor(KeyEvent.KEYCODE_ALT_LEFT)
+
     private fun symLayout(): rocks.pkb.plektra.core.SymLayoutController =
         getField(service, "symLayoutController")
 
     private fun focusNewField(
         newRecorder: RecordingInputConnection,
         inputType: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
-        packageName: String = "rocks.pkb.plektra.test"
+        packageName: String = "rocks.pkb.plektra.test",
+        fieldId: Int = 0
     ) {
         recorder = newRecorder
         inputConnection = recorder.asProxy()
         editorInfo = EditorInfo().apply {
             this.inputType = inputType
             this.packageName = packageName
+            this.fieldId = fieldId
         }
         setField(service, "mInputConnection", inputConnection)
         setField(service, "mStartedInputConnection", inputConnection)
@@ -2282,7 +4708,16 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertEquals(listOf("£"), recorder.committedTexts)
     }
 
-    private class RecordingInputConnection {
+    /**
+     * [view] stands for the view this connection's key events reach, when a test needs two
+     * connections that lead to one view: it gets the events the connection passed on.
+     */
+    private class RecordingInputConnection(val view: MutableList<KeyEvent>? = null) {
+        /**
+         * The app has replaced this connection: the IME can still send into it, the framework
+         * on the app's side drops what arrives (and the IME is told nothing).
+         */
+        var replacedByTheApp = false
         var commitAttempts = 0
         var commitResult = true
         var dropCommittedText = false
@@ -2326,7 +4761,10 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
                     }
                     "sendKeyEvent" -> {
                         val event = args?.getOrNull(0) as? KeyEvent
-                        if (event != null) sentKeyEvents += event
+                        if (event != null) {
+                            sentKeyEvents += event
+                            if (sendKeyEventResult && !replacedByTheApp) view?.add(event)
+                        }
                         sendKeyEventResult
                     }
                     "performEditorAction" -> {

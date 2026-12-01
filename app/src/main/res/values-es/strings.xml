@@ -979,4 +979,9 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="keyboard_backlight_outcome_record_failed">No se pudo actualizar el tiempo guardado.</string>
     <string name="keyboard_backlight_outcome_write_failed">El dispositivo no aceptó el cambio.</string>
     <string name="keyboard_backlight_outcome_uncertain">No se pudo confirmar el cambio y aún puede aplicarse. El tiempo anterior sigue guardado. Reinicia el teléfono antes de realizar otro cambio.</string>
+
+    <string name="key_remap_section_title">Reasignación de teclas</string>
+    <string name="key_remap_swap_shift_right_enter_title">Intercambiar Shift derecho y Enter</string>
+    <string name="key_remap_swap_shift_right_enter_summary">La tecla Shift derecha escribe Enter y la tecla Enter actúa como Shift.</string>
+    <string name="key_remap_limits_note">Las reasignaciones se aplican donde Plektra recibe las teclas. Los diálogos y menús sin campo de texto omiten la app de teclado; ahí, usa la tecla Enter impresa o Espacio para confirmar.</string>
 </resources>

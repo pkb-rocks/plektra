@@ -77,4 +77,19 @@ internal fun inputDeviceSettingEntries(): List<SettingEntry> = listOf(
     SettingEntry("sym.pages", R.string.sym_swap_pages_title, route = SettingRoute(SettingsDestination.Modifiers, symCustomization = true)),
     SettingEntry("clicks.charging_reserve", R.string.clicks_charging_reserve_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
     SettingEntry("clicks.manual_wireless_charging", R.string.clicks_manual_wireless_charging_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
-).filter { BuildConfig.ENABLE_ACCESSIBILITY_SERVICE || it.id != "clicks.buttons.launcher_button" }
+).filter { BuildConfig.ENABLE_ACCESSIBILITY_SERVICE || it.id != "clicks.buttons.launcher_button" } +
+    HardwareKeyRemapPresets.all.map { preset ->
+        SettingEntry(
+            keyRemapSettingId(preset),
+            preset.titleRes,
+            preset.summaryRes,
+            route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.BuiltIn),
+            // Same rule as the Built-in Keyboards screen, which hides an unsupported preset.
+            availabilityCheck = { context ->
+                preset.supports(SettingsManager.builtInKeyboardProfileId(context))
+            }
+        )
+    }
+
+/** Search and deep-link id of a hardware key remap switch. */
+internal fun keyRemapSettingId(preset: KeyRemapPreset): String = "hardware.key_remap.${preset.id}"

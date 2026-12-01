@@ -980,4 +980,9 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="keyboard_backlight_outcome_record_failed">Не вдалося оновити збережений час.</string>
     <string name="keyboard_backlight_outcome_write_failed">Пристрій не прийняв зміну.</string>
     <string name="keyboard_backlight_outcome_uncertain">Не вдалося підтвердити зміну, і вона ще може набути чинності. Попередній час збережено. Перезапустіть телефон перед наступною зміною.</string>
+
+    <string name="key_remap_section_title">Перепризначення клавіш</string>
+    <string name="key_remap_swap_shift_right_enter_title">Поміняти місцями правий Shift і Enter</string>
+    <string name="key_remap_swap_shift_right_enter_summary">Права клавіша Shift вводить Enter, а клавіша Enter працює як Shift.</string>
+    <string name="key_remap_limits_note">Перепризначення діють там, де Plektra отримує натискання клавіш. Діалоги й меню без текстового поля обходять застосунок клавіатури; там для підтвердження натисніть надруковану клавішу Enter або пробіл.</string>
 </resources>

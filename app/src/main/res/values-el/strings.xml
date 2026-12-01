@@ -1821,4 +1821,9 @@ QWERTZ σε φυσικό QWERTY
     <string name="keyboard_backlight_outcome_record_failed">Δεν ήταν δυνατή η ενημέρωση του αποθηκευμένου χρόνου.</string>
     <string name="keyboard_backlight_outcome_write_failed">Η συσκευή δεν δέχτηκε την αλλαγή.</string>
     <string name="keyboard_backlight_outcome_uncertain">Δεν ήταν δυνατή η επιβεβαίωση της αλλαγής, η οποία μπορεί ακόμη να εφαρμοστεί. Ο προηγούμενος χρόνος παραμένει αποθηκευμένος. Επανεκκινήστε το τηλέφωνο πριν από άλλη αλλαγή.</string>
+
+    <string name="key_remap_section_title">Αντιστοίχιση πλήκτρων</string>
+    <string name="key_remap_swap_shift_right_enter_title">Εναλλαγή δεξιού Shift και Enter</string>
+    <string name="key_remap_swap_shift_right_enter_summary">Το δεξί πλήκτρο Shift πληκτρολογεί Enter και το πλήκτρο Enter λειτουργεί ως Shift.</string>
+    <string name="key_remap_limits_note">Οι αντιστοιχίσεις ισχύουν όπου το Plektra λαμβάνει τα πλήκτρα. Τα παράθυρα διαλόγου και τα μενού χωρίς πεδίο κειμένου παρακάμπτουν την εφαρμογή πληκτρολογίου· εκεί, πατήστε το τυπωμένο πλήκτρο Enter ή το Διάστημα για επιβεβαίωση.</string>
 </resources>

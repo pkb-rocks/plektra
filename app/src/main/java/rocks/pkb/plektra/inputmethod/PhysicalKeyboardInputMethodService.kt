@@ -378,6 +378,77 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var imeCaptionBarRetryDecor: View? = null
     private var dispatchingClicksAccessibilityKeyEvent = false
     private var replayingProtectedNumberKey = false
+    /**
+     * What a user key remap made of the event that one [onKeyDown]/[onKeyUp] call handles; filled
+     * in by [remapHardwareEvent]. When the handler leaves the key alone, the wrapper passes the
+     * remapped key to the app in place of the raw one the system would deliver.
+     */
+    private class KeyRemapDispatch {
+        /** Set when the remap changed the key code or the meta state. */
+        var result: KeyRemapResult? = null
+        /** The meta state the remapper received, to tell which bits it changed. */
+        var metaStateBefore: Int = 0
+    }
+    /** The held remapped keys; who resets them when is in the design note of HardwareKeyRemap.kt. */
+    private val hardwareKeyRemapper = HardwareKeyRemapper(::onRemappedKeyHoldCancelled)
+    /**
+     * A key DOWN the IME sent to the app: the event, the connection that took it, and the editor
+     * that connection was made for, as its package and field id read when the key went down
+     * (empty and 0 without a started editor). The two are copied: the framework's EditorInfo is
+     * replaced before the IME hears of the next start.
+     */
+    private class SentKey(
+        val down: KeyEvent,
+        val via: InputConnection,
+        val packageName: String,
+        val fieldId: Int
+    ) {
+        /**
+         * True when this key's release may go into the connection of a restarting start for
+         * [editor] instead of into [via]: it is a Shift, Ctrl or Alt key, and both editors name
+         * the same package and the same field id. See "What the app sees" in HardwareKeyRemap.kt
+         * for why these keys only, and for what equal ids do not prove.
+         */
+        fun mayEndInARestartFor(editor: EditorInfo?): Boolean = whatKeepsItOutOfARestartFor(editor) == null
+
+        /** The first condition of [mayEndInARestartFor] that fails, in words; null when none does. */
+        fun whatKeepsItOutOfARestartFor(editor: EditorInfo?): String? = when {
+            editor == null -> "no editor"
+            !isShiftCtrlOrAlt -> "not Shift, Ctrl or Alt"
+            packageName.isEmpty() -> "no package when it went down"
+            packageName != editor.packageName -> "another package"
+            fieldId <= 0 -> "no field id when it went down"
+            fieldId != editor.fieldId -> "another field id"
+            else -> null
+        }
+
+        val isShiftCtrlOrAlt: Boolean
+            get() = when (down.keyCode) {
+                KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT,
+                KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT,
+                KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> true
+                else -> false
+            }
+    }
+    /** What the app saw go down for each key, so that its press goes on and ends as that key. */
+    private val keyDeliveries = KeyDeliveryLedger<SentKey>()
+
+    /**
+     * Debug builds only: what became of the keys the IME sent an app where an input connection
+     * began or ended, to read beside the app's own log in a device test. Key codes, package
+     * names, field ids and the identity of connection objects; never text.
+     */
+    private inline fun traceKeyDelivery(message: () -> String) {
+        if (BuildConfig.DEBUG) Log.d(TAG, "keyDelivery: " + message())
+    }
+
+    private fun nameOf(connection: InputConnection?): String =
+        if (connection == null) "none" else "#" + Integer.toHexString(System.identityHashCode(connection))
+    /**
+     * True between onStartInput and onFinishInput/onUnbindInput. InputMethodService keeps the
+     * previous EditorInfo after a finish, so a held key's editor is only trusted inside a session.
+     */
+    private var inputStarted = false
     private val uiHandler = Handler(Looper.getMainLooper())
     // Modifier badge beside the text cursor, and the state of its cursor-update request
     private val caretBadgeController by lazy {
@@ -410,6 +481,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             clicksPowerShiftTapFilter.resetDevice(deviceId)
             accidentalKeyPressFilter.resetDevice(deviceId)
             clicksPowerButtonEventMapper.resetDevice(deviceId)
+            clearHardwareKeyRemapDevice(deviceId)
             val clicksDisconnected = connectedClicksInputDeviceIds.remove(deviceId)
             if (
                 clicksDisconnected &&
@@ -429,6 +501,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             clicksPowerShiftTapFilter.resetDevice(deviceId)
             accidentalKeyPressFilter.resetDevice(deviceId)
             clicksPowerButtonEventMapper.resetDevice(deviceId)
+            clearHardwareKeyRemapDevice(deviceId)
             SoftwareKeyboardAutoDetector.onInputDevicesChanged()
             val wasClicksKeyboard = deviceId in connectedClicksInputDeviceIds
             val device = InputDevice.getDevice(deviceId)
@@ -1403,7 +1476,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         inputConnection: InputConnection?,
         event: KeyEvent?,
         isAutoCorrectEnabled: Boolean,
-        ctrlActiveBeforePrelude: Boolean = false
+        ctrlActiveBeforePrelude: Boolean = false,
+        shiftOneShotBeforeConsume: Boolean = false
     ): Boolean {
         if (keyCode != KeyEvent.KEYCODE_ENTER) {
             return false
@@ -1412,6 +1486,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val ic = inputConnection ?: return false
         val actionId = resolveEditorAction(info)
         val ctrlActiveForEnter = ctrlActiveBeforePrelude || isCtrlModifierActive(event)
+        val shiftActiveForEnter = shiftOneShotBeforeConsume || isShiftModifierActive(event)
         val symEnterSendActive =
             symTogglePendingOnKeyUp &&
                 resolveAppEnterAdditionalSendShortcut(info) == SettingsManager.ENTER_ADDITIONAL_SEND_SHORTCUT_SYM_ENTER
@@ -1463,7 +1538,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                         consumeCtrlState = true
                     )
                 }
-                if (isShiftModifierActive(event)) {
+                if (shiftActiveForEnter) {
                     return commitEnterNewline(keyCode, ic, event, "app_shift_enter_newline")
                 }
                 return performConfiguredAppEnterSend(
@@ -3156,6 +3231,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         clicksPowerShiftTapFilter.reset()
         accidentalKeyPressFilter.reset()
         clicksPowerButtonEventMapper.reset()
+        resetHardwareKeyRemap()
         expansionAssetScope.cancel()
         super.onDestroy()
         pendingInputDeviceModeRefresh?.let { uiHandler.removeCallbacks(it) }
@@ -3482,6 +3558,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             preserveNavMode = preserveNavMode,
             onNavModeCancelled = { navModeController.cancelNotification() }
         )
+        restoreHeldRemappedModifiers()
         
         symLayoutController.reset()
         alternateCharacterManager.resetTransientState()
@@ -4012,7 +4089,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
         pendingKeyboardSurfaceTransition = null
         isInputViewActive = false
+        // The client is gone and with it the rest of its key events: held remapped keys end here
+        // (a raw key the system delivered in place of one stays the system's to release).
+        if (resetHardwareKeyRemap()) updateStatusBarText()
         if (::keyboardVisibilityController.isInitialized) keyboardVisibilityController.onInputUnbound()
+        inputStarted = false
         traceImeVisibility("onUnbindInput")
         super.onUnbindInput()
     }
@@ -4035,7 +4116,23 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             cancelSpeechRecognition()
             ++speechEditorSession
         }
+        // Every start comes with an input connection of its own, a restarting one too, and the
+        // IME cannot tell whether it leads to the view that saw the held keys go down. What the
+        // app saw of them therefore counts for the connection before this start only: the keys
+        // the IME sent down through that one are released, and no UP goes into this one unless
+        // a repeat brought the key there first. The release goes through the connection that
+        // took the key, as far as it still takes anything; a held Shift, Ctrl or Alt goes into
+        // this one instead when the start is a restarting one for what looks like the same
+        // field. The held keys themselves go on (see the design note in HardwareKeyRemap.kt).
+        // The framework has installed this start's connection and editor by now, also before
+        // super.onStartInput: currentInputConnection is the new one.
+        traceKeyDelivery {
+            "onStartInput restarting=$restarting package=${info?.packageName} fieldId=${info?.fieldId} " +
+                "connection=${nameOf(currentInputConnection)}"
+        }
+        endKeyDeliveriesOfThisConnection(restarting, info, currentInputConnection)
         super.onStartInput(info, restarting)
+        inputStarted = true
         if (::textExpansionController.isInitialized) textExpansionController.clear()
         if (
             !restarting ||
@@ -4225,11 +4322,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     override fun onFinishInput() {
         cancelSpeechRecognition()
         ++speechEditorSession
+        traceKeyDelivery { "onFinishInput connection=${nameOf(currentInputConnection)}" }
+        endKeyDeliveriesOfThisConnection()
         disableSmoothCaretExperiment()
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
         pendingKeyboardSurfaceTransition = null
         super.onFinishInput()
         caretBadgeController.onEditorGone()
+        inputStarted = false
         if (::textExpansionController.isInitialized) textExpansionController.clear()
         keyboardVisibilityController.cancelPendingSurfaceTransition()
         hardwareKeypadAutoOpen.settle()
@@ -4959,6 +5059,63 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         )
     }
 
+    /**
+     * The user's remap rules for the keyboard this event comes from: the rules stored for its
+     * profile when it is the built-in keyboard, none for any other device.
+     */
+    private fun keyRemapRulesFor(table: KeyRemapTable, event: KeyEvent): KeyRemapRules {
+        if (table.isEmpty) return KeyRemapRules.NONE
+        return table.rulesFor(DeviceSpecific.resolveInputProfile(event, physicalKeyboardProfileOverride))
+    }
+
+    /**
+     * One event's way from the raw key to the key the IME handles: device normalization, then
+     * the user's remap, once, then the Clicks button modes. Callers run the filters that need
+     * raw key codes before this. [dispatch] receives what the user remap changed.
+     */
+    private fun remapHardwareEvent(
+        keyCode: Int,
+        event: KeyEvent?,
+        dispatch: KeyRemapDispatch? = null
+    ): ClicksPowerButtonEventMapper.Result {
+        val normalized = DeviceSpecific.remapHardwareKeyEvent(
+            keyCode,
+            event,
+            physicalKeyboardProfileOverride
+        )
+        var remappedKeyCode = normalized.keyCode
+        var remappedEvent = normalized.event
+        val normalizedEvent = normalized.event
+        if (event != null && normalizedEvent != null && HardwareKeyRemapper.isPhysicalKeyEvent(event)) {
+            val table = SettingsManager.getHardwareKeyRemaps(this)
+            // No rule for any keyboard and no key held: nothing to remap, no meta state to rebuild.
+            if (!table.isEmpty || !hardwareKeyRemapper.isIdle) {
+                val remap = hardwareKeyRemapper.remap(
+                    normalized.keyCode,
+                    normalizedEvent,
+                    keyRemapRulesFor(table, event),
+                    HardwareKeyRemapper.physicalKeyId(keyCode, event)
+                )
+                // A key cut off mid-hold that is still down: its repeats and its UP belong to
+                // no remap, so they end here and the handler sees none of them. Where the app
+                // holds the raw key from the system, [onKeyUp] still leaves it that key's UP.
+                if (remap.isStale) {
+                    return ClicksPowerButtonEventMapper.Result(keyCode, event, consume = true)
+                }
+                if (remap.isChanged) {
+                    dispatch?.result = remap
+                    dispatch?.metaStateBefore = normalizedEvent.metaState
+                    remappedKeyCode = remap.keyCode
+                    remappedEvent = remap.event
+                }
+            }
+        }
+        return remapClicksPowerEvent(
+            DeviceSpecific.RemappedHardwareEvent(remappedKeyCode, remappedEvent),
+            event
+        )
+    }
+
     private fun remapClicksPowerEvent(
         remapped: DeviceSpecific.RemappedHardwareEvent,
         event: KeyEvent?
@@ -4980,6 +5137,302 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             altButtonMode = SettingsManager.getClicksAltButtonMode(this),
             microphoneButtonMode = SettingsManager.getClicksMicrophoneButtonMode(this)
         )
+    }
+
+    /**
+     * True when the user's remap makes this raw key act as a modifier (Enter as Shift), judged
+     * as [remapHardwareEvent] will remap it but without touching any state.
+     */
+    private fun isRemappedToModifier(keyCode: Int, event: KeyEvent?): Boolean {
+        if (event == null || !HardwareKeyRemapper.isPhysicalKeyEvent(event)) return false
+        val table = SettingsManager.getHardwareKeyRemaps(this)
+        if (table.isEmpty && hardwareKeyRemapper.isIdle) return false
+        val rules = keyRemapRulesFor(table, event)
+        val normalizedKeyCode = DeviceSpecific.normalizedKeyCode(keyCode, event, physicalKeyboardProfileOverride)
+        val target = hardwareKeyRemapper.peekKeyCode(
+            normalizedKeyCode,
+            event,
+            rules,
+            HardwareKeyRemapper.physicalKeyId(keyCode, event)
+        )
+        return target != normalizedKeyCode && HardwareKeyRemapper.isModifierKeyCode(target)
+    }
+
+    /**
+     * How a remapped event the handler left alone reaches the app, see [passRemappedKeyToApp].
+     * [SYSTEM_DELIVERS] is the route such an event is meant to take (a modifier whose meta state
+     * alone changed), [RAW_FALLBACK] the raw key going in place of an event that could not be
+     * sent.
+     */
+    private enum class RemapDelivery { SYSTEM_DELIVERS, RAW_FALLBACK, SWALLOWED, INJECTED }
+
+    /**
+     * The handler returned false for an event a user remap changed, so the system would deliver
+     * the raw physical event (wrong key code and/or meta state). Sends the remapped key through
+     * the input connection instead, a modifier the remap produced included: an app reads a Shift
+     * press from the key listener state its own DOWN sets (Shift+arrow selection), not from the
+     * meta state of the arrow. The input connection delivers to the app after the IME stage, so
+     * the IME does not handle the key a second time. A modifier whose meta state alone changed
+     * is left to the system, which delivers that key as it is; any other meta-only change sends
+     * the raw event with the changed meta bits, so device normalization stays out of what the
+     * app sees. When the key cannot be sent (no input connection, or one that is no longer
+     * active), the system delivers the raw key, except for a modifier the remap produced: the
+     * raw key (Enter for a Shift) would do the wrong thing, so that press ends here.
+     *
+     * This decides the route of a press the app has seen nothing of yet. Once the app saw a key
+     * go down, [onKeyDown] and [onKeyUp] keep the press on that key ([KeyDeliveryLedger]); a DOWN
+     * sent here is recorded there for [physicalKey], with what it takes to release it.
+     */
+    private fun passRemappedKeyToApp(
+        remap: KeyRemapResult,
+        rawEvent: KeyEvent,
+        metaStateBefore: Int,
+        physicalKey: Long
+    ): RemapDelivery {
+        val keyCodeRemapped = remap.change == KeyRemapResult.Change.KEY
+        val isModifier = HardwareKeyRemapper.isModifierKeyCode(remap.keyCode)
+        if (!keyCodeRemapped && isModifier) return RemapDelivery.SYSTEM_DELIVERS
+        val event = remappedEventForApp(remap, rawEvent, metaStateBefore)
+        val connection = currentInputConnection
+        val taken = connection?.sendKeyEvent(event) == true
+        if (rawEvent.action == KeyEvent.ACTION_UP) rememberUpSentToApp(physicalKey, event, connection)
+        if (taken) {
+            if (rawEvent.action == KeyEvent.ACTION_DOWN) {
+                // The editor is read now, while it is the one this connection was made for.
+                val editor = if (inputStarted) currentInputEditorInfo else null
+                val sent = SentKey(event, connection, editor?.packageName.orEmpty(), editor?.fieldId ?: 0)
+                keyDeliveries.onSentByIme(physicalKey, event.keyCode, sent)
+                traceKeyDelivery {
+                    "sent DOWN keyCode=${event.keyCode} repeat=${event.repeatCount} through ${nameOf(connection)} " +
+                        "package=${sent.packageName} fieldId=${sent.fieldId}"
+                }
+            }
+            return RemapDelivery.INJECTED
+        }
+        return if (keyCodeRemapped && isModifier) RemapDelivery.SWALLOWED else RemapDelivery.RAW_FALLBACK
+    }
+
+    /**
+     * The IME sent the app this UP of a remapped key through [connection], the current one.
+     * Between the app's restartInput and the IME's start the current connection is still the old
+     * one: the app drops what arrives there, the connection says it took it, and the press is
+     * over for [keyDeliveries], so the app would hold the key down for good. A Shift, Ctrl or
+     * Alt UP is therefore kept until the next start ([sendCancelledUpsLostInTheGap]), with the
+     * editor it was sent in (read now, while it is the one this connection was made for). Any
+     * other key is no modifier whose press can stick that way.
+     */
+    private fun rememberUpSentToApp(physicalKey: Long, up: KeyEvent, connection: InputConnection?) {
+        if (connection == null || up.action != KeyEvent.ACTION_UP) return
+        val editor = if (inputStarted) currentInputEditorInfo else null
+        val sent = SentKey(up, connection, editor?.packageName.orEmpty(), editor?.fieldId ?: 0)
+        if (!sent.isShiftCtrlOrAlt) return
+        keyDeliveries.onUpSentByIme(physicalKey, sent, SystemClock.uptimeMillis())
+    }
+
+    /**
+     * A start is here. An UP sent in the last [KeyDeliveryLedger.UP_WINDOW_MS] through the
+     * connection before it, for the same editor as a restarting start, may have been dropped
+     * by the app: it is sent again through [connection], as a cancelled UP, once. An app that
+     * saw the first one takes the second as a repeat of an UP it has handled. A start that is
+     * not a restarting one, or is for another editor, only forgets them.
+     */
+    private fun sendCancelledUpsLostInTheGap(restarting: Boolean, info: EditorInfo?, connection: InputConnection?) {
+        keyDeliveries.takeUpsSentByIme(SystemClock.uptimeMillis(), KeyDeliveryLedger.UP_WINDOW_MS) { sent ->
+            if (!restarting || connection == null || !sent.mayEndInARestartFor(info)) return@takeUpsSentByIme
+            traceKeyDelivery {
+                "release of keyCode=${sent.down.keyCode} whose UP went through ${nameOf(sent.via)} in " +
+                    "package=${sent.packageName} fieldId=${sent.fieldId}: route=new (sent again)"
+            }
+            sendCancelledUpToApp(sent, connection)
+        }
+    }
+
+    /**
+     * The event the app gets for a remapped one: the remapped key, or, when only the meta state
+     * changed, the raw event with the changed meta bits.
+     */
+    private fun remappedEventForApp(remap: KeyRemapResult, rawEvent: KeyEvent, metaStateBefore: Int): KeyEvent {
+        if (remap.change == KeyRemapResult.Change.KEY) return remap.event
+        val rebuilt = remap.event.metaState
+        val removed = metaStateBefore and rebuilt.inv()
+        val added = rebuilt and metaStateBefore.inv()
+        return rawEvent.withKeyCodeAndMetaState(rawEvent.keyCode, (rawEvent.metaState and removed.inv()) or added)
+    }
+
+    /**
+     * Ends, as a cancelled press, a key the IME sent down to the app whose own UP will not come
+     * (lost, or cut off) or will not go to the connection that took the DOWN. The UP is the
+     * DOWN's own (key, down time, device, scan code), sent once, through [via]: that same
+     * connection unless the caller names another. Best effort: a connection the app has
+     * replaced takes nothing more, and the IME is not told (see "What the app sees" in
+     * HardwareKeyRemap.kt).
+     */
+    private fun sendCancelledUpToApp(sent: SentKey, via: InputConnection = sent.via) {
+        val down = sent.down
+        val taken = via.sendKeyEvent(
+            KeyEvent(
+                down.downTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, down.keyCode, 0,
+                HardwareKeyRemapper.metaStateAfterRelease(down.keyCode, down.metaState),
+                down.deviceId, down.scanCode,
+                (down.flags and KeyEvent.FLAG_LONG_PRESS.inv()) or KeyEvent.FLAG_CANCELED,
+                down.source
+            )
+        )
+        // "taken" is the connection's answer, not proof that the app got the event.
+        traceKeyDelivery {
+            "cancelled UP keyCode=${down.keyCode} downTime=${down.downTime} through ${nameOf(via)} " +
+                "(went down through ${nameOf(sent.via)}) taken=$taken"
+        }
+    }
+
+    /**
+     * The input connection is about to change, or has (a start, restarting or not, or a finish):
+     * what the app saw of the held keys ends with it. Each key the IME sent down through it is
+     * released as a cancelled press, once; the held keys themselves go on.
+     *
+     * The release goes through the connection that took the DOWN, with one exception. A start
+     * names itself ([restarting], with its editor [info] and its [connection]); when it is a
+     * restarting one, a Shift, Ctrl or Alt key whose editor had the package and field id of
+     * [info] is released through [connection] instead: the app has replaced the old connection
+     * by then and drops what comes through it, and such a start is most often the same view
+     * starting input again. Never through both. A finish names nothing and redirects nothing.
+     */
+    private fun endKeyDeliveriesOfThisConnection(
+        restarting: Boolean = false,
+        info: EditorInfo? = null,
+        connection: InputConnection? = null
+    ) {
+        keyDeliveries.onConnectionChanged { sent ->
+            val intoThisStart = restarting && sent.mayEndInARestartFor(info)
+            traceKeyDelivery {
+                val keptOut = when {
+                    !restarting -> "not a restarting start"
+                    connection == null -> "the start has no connection"
+                    else -> sent.whatKeepsItOutOfARestartFor(info)
+                }
+                "release of keyCode=${sent.down.keyCode} that went down in package=${sent.packageName} " +
+                    "fieldId=${sent.fieldId}: route=" + if (keptOut == null) "new" else "old ($keptOut)"
+            }
+            sendCancelledUpToApp(sent, if (intoThisStart) connection ?: sent.via else sent.via)
+        }
+        // Also the UPs of keys already released, which this start may show were lost.
+        sendCancelledUpsLostInTheGap(restarting, info, connection)
+    }
+
+    /**
+     * Ends the held remapped keys where the key events end (the client unbinds, the service is
+     * destroyed): each becomes a tombstone that swallows the rest of its press. True when a key
+     * was cut off. What the IME sent is forgotten first: the client it went to is gone, so
+     * nothing is sent after it. What the system delivered is kept: the app still holds that
+     * key, and when the client binds again under it, its UP reaches the IME after all and is
+     * the system's to deliver, the UP of a tombstone included ([onKeyUp]).
+     */
+    private fun resetHardwareKeyRemap(): Boolean {
+        keyDeliveries.onClientGone()
+        return hardwareKeyRemapper.reset()
+    }
+
+    private fun clearHardwareKeyRemapDevice(deviceId: Int) {
+        // The remapper first: the app is still there, and each key the IME sent it for a key of
+        // this keyboard is released as its hold ends ([onRemappedKeyHoldCancelled]).
+        val cutOff = hardwareKeyRemapper.clearDevice(deviceId)
+        keyDeliveries.clearDevice(deviceId)
+        if (cutOff) updateStatusBarText()
+    }
+
+    /**
+     * A remapped key's hold ended without its UP (see [HardwareKeyRemapper]). The key the IME
+     * sent the app for it is released as a cancelled press, and the IME's own pressed state of
+     * the modifier it acted as ends with it, without the tap its UP would be.
+     */
+    private fun onRemappedKeyHoldCancelled(physicalKey: Long, targetKeyCode: Int) {
+        // A raw key the system delivered in its place is the system's to cancel; when this
+        // key's UP comes after all, [onKeyUp] ends that one.
+        keyDeliveries.sentByIme(physicalKey)?.let { sent ->
+            sendCancelledUpToApp(sent)
+            keyDeliveries.onUp(physicalKey)
+        }
+        clearPressedStateOfRemappedModifier(targetKeyCode)
+    }
+
+    private fun isPressedStateOfModifierSet(keyCode: Int): Boolean = when (keyCode) {
+        KEYCODE_SYM -> symPhysicallyPressed || symTogglePendingOnKeyUp
+        KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> shiftPressed || shiftPhysicallyPressed
+        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> ctrlPressed || ctrlPhysicallyPressed
+        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> altPressed || altPhysicallyPressed
+        else -> false
+    }
+
+    /**
+     * [resetModifierStates] has just cleared the pressed state of every modifier, with the tap,
+     * one-shot and latch state: right for a new editor, wrong for a remapped key that is still
+     * held and still acts as its modifier there (the meta state the remapper rebuilds says so,
+     * and for Sym nothing else does). The held part is set again from the remapper's holds, as a
+     * key that is down and has already been used, so its release is no tap: it toggles no Sym
+     * page, arms no one-shot and counts for no double tap.
+     */
+    private fun restoreHeldRemappedModifiers() {
+        hardwareKeyRemapper.forEachHeldTarget { targetKeyCode ->
+            when (targetKeyCode) {
+                KEYCODE_SYM -> {
+                    symPhysicallyPressed = true
+                    symTogglePendingOnKeyUp = true
+                    symChordUsedSinceKeyDown = true
+                }
+                KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> {
+                    shiftPressed = true
+                    shiftPhysicallyPressed = true
+                    otherKeyInteractedDuringHold = true
+                }
+                KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> {
+                    ctrlPressed = true
+                    ctrlPhysicallyPressed = true
+                    otherKeyInteractedDuringHold = true
+                }
+                KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> {
+                    altPressed = true
+                    altPhysicallyPressed = true
+                    otherKeyInteractedDuringHold = true
+                }
+            }
+        }
+    }
+
+    /**
+     * Ends the IME's pressed state of the modifier a remapped key acted as. For a hold that ended
+     * without an UP, and after an UP on a path that does not release modifiers (a field without
+     * an editor), where a key that went down, or was restored, in a text field would stay
+     * pressed.
+     */
+    private fun clearPressedStateOfRemappedModifier(targetKeyCode: Int) {
+        when (targetKeyCode) {
+            KEYCODE_SYM -> {
+                symTogglePendingOnKeyUp = false
+                symChordUsedSinceKeyDown = false
+                symPhysicallyPressed = false
+            }
+            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> {
+                shiftPressed = false
+                shiftPhysicallyPressed = false
+            }
+            KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> {
+                ctrlPressed = false
+                ctrlPhysicallyPressed = false
+            }
+            KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> {
+                altPressed = false
+                altPhysicallyPressed = false
+            }
+            else -> return
+        }
+        modifierDownTimes.remove(targetKeyCode)
+    }
+
+    /** A replay injects the raw pair itself, so the wrappers never see this key's UP. */
+    private fun forgetReplayedKey(keyCode: Int, upEvent: KeyEvent) {
+        val key = HardwareKeyRemapper.physicalKeyId(keyCode, upEvent)
+        hardwareKeyRemapper.release(key)
+        keyDeliveries.onUp(key)
     }
 
     override fun dispatchClicksAccessibilityKeyEvent(event: KeyEvent): Boolean {
@@ -5055,6 +5508,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         } else {
             null
         }
+        // A physical key the user remapped to a modifier (Enter as Shift) is a modifier for the
+        // filter too, or chords over it would be suppressed as overlapping keys. The reverse, a
+        // physical modifier remapped to a key, stays exempt so its UP still pairs with its DOWN.
+        val isUserRemappedModifier = isRemappedToModifier(keyCode, event)
         val isConfiguredModifier = when (configuredButtonMode) {
             SettingsManager.ClicksPowerButtonMode.ALT,
             SettingsManager.ClicksPowerButtonMode.SYM,
@@ -5067,7 +5524,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             null -> resolved.isModifier
         }
         return AccidentalKeyInput(
-            resolution = resolved.copy(isModifier = isConfiguredModifier),
+            resolution = resolved.copy(isModifier = isConfiguredModifier || isUserRemappedModifier),
             configuration = AccidentalKeyPressPolicy.configuration(
                 isPhysicalKeyboard = isPhysicalKeyboard,
                 isClicksPowerKeyboard = isClicksPowerKeyboard,
@@ -5094,6 +5551,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     inputConnection.sendKeyEvent(replay.downEvent)
                     inputConnection.sendKeyEvent(replay.upEvent)
                 }
+                forgetReplayedKey(keyCode, replay.upEvent)
             }
         } finally {
             replayingProtectedNumberKey = false
@@ -5110,8 +5568,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 configuration = accidentalInput.configuration
             )?.let { return true }
         }
-        val profileEvent = DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
-        val remapped = remapClicksPowerEvent(profileEvent, event_)
+        val remapped = remapHardwareEvent(keyCode_, event_)
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
@@ -5139,14 +5596,70 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onKeyDown(keyCode_: Int, event_: KeyEvent?): Boolean {
-        val profileEvent = DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
-        if (!replayingProtectedNumberKey) {
-            KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
+        val physicalKey = HardwareKeyRemapper.physicalKeyId(keyCode_, event_)
+        val initialDown = (event_?.repeatCount ?: 0) == 0
+        if (initialDown) {
+            // An earlier press of this key lost its UP while the app held a key the IME sent.
+            keyDeliveries.onInitialDown(physicalKey)?.let { sendCancelledUpToApp(it) }
         }
-        if (liveSpeechEditor != null && (event_?.unicodeChar?.let { it != 0 } == true ||
-            keyCode_ in listOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_ENTER,
+        val dispatch = KeyRemapDispatch()
+        if (onKeyDownImpl(keyCode_, event_, dispatch)) return true
+        // Unconsumed, the system delivers the raw key (not for accessibility-bridge events: their
+        // original was already consumed).
+        val systemDelivers = !dispatchingClicksAccessibilityKeyEvent
+        val remap = dispatch.result
+        val delivered = keyDeliveries.deliveredKeyCode(physicalKey)
+        if (delivered != KeyDeliveryLedger.NONE && delivered != keyCode_) {
+            // The app holds another key for this one, sent by the IME: the press goes on as that
+            // key or not at all. The raw key the system would deliver is a different key, also
+            // when the connection takes no more key events.
+            if (remap != null && remap.keyCode == delivered) currentInputConnection?.sendKeyEvent(remap.event)
+            return true
+        }
+        if (remap == null || event_ == null) {
+            if (systemDelivers) keyDeliveries.onDeliveredBySystem(physicalKey, keyCode_)
+            return false
+        }
+        val keyCodeRemapped = remap.change == KeyRemapResult.Change.KEY
+        if (delivered == KeyDeliveryLedger.NONE) {
+            // A remapped repeat belongs to a DOWN the app saw, or it is an orphan.
+            if (!initialDown && !keyDeliveries.mayStartWithRepeat(physicalKey)) return true
+        } else if (keyCodeRemapped) {
+            // The app holds the raw key (the remapped one could not be sent when it went down):
+            // the press stays the raw key, also when the remapped one could be sent by now, in
+            // this connection or in the one of a later start.
+            return false
+        }
+        return when (passRemappedKeyToApp(remap, event_, dispatch.metaStateBefore, physicalKey)) {
+            RemapDelivery.INJECTED, RemapDelivery.SWALLOWED -> true
+            RemapDelivery.SYSTEM_DELIVERS -> {
+                if (systemDelivers) keyDeliveries.onDeliveredBySystem(physicalKey, keyCode_)
+                false
+            }
+            RemapDelivery.RAW_FALLBACK -> {
+                if (systemDelivers) {
+                    keyDeliveries.onDeliveredBySystem(physicalKey, keyCode_, insteadOfRemapped = true)
+                }
+                false
+            }
+        }
+    }
+
+    private fun cancelLiveSpeechOnTyping(keyCode: Int, event: KeyEvent?) {
+        if (liveSpeechEditor != null && (event?.unicodeChar?.let { it != 0 } == true ||
+            keyCode in listOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN))) {
             cancelSpeechRecognition()
+        }
+    }
+
+    private fun onKeyDownImpl(keyCode_: Int, event_: KeyEvent?, dispatch: KeyRemapDispatch): Boolean {
+        if (!replayingProtectedNumberKey) {
+            KeyboardEventTracker.notifyHardwareEdge(
+                event_,
+                fromIme = true,
+                displayKeyCode = DeviceSpecific.normalizedKeyCode(keyCode_, event_, physicalKeyboardProfileOverride)
+            )
         }
         val perfStart = ImePerfLogger.mark()
         try {
@@ -5158,6 +5671,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 resolution = accidentalInput.resolution,
                 configuration = accidentalInput.configuration
             )?.let { suppressed ->
+                cancelLiveSpeechOnTyping(keyCode_, event_)
                 notifyDebugKeyEvent(
                     keyCode = keyCode_,
                     event = event_,
@@ -5168,7 +5682,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 return true
             }
         }
-        val remapped = remapClicksPowerEvent(profileEvent, event_)
+        val remapped = remapHardwareEvent(keyCode_, event_, dispatch)
+        val userRemap = dispatch.result
+        cancelLiveSpeechOnTyping(userRemap?.keyCode ?: keyCode_, userRemap?.event ?: event_)
         if (remapped.consume) {
             remapped.directAction?.let { ClicksButtonDirectActionExecutor.execute(this, it) }
             return true
@@ -5526,6 +6042,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             otherKeyInteractedDuringHold = false
             modifierDownTimes[keyCode] = event.eventTime
         } else if (!isModifierKey && event?.repeatCount == 0) {
+            // Enter is the key that consumes the user's one-shot Shift, so it keeps the marker.
+            if (keyCode != KeyEvent.KEYCODE_ENTER) modifierStateController.markShiftOneShotFromUserTap(false)
             if (
                 CompatibilityWorkarounds.isClicksPowerSyntheticShiftChord(
                     profileId = DeviceSpecific.resolveInputProfile(
@@ -5735,6 +6253,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         clearAltOnBoundaryIfNeeded(keyCode) { updateStatusBarText() }
+        // Enter consumes a one-shot Shift before the Enter routing reads it: carry the user's own
+        // one-shot into the routing so it behaves as Shift+Enter. Auto-capitalization arms the
+        // same one-shot, and Enter right after a sentence must still send, so it does not count.
+        val userShiftOneShotForEnter = keyCode == KeyEvent.KEYCODE_ENTER &&
+            modifierStateController.shiftOneShotFromUserTap
         if (keyCode == KeyEvent.KEYCODE_ENTER && modifierStateController.consumeShiftOneShot()) {
             updateStatusBarText()
         }
@@ -5745,7 +6268,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 ic,
                 event,
                 isAutoCorrectEnabled,
-                ctrlActiveBeforePrelude
+                ctrlActiveBeforePrelude,
+                userShiftOneShotForEnter
             )
         ) {
             return true
@@ -6000,9 +6524,86 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onKeyUp(keyCode_: Int, event_: KeyEvent?): Boolean {
-        val profileEvent = DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
+        val physicalKey = HardwareKeyRemapper.physicalKeyId(keyCode_, event_)
+        // What the key is held as, before the handler releases it.
+        val heldAs = hardwareKeyRemapper.heldTargetOf(physicalKey)
+        val dispatch = KeyRemapDispatch()
+        val handled = onKeyUpImpl(keyCode_, event_, dispatch)
+        // The key is up, whichever path its UP took: the modifier it acted as is not pressed any
+        // more. The text-field path has seen to that already; a field without an editor, or an
+        // UP consumed before the modifier handling, has not.
+        if (isPressedStateOfModifierSet(heldAs)) {
+            clearPressedStateOfRemappedModifier(heldAs)
+            updateStatusBarText()
+        }
+        // What the app holds for the key, and by which route it went down: sent by the IME to
+        // this connection, or delivered by the system, which may have been before this
+        // connection (the system's delivery does not end with one).
+        val delivered = keyDeliveries.deliveredKeyCode(physicalKey)
+        val sentByIme = keyDeliveries.sentByIme(physicalKey) != null
+        val insteadOfRemapped = keyDeliveries.isDeliveredInsteadOfRemapped(physicalKey)
+        val deliveredBeforeThisConnection = keyDeliveries.isDeliveredBeforeThisConnection(physicalKey)
+        keyDeliveries.onUp(physicalKey)
+        if (event_ == null) return handled
+        val remap = dispatch.result
+        if (delivered != KeyDeliveryLedger.NONE && delivered != keyCode_) {
+            // The app holds another key for this one, sent by the IME: that key's UP ends its
+            // press, whatever the handler made of this event and whether or not the connection
+            // still takes it. The raw key's UP would be the UP of a key the app never saw.
+            val connection = currentInputConnection
+            val up = if (remap != null && remap.keyCode == delivered) {
+                remap.event
+            } else {
+                event_.withKeyCodeAndMetaState(delivered, event_.metaState)
+            }
+            connection?.sendKeyEvent(up)
+            rememberUpSentToApp(physicalKey, up, connection)
+            return true
+        }
+        if (handled) {
+            // Consumed here, so the system delivers nothing: a DOWN the IME sent is the IME's to end.
+            if (sentByIme) {
+                val connection = currentInputConnection
+                val up = if (remap != null) remappedEventForApp(remap, event_, dispatch.metaStateBefore) else event_
+                connection?.sendKeyEvent(up)
+                rememberUpSentToApp(physicalKey, up, connection)
+            } else if (insteadOfRemapped) {
+                // The app holds the raw key in place of a remapped one that could not be sent:
+                // the handler took the UP as the remapped key, which that raw key never was to
+                // the app. Its press ends as a cancelled one; when the connection still takes
+                // no key events, the system delivers the UP as it delivered the DOWN. A key no
+                // remap touched stays as the handler left it.
+                // Held since before this connection, the raw key is left to the system at once:
+                // this connection saw nothing of the press, so no UP of the IME's making goes
+                // into it. The same after an unbind, where what consumed the UP is the
+                // tombstone of the remapped key: the app holds the raw one all the same.
+                if (deliveredBeforeThisConnection) return false
+                val cancelled = KeyEvent.changeFlags(event_, event_.flags or KeyEvent.FLAG_CANCELED)
+                if (currentInputConnection?.sendKeyEvent(cancelled) != true) return false
+            }
+            return true
+        }
+        if (remap == null) return false
+        // The app holds nothing for this key (the handler consumed the DOWN, the remap swallowed
+        // it, or the IME sent it into the connection of another field), so a remapped UP would
+        // be an orphan.
+        if (delivered == KeyDeliveryLedger.NONE) return true
+        // The app holds the raw key, since this connection or an earlier one: the system
+        // delivers its UP.
+        if (remap.change == KeyRemapResult.Change.KEY) return false
+        return when (passRemappedKeyToApp(remap, event_, dispatch.metaStateBefore, physicalKey)) {
+            RemapDelivery.INJECTED, RemapDelivery.SWALLOWED -> true
+            RemapDelivery.SYSTEM_DELIVERS, RemapDelivery.RAW_FALLBACK -> false
+        }
+    }
+
+    private fun onKeyUpImpl(keyCode_: Int, event_: KeyEvent?, dispatch: KeyRemapDispatch): Boolean {
         if (!replayingProtectedNumberKey) {
-            KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
+            KeyboardEventTracker.notifyHardwareEdge(
+                event_,
+                fromIme = true,
+                displayKeyCode = DeviceSpecific.normalizedKeyCode(keyCode_, event_, physicalKeyboardProfileOverride)
+            )
         }
         if (!replayingProtectedNumberKey) {
             when (val result = accidentalKeyPressFilter.onKeyUp(keyCode_, event_)) {
@@ -6014,6 +6615,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                         origin = "accidental_keys",
                         outputKeyCodeName = result.event.debugOutput()
                     )
+                    hardwareKeyRemapper.release(HardwareKeyRemapper.physicalKeyId(keyCode_, event_))
                     return true
                 }
                 is AccidentalKeyPressFilter.KeyUpResult.ReplayTap -> {
@@ -6023,8 +6625,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 null -> Unit
             }
         }
-        if (consumedLanguageSwitchKeys.remove(keyCode_)) return true
-        val remapped = remapClicksPowerEvent(profileEvent, event_)
+        if (consumedLanguageSwitchKeys.remove(keyCode_)) {
+            hardwareKeyRemapper.release(HardwareKeyRemapper.physicalKeyId(keyCode_, event_))
+            return true
+        }
+        val remapped = remapHardwareEvent(keyCode_, event_, dispatch)
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
@@ -6136,6 +6741,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
                 if (isIntentionalHold) {
                     modifierStateBeforeHold?.let { modifierStateController.restoreLogicalState(it) }
+                    modifierStateController.markShiftOneShotFromUserTap(false)
                     // Sticky layer activation is handled via double-tap, not hold.
                     shiftLayerLatched = false
                     lastShiftTapUpTime = 0L
@@ -6151,6 +6757,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                         updateStatusBarText()
                     }
                     val isQuickTap = holdDuration < 300L && !variationInteractedDuringHold && !otherKeyInteractedDuringHold
+                    modifierStateController.markShiftOneShotFromUserTap(isQuickTap)
                     if (stickyEnabled && isQuickTap) {
                         val now = event?.eventTime ?: System.currentTimeMillis()
                         if (lastShiftTapUpTime > 0L && now - lastShiftTapUpTime <= DOUBLE_TAP_THRESHOLD) {

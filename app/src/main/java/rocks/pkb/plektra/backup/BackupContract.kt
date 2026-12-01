@@ -456,7 +456,9 @@ internal object BackupPreferenceContract {
             "alt_backspace_delete" to PreferenceValueType.BOOLEAN,
             "backspace_at_start_delete" to PreferenceValueType.BOOLEAN,
             // Sym+C/V/X/A edit shortcuts toggle
-            "sym_edit_shortcuts" to PreferenceValueType.BOOLEAN
+            "sym_edit_shortcuts" to PreferenceValueType.BOOLEAN,
+            // Hardware key remap rules of every keyboard profile, see KeyRemapJson.
+            "hardware_key_remaps" to PreferenceValueType.STRING
         ),
         dynamicKeys = listOf(
             PreferenceFileSchema.DynamicKey(

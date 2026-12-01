@@ -979,4 +979,9 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="keyboard_backlight_outcome_record_failed">Le délai enregistré n’a pas pu être mis à jour.</string>
     <string name="keyboard_backlight_outcome_write_failed">L’appareil n’a pas accepté la modification.</string>
     <string name="keyboard_backlight_outcome_uncertain">La modification n’a pas pu être confirmée et peut encore prendre effet. Le délai précédent reste enregistré. Redémarrez le téléphone avant une autre modification.</string>
+
+    <string name="key_remap_section_title">Remappage des touches</string>
+    <string name="key_remap_swap_shift_right_enter_title">Intervertir Shift droit et Entrée</string>
+    <string name="key_remap_swap_shift_right_enter_summary">La touche Shift droite saisit Entrée et la touche Entrée agit comme Shift.</string>
+    <string name="key_remap_limits_note">Les remappages s\'appliquent là où Plektra reçoit les touches. Les boîtes de dialogue et les menus sans champ de texte contournent l\'application clavier ; pour y confirmer, utilisez la touche Entrée imprimée ou Espace.</string>
 </resources>

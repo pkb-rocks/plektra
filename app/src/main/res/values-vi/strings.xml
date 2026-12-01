@@ -977,4 +977,9 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="keyboard_backlight_outcome_record_failed">Không thể cập nhật thời gian đã lưu.</string>
     <string name="keyboard_backlight_outcome_write_failed">Thiết bị không chấp nhận thay đổi.</string>
     <string name="keyboard_backlight_outcome_uncertain">Không thể xác nhận thay đổi và nó vẫn có thể có hiệu lực. Thời gian trước đó vẫn được lưu. Hãy khởi động lại điện thoại trước khi thay đổi tiếp.</string>
+
+    <string name="key_remap_section_title">Gán lại phím</string>
+    <string name="key_remap_swap_shift_right_enter_title">Hoán đổi Shift phải và Enter</string>
+    <string name="key_remap_swap_shift_right_enter_summary">Phím Shift phải nhập Enter và phím Enter hoạt động như Shift.</string>
+    <string name="key_remap_limits_note">Gán lại phím chỉ có hiệu lực ở nơi Plektra nhận phím. Hộp thoại và menu không có ô nhập văn bản sẽ bỏ qua ứng dụng bàn phím; ở đó, hãy dùng phím Enter in trên bàn phím hoặc phím cách để xác nhận.</string>
 </resources>

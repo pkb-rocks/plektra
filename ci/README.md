@@ -9,6 +9,7 @@ every curated topic plus `unsorted` exactly once. The source set determines
 execution. Names such as `E2E` or `DeviceBehavior` do not imply a device test.
 
 ```sh
+python3 scripts/ci-workflows.py check
 python3 scripts/ci-tests.py check
 python3 -m unittest discover -s scripts/tests
 python3 scripts/ci-paths.py origin/main --event pull_request
@@ -46,8 +47,10 @@ requires all nine tests to pass without skips. The bundle contract installs all
 Normal feature-branch pushes do not trigger `Android CI` (`pull_request`,
 `push` to `main`, and `workflow_dispatch` only).
 
-`preflight` runs the catalog and Python guard tests, then `scripts/ci-paths.py`
-conservatively plans the run:
+`preflight` checks workflow security guards (`ci-workflows.py`: read-only top-level
+`permissions:`, full 40-char commit SHA pinning on external `uses:`, and no
+`${{ ... }}` template interpolation inside `run:` scripts), runs the catalog and
+Python guard tests, then `scripts/ci-paths.py` conservatively plans the run:
 
 - Only clearly documentation-only changes (Markdown or reStructuredText at the
   repository root or under `docs/`) skip Android work.
@@ -75,7 +78,9 @@ incomplete job.
 
 Standalone helper scripts (`scripts/build-stable-release-unsigned.sh`,
 `scripts/build-nightly-release-unsigned.sh`, `scripts/build-play-bundle-unsigned.sh`)
-still run unit tests by default.
+still run unit tests by default. Canonical Stable, Nightly, and Play distribution
+artifacts are currently built and signed locally using hardware PIV keys (see
+`docs/releasing.md`), while the dispatch workflows remain pinned and input-validated.
 
 `scripts/release.py prepare` and the manually dispatched distribution workflows
 (`release.yml`, `debug.yml`, `play.yml`) avoid repeating the full unit suite for

@@ -98,6 +98,7 @@ class SuggestionController(
             repository = dictionaryRepository,
             suggestionEngine = suggestionEngine,
             settingsProvider = settingsProvider,
+            languageProvider = { currentLocale.language },
             knownWordProvider = { word -> isKnownWordInActiveDictionaries(word) },
             accentPromotionAllowed = { word, personalized ->
                 (listOf(dictionaryRepository) + activeExtraSuggestionEngines().map { it.repository })

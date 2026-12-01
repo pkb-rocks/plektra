@@ -262,9 +262,17 @@ fun ModifierSettingsScreen(
                 }
                 ModifierSwitchRow(
                     title = stringResource(R.string.smart_ctrl_off_title),
-                    description = stringResource(R.string.smart_ctrl_off_description),
+                    description = if (ctrlTapLatches) {
+                        stringResource(R.string.smart_ctrl_off_description)
+                    } else {
+                        stringResource(
+                            R.string.smart_ctrl_off_requires_tap_latch,
+                            stringResource(R.string.ctrl_tap_latches_title)
+                        )
+                    },
                     checked = smartCtrlOff,
                     indent = true,
+                    enabled = ctrlTapLatches,
                     linkId = SettingLinkIds.MODIFIERS_SMART_CTRL_OFF
                 ) {
                     smartCtrlOff = it

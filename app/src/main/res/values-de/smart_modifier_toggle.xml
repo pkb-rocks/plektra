@@ -4,4 +4,5 @@
     <string name="smart_alt_off_description">Bei gesperrtem Alt schaltet ein mit Alt getipptes öffnendes Anführungszeichen oder eine öffnende Klammer (\" ( [ {) Alt aus, damit die Wörter darin als Buchstaben erscheinen</string>
     <string name="smart_ctrl_off_title">Intelligentes Umschalten: Ctrl aus nach einem Kürzel</string>
     <string name="smart_ctrl_off_description">Ein angetipptes Ctrl geht nach einem Kürzel wie Kopieren, Einfügen oder Rückgängig aus; Cursor- und Auswahlbewegungen lassen es an</string>
+    <string name="smart_ctrl_off_requires_tap_latch">Erfordert, dass „%1$s“ oben eingeschaltet ist.</string>
 </resources>

@@ -14,14 +14,17 @@ object SmartModifierToggle {
     private val STRAIGHT_QUOTES = setOf('"', '\'', '`')
 
     /**
-     * [typed] (what Alt typed) opens a quote or bracket. A straight quote only opens after a
-     * space, the start of the text or another opener; after a word it closes.
+     * [typed] (what Alt is about to type) opens a quote or bracket. A straight quote only opens
+     * after a space, the start of the text or another opener; after a word it closes.
+     * [textBefore] reads the text before the cursor and is only called for a straight quote;
+     * when it returns null the context is unknown, and the quote does not count as opening.
      */
-    fun opensQuoteOrBracket(typed: String, textBefore: CharSequence?): Boolean {
+    fun opensQuoteOrBracket(typed: String, textBefore: () -> CharSequence?): Boolean {
         val char = typed.singleOrNull() ?: return false
         if (char in OPENERS) return true
         if (char !in STRAIGHT_QUOTES) return false
-        val previous = textBefore?.lastOrNull() ?: return true
+        val before = textBefore() ?: return false
+        val previous = before.lastOrNull() ?: return true
         return previous.isWhitespace() || previous in OPENERS
     }
 

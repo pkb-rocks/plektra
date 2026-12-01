@@ -4,4 +4,5 @@
     <string name="smart_alt_off_description">Przy zablokowanym Alt wpisanie z Alt cudzysłowu lub nawiasu otwierającego (\" ( [ {) wyłącza Alt, aby słowa w środku wpisywały się jako litery</string>
     <string name="smart_ctrl_off_title">Inteligentne przełączanie: Ctrl wyłącza się po skrócie</string>
     <string name="smart_ctrl_off_description">Dotknięty Ctrl wyłącza się po jednym skrócie, np. kopiuj, wklej lub cofnij; ruchy kursora i zaznaczenia go nie wyłączają</string>
+    <string name="smart_ctrl_off_requires_tap_latch">Wymaga włączenia opcji „%1$s” powyżej.</string>
 </resources>

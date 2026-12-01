@@ -271,7 +271,8 @@ class InputEventRouter(
         val capsLockEnabled: Boolean,
         val cursorUpdateDelayMs: Long,
         val altMappingsOverride: Map<Int, String>? = null,
-        val shouldDisableSmartFeatures: Boolean = false
+        val shouldDisableSmartFeatures: Boolean = false,
+        val isPasswordField: Boolean = false
     )
 
     data class EditableFieldKeyDownControllers(
@@ -495,6 +496,17 @@ class InputEventRouter(
                 return EditableFieldRoutingResult.CallSuper
             }
 
+            // Smart toggle: a latched Alt and an opening quote or bracket mean words come next.
+            // Decided before the commit, so the text before the cursor is the text before it.
+            val smartAltOff = altLatchActive &&
+                SettingsManager.getSmartAltOffAfterOpening(context) &&
+                controllers.alternateCharacterManager.resolveAltText(keyCode, params.altMappingsOverride)
+                    ?.let { typed ->
+                        SmartModifierToggle.opensQuoteOrBracket(typed) {
+                            // A password field's text is not read for this
+                            if (params.isPasswordField) null else ic?.getTextBeforeCursor(1, 0)
+                        }
+                    } == true
             if (
                 handleAltModifiedKey(
                     keyCode = keyCode,
@@ -506,16 +518,9 @@ class InputEventRouter(
                     callSuperWithKey = callbacks.callSuperWithKey
                 )
             ) {
-                // Smart toggle: a latched Alt and an opening quote or bracket mean words come next
-                if (altLatchActive && SettingsManager.getSmartAltOffAfterOpening(context)) {
-                    val typed = controllers.alternateCharacterManager.resolveAltText(keyCode, params.altMappingsOverride)
-                    val before = ic?.getTextBeforeCursor(2, 0)?.let { text ->
-                        if (typed != null && text.endsWith(typed)) text.dropLast(typed.length) else text
-                    }
-                    if (typed != null && SmartModifierToggle.opensQuoteOrBracket(typed, before)) {
-                        controllers.modifierStateController.clearAltState()
-                        callbacks.updateStatusBar()
-                    }
+                if (smartAltOff) {
+                    controllers.modifierStateController.clearAltState()
+                    callbacks.updateStatusBar()
                 }
                 return EditableFieldRoutingResult.Consume
             }
@@ -541,11 +546,15 @@ class InputEventRouter(
                     toggleMinimalUi = callbacks.toggleMinimalUi
                 )
             ) {
-                // Smart toggle: a tap-latched Ctrl is done after one shortcut (cursor moves keep it)
-                val ctrlMapping = params.ctrlKeyMap[keyCode]
+                // Smart toggle: a tap-latched Ctrl is done after one shortcut (cursor moves keep it).
+                // On-screen keys carry the latched Ctrl in their meta state; only a physical
+                // chord means Ctrl is held. The mapping is the one the shortcut ran with.
+                val isSoftwareEvent = ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
+                val physicalCtrlChord = !isSoftwareEvent && event?.isCtrlPressed == true
+                val ctrlMapping = params.ctrlKeyMap[ctrlShortcutKeyCode(keyCode)]
                 if (
                     params.ctrlLatchActive && !params.ctrlLatchFromNavMode &&
-                    event?.isCtrlPressed != true && !params.ctrlPressed && !params.ctrlPhysicallyPressed &&
+                    !physicalCtrlChord && !params.ctrlPressed && !params.ctrlPhysicallyPressed &&
                     !SmartModifierToggle.isNavigation(ctrlMapping?.type, ctrlMapping?.value) &&
                     SettingsManager.getCtrlTapLatches(context) &&
                     SettingsManager.getSmartCtrlOffAfterShortcut(context)
@@ -1378,12 +1387,7 @@ class InputEventRouter(
         val isSoftwareEvent = ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
         val isPhysicalCtrlCombo = !isSoftwareEvent && (event?.isCtrlPressed == true || ctrlPhysicallyPressed)
         val useNavModeForHeldCtrl = SettingsManager.getNavModeCtrlHoldEnabled(context)
-        val useLayoutAwareCtrlShortcuts = SettingsManager.getLayoutAwareCtrlShortcutsEnabled(context)
-        val shortcutKeyCode = if (useLayoutAwareCtrlShortcuts) {
-            resolveLayoutShortcutKeyCode(keyCode)
-        } else {
-            keyCode
-        }
+        val shortcutKeyCode = ctrlShortcutKeyCode(keyCode)
         val usesPhysicalNavGrid = ctrlLatchFromNavMode ||
             (isPhysicalCtrlCombo && useNavModeForHeldCtrl)
         val mappingKeyCode = if (usesPhysicalNavGrid) keyCode else shortcutKeyCode
@@ -1763,6 +1767,14 @@ class InputEventRouter(
             this == KeyEvent.KEYCODE_PAGE_UP ||
             this == KeyEvent.KEYCODE_PAGE_DOWN
     }
+
+    /** The key whose Ctrl shortcut runs: with layout-aware shortcuts, the letter the key types. */
+    private fun ctrlShortcutKeyCode(keyCode: Int): Int =
+        if (SettingsManager.getLayoutAwareCtrlShortcutsEnabled(context)) {
+            resolveLayoutShortcutKeyCode(keyCode)
+        } else {
+            keyCode
+        }
 
     private fun resolveLayoutShortcutKeyCode(keyCode: Int): Int {
         val mappedChar = LayoutMappingRepository.getCharacter(keyCode, isShift = false)

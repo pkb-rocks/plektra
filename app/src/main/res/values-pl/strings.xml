@@ -980,4 +980,9 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="keyboard_backlight_outcome_record_failed">Nie udało się zaktualizować zapisanego czasu.</string>
     <string name="keyboard_backlight_outcome_write_failed">Urządzenie nie przyjęło zmiany.</string>
     <string name="keyboard_backlight_outcome_uncertain">Nie udało się potwierdzić zmiany i może ona jeszcze zadziałać. Poprzedni czas pozostaje zapisany. Uruchom telefon ponownie przed kolejną zmianą.</string>
+
+    <string name="key_remap_section_title">Zmiana przypisania klawiszy</string>
+    <string name="key_remap_swap_shift_right_enter_title">Zamień prawy Shift i Enter</string>
+    <string name="key_remap_swap_shift_right_enter_summary">Prawy klawisz Shift wpisuje Enter, a klawisz Enter działa jak Shift.</string>
+    <string name="key_remap_limits_note">Zmiany przypisania działają tam, gdzie Plektra odbiera klawisze. Okna dialogowe i menu bez pola tekstowego omijają aplikację klawiatury; tam zatwierdź nadrukowanym klawiszem Enter lub spacją.</string>
 </resources>

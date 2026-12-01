@@ -978,4 +978,9 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="keyboard_backlight_outcome_record_failed">Պահպանված ժամանակը հնարավոր չեղավ թարմացնել։</string>
     <string name="keyboard_backlight_outcome_write_failed">Սարքը չընդունեց փոփոխությունը։</string>
     <string name="keyboard_backlight_outcome_uncertain">Փոփոխությունը հնարավոր չեղավ հաստատել, և այն դեռ կարող է ուժի մեջ մտնել։ Նախորդ ժամանակը պահպանված է։ Հաջորդ փոփոխությունից առաջ վերագործարկեք հեռախոսը։</string>
+
+    <string name="key_remap_section_title">Ստեղների վերանշանակում</string>
+    <string name="key_remap_swap_shift_right_enter_title">Փոխանակել աջ Shift-ը և Enter-ը</string>
+    <string name="key_remap_swap_shift_right_enter_summary">Աջ Shift ստեղնը մուտքագրում է Enter, իսկ Enter ստեղնը գործում է որպես Shift։</string>
+    <string name="key_remap_limits_note">Վերանշանակումները գործում են այնտեղ, որտեղ Plektra-ն ստանում է ստեղները։ Առանց տեքստային դաշտի երկխոսություններն ու ընտրացանկերը շրջանցում են ստեղնաշարի հավելվածը։ Այնտեղ հաստատելու համար օգտագործեք տպված Enter ստեղնը կամ բացատը։</string>
 </resources>

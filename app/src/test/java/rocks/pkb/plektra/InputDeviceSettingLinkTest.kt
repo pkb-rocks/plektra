@@ -98,4 +98,19 @@ class InputDeviceSettingLinkTest {
         assertEquals(KeyboardsDevicesDestination.BuiltIn, requireNotNull(SettingLinkRegistry.byId("hardware.profile")).route.keyboardsDevicesDestination)
         assertEquals(KeyboardsDevicesDestination.PowerKeyboard, requireNotNull(SettingLinkRegistry.byId("clicks.buttons.red_button")).route.keyboardsDevicesDestination)
     }
+
+    @Test
+    fun keyRemapSwitchIsSearchableWhereTheKeyboardSupportsIt() {
+        val id = "hardware.key_remap.swap_shift_right_enter"
+        SettingsManager.setPhysicalKeyboardProfileOverride(context, "titan2elite_qwerty")
+        val results = SettingLinkRegistry.search(context, "swap")
+        assertTrue("Search does not expose $id", results.any { it.id == id })
+        assertEquals(KeyboardsDevicesDestination.BuiltIn, results.first { it.id == id }.route.keyboardsDevicesDestination)
+
+        // The screens of the other keyboards hide the option, so search must not offer it either.
+        for (profile in listOf("titan2", "q25")) {
+            SettingsManager.setPhysicalKeyboardProfileOverride(context, profile)
+            assertFalse(profile, SettingLinkRegistry.search(context, "swap").any { it.id == id })
+        }
+    }
 }

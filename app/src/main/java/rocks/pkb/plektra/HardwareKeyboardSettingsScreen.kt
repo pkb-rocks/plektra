@@ -291,8 +291,44 @@ private fun HardwareKeyboardListScreen(
                     }
                 }
             }
+
+            // A preset shows where its keys exist (KeyRemapPreset.profiles); its switch writes
+            // the preset's rules for this profile and clears them again.
+            val keyRemapProfile = SettingsManager.builtInKeyboardProfileId(context)
+            val keyRemapPresets = HardwareKeyRemapPresets.forProfile(keyRemapProfile)
+            if (keyRemapPresets.isNotEmpty()) {
+                HardwareKeyboardSectionTitle(stringResource(R.string.key_remap_section_title))
+                keyRemapPresets.forEach { preset ->
+                    HardwareKeyRemapSwitchRow(preset, keyRemapProfile)
+                }
+                // A dialog with no text field sets FLAG_ALT_FOCUSABLE_IM, so its keys never reach
+                // the IME and no remap applies there; say so where the remaps are switched on.
+                Text(
+                    text = stringResource(R.string.key_remap_limits_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun HardwareKeyRemapSwitchRow(preset: KeyRemapPreset, profileId: String) {
+    val context = LocalContext.current
+    var enabled by remember(preset.id, profileId) {
+        mutableStateOf(SettingsManager.isKeyRemapPresetEnabled(context, preset.id))
+    }
+    HardwareKeyboardSwitchRow(
+        title = stringResource(preset.titleRes),
+        linkId = keyRemapSettingId(preset),
+        description = stringResource(preset.summaryRes),
+        checked = enabled,
+        onCheckedChange = { checked ->
+            enabled = SettingsManager.setKeyRemapPresetEnabled(context, preset.id, checked)
+        }
+    )
 }
 
 @Composable

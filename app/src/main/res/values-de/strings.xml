@@ -2015,4 +2015,9 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="app_appearance_settings_fullscreen_description">Blendet in den Einstellungen und Notizen die Statusleiste aus. Seitentitel und Aktionen nutzen die oberste Zeile. Vom oberen Rand nach unten wischen zeigt die Statusleiste kurz an.</string>
     <string name="kw_app_appearance_settings_fullscreen">Vollbild, Statusleiste, ausblenden, immersiv, Kopfzeile, oberste Zeile, Notch, Kameraaussparung</string>
     <string name="settings_search_close">Suche schließen</string>
+
+    <string name="key_remap_section_title">Tasten umbelegen</string>
+    <string name="key_remap_swap_shift_right_enter_title">Rechte Shift- und Enter-Taste tauschen</string>
+    <string name="key_remap_swap_shift_right_enter_summary">Die rechte Shift-Taste gibt Enter ein, die Enter-Taste wirkt als Shift.</string>
+    <string name="key_remap_limits_note">Umbelegungen wirken nur dort, wo Plektra die Tasten empfängt. Dialoge und Menüs ohne Textfeld umgehen die Tastatur-App; dort bestätigt die aufgedruckte Enter-Taste oder die Leertaste.</string>
 </resources>

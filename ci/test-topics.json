@@ -1,6 +1,7 @@
 {
   "unit": {
     "devices-layouts": [
+      "rocks.pkb.plektra.ActivityKeyRemapTest",
       "rocks.pkb.plektra.ClicksButtonBindingCatalogTest",
       "rocks.pkb.plektra.ClicksButtonBindingCoordinatorTest",
       "rocks.pkb.plektra.ClicksButtonBindingSyncPolicyTest",
@@ -11,6 +12,7 @@
       "rocks.pkb.plektra.ClicksPowerKeyboardStateSnapshotTest",
       "rocks.pkb.plektra.ClicksPowerSocCalibrationTest",
       "rocks.pkb.plektra.ClicksRecommendedSettingsPlannerTest",
+      "rocks.pkb.plektra.HardwareKeyRemapSettingsTest",
       "rocks.pkb.plektra.HardwareKeyboardSettingsTest",
       "rocks.pkb.plektra.InputDeviceSettingLinkTest",
       "rocks.pkb.plektra.KeyboardLayoutImportFlowTest",
@@ -230,10 +232,13 @@
       "rocks.pkb.plektra.inputmethod.AccidentalKeyPressPolicyTest",
       "rocks.pkb.plektra.inputmethod.AlternateCharacterManagerTest",
       "rocks.pkb.plektra.inputmethod.BounceKeyFilterTest",
+      "rocks.pkb.plektra.inputmethod.HardwareKeyRemapTest",
       "rocks.pkb.plektra.inputmethod.InputEventRouterCtrlHoldNavModeTest",
       "rocks.pkb.plektra.inputmethod.InputEventRouterShortcutKeysTest",
       "rocks.pkb.plektra.inputmethod.InputEventRouterSoftwareCtrlTest",
+      "rocks.pkb.plektra.inputmethod.KeyDeliveryLedgerTest",
       "rocks.pkb.plektra.inputmethod.KeyEventTextOutputTest",
+      "rocks.pkb.plektra.inputmethod.KeyRemapRulesTest",
       "rocks.pkb.plektra.inputmethod.MultiTapControllerTest",
       "rocks.pkb.plektra.inputmethod.SymEditShortcutsTest"
     ],

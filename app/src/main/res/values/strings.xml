@@ -2142,4 +2142,9 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="quick_launcher_choose_color">Entry color</string>
     <string name="quick_launcher_entry_appearance_title">Entry appearance</string>
     <string name="settings_style_label">Style</string>
+
+    <string name="key_remap_section_title">Key remapping</string>
+    <string name="key_remap_swap_shift_right_enter_title">Swap right Shift and Enter</string>
+    <string name="key_remap_swap_shift_right_enter_summary">The right Shift key types Enter and the Enter key acts as Shift.</string>
+    <string name="key_remap_limits_note">Remaps apply where Plektra receives keys. Dialogs and menus with no text field bypass the keyboard app; there, use the printed Enter key or Space to confirm.</string>
 </resources>

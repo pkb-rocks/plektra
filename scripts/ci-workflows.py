@@ -13,6 +13,48 @@ BLOCK_SCALAR_RE = re.compile(r'^([|>])(?:([+-])(\d*)|(\d+)([+-]?))?$')
 EXPR_OPEN_RE = re.compile(r'\$\{\{')
 READ_ONLY_LEVELS = frozenset({'read', 'none'})
 VALID_LEVELS = frozenset({'read', 'write', 'none'})
+UNSUPPORTED_PREFIXES = ('{', '[', '&', '*', '!')
+ON_FLOW_KEYS = frozenset({
+    'branches',
+    'branches-ignore',
+    'tags',
+    'tags-ignore',
+    'paths',
+    'paths-ignore',
+    'types',
+})
+
+
+def _has_forbidden_dq_escape(segment: str) -> bool:
+    """Return True if double-quoted YAML segment contains hex/unicode/named escapes."""
+    i = 0
+    while i < len(segment):
+        if segment[i] == '\\' and i + 1 < len(segment):
+            if segment[i + 1] in ('x', 'u', 'U', 'N'):
+                return True
+            i += 2
+            continue
+        i += 1
+    return False
+
+
+def _allows_flow_value(stack: list[tuple[int, str]], depth: int, is_list_item: bool, key: str, val: str) -> bool:
+    """Allow only single-line flow values explicitly supported by this guard."""
+    raw = val.strip()
+    in_top = depth == 0 and not is_list_item
+    in_job = depth == 2 and bool(stack) and stack[0][1] == 'jobs' and not is_list_item
+    if key == 'permissions' and (in_top or in_job) and raw.startswith('{') and raw.endswith('}'):
+        inner = raw[1:-1]
+        return not any(ch in inner for ch in ('{', '[', '&', '*', '!'))
+    if not (raw.startswith('[') and raw.endswith(']')):
+        return False
+    inner = raw[1:-1]
+    if any(ch in inner for ch in ('{', '[', '&', '*', '!')):
+        return False
+    if key == 'needs' and in_job:
+        return True
+    root_key = stack[0][1] if stack else None
+    return root_key == 'on' and key in ON_FLOW_KEYS
 
 
 def strip_yaml_comment(line: str) -> str:
@@ -234,7 +276,7 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
     stack: list[tuple[int, str]] = []
     block_mode: dict | None = None
     quoted_run_char: str | None = None
-    plain_run_indent: int | None = None
+    plain_run_bounds: tuple[int, int] | None = None
     perm_mode: dict | None = None
     top_perm_seen = False
 
@@ -256,9 +298,11 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
         raw_indent = len(raw_line) - len(stripped_any)
 
         if quoted_run_char is not None:
-            if EXPR_OPEN_RE.search(raw_line):
+            if EXPR_OPEN_RE.search(raw_line) or (
+                quoted_run_char == '"' and _has_forbidden_dq_escape(raw_line)
+            ):
                 errors.append(
-                    f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
+                    f'{source}:{lineno}: template expression or YAML escape inside run: '
                     'is disallowed; pass inputs or contexts via env:'
                 )
             if _closes_quote(raw_line, quoted_run_char):
@@ -288,22 +332,25 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
                     )
                 continue
 
-        if plain_run_indent is not None:
+        if plain_run_bounds is not None:
             if stripped_any == '':
                 continue
             clean_plain = strip_yaml_comment(raw_line)
             plain_trimmed = clean_plain.strip()
             if plain_trimmed == '':
                 continue
-            is_plain_list = plain_trimmed == '-' or plain_trimmed.startswith('- ')
-            if raw_indent > plain_run_indent and not is_plain_list and parse_yaml_kv(plain_trimmed) is None:
+            plain_raw_indent, plain_key_indent = plain_run_bounds
+            still_plain = raw_indent > plain_key_indent or (
+                raw_indent > plain_raw_indent and parse_yaml_kv(plain_trimmed) is None
+            )
+            if still_plain:
                 if EXPR_OPEN_RE.search(raw_line):
                     errors.append(
                         f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
                         'is disallowed; pass inputs or contexts via env:'
                     )
                 continue
-            plain_run_indent = None
+            plain_run_bounds = None
 
         clean = strip_yaml_comment(raw_line).rstrip()
         content = clean.strip()
@@ -317,7 +364,7 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
         if perm_mode is not None:
             if raw_indent > perm_mode['indent']:
                 kv = parse_yaml_kv(clean.lstrip(' '))
-                if not kv or not kv[1]:
+                if not kv or not kv[1] or kv[1].lstrip().startswith(UNSUPPORTED_PREFIXES):
                     errors.append(f'{source}:{lineno}: malformed permissions entry {content!r}')
                 else:
                     perm_mode['entries'].append((lineno, kv[0], strip_quotes(kv[1])))
@@ -342,49 +389,48 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
                 stack.pop()
             body = trimmed
 
-        parent, depth = _logical_parent(stack)
-        if parent == 'steps' and is_list_item and body.lstrip().startswith(('{', '[')):
+        if body.lstrip().startswith(UNSUPPORTED_PREFIXES):
             errors.append(
-                f'{source}:{lineno}: inline flow syntax inside steps: '
-                'is unsupported and rejected fail-closed'
+                f'{source}:{lineno}: unsupported YAML flow, anchor, alias, or tag syntax '
+                'rejected fail-closed'
             )
             continue
 
+        parent, depth = _logical_parent(stack)
         kv = parse_yaml_kv(body)
         if not kv:
             continue
         key, val = kv
-        stack.append((key_indent, key))
 
         in_top = depth == 0 and not is_list_item
         in_job = depth == 2 and stack[0][1] == 'jobs' and not is_list_item
 
+        if val and val.lstrip().startswith(UNSUPPORTED_PREFIXES):
+            if not _allows_flow_value(stack, depth, is_list_item, key, val):
+                errors.append(
+                    f'{source}:{lineno}: unsupported YAML flow, anchor, alias, or tag syntax '
+                    f'on {key!r} rejected fail-closed'
+                )
+                continue
+
+        stack.append((key_indent, key))
+
         if val:
-            if (
-                (key == 'permissions' and (in_top or in_job))
-                or (key == 'uses' and (parent == 'steps' or in_job))
-                or (key == 'run' and parent == 'steps')
-                or (key == 'jobs' and in_top)
-                or (key == 'steps' and in_job)
-            ) and _has_anchor_or_alias(val):
-                errors.append(
-                    f'{source}:{lineno}: YAML anchors/aliases on {key!r} '
-                    'are unsupported and rejected fail-closed'
-                )
-                continue
-
-            if ((key == 'jobs' and in_top) or (key == 'steps' and in_job)) and val.lstrip().startswith(('[', '{')):
-                errors.append(
-                    f'{source}:{lineno}: inline flow syntax on {key!r} '
-                    'is unsupported and rejected fail-closed'
-                )
-                continue
-
             scalar_match = BLOCK_SCALAR_RE.match(val)
             if scalar_match:
+                if (key == 'permissions' and (in_top or in_job)) or (
+                    key == 'uses' and (parent == 'steps' or in_job)
+                ):
+                    if key == 'permissions' and in_top:
+                        top_perm_seen = True
+                    errors.append(
+                        f'{source}:{lineno}: {key!r} must not use a YAML block scalar'
+                    )
+                    kind = 'other'
+                else:
+                    kind = 'run' if key == 'run' and parent == 'steps' else 'other'
                 digit = scalar_match.group(3) or scalar_match.group(4) or ''
-                explicit_indent = (raw_indent + int(digit)) if digit else None
-                kind = 'run' if key == 'run' and parent == 'steps' else 'other'
+                explicit_indent = (key_indent + int(digit)) if digit else None
                 block_mode = {
                     'kind': kind,
                     'min_indent': raw_indent + 1,
@@ -410,18 +456,19 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
             errors.extend(_validate_uses(val, source, lineno))
         elif key == 'run' and parent == 'steps':
             if val:
-                if EXPR_OPEN_RE.search(val):
+                is_dq = val.lstrip().startswith('"')
+                if EXPR_OPEN_RE.search(val) or (is_dq and _has_forbidden_dq_escape(val)):
                     errors.append(
-                        f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
+                        f'{source}:{lineno}: template expression or YAML escape inside run: '
                         'is disallowed; pass inputs or contexts via env:'
                     )
                 unclosed = _unclosed_quote(val)
                 if unclosed is not None:
                     quoted_run_char = unclosed
                 elif not val.lstrip().startswith(('"', "'")):
-                    plain_run_indent = raw_indent
+                    plain_run_bounds = (raw_indent, key_indent)
             else:
-                plain_run_indent = raw_indent
+                plain_run_bounds = (raw_indent, key_indent)
 
     flush_perm()
     if quoted_run_char is not None:

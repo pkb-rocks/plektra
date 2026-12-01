@@ -49,8 +49,10 @@ Normal feature-branch pushes do not trigger `Android CI` (`pull_request`,
 
 `preflight` checks workflow security guards (`ci-workflows.py`: read-only top-level
 `permissions:`, full 40-char commit SHA pinning on external `uses:`, and no
-`${{ ... }}` template interpolation inside `run:` scripts), runs the catalog and
-Python guard tests, then `scripts/ci-paths.py` conservatively plans the run:
+`${{ ... }}` template interpolation inside `run:` scripts, rejecting unsupported
+YAML flow collections, tags, and anchors/aliases outside allowlisted
+`on:`/`needs:`/`permissions:` syntax), runs the catalog and Python guard tests,
+then `scripts/ci-paths.py` conservatively plans the run:
 
 - Only clearly documentation-only changes (Markdown or reStructuredText at the
   repository root or under `docs/`) skip Android work.

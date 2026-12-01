@@ -41,11 +41,15 @@ class MultiTapController(
     }
 
     /**
-     * Ends the cycle of [keyCode] once a long press replaced its text: the next tap starts anew
-     * instead of deleting text the cycle no longer owns.
+     * Ends the running cycle once a long press of [longPressKeyCode] changed text, whichever key
+     * the cycle belongs to: with overlapping keys the long press may have replaced that cycle's
+     * text, and an editor without readable text cannot tell. The next tap then starts anew
+     * instead of deleting text the cycle no longer owns. Taps of other keys already end a cycle,
+     * so a running cycle keeps a true length, readable editor or not.
      */
-    fun endCycleFor(keyCode: Int) {
-        if (state.active && state.lastKeyCode == keyCode) {
+    @Suppress("UNUSED_PARAMETER")
+    fun endCycleFor(longPressKeyCode: Int) {
+        if (state.active) {
             finalizeCycle()
         }
     }

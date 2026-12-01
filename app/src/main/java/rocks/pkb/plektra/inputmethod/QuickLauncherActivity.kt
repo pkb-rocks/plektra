@@ -478,7 +478,8 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
 
     /** After the user changed the query: filters anew and may auto-start a single match. */
     private fun onQueryEdited() {
-        autoStartArmed = true
+        // Keys that still reach a paused or unfocused launcher edit the query but never arm it.
+        autoStartArmed = resumed && windowFocused
         launchedAutomatically = false
         refreshFilteredCommands()
     }
@@ -842,7 +843,13 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         if (respectKeyboardLayout) {
             keyboardLayout[keyCode]
                 ?.let { mapping ->
-                    val mappedText = LayoutMappingRepository.resolveText(mapping, event?.isShiftPressed == true)
+                    // A multi-tap key types its first tap, as the first tap in an editor does; the
+                    // launcher does not cycle through the further taps.
+                    val mappedText = LayoutMappingRepository.resolveText(
+                        mapping,
+                        event?.isShiftPressed == true,
+                        tapIndex = 0
+                    )
                     if (!mappedText.isNullOrEmpty()) {
                         return mappedText
                     }

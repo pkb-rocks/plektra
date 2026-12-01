@@ -852,6 +852,58 @@ class QuickLauncherActivityTest {
         assertEquals("Tt", activity.debugQueryText())
     }
 
+    @Test
+    fun keyDownWhilePausedDoesNotArmAutoStartAfterResume() {
+        val controller = autoStartLauncher(labels = listOf(AUTO_START_LABEL, "Mail"))
+        val activity = controller.get()
+
+        controller.pause()
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_M, keyDown(KeyEvent.KEYCODE_M)))
+        activity.onKeyUp(KeyEvent.KEYCODE_M, keyUp(KeyEvent.KEYCODE_M))
+        controller.resume()
+        controller.windowFocusChanged(true)
+        // A late command load with a single match, without further typing.
+        activity.debugSetCommands(testCommands(listOf(AUTO_START_LABEL)))
+
+        assertEquals("m", activity.debugQueryText())
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun keyDownWithoutFocusDoesNotArmAutoStartAfterFocusReturns() {
+        val activity = autoStartLauncher(labels = listOf(AUTO_START_LABEL, "Mail")).get()
+
+        activity.onWindowFocusChanged(false)
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_M, keyDown(KeyEvent.KEYCODE_M)))
+        activity.onKeyUp(KeyEvent.KEYCODE_M, keyUp(KeyEvent.KEYCODE_M))
+        activity.onWindowFocusChanged(true)
+        activity.debugSetCommands(testCommands(listOf(AUTO_START_LABEL)))
+
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun multiTapKeyTypesItsFirstTapAsInTheEditor() {
+        // An imported layout may give a multi-tap key a base text apart from its taps.
+        val layout = """{"name":"Tap test","mappings":{"KEYCODE_A":{"lowercase":"a","uppercase":"A",""" +
+            """"multiTapEnabled":true,"taps":[{"lowercase":"b","uppercase":"B"},{"lowercase":"c","uppercase":"C"}]}}}"""
+        val activity = launcherWithLongPress("shift") {
+            assertEquals(
+                rocks.pkb.plektra.data.layout.LayoutFileStore.LayoutImportResult.Success("tap_test"),
+                rocks.pkb.plektra.data.layout.LayoutFileStore.saveLayoutFromJson(it, "tap_test", layout)
+            )
+            SettingsManager.setKeyboardLayoutAutoByLocale(it, false)
+            SettingsManager.setKeyboardLayout(it, "tap_test")
+        }
+
+        assertTrue(activity.onKeyDown(KeyEvent.KEYCODE_A, keyDown(KeyEvent.KEYCODE_A)))
+        assertEquals("b", activity.debugQueryText())
+        holdPastLongPressThreshold()
+        activity.onKeyUp(KeyEvent.KEYCODE_A, keyUp(KeyEvent.KEYCODE_A))
+
+        assertEquals("B", activity.debugQueryText())
+    }
+
     private companion object {
         const val LONG_PRESS_THRESHOLD_MS = 300L
         const val AUTO_START_LABEL = "Voilà Mars"

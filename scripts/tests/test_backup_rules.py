@@ -24,10 +24,12 @@ class BackupRulesTest(unittest.TestCase):
         modern = ET.parse(RES / 'data_extraction_rules.xml').getroot()
         for rules in (legacy, modern.find('cloud-backup'), modern.find('device-transfer')):
             with self.subTest(transport=rules.tag):
-                self.assertTrue(any(matches(rule, 'file', 'settings-staging')
-                                    for rule in rules.findall('exclude')))
-                self.assertFalse(backed_up(rules, 'file', 'settings-staging/settings-123.tmp'))
+                for path in ('settings-staging', 'settings-staging/settings-123.tmp'):
+                    self.assertFalse(backed_up(rules, 'file', path))
                 self.assertTrue(backed_up(rules, 'file', 'user_defaults.json'))
+        device_transfer = modern.find('device-transfer')
+        self.assertTrue(any(matches(rule, 'file', 'settings-staging')
+                            for rule in device_transfer.findall('exclude')))
 
     def test_direct_boot_cache_is_excluded_from_every_backup_transport(self):
         legacy = ET.parse(RES / 'backup_rules.xml').getroot()

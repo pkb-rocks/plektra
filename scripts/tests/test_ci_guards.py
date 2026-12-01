@@ -124,6 +124,7 @@ class LintGuardTest(unittest.TestCase):
 
 paths = module('ci_paths', SCRIPTS / 'ci-paths.py')
 variants = module('ci_variants', SCRIPTS / 'ci-variants.py')
+workflows = module('ci_workflows', SCRIPTS / 'ci-workflows.py')
 
 
 class PathSelectionTest(unittest.TestCase):
@@ -212,6 +213,90 @@ class VariantContractTest(unittest.TestCase):
                 manifest.find('application/activity-alias').set(variants.ANDROID + 'enabled', 'false')
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 variants.check_contract(config, manifest, 'stable', 'release')
+
+
+class WorkflowSecurityGuardTest(unittest.TestCase):
+    SHA = '3d3c42e5aac5ba805825da76410c181273ba90b1'
+
+    def valid_workflow(self):
+        return f'''name: Sample
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # uses: actions/checkout@v4
+    steps:
+      - uses: actions/checkout@{self.SHA} # v7.0.1
+      - uses: ./.github/actions/local-helper
+      - name: Safe env handling
+        env:
+          TITLE: ${{{{ github.event.pull_request.title }}}}
+          VERSION_NAME: ${{{{ inputs.version_name }}}}
+        run: |
+          echo "$TITLE"
+          echo "version=$VERSION_NAME"
+          cat <<'YAML'
+          uses: actions/checkout@v4
+          YAML
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: echo "release ok"
+'''
+
+    def test_repository_workflows_satisfy_security_guards(self):
+        checked = workflows.validate_workflows()
+        self.assertGreaterEqual(len(checked), 4)
+
+    def test_valid_workflow_with_safe_env_comments_and_local_action_passes(self):
+        workflows.validate_workflow_text(self.valid_workflow(), source='valid.yml')
+        flow_perm = self.valid_workflow().replace('permissions:\n  contents: read', 'permissions: { contents: read }', 1)
+        workflows.validate_workflow_text(flow_perm, source='flow.yml')
+
+    def test_missing_broad_or_writable_top_permissions_fail(self):
+        base = self.valid_workflow()
+        cases = [
+            ('missing_top', base.replace('permissions:\n  contents: read\n', '', 1)),
+            ('top_write_all', base.replace('permissions:\n  contents: read', 'permissions: write-all', 1)),
+            ('top_contents_write', base.replace('  contents: read', '  contents: write', 1)),
+            ('empty_perm', base.replace('  contents: read\n', '', 1)),
+            ('job_write_all', base.replace('    permissions:\n      contents: write', '    permissions: write-all', 1)),
+        ]
+        for label, text in cases:
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                workflows.validate_workflow_text(text, source=f'{label}.yml')
+
+    def test_unpinned_external_and_reusable_uses_fail(self):
+        cases = [
+            f'      - uses: actions/checkout@v4',
+            f'      - uses: actions/checkout@main',
+            f'      - uses: actions/checkout@{self.SHA[:7]}',
+            f'      - uses: "actions/checkout@v4" # pinned tag is invalid',
+            f'      - uses: docker://alpine:3.20',
+            f'    uses: org/repo/.github/workflows/reuse.yml@v1',
+        ]
+        base = self.valid_workflow()
+        for line in cases:
+            text = base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', line, 1)
+            with self.subTest(uses=line.strip()), self.assertRaises(ValueError):
+                workflows.validate_workflow_text(text, source='unpinned.yml')
+
+    def test_template_injection_in_run_steps_fail(self):
+        base = self.valid_workflow()
+        cases = [
+            '      - run: echo "${{ inputs.version_name }}"',
+            '      - run: echo ${{ github.event.pull_request.title }}',
+            '      - name: Inline ref\n        run: echo "${{ github.head_ref }}"',
+            '      - name: Wrapped\n        run: |\n          echo "${{ format(\'{0}\', inputs.version_name) }}"',
+            '      - name: Plain scalar\n        run:\n          echo "${{ github.event.comment.body }}"',
+        ]
+        for snippet in cases:
+            text = base.replace('      - run: echo "release ok"', snippet, 1)
+            with self.subTest(snippet=snippet), self.assertRaises(ValueError):
+                workflows.validate_workflow_text(text, source='injection.yml')
 
 
 if __name__ == '__main__':

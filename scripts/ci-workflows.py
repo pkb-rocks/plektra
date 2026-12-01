@@ -1,0 +1,370 @@
+#!/usr/bin/env python3
+"""Enforce GitHub Actions workflow hardening invariants."""
+import argparse
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS_DIR = ROOT / '.github/workflows'
+HEX40_RE = re.compile(r'^[0-9a-f]{40}$')
+HEX64_RE = re.compile(r'^[0-9a-f]{64}$')
+BLOCK_SCALAR_RE = re.compile(r'^([|>])(?:([+-])(\d*)|(\d+)([+-]?))?$')
+EXPR_OPEN_RE = re.compile(r'\$\{\{')
+READ_ONLY_LEVELS = frozenset({'read', 'none'})
+VALID_LEVELS = frozenset({'read', 'write', 'none'})
+
+
+def strip_yaml_comment(line: str) -> str:
+    """Return a YAML line without any trailing comment outside quotes."""
+    in_single = False
+    in_double = False
+    escaped = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if in_single:
+            if ch == "'":
+                if i + 1 < len(line) and line[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+        elif in_double:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == '"':
+                in_double = False
+        else:
+            if ch == "'":
+                in_single = True
+            elif ch == '"':
+                in_double = True
+            elif ch == '#' and (i == 0 or line[i - 1].isspace()):
+                return line[:i]
+        i += 1
+    return line
+
+
+def strip_quotes(text: str) -> str:
+    """Remove matching single or double YAML quotes around a scalar."""
+    value = text.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        inner = value[1:-1]
+        if value[0] == "'":
+            return inner.replace("''", "'")
+        return inner
+    return value
+
+
+def parse_yaml_kv(text: str) -> tuple[str, str] | None:
+    """Split an unquoted mapping key: value line, returning None for non-mappings."""
+    in_single = False
+    in_double = False
+    escaped = False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if in_single:
+            if ch == "'":
+                if i + 1 < len(text) and text[i + 1] == "'":
+                    i += 2
+                    continue
+                in_single = False
+        elif in_double:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == '"':
+                in_double = False
+        else:
+            if ch == "'":
+                in_single = True
+            elif ch == '"':
+                in_double = True
+            elif ch == ':' and (i + 1 == len(text) or text[i + 1].isspace()):
+                key = strip_quotes(text[:i])
+                val = text[i + 1:].strip()
+                return (key, val) if key else None
+        i += 1
+    return None
+
+
+def _allowed_levels(scope: str) -> frozenset[str]:
+    return READ_ONLY_LEVELS if scope == 'top' else VALID_LEVELS
+
+
+def _validate_perm_entries(
+    scope: str,
+    entries: list[tuple[int, str, str]],
+    source: str,
+    header_line: int,
+) -> list[str]:
+    if not entries:
+        return [f'{source}:{header_line}: permissions block must not be empty']
+    errors = []
+    allowed = _allowed_levels(scope)
+    label = 'top-level' if scope == 'top' else 'job-level'
+    for lineno, perm_key, level in entries:
+        if level not in allowed:
+            errors.append(
+                f'{source}:{lineno}: {label} permission {perm_key!r} has disallowed level '
+                f'{level!r} (expected one of {sorted(allowed)})'
+            )
+    return errors
+
+
+def _validate_inline_permissions(
+    scope: str,
+    value: str,
+    source: str,
+    lineno: int,
+) -> list[str]:
+    raw = value.strip()
+    if raw.startswith('{') and raw.endswith('}'):
+        inner = raw[1:-1].strip()
+        if not inner:
+            return []
+        entries: list[tuple[int, str, str]] = []
+        for part in inner.split(','):
+            kv = parse_yaml_kv(part.strip())
+            if not kv or not kv[1]:
+                return [f'{source}:{lineno}: malformed flow permissions entry {part.strip()!r}']
+            entries.append((lineno, kv[0], strip_quotes(kv[1])))
+        return _validate_perm_entries(scope, entries, source, lineno)
+    scalar = strip_quotes(raw)
+    if scalar == 'read-all':
+        return []
+    label = 'top-level' if scope == 'top' else 'job-level'
+    return [
+        f'{source}:{lineno}: {label} permissions {scalar!r} is disallowed; '
+        'declare read-only top-level permissions and explicit job scopes'
+    ]
+
+
+def _validate_uses(value: str, source: str, lineno: int) -> list[str]:
+    ref = strip_quotes(value)
+    if not ref:
+        return [f'{source}:{lineno}: empty uses reference']
+    if ref.startswith('./') or ref.startswith('.\\'):
+        if len(ref) <= 2:
+            return [f'{source}:{lineno}: incomplete local action reference {ref!r}']
+        return []
+    if ref.startswith('docker://'):
+        if '@sha256:' not in ref or not HEX64_RE.match(ref.split('@sha256:', 1)[1]):
+            return [f'{source}:{lineno}: docker uses reference {ref!r} must pin a sha256 digest']
+        return []
+    if '@' not in ref:
+        return [f'{source}:{lineno}: action reference {ref!r} must pin a 40-char commit SHA']
+    action, rev = ref.rsplit('@', 1)
+    if not action or any(ch.isspace() for ch in action) or not HEX40_RE.match(rev):
+        return [
+            f'{source}:{lineno}: action reference {ref!r} must pin a lowercase 40-char commit SHA '
+            '(not a mutable tag or short SHA)'
+        ]
+    return []
+
+
+def _logical_parent(stack: list[tuple[int, str]]) -> tuple[str | None, int]:
+    if stack and stack[-1][1] == '-':
+        parent = stack[-2][1] if len(stack) >= 2 else None
+        return parent, len(stack) - 1
+    return (stack[-1][1] if stack else None), len(stack)
+
+
+def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
+    """Validate a single GitHub Actions workflow YAML document."""
+    errors: list[str] = []
+    stack: list[tuple[int, str]] = []
+    block_mode: dict | None = None
+    plain_run_indent: int | None = None
+    perm_mode: dict | None = None
+    top_perm_seen = False
+
+    def flush_perm() -> None:
+        nonlocal perm_mode
+        if perm_mode is not None:
+            errors.extend(
+                _validate_perm_entries(
+                    perm_mode['scope'],
+                    perm_mode['entries'],
+                    source,
+                    perm_mode['start_line'],
+                )
+            )
+            perm_mode = None
+
+    for lineno, raw_line in enumerate(text.splitlines(), 1):
+        stripped_any = raw_line.lstrip(' ')
+        raw_indent = len(raw_line) - len(stripped_any)
+
+        if block_mode is not None:
+            if stripped_any == '':
+                continue
+            if block_mode['content_indent'] is None:
+                if raw_indent >= block_mode['min_indent']:
+                    block_mode['content_indent'] = (
+                        block_mode['explicit_indent']
+                        if block_mode['explicit_indent'] is not None
+                        else raw_indent
+                    )
+                else:
+                    block_mode = None
+            elif raw_indent < block_mode['content_indent']:
+                block_mode = None
+
+            if block_mode is not None:
+                if block_mode['kind'] == 'run' and EXPR_OPEN_RE.search(raw_line):
+                    errors.append(
+                        f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
+                        'is disallowed; pass inputs or contexts via env:'
+                    )
+                continue
+
+        if plain_run_indent is not None:
+            if stripped_any == '':
+                continue
+            clean_plain = strip_yaml_comment(raw_line)
+            if clean_plain.strip() == '':
+                continue
+            if raw_indent > plain_run_indent:
+                if EXPR_OPEN_RE.search(raw_line):
+                    errors.append(
+                        f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
+                        'is disallowed; pass inputs or contexts via env:'
+                    )
+                continue
+            plain_run_indent = None
+
+        clean = strip_yaml_comment(raw_line).rstrip()
+        content = clean.strip()
+        if not content or content in ('---', '...'):
+            continue
+
+        if '\t' in raw_line[:raw_indent]:
+            errors.append(f'{source}:{lineno}: tabs are invalid in YAML indentation')
+            continue
+
+        if perm_mode is not None:
+            if raw_indent > perm_mode['indent']:
+                kv = parse_yaml_kv(clean.lstrip(' '))
+                if not kv or not kv[1]:
+                    errors.append(f'{source}:{lineno}: malformed permissions entry {content!r}')
+                else:
+                    perm_mode['entries'].append((lineno, kv[0], strip_quotes(kv[1])))
+                continue
+            flush_perm()
+
+        trimmed = clean.lstrip(' ')
+        is_list_item = trimmed == '-' or trimmed.startswith('- ')
+        if is_list_item:
+            while stack and stack[-1][0] > raw_indent:
+                stack.pop()
+            if trimmed == '-':
+                stack.append((raw_indent, '-'))
+                continue
+            rest = trimmed[2:]
+            extra = len(rest) - len(rest.lstrip(' '))
+            key_indent = raw_indent + 2 + extra
+            body = rest.lstrip(' ')
+        else:
+            key_indent = raw_indent
+            while stack and stack[-1][0] >= key_indent:
+                stack.pop()
+            body = trimmed
+
+        parent, depth = _logical_parent(stack)
+        kv = parse_yaml_kv(body)
+        if not kv:
+            continue
+        key, val = kv
+        stack.append((key_indent, key))
+
+        if val:
+            scalar_match = BLOCK_SCALAR_RE.match(val)
+            if scalar_match:
+                digit = scalar_match.group(3) or scalar_match.group(4) or ''
+                explicit_indent = (raw_indent + int(digit)) if digit else None
+                kind = 'run' if key == 'run' and parent == 'steps' else 'other'
+                block_mode = {
+                    'kind': kind,
+                    'min_indent': raw_indent + 1,
+                    'explicit_indent': explicit_indent,
+                    'content_indent': None,
+                }
+                continue
+
+        in_top = depth == 0 and not is_list_item
+        in_job = depth == 2 and stack[0][1] == 'jobs' and not is_list_item
+
+        if key == 'permissions' and (in_top or in_job):
+            scope = 'top' if in_top else 'job'
+            if in_top:
+                top_perm_seen = True
+            if not val:
+                perm_mode = {
+                    'scope': scope,
+                    'indent': key_indent,
+                    'entries': [],
+                    'start_line': lineno,
+                }
+            else:
+                errors.extend(_validate_inline_permissions(scope, val, source, lineno))
+        elif key == 'uses' and (parent == 'steps' or in_job):
+            errors.extend(_validate_uses(val, source, lineno))
+        elif key == 'run' and parent == 'steps':
+            if val:
+                if EXPR_OPEN_RE.search(val):
+                    errors.append(
+                        f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
+                        'is disallowed; pass inputs or contexts via env:'
+                    )
+            else:
+                plain_run_indent = key_indent
+
+    flush_perm()
+    if not top_perm_seen:
+        errors.append(f'{source}: missing top-level read-only permissions: declaration')
+    if errors:
+        raise ValueError('\n'.join(errors))
+
+
+def validate_workflows(directory: Path = WORKFLOWS_DIR) -> list[Path]:
+    """Validate all YAML workflows in directory and return checked paths."""
+    paths = sorted([*directory.glob('*.yml'), *directory.glob('*.yaml')])
+    if not paths:
+        raise ValueError(f'No workflow files found in {directory}')
+    errors: list[str] = []
+    for path in paths:
+        try:
+            validate_workflow_text(path.read_text(), source=str(path))
+        except ValueError as err:
+            errors.append(str(err))
+    if errors:
+        raise ValueError('\n'.join(errors))
+    return paths
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest='command', required=True)
+    check_parser = subparsers.add_parser('check', help='Verify workflow security invariants')
+    check_parser.add_argument('--workflows-dir', type=Path, default=WORKFLOWS_DIR)
+    args = parser.parse_args()
+    if args.command == 'check':
+        checked = validate_workflows(args.workflows_dir)
+        print(
+            f'Checked {len(checked)} workflow(s): least-privilege permissions, '
+            'pinned action SHAs, and safe shell env boundaries verified.'
+        )
+        return 0
+    return 1
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except ValueError as error:
+        sys.exit(str(error))

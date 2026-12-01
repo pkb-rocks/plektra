@@ -166,6 +166,8 @@ object SettingsManager {
     private const val KEY_STATIC_VARIATION_BAR_PRESET = "static_variation_bar_preset"
     private const val KEY_STATIC_VARIATION_BAR_BASE_LAYER_ENABLED = "static_variation_bar_base_layer_enabled" // Toggle top-row preset
     private const val KEY_STATIC_VARIATION_BAR_MODIFIER_HOLD_RESTORATION = "static_variation_bar_modifier_hold_restoration"
+    private const val KEY_EMAIL_VARIATIONS_ENABLED = "email_variations_enabled"
+    private const val DEFAULT_EMAIL_VARIATIONS_ENABLED = true
     private const val KEY_VARIATIONS_UPDATED = "variations_updated" // Trigger for reloading variations in input method service
     private const val KEY_ADDITIONAL_IME_SUBTYPES = "additional_ime_subtypes" // Comma-separated list of language codes for additional IME subtypes
     private const val KEY_CLIPBOARD_HISTORY_ENABLED = "clipboard_history_enabled" // Whether clipboard history is enabled
@@ -3176,6 +3178,23 @@ object SettingsManager {
     fun setStaticVariationBarLayerStickyEnabled(context: Context, enabled: Boolean) {
         getPreferences(context).edit()
             .putBoolean(KEY_STATIC_VARIATION_BAR_MODIFIER_HOLD_RESTORATION, enabled)
+            .apply()
+    }
+
+    /**
+     * Returns whether email fields show email shortcut chips (domains and @) in the variation bar
+     * instead of the configured static variation preset.
+     */
+    fun isEmailVariationsEnabled(context: Context): Boolean {
+        return getPreferences(context).getBoolean(KEY_EMAIL_VARIATIONS_ENABLED, DEFAULT_EMAIL_VARIATIONS_ENABLED)
+    }
+
+    /**
+     * Sets whether email fields show email shortcut chips in the variation bar.
+     */
+    fun setEmailVariationsEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit()
+            .putBoolean(KEY_EMAIL_VARIATIONS_ENABLED, enabled)
             .apply()
     }
 

@@ -344,6 +344,7 @@ internal object BackupPreferenceContract {
             "static_variation_bar_preset" to PreferenceValueType.STRING,
             "static_variation_bar_base_layer_enabled" to PreferenceValueType.BOOLEAN,
             "static_variation_bar_modifier_hold_restoration" to PreferenceValueType.BOOLEAN,
+            "email_variations_enabled" to PreferenceValueType.BOOLEAN,
             "global_variation_layout_override" to PreferenceValueType.STRING,
             "status_bar_slot_left" to PreferenceValueType.STRING,
             "status_bar_slot_right_1" to PreferenceValueType.STRING,

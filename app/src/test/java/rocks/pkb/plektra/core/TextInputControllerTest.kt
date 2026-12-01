@@ -90,15 +90,59 @@ class TextInputControllerTest {
     }
 
     @Test
+    fun doubleSpaceToPeriod_keepsSpacesAfterUnambiguousOpeningPunctuation() {
+        SettingsManager.setDoubleSpaceToPeriod(context, true)
+        for (opening in listOf('„', '‚', '(', '[', '{', '「', '¿', '¡')) {
+            for (before in listOf("$opening", "Quote $opening", "Word$opening")) {
+                val inputConnection = FakeInputConnection(context, before)
+
+                assertFalse(before, typeTwoSpaces(inputConnection))
+                assertEquals(before + "  ", inputConnection.text)
+            }
+        }
+    }
+
+    @Test
     fun doubleSpaceToPeriod_keepsSpacesAfterOpeningQuotes() {
         SettingsManager.setDoubleSpaceToPeriod(context, true)
-        for (quote in listOf('„', '“', '«', '‹', '»', '›', '「')) {
-            val before = "Quote $quote"
+        for (quote in listOf('"', '\'', '“', '‘', '«', '»', '‹', '›')) {
+            for (before in listOf("$quote", "Quote $quote", "Line\n$quote", "($quote", "Quote „$quote")) {
+                val inputConnection = FakeInputConnection(context, before)
+
+                assertFalse(before, typeTwoSpaces(inputConnection))
+                assertEquals(before + "  ", inputConnection.text)
+            }
+        }
+    }
+
+    @Test
+    fun doubleSpaceToPeriod_addsFullStopAfterClosingQuotes() {
+        SettingsManager.setDoubleSpaceToPeriod(context, true)
+        for (before in listOf(
+            "He said \"yes\"",
+            "Er sagte „Hallo“",
+            "»Hallo«",
+            "the students'",
+            "«Hallo»",
+            "›Hallo‹"
+        )) {
             val inputConnection = FakeInputConnection(context, before)
 
-            assertFalse(before, typeTwoSpaces(inputConnection))
-            assertEquals(before + "  ", inputConnection.text)
+            assertTrue(before, typeTwoSpaces(inputConnection))
+            assertEquals("$before. ", inputConnection.text)
         }
+    }
+
+    @Test
+    fun doubleSpaceToPeriod_keepsSpacesAfterSpacePrecededFrenchClosingGuillemet() {
+        // With an ASCII space before `»`, closing French guillemets are locally indistinguishable
+        // from an opening German `»` after whitespace, so spaces are preserved conservatively.
+        SettingsManager.setDoubleSpaceToPeriod(context, true)
+        val before = "« bonjour »"
+        val inputConnection = FakeInputConnection(context, before)
+
+        assertFalse(before, typeTwoSpaces(inputConnection))
+        assertEquals(before + "  ", inputConnection.text)
     }
 
     @Test

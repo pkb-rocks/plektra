@@ -72,10 +72,12 @@ class TextInputController(
         }
 
         // Only after something typed: not at the start of the field or a line, and not after
-        // other punctuation ("Hello, " never becomes "Hello,. ")
-        val beforeSpaces = textBeforeCursor.trimEnd(' ').lastOrNull()
+        // continuing or opening punctuation ("Hello, " never becomes "Hello,. ")
+        val trimmed = textBeforeCursor.trimEnd(' ')
+        val beforeSpaces = trimmed.lastOrNull()
         if (beforeSpaces == null || beforeSpaces.isWhitespace() ||
-            Punctuation.isOpeningPunctuation(beforeSpaces) || beforeSpaces in NO_FULL_STOP_AFTER
+            isOpeningPunctuationForDoubleSpace(trimmed, trimmed.lastIndex) ||
+            beforeSpaces in NO_FULL_STOP_AFTER
         ) {
             lastSpacePressTime = currentTime
             return false
@@ -329,3 +331,29 @@ class TextInputController(
 
 /** Characters after which a double space adds no full stop: they continue the sentence. */
 private const val NO_FULL_STOP_AFTER = ",;:，、；：-–—/\\"
+
+/** Quotes that open or close depending on language and surrounding text. */
+private const val AMBIGUOUS_QUOTES = "\"'“‘«»‹›"
+
+private fun isUnambiguouslyOpeningPunctuation(ch: Char): Boolean =
+    ch == '¿' || ch == '¡' || Character.getType(ch) == Character.START_PUNCTUATION.toInt()
+
+/**
+ * Unambiguously opening punctuation (START_PUNCTUATION such as `„ ‚ ( [ { 「` plus `¿ ¡`) always
+ * suppresses the full stop; ambiguous quotes (`" ' “ ‘ « » ‹ ›`) do so only when preceded by the
+ * start of text, whitespace, or another opening character.
+ *
+ * French closing guillemets preceded by an ASCII space (e.g. `« bonjour »`) stay indistinguishable
+ * from an opening `»` after whitespace and therefore keep the spaces.
+ */
+private fun isOpeningPunctuationForDoubleSpace(text: CharSequence, index: Int): Boolean {
+    var i = index
+    while (i >= 0) {
+        val ch = text[i]
+        if (isUnambiguouslyOpeningPunctuation(ch)) return true
+        if (ch !in AMBIGUOUS_QUOTES) return false
+        if (i == 0 || text[i - 1].isWhitespace()) return true
+        i--
+    }
+    return false
+}

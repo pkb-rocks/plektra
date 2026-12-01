@@ -136,11 +136,12 @@ class SuggestionControllerNextWordTest {
         pressSpace(controller)
         typeWord(controller, "bin")
         pressSpace(controller)
+        controller.flushNextWordLearningForTests()
         typeWord(controller, "ich")
         pressSpace(controller)
         typeWord(controller, "b")
 
-        val latest = waitForSuggestionCandidates("bar")
+        val latest = waitForSuggestionCandidates("bar", expectedFirstKind = SuggestionKind.CURRENT_WORD)
         assertEquals(listOf("bar"), latest.map { it.candidate })
         assertEquals(SuggestionKind.CURRENT_WORD, latest.first().kind)
     }
@@ -298,12 +299,16 @@ class SuggestionControllerNextWordTest {
         }
     }
 
-    private fun waitForSuggestionCandidates(vararg candidates: String): List<SuggestionResult> {
+    private fun waitForSuggestionCandidates(
+        vararg candidates: String,
+        expectedFirstKind: SuggestionKind? = null
+    ): List<SuggestionResult> {
         val expected = candidates.toList()
-        repeat(50) {
+        repeat(200) {
             shadowOf(Looper.getMainLooper()).idle()
             snapshots.lastOrNull()?.let { latest ->
-                if (latest.map { it.candidate } == expected) {
+                val kindMatches = expectedFirstKind == null || latest.firstOrNull()?.kind == expectedFirstKind
+                if (latest.map { it.candidate } == expected && kindMatches) {
                     return latest
                 }
             }

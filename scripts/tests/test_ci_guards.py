@@ -292,11 +292,43 @@ jobs:
             '      - name: Inline ref\n        run: echo "${{ github.head_ref }}"',
             '      - name: Wrapped\n        run: |\n          echo "${{ format(\'{0}\', inputs.version_name) }}"',
             '      - name: Plain scalar\n        run:\n          echo "${{ github.event.comment.body }}"',
+            '      - run:\n        echo "${{ inputs.version_name }}"',
+            '      - name: Unindented continuation\n        run: echo hello\n          ${{ inputs.version_name }}',
+            '      - name: Multiline double quoted\n        run: "echo hello\n          ${{ inputs.version_name }}"',
+            "      - name: Multiline single quoted\n        run: 'echo hello\n          ${{ inputs.version_name }}'",
         ]
         for snippet in cases:
             text = base.replace('      - run: echo "release ok"', snippet, 1)
             with self.subTest(snippet=snippet), self.assertRaises(ValueError):
                 workflows.validate_workflow_text(text, source='injection.yml')
+
+    def test_multiline_quoted_run_without_expressions_passes(self):
+        base = self.valid_workflow()
+        safe = (
+            '      - name: Multiline safe quoted\n'
+            '        env:\n'
+            '          VERSION_NAME: ${{ inputs.version_name }}\n'
+            '        run: "echo hello\n'
+            '          $VERSION_NAME"'
+        )
+        workflows.validate_workflow_text(
+            base.replace('      - run: echo "release ok"', safe, 1),
+            source='safe-multiline.yml',
+        )
+
+    def test_flow_syntax_and_yaml_aliases_fail_closed(self):
+        base = self.valid_workflow()
+        cases = [
+            ('flow_step', base.replace('      - run: echo "release ok"', '      - { run: "echo ${{ inputs.version_name }}" }', 1)),
+            ('flow_steps_key', base.replace('    steps:\n      - run: echo "release ok"', '    steps: [{ uses: actions/checkout@v4 }]', 1)),
+            ('flow_jobs_key', 'name: Flow\npermissions: { contents: read }\njobs: { build: { runs-on: ubuntu-latest } }\n'),
+            ('perm_alias', base.replace('    permissions:\n      contents: write', '    permissions: *shared_perms', 1)),
+            ('uses_anchor', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', '      - uses: &chk actions/checkout@v4', 1)),
+            ('run_alias', base.replace('      - run: echo "release ok"', '      - run: *shared_cmd', 1)),
+        ]
+        for label, text in cases:
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                workflows.validate_workflow_text(text, source=f'{label}.yml')
 
 
 if __name__ == '__main__':

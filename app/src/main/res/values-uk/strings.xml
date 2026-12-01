@@ -980,4 +980,19 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="keyboard_backlight_outcome_record_failed">Не вдалося оновити збережений час.</string>
     <string name="keyboard_backlight_outcome_write_failed">Пристрій не прийняв зміну.</string>
     <string name="keyboard_backlight_outcome_uncertain">Не вдалося підтвердити зміну, і вона ще може набути чинності. Попередній час збережено. Перезапустіть телефон перед наступною зміною.</string>
+    <string name="reset_all_settings">Скинути всі налаштування</string>
+    <string name="reset_all_settings_description">Повернути всі налаштування до типових значень</string>
+    <string name="reset_backup_first_title">Спершу створити резервну копію?</string>
+    <string name="reset_backup_first_message">Резервна копія у ZIP дає змогу скасувати це скидання: відновіть її через «Додатково → Відновити з файлу». Створити копію зараз?</string>
+    <string name="reset_backup_now">Створити копію</string>
+    <string name="reset_skip_backup">Пропустити копію</string>
+    <string name="reset_confirm_title">Скинути всі налаштування?</string>
+    <string name="reset_confirm_message">Усі налаштування повернуться до типових значень: параметри, власні розкладки клавіатури, теми й фото тем, призначення скорочень із Ctrl, варіанти символів і власний звук набору.\n\nЗбережуться: завантажені словники, ваш користувацький словник і слова, правила автозаміни, фрагменти тексту, нотатки, історія буфера обміну (для конфіденційних елементів знову діє типове обмеження 30 хвилин), тека для спільних файлів, пристрій трекпада Shizuku, історія акумулятора, калібрування й параметри заряджання Clicks, визначений профіль пристрою та посібник із налаштування. Plektra залишиться вашою клавіатурою.\n\nДля підтвердження введіть «%1$s».</string>
+    <string name="reset_confirm_field_label">Введіть %1$s</string>
+    <string name="reset_confirm_button">Скинути</string>
+    <string name="reset_completed">Налаштування скинуто до типових</string>
+    <string name="reset_failed">Не вдалося виконати скидання: %1$s</string>
+    <string name="reset_backup_failed_not_reset">Не вдалося створити резервну копію, тому нічого не скинуто: %1$s</string>
+    <string name="kw_advanced_reset_all">скидання, скинути все, типові, заводські, скидання до заводських, відновити типові, очистити налаштування, reset</string>
+    <string name="kw_main_advanced">додатково, резервна копія, відновлення, скидання, типові, налагодження, експерт</string>
 </resources>

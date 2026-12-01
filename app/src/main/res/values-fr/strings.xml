@@ -979,4 +979,19 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="keyboard_backlight_outcome_record_failed">Le délai enregistré n’a pas pu être mis à jour.</string>
     <string name="keyboard_backlight_outcome_write_failed">L’appareil n’a pas accepté la modification.</string>
     <string name="keyboard_backlight_outcome_uncertain">La modification n’a pas pu être confirmée et peut encore prendre effet. Le délai précédent reste enregistré. Redémarrez le téléphone avant une autre modification.</string>
+    <string name="reset_all_settings">Réinitialiser tous les réglages</string>
+    <string name="reset_all_settings_description">Remettre chaque réglage à sa valeur par défaut</string>
+    <string name="reset_backup_first_title">Sauvegarder d\'abord ?</string>
+    <string name="reset_backup_first_message">Une sauvegarde ZIP permet d\'annuler cette réinitialisation : restaurez-la depuis Avancé → Restaurer depuis un fichier. Sauvegarder maintenant ?</string>
+    <string name="reset_backup_now">Sauvegarder maintenant</string>
+    <string name="reset_skip_backup">Ignorer la sauvegarde</string>
+    <string name="reset_confirm_title">Réinitialiser tous les réglages ?</string>
+    <string name="reset_confirm_message">Chaque réglage revient à sa valeur par défaut : préférences, dispositions de clavier personnalisées, thèmes et photos de thèmes, affectations des raccourcis Ctrl, variantes de caractères et son de frappe personnalisé.\n\nSont conservés : les dictionnaires téléchargés, votre dictionnaire personnel et vos mots, les règles de correction automatique, les extraits, les notes, l\'historique du presse-papiers (les éléments sensibles suivent de nouveau la limite par défaut de 30 minutes), le dossier des fichiers partagés, le périphérique trackpad Shizuku, l\'historique de batterie, l\'étalonnage et les réglages de charge Clicks, le profil d\'appareil détecté et le tutoriel de configuration. Plektra reste votre clavier.\n\nSaisissez « %1$s » pour confirmer.</string>
+    <string name="reset_confirm_field_label">Saisissez %1$s</string>
+    <string name="reset_confirm_button">Réinitialiser</string>
+    <string name="reset_completed">Réglages remis aux valeurs par défaut</string>
+    <string name="reset_failed">Échec de la réinitialisation : %1$s</string>
+    <string name="reset_backup_failed_not_reset">La sauvegarde a échoué, rien n\'a donc été réinitialisé : %1$s</string>
+    <string name="kw_advanced_reset_all">réinitialiser, tout réinitialiser, valeurs par défaut, usine, réglages d\'usine, restaurer les valeurs, effacer les réglages, reset</string>
+    <string name="kw_main_advanced">avancé, sauvegarde, restauration, réinitialisation, valeurs par défaut, débogage, expert</string>
 </resources>

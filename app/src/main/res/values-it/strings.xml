@@ -1035,7 +1035,7 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="kw_status_bar_presentation">Slim, normale, profilo, profili, minimale, compatto</string>
     <string name="kw_main_app_language">lingua, lingua app, locale, traduzione</string>
     <string name="kw_main_customization">personalizza, personalizzazione, aspetto</string>
-    <string name="kw_main_advanced">avanzate, backup, ripristino, debug, esperto</string>
+    <string name="kw_main_advanced">avanzate, backup, ripristino, reimpostazione, predefiniti, debug, esperto</string>
     <string name="kw_main_accessibility">accessibilità, ritardo, bounce keys, tasti sovrapposti, lettore schermo</string>
     <string name="kw_main_about">informazioni, versione, supporto, ko-fi, donazione</string>
     <string name="kw_text_input_auto_space_punctuation">spaziatura, spazio, punteggiatura</string>
@@ -1157,4 +1157,18 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="keyboard_backlight_outcome_record_failed">Impossibile aggiornare il tempo salvato.</string>
     <string name="keyboard_backlight_outcome_write_failed">Il dispositivo non ha accettato la modifica.</string>
     <string name="keyboard_backlight_outcome_uncertain">Impossibile confermare la modifica, che potrebbe ancora avere effetto. Il tempo precedente resta salvato. Riavvia il telefono prima di un’altra modifica.</string>
+    <string name="reset_all_settings">Reimposta tutte le impostazioni</string>
+    <string name="reset_all_settings_description">Riporta ogni impostazione al valore predefinito</string>
+    <string name="reset_backup_first_title">Fare prima un backup?</string>
+    <string name="reset_backup_first_message">Un backup ZIP consente di annullare questa reimpostazione: ripristinalo da Avanzate → Ripristina da file. Fare il backup ora?</string>
+    <string name="reset_backup_now">Backup ora</string>
+    <string name="reset_skip_backup">Salta il backup</string>
+    <string name="reset_confirm_title">Reimpostare tutte le impostazioni?</string>
+    <string name="reset_confirm_message">Ogni impostazione torna al valore predefinito: preferenze, layout di tastiera personalizzati, temi e foto dei temi, le assegnazioni delle scorciatoie Ctrl, le varianti dei caratteri e il suono di digitazione personalizzato.\n\nRestano invariati: i dizionari scaricati, il tuo dizionario utente e le tue parole, le regole di correzione automatica, i frammenti, le note, la cronologia degli appunti (gli elementi sensibili seguono di nuovo il limite predefinito di 30 minuti), la cartella dei file condivisi, il dispositivo trackpad di Shizuku, la cronologia della batteria, la calibrazione e le impostazioni di ricarica di Clicks, il profilo del dispositivo rilevato e il tutorial di configurazione. Plektra resta la tua tastiera.\n\nDigita «%1$s» per confermare.</string>
+    <string name="reset_confirm_field_label">Digita %1$s</string>
+    <string name="reset_confirm_button">Reimposta</string>
+    <string name="reset_completed">Impostazioni riportate ai valori predefiniti</string>
+    <string name="reset_failed">Reimpostazione non riuscita: %1$s</string>
+    <string name="reset_backup_failed_not_reset">Backup non riuscito, quindi non è stato reimpostato nulla: %1$s</string>
+    <string name="kw_advanced_reset_all">reimposta, reimposta tutto, predefiniti, fabbrica, dati di fabbrica, ripristina predefiniti, cancella impostazioni, reset</string>
 </resources>

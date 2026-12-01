@@ -980,4 +980,19 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="keyboard_backlight_outcome_record_failed">Nie udało się zaktualizować zapisanego czasu.</string>
     <string name="keyboard_backlight_outcome_write_failed">Urządzenie nie przyjęło zmiany.</string>
     <string name="keyboard_backlight_outcome_uncertain">Nie udało się potwierdzić zmiany i może ona jeszcze zadziałać. Poprzedni czas pozostaje zapisany. Uruchom telefon ponownie przed kolejną zmianą.</string>
+    <string name="reset_all_settings">Zresetuj wszystkie ustawienia</string>
+    <string name="reset_all_settings_description">Przywróć każde ustawienie do wartości domyślnej</string>
+    <string name="reset_backup_first_title">Najpierw utworzyć kopię zapasową?</string>
+    <string name="reset_backup_first_message">Kopia zapasowa ZIP pozwala cofnąć ten reset: przywróć ją w menu Zaawansowane → Przywróć z pliku. Utworzyć kopię teraz?</string>
+    <string name="reset_backup_now">Utwórz kopię teraz</string>
+    <string name="reset_skip_backup">Pomiń kopię</string>
+    <string name="reset_confirm_title">Zresetować wszystkie ustawienia?</string>
+    <string name="reset_confirm_message">Każde ustawienie wróci do wartości domyślnej: preferencje, własne układy klawiatury, motywy i zdjęcia motywów, przypisania skrótów z Ctrl, warianty znaków i własny dźwięk pisania.\n\nBez zmian pozostaną: pobrane słowniki, Twój słownik użytkownika i słowa, reguły autokorekty, fragmenty tekstu, notatki, historia schowka (dla wrażliwych elementów znów obowiązuje domyślny limit 30 minut), folder udostępnianych plików, urządzenie gładzika Shizuku, historia baterii, kalibracja i ustawienia ładowania Clicks, wykryty profil urządzenia oraz samouczek konfiguracji. Plektra pozostanie Twoją klawiaturą.\n\nAby potwierdzić, wpisz „%1$s”.</string>
+    <string name="reset_confirm_field_label">Wpisz %1$s</string>
+    <string name="reset_confirm_button">Zresetuj</string>
+    <string name="reset_completed">Przywrócono domyślne ustawienia</string>
+    <string name="reset_failed">Reset nie powiódł się: %1$s</string>
+    <string name="reset_backup_failed_not_reset">Tworzenie kopii zapasowej nie powiodło się, więc niczego nie zresetowano: %1$s</string>
+    <string name="kw_advanced_reset_all">reset, resetuj wszystko, domyślne, fabryczne, przywracanie ustawień fabrycznych, przywróć domyślne, wyczyść ustawienia</string>
+    <string name="kw_main_advanced">zaawansowane, kopia zapasowa, przywracanie, reset, domyślne, debugowanie, ekspert</string>
 </resources>

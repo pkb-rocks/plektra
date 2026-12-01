@@ -4,6 +4,8 @@
 
 The Titan 2 Elite is a primary Plektra test device. Its rounded lower display corners require calibrated insets for the status bar, variation row, Slim mode, and software keyboard.
 
+When the modifier indicators follow the display contour, the LED rails in the lower corners belong to the touch area of the outermost key beside them: tapping or long-pressing a rail acts on that key, and touch exploration finds that key there. A rail without an adjacent key, such as in the LED-only strip, toggles Slim mode on long press; the LED strip also offers this as its accessibility long-press action.
+
 Release checks cover the physical modifier and SYM keys, rounded-corner clipping, status indicators, touch targets, software keyboard geometry, and theme backgrounds. Trackpad behaviour remains under active refinement and is not a recommended-settings focus.
 
 The *Keyboard backlight* device-control command opens the system keyboard backlight settings and can be assigned to a Nav Mode key or an assigned key. It is offered only where that system screen exists.

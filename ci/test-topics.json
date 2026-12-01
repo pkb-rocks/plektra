@@ -130,6 +130,7 @@
       "rocks.pkb.plektra.inputmethod.KeyboardBarConfigurationTest",
       "rocks.pkb.plektra.inputmethod.LauncherEditorPolicyTest",
       "rocks.pkb.plektra.inputmethod.NestedStatusBarGeometryTest",
+      "rocks.pkb.plektra.inputmethod.OuterKeyLedTouchTest",
       "rocks.pkb.plektra.inputmethod.PreparedGeometryPerformanceTest",
       "rocks.pkb.plektra.inputmethod.QuickLauncherActivityTest",
       "rocks.pkb.plektra.inputmethod.QuickLauncherCtrlASelectAllTest",

@@ -167,6 +167,13 @@ class CandidatesBarController(
             inputStatusBar.onEmojiPickerCommittingText = value
             candidatesStatusBar.onEmojiPickerCommittingText = value
         }
+
+    var shouldRecordEmojiPickerRecents: (() -> Boolean)? = null
+        set(value) {
+            field = value
+            inputStatusBar.shouldRecordEmojiPickerRecents = value
+            candidatesStatusBar.shouldRecordEmojiPickerRecents = value
+        }
     
     var onSymbolsPageRequested: (() -> Unit)? = null
         set(value) {

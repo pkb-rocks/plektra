@@ -174,11 +174,66 @@ def _logical_parent(stack: list[tuple[int, str]]) -> tuple[str | None, int]:
     return (stack[-1][1] if stack else None), len(stack)
 
 
+def _unclosed_quote(value: str) -> str | None:
+    """Return opening quote char if value begins a multiline single/double quoted scalar."""
+    s = value.strip()
+    if not s or s[0] not in ('"', "'"):
+        return None
+    quote = s[0]
+    i = 1
+    escaped = False
+    while i < len(s):
+        ch = s[i]
+        if quote == "'":
+            if ch == "'":
+                if i + 1 < len(s) and s[i + 1] == "'":
+                    i += 2
+                    continue
+                return None
+        else:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == '"':
+                return None
+        i += 1
+    return quote
+
+
+def _closes_quote(line: str, quote: str) -> bool:
+    """Return True if line closes an active multiline single/double quoted scalar."""
+    i = 0
+    escaped = False
+    while i < len(line):
+        ch = line[i]
+        if quote == "'":
+            if ch == "'":
+                if i + 1 < len(line) and line[i + 1] == "'":
+                    i += 2
+                    continue
+                return True
+        else:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == '"':
+                return True
+        i += 1
+    return False
+
+
+def _has_anchor_or_alias(value: str) -> bool:
+    return value.lstrip().startswith(('&', '*'))
+
+
 def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
     """Validate a single GitHub Actions workflow YAML document."""
     errors: list[str] = []
     stack: list[tuple[int, str]] = []
     block_mode: dict | None = None
+    quoted_run_char: str | None = None
     plain_run_indent: int | None = None
     perm_mode: dict | None = None
     top_perm_seen = False
@@ -199,6 +254,16 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
     for lineno, raw_line in enumerate(text.splitlines(), 1):
         stripped_any = raw_line.lstrip(' ')
         raw_indent = len(raw_line) - len(stripped_any)
+
+        if quoted_run_char is not None:
+            if EXPR_OPEN_RE.search(raw_line):
+                errors.append(
+                    f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
+                    'is disallowed; pass inputs or contexts via env:'
+                )
+            if _closes_quote(raw_line, quoted_run_char):
+                quoted_run_char = None
+            continue
 
         if block_mode is not None:
             if stripped_any == '':
@@ -227,9 +292,11 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
             if stripped_any == '':
                 continue
             clean_plain = strip_yaml_comment(raw_line)
-            if clean_plain.strip() == '':
+            plain_trimmed = clean_plain.strip()
+            if plain_trimmed == '':
                 continue
-            if raw_indent > plain_run_indent:
+            is_plain_list = plain_trimmed == '-' or plain_trimmed.startswith('- ')
+            if raw_indent > plain_run_indent and not is_plain_list and parse_yaml_kv(plain_trimmed) is None:
                 if EXPR_OPEN_RE.search(raw_line):
                     errors.append(
                         f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
@@ -276,13 +343,43 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
             body = trimmed
 
         parent, depth = _logical_parent(stack)
+        if parent == 'steps' and is_list_item and body.lstrip().startswith(('{', '[')):
+            errors.append(
+                f'{source}:{lineno}: inline flow syntax inside steps: '
+                'is unsupported and rejected fail-closed'
+            )
+            continue
+
         kv = parse_yaml_kv(body)
         if not kv:
             continue
         key, val = kv
         stack.append((key_indent, key))
 
+        in_top = depth == 0 and not is_list_item
+        in_job = depth == 2 and stack[0][1] == 'jobs' and not is_list_item
+
         if val:
+            if (
+                (key == 'permissions' and (in_top or in_job))
+                or (key == 'uses' and (parent == 'steps' or in_job))
+                or (key == 'run' and parent == 'steps')
+                or (key == 'jobs' and in_top)
+                or (key == 'steps' and in_job)
+            ) and _has_anchor_or_alias(val):
+                errors.append(
+                    f'{source}:{lineno}: YAML anchors/aliases on {key!r} '
+                    'are unsupported and rejected fail-closed'
+                )
+                continue
+
+            if ((key == 'jobs' and in_top) or (key == 'steps' and in_job)) and val.lstrip().startswith(('[', '{')):
+                errors.append(
+                    f'{source}:{lineno}: inline flow syntax on {key!r} '
+                    'is unsupported and rejected fail-closed'
+                )
+                continue
+
             scalar_match = BLOCK_SCALAR_RE.match(val)
             if scalar_match:
                 digit = scalar_match.group(3) or scalar_match.group(4) or ''
@@ -295,9 +392,6 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
                     'content_indent': None,
                 }
                 continue
-
-        in_top = depth == 0 and not is_list_item
-        in_job = depth == 2 and stack[0][1] == 'jobs' and not is_list_item
 
         if key == 'permissions' and (in_top or in_job):
             scope = 'top' if in_top else 'job'
@@ -321,10 +415,17 @@ def validate_workflow_text(text: str, *, source: str = '<workflow>') -> None:
                         f'{source}:{lineno}: template expression ${{{{ ... }}}} inside run: '
                         'is disallowed; pass inputs or contexts via env:'
                     )
+                unclosed = _unclosed_quote(val)
+                if unclosed is not None:
+                    quoted_run_char = unclosed
+                elif not val.lstrip().startswith(('"', "'")):
+                    plain_run_indent = raw_indent
             else:
-                plain_run_indent = key_indent
+                plain_run_indent = raw_indent
 
     flush_perm()
+    if quoted_run_char is not None:
+        errors.append(f'{source}: unterminated quoted run: scalar')
     if not top_perm_seen:
         errors.append(f'{source}: missing top-level read-only permissions: declaration')
     if errors:

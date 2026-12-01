@@ -213,6 +213,7 @@
       "rocks.pkb.plektra.core.suggestions.SuggestionEngineTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionPersonalizationAndAddWordTest",
       "rocks.pkb.plektra.core.suggestions.SymSpellTest",
+      "rocks.pkb.plektra.core.suggestions.TextReplacementLanguageScopeTest",
       "rocks.pkb.plektra.core.suggestions.UserNGramStoreTest",
       "rocks.pkb.plektra.core.suggestions.UserOnlyDictionaryTest",
       "rocks.pkb.plektra.core.suggestions.WordNormalizationTest",
@@ -266,7 +267,8 @@
       "rocks.pkb.plektra.inputmethod.PhysicalKeyboardInputMethodServiceDeviceBehaviorTest",
       "rocks.pkb.plektra.inputmethod.SoftwareKeypadPolicyTest",
       "rocks.pkb.plektra.inputmethod.SoftwareKeypadServiceIntegrationTest",
-      "rocks.pkb.plektra.inputmethod.SymEditShortcutsServiceTest"
+      "rocks.pkb.plektra.inputmethod.SymEditShortcutsServiceTest",
+      "rocks.pkb.plektra.inputmethod.TextReplacementActiveLanguageServiceTest"
     ]
   },
   "instrumented": {

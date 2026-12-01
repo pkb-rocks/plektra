@@ -15,8 +15,10 @@ import java.text.Normalizer
  */
 object AutoCorrector {
     private const val TAG = "AutoCorrector"
+    private val STANDARD_LANGUAGE_LOCALES = setOf("it", "en", "es", "fr", "de", "pl")
 
     private val corrections = mutableMapOf<String, Map<String, String>>()
+    private val bundledCorrections = mutableMapOf<String, Map<String, String>>()
 
     /**
      * Information about the last applied correction.
@@ -57,20 +59,23 @@ object AutoCorrector {
     private fun findExactSymbolTrigger(
         text: String,
         endIndex: Int,
-        languagesToSearch: Set<String>
+        languagesToSearch: Set<String>,
+        mapProvider: (String) -> Map<String, String>? = { lang -> corrections[lang] },
+        entryFilter: (String, String, String) -> Boolean = { _, _, _ -> true }
     ): Pair<String, String>? {
         if (endIndex <= 0) return null
         val textUpToCursor = text.substring(0, endIndex)
         var bestMatch: Pair<String, String>? = null
 
         for (lang in languagesToSearch) {
-            val langCorrections = corrections[lang] ?: continue
+            val langCorrections = mapProvider(lang) ?: continue
             for ((trigger, replacement) in langCorrections) {
                 if (trigger.isBlank() || !hasSymbolChar(trigger)) continue
                 if (!textUpToCursor.endsWith(trigger, ignoreCase = true)) continue
 
                 val start = textUpToCursor.length - trigger.length
                 if (!isBoundaryBeforeIndex(textUpToCursor, start)) continue
+                if (!entryFilter(lang, trigger.lowercase(), replacement)) continue
 
                 val currentBestLength = bestMatch?.first?.length ?: -1
                 if (trigger.length > currentBestLength) {
@@ -91,6 +96,7 @@ object AutoCorrector {
     fun loadCorrections(assets: AssetManager, context: Context? = null) {
         try {
             corrections.clear()
+            bundledCorrections.clear()
             customLanguages.clear()
 
             // List of supported languages by default
@@ -102,6 +108,10 @@ object AutoCorrector {
                     val fileName = "common/autocorrect/auto_corrections_$locale.json"
                     val jsonString = assets.open(fileName).bufferedReader().use { it.readText() }
                     loadCorrectionsFromJson(locale, jsonString)
+                    bundledCorrections[locale] = corrections[locale]
+                        ?.entries
+                        ?.associate { (key, value) -> key.lowercase() to value }
+                        .orEmpty()
 
                     if (context != null) {
                         val customCorrections = rocks.pkb.plektra.SettingsManager.getCustomAutoCorrections(context, locale)
@@ -312,12 +322,13 @@ object AutoCorrector {
      * @return The corrected word with preserved capitalization, or null if no correction.
      */
     fun getCorrection(word: String, locale: String? = null, context: Context? = null): String? {
-        val targetLocale = locale
-            ?: context?.let { getCurrentImeLanguageCode(it) }
+        val targetLocale = (locale
+            ?: context?.let { getCurrentImeLanguageCode(it) })
+            ?.lowercase()
             ?: return null
 
-        // Verify if language is enabled
-        if (context != null) {
+        // Verify if language is enabled when explicitly configured
+        if (context != null && rocks.pkb.plektra.SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) {
             val enabledLanguages = rocks.pkb.plektra.SettingsManager.getAutoCorrectEnabledLanguages(context)
             if (enabledLanguages.isNotEmpty() && !enabledLanguages.contains(targetLocale)) {
                 return null
@@ -338,10 +349,17 @@ object AutoCorrector {
         return null
     }
 
-    private fun getCustomCorrection(word: String, locale: String, context: Context?): String? {
+    private fun isBundledLanguageDefault(locale: String, keyLower: String, replacement: String): Boolean {
+        if (locale !in STANDARD_LANGUAGE_LOCALES) return false
+        return bundledCorrections[locale]?.get(keyLower) == replacement
+    }
+
+    private fun getUserDefinedCustomCorrection(word: String, locale: String, context: Context?): String? {
         if (context == null) return null
         val customCorrections = rocks.pkb.plektra.SettingsManager.getCustomAutoCorrections(context, locale)
-        val correction = customCorrections[word.lowercase()] ?: return null
+        val wordLower = word.lowercase()
+        val correction = customCorrections[wordLower] ?: return null
+        if (isBundledLanguageDefault(locale, wordLower, correction)) return null
         return applyCapitalization(word, correction)
     }
 
@@ -354,14 +372,29 @@ object AutoCorrector {
         return normalize(original) == normalize(replacement)
     }
 
-    private fun shouldApplyExactReplacement(
+    private fun shouldApplyBundledReplacement(
         original: String,
         replacement: String,
+        language: String,
+        activeLanguages: Set<String>,
         isKnownWord: ((String) -> Boolean)?,
-        explicitSubstitutionLanguagesEnabled: Boolean
+        isKnownWordInOtherActiveLanguage: ((String, String) -> Boolean)?,
+        context: Context?
     ): Boolean {
-        val known = isKnownWord?.invoke(original) == true
-        return !known || isOrthographicReplacement(original, replacement) || explicitSubstitutionLanguagesEnabled
+        if (language !in STANDARD_LANGUAGE_LOCALES) {
+            return true
+        }
+        if (isKnownWordInOtherActiveLanguage != null) {
+            return !isKnownWordInOtherActiveLanguage(original, language)
+        }
+        if (activeLanguages.size > 1 && isKnownWord?.invoke(original) == true) {
+            return false
+        }
+        if (context == null) {
+            val known = isKnownWord?.invoke(original) == true
+            return !known || isOrthographicReplacement(original, replacement)
+        }
+        return true
     }
 
     /**
@@ -376,7 +409,9 @@ object AutoCorrector {
         textBeforeCursor: CharSequence?,
         locale: String? = null,
         context: Context? = null,
-        isKnownWord: ((String) -> Boolean)? = null
+        isKnownWord: ((String) -> Boolean)? = null,
+        activeLanguages: Set<String>? = null,
+        isKnownWordInOtherActiveLanguage: ((String, String) -> Boolean)? = null
     ): Pair<String, String>? {
         if (textBeforeCursor == null || textBeforeCursor.isEmpty()) {
             return null
@@ -392,41 +427,68 @@ object AutoCorrector {
             return rocks.pkb.plektra.core.Punctuation.isWordBoundary(ch, prev, next)
         }
 
-        // Get enabled languages if we have context
-        val enabledLanguages = if (context != null) {
-            rocks.pkb.plektra.SettingsManager.getAutoCorrectEnabledLanguages(context)
+        val hasExplicitEnabledLanguages = context != null &&
+            rocks.pkb.plektra.SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)
+        val enabledLanguages = if (hasExplicitEnabledLanguages) {
+            rocks.pkb.plektra.SettingsManager.getAutoCorrectEnabledLanguages(context!!)
+                .map { it.lowercase() }
+                .toSet()
         } else {
-            emptySet<String>()
+            emptySet()
         }
 
-        // Determine current IME language when no explicit substitution languages are configured.
-        val imeLanguage = locale ?: if (context != null) getCurrentImeLanguageCode(context) else null
+        val imeLanguage = (locale ?: if (context != null) getCurrentImeLanguageCode(context) else null)
+            ?.lowercase()
+            ?.takeIf { it.isNotBlank() }
 
-        // Build candidate languages. When the user explicitly enables multiple
-        // substitution languages, search those languages instead of only the
-        // active IME language.
-        val candidates = if (enabledLanguages.isNotEmpty()) {
+        val resolvedActiveLanguages: Set<String> = buildSet {
+            activeLanguages?.forEach { lang ->
+                val normalized = lang.lowercase().trim()
+                if (normalized.isNotBlank()) add(normalized)
+            }
+            if (imeLanguage != null) add(imeLanguage)
+        }
+
+        // Bundled language-bound defaults (it/en/es/fr/de/pl) only apply for active languages
+        // (and only when enabled if the user explicitly configured enabled languages).
+        // x-plektra ("Ricette Plektra") is language-independent.
+        val bundledLanguagesToSearch: Set<String> = buildSet {
+            if (resolvedActiveLanguages.isNotEmpty()) {
+                for (lang in resolvedActiveLanguages) {
+                    if (!corrections.containsKey(lang)) continue
+                    if (!hasExplicitEnabledLanguages || lang in enabledLanguages) {
+                        add(lang)
+                    }
+                }
+            } else if (hasExplicitEnabledLanguages) {
+                for (lang in enabledLanguages) {
+                    if (corrections.containsKey(lang)) add(lang)
+                }
+            } else if (context != null) {
+                for (lang in rocks.pkb.plektra.SettingsManager.getAutoCorrectEnabledLanguages(context)) {
+                    val normalized = lang.lowercase()
+                    if (corrections.containsKey(normalized)) add(normalized)
+                }
+            }
+
+            if (corrections.containsKey("x-plektra") && (!hasExplicitEnabledLanguages || "x-plektra" in enabledLanguages)) {
+                add("x-plektra")
+            }
+        }
+
+        // User-defined custom replacements stay effective across enabled languages (or all
+        // loaded languages when no explicit restriction is saved).
+        val customLanguagesToSearch: Set<String> = if (context == null) {
+            emptySet()
+        } else if (hasExplicitEnabledLanguages) {
             enabledLanguages.filter { corrections.containsKey(it) }.toSet()
         } else {
-            if (imeLanguage == null) {
-                return null
-            }
-            buildSet {
-                if (corrections.containsKey(imeLanguage)) add(imeLanguage)
-                if (corrections.containsKey("x-plektra")) add("x-plektra")
-            }
+            corrections.keys.toSet()
         }
 
-        // Apply toggle filter (if not empty). x-plektra remains only if enabled.
-        val languagesToSearch = candidates.filter { lang ->
-            enabledLanguages.isEmpty() || enabledLanguages.contains(lang)
-        }.toSet()
-
-        // If no languages available after filtering, exit
-        if (languagesToSearch.isEmpty()) {
+        if (bundledLanguagesToSearch.isEmpty() && customLanguagesToSearch.isEmpty()) {
             return null
         }
-        val explicitSubstitutionLanguagesEnabled = context != null && enabledLanguages.isNotEmpty()
 
         // Highest priority: exact trigger matches that include symbols.
         // Use a cursor endpoint trimmed only for trailing whitespace so pure-symbol
@@ -435,7 +497,34 @@ object AutoCorrector {
         while (exactSymbolEndIndex > 0 && text[exactSymbolEndIndex - 1].isWhitespace()) {
             exactSymbolEndIndex--
         }
-        val exactSymbolMatch = findExactSymbolTrigger(text, exactSymbolEndIndex, languagesToSearch)
+        val customSymbolMatch = if (context != null && customLanguagesToSearch.isNotEmpty()) {
+            findExactSymbolTrigger(
+                text = text,
+                endIndex = exactSymbolEndIndex,
+                languagesToSearch = customLanguagesToSearch,
+                mapProvider = { lang -> rocks.pkb.plektra.SettingsManager.getCustomAutoCorrections(context, lang) },
+                entryFilter = { lang, keyLower, replacement -> !isBundledLanguageDefault(lang, keyLower, replacement) }
+            )
+        } else {
+            null
+        }
+        val exactSymbolMatch = customSymbolMatch ?: findExactSymbolTrigger(
+            text = text,
+            endIndex = exactSymbolEndIndex,
+            languagesToSearch = bundledLanguagesToSearch,
+            entryFilter = { lang, keyLower, replacement ->
+                keyLower.any { it.isWhitespace() } ||
+                    shouldApplyBundledReplacement(
+                        original = keyLower,
+                        replacement = replacement,
+                        language = lang,
+                        activeLanguages = resolvedActiveLanguages,
+                        isKnownWord = isKnownWord,
+                        isKnownWordInOtherActiveLanguage = isKnownWordInOtherActiveLanguage,
+                        context = context
+                    )
+            }
+        )
         if (exactSymbolMatch != null) {
             val (trigger, replacement) = exactSymbolMatch
             val triggerLower = trigger.lowercase()
@@ -506,49 +595,42 @@ object AutoCorrector {
                         Log.d(TAG, "Sequence '$sequence' has been rejected, don't correct")
                         continue // Try with fewer words
                     }
-		                    for (lang in languagesToSearch) {
-		                        val customCorrection = getCustomCorrection(sequence, lang, context)
-		                        if (customCorrection != null) {
-		                            if (
-		                                maxWords > 1 ||
-		                                shouldApplyExactReplacement(
-		                                    sequence,
-		                                    customCorrection,
-		                                    isKnownWord,
-		                                    explicitSubstitutionLanguagesEnabled
-		                                )
-		                            ) {
-		                                Log.d(TAG, "Found custom correction for sequence: '$sequence' → '$customCorrection' (language: $lang)")
-		                                return Pair(sequence, customCorrection)
-		                            }
-		                        }
-		                    }
+                    for (lang in customLanguagesToSearch) {
+                        val customCorrection = getUserDefinedCustomCorrection(sequence, lang, context)
+                        if (customCorrection != null) {
+                            Log.d(TAG, "Found custom correction for sequence: '$sequence' → '$customCorrection' (language: $lang)")
+                            return Pair(sequence, customCorrection)
+                        }
+                    }
 
-	                    // Check if there's a correction for this sequence in one of the enabled languages
-		                    for (lang in languagesToSearch) {
-		                        val correction = getCorrection(sequence, lang, context)
-		                        if (correction != null) {
-		                            if (
-		                                maxWords > 1 ||
-		                                shouldApplyExactReplacement(
-		                                    sequence,
-		                                    correction,
-		                                    isKnownWord,
-		                                    explicitSubstitutionLanguagesEnabled
-		                                )
-		                            ) {
-		                                Log.d(TAG, "Found correction for multi-word sequence: '$sequence' → '$correction' (language: $lang)")
-		                                return Pair(sequence, correction)
-		                            }
-		                        }
-		                    }
-	                    if (maxWords == 1 && isKnownWord?.invoke(sequence) == true) {
-	                        Log.d(TAG, "Word '$sequence' is known in an active dictionary, don't auto-substitute")
-	                        continue
-	                    }
-	                }
-	            }
-	        }
+                    // Check if there's a bundled correction for this sequence in one of the active languages
+                    for (lang in bundledLanguagesToSearch) {
+                        val correction = getCorrection(sequence, lang, context)
+                        if (correction != null) {
+                            if (
+                                maxWords > 1 ||
+                                shouldApplyBundledReplacement(
+                                    original = sequence,
+                                    replacement = correction,
+                                    language = lang,
+                                    activeLanguages = resolvedActiveLanguages,
+                                    isKnownWord = isKnownWord,
+                                    isKnownWordInOtherActiveLanguage = isKnownWordInOtherActiveLanguage,
+                                    context = context
+                                )
+                            ) {
+                                Log.d(TAG, "Found correction for multi-word sequence: '$sequence' → '$correction' (language: $lang)")
+                                return Pair(sequence, correction)
+                            }
+                        }
+                    }
+                    if (maxWords == 1 && isKnownWord?.invoke(sequence) == true) {
+                        Log.d(TAG, "Word '$sequence' is known in an active dictionary, don't auto-substitute")
+                        continue
+                    }
+                }
+            }
+        }
 
         // If we didn't find patterns with spaces, search for a single word
         var startIndex = endIndex
@@ -572,34 +654,42 @@ object AutoCorrector {
             return null
         }
 
-	        for (lang in languagesToSearch) {
-	            val customCorrection = getCustomCorrection(word, lang, context)
-	            if (customCorrection != null) {
-	                if (shouldApplyExactReplacement(word, customCorrection, isKnownWord, explicitSubstitutionLanguagesEnabled)) {
-	                    Log.d(TAG, "Found custom correction for word: '$word' → '$customCorrection' (language: $lang)")
-	                    return Pair(word, customCorrection)
-	                }
-	            }
-	        }
+        for (lang in customLanguagesToSearch) {
+            val customCorrection = getUserDefinedCustomCorrection(word, lang, context)
+            if (customCorrection != null) {
+                Log.d(TAG, "Found custom correction for word: '$word' → '$customCorrection' (language: $lang)")
+                return Pair(word, customCorrection)
+            }
+        }
 
-	        // Check if there's a correction for the single word in one of the enabled languages
-	        for (lang in languagesToSearch) {
-	            val correction = getCorrection(word, lang, context)
-	            if (correction != null) {
-	                if (shouldApplyExactReplacement(word, correction, isKnownWord, explicitSubstitutionLanguagesEnabled)) {
-	                    Log.d(TAG, "Found correction for word: '$word' → '$correction' (language: $lang)")
-	                    return Pair(word, correction)
-	                }
-	            }
-	        }
+        // Check if there's a bundled correction for the single word in one of the active languages
+        for (lang in bundledLanguagesToSearch) {
+            val correction = getCorrection(word, lang, context)
+            if (correction != null) {
+                if (
+                    shouldApplyBundledReplacement(
+                        original = word,
+                        replacement = correction,
+                        language = lang,
+                        activeLanguages = resolvedActiveLanguages,
+                        isKnownWord = isKnownWord,
+                        isKnownWordInOtherActiveLanguage = isKnownWordInOtherActiveLanguage,
+                        context = context
+                    )
+                ) {
+                    Log.d(TAG, "Found correction for word: '$word' → '$correction' (language: $lang)")
+                    return Pair(word, correction)
+                }
+            }
+        }
 
-	        if (isKnownWord?.invoke(word) == true) {
-	            Log.d(TAG, "Word '$word' is known in an active dictionary, don't auto-substitute")
-	            return null
-	        }
+        if (isKnownWord?.invoke(word) == true) {
+            Log.d(TAG, "Word '$word' is known in an active dictionary, don't auto-substitute")
+            return null
+        }
 
-	        return null
-	    }
+        return null
+    }
 
     /**
      * Records an applied correction.

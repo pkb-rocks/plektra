@@ -105,11 +105,29 @@ class SuggestionController(
             },
             exactReplacementProvider = { word, boundaryChar ->
                 val boundary = boundaryChar ?: ' '
+                val suggestionsActive = isEnabled()
+                val extraEngines = if (suggestionsActive) activeExtraSuggestionEngines() else emptyList()
+                val activeLanguages = activeLanguageCodesForReplacements(extraEngines)
                 AutoCorrector.processText(
                     textBeforeCursor = word + boundary,
                     locale = currentLocale.language,
                     context = appContext,
-                    isKnownWord = { candidate -> isKnownWordInActiveDictionaries(candidate) }
+                    isKnownWord = { candidate ->
+                        isKnownWordInActiveDictionaries(
+                            word = candidate,
+                            suggestionsActive = suggestionsActive,
+                            extraEngines = extraEngines
+                        )
+                    },
+                    activeLanguages = activeLanguages,
+                    isKnownWordInOtherActiveLanguage = { candidate, ruleLanguage ->
+                        isExactWordInOtherActiveDictionary(
+                            word = candidate,
+                            excludedLanguage = ruleLanguage,
+                            suggestionsActive = suggestionsActive,
+                            extraEngines = extraEngines
+                        )
+                    }
                 )?.takeIf { (original, replacement) ->
                     original == word && replacement != word
                 }?.second
@@ -623,7 +641,21 @@ class SuggestionController(
     }
 
     fun isKnownWordInActiveDictionaries(word: String): Boolean {
-        if (!isEnabled()) return false
+        val suggestionsActive = isEnabled()
+        if (!suggestionsActive) return false
+        return isKnownWordInActiveDictionaries(
+            word = word,
+            suggestionsActive = true,
+            extraEngines = activeExtraSuggestionEngines()
+        )
+    }
+
+    private fun isKnownWordInActiveDictionaries(
+        word: String,
+        suggestionsActive: Boolean,
+        extraEngines: List<SuggestionLanguageEngine>
+    ): Boolean {
+        if (!suggestionsActive) return false
         val candidate = word.trim()
         if (candidate.isEmpty()) return false
 
@@ -632,7 +664,7 @@ class SuggestionController(
             return true
         }
 
-        return activeExtraSuggestionEngines().any { extra ->
+        return extraEngines.any { extra ->
             if (!extra.repository.isReady) {
                 scheduleRepositoryLoad(extra.repository, refreshAfterLoad = false)
                 // Defer legacy auto-substitution while an explicitly active
@@ -641,6 +673,56 @@ class SuggestionController(
                 true
             } else {
                 extra.repository.isKnownWord(candidate)
+            }
+        }
+    }
+
+    private fun activeLanguageCodesForReplacements(
+        extraEngines: List<SuggestionLanguageEngine>
+    ): Set<String> {
+        val primary = currentLocale.language.lowercase(Locale.ROOT).takeIf { it.isNotBlank() }
+        return buildSet {
+            if (primary != null) add(primary)
+            extraEngines.forEach { extra ->
+                val lang = extra.locale.language.lowercase(Locale.ROOT)
+                if (lang.isNotBlank()) add(lang)
+            }
+        }
+    }
+
+    private fun isExactWordInOtherActiveDictionary(
+        word: String,
+        excludedLanguage: String,
+        suggestionsActive: Boolean,
+        extraEngines: List<SuggestionLanguageEngine>
+    ): Boolean {
+        val candidate = word.trim()
+        if (candidate.isEmpty()) return false
+        val excluded = excludedLanguage.lowercase(Locale.ROOT)
+        val primaryLang = currentLocale.language.lowercase(Locale.ROOT)
+        val personalized = settingsProvider().personalizationEnabled
+
+        if (primaryLang.isNotBlank() && primaryLang != excluded) {
+            if (!suggestionsActive) return true
+            ensureDictionaryLoaded()
+            if (!dictionaryRepository.isReady ||
+                dictionaryRepository.getExactWordFrequency(candidate, personalized) > 0
+            ) {
+                return true
+            }
+        }
+
+        if (!suggestionsActive) return false
+
+        return extraEngines.any { extra ->
+            val extraLang = extra.locale.language.lowercase(Locale.ROOT)
+            if (extraLang.isBlank() || extraLang == excluded) {
+                false
+            } else if (!extra.repository.isReady) {
+                scheduleRepositoryLoad(extra.repository, refreshAfterLoad = false)
+                true
+            } else {
+                extra.repository.getExactWordFrequency(candidate, personalized) > 0
             }
         }
     }

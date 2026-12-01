@@ -1642,6 +1642,46 @@ internal fun applyDevsChoiceSettings(context: Context) {
     SettingsManager.setKeyboardLayoutAutoByLocale(context, false)
     SettingsManager.setKeyboardLayout(context, "qwertz")
     SettingsManager.setKeyboardLayoutList(context, listOf("qwertz"))
+    val existingEnabled = if (SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) {
+        SettingsManager.getAutoCorrectEnabledLanguages(context)
+            .map { it.trim().lowercase(java.util.Locale.ROOT) }
+            .filter { it.isNotBlank() }
+            .toSet()
+    } else {
+        null
+    }
+    val customRuleLanguages = SettingsManager.getPreferences(context).all
+        .asSequence()
+        .filter { (key, value) -> key.startsWith("auto_correct_custom_") && value is String }
+        .map { (key, _) -> key.removePrefix("auto_correct_custom_").trim().lowercase(java.util.Locale.ROOT) }
+        .filter { lang ->
+            lang.isNotBlank() &&
+                lang != "en" &&
+                SettingsManager.getCustomAutoCorrections(context, lang).isNotEmpty()
+        }
+        .filter { lang -> existingEnabled == null || lang in existingEnabled }
+        .toSet()
+    val devsChoiceReplacementLanguages = buildSet {
+        add("de")
+        add("x-plektra")
+        if (existingEnabled != null) {
+            existingEnabled.filterTo(this) { it != "en" }
+        }
+        addAll(customRuleLanguages)
+    }
+    SettingsManager.setAutoCorrectEnabledLanguages(context, devsChoiceReplacementLanguages)
+    SettingsManager.setExperimentalSuggestionsEnabled(context, true)
+    SettingsManager.setSuggestionsEnabled(context, true)
+    val systemLocaleTag = context.applicationContext.resources.configuration.locales
+        .takeIf { !it.isEmpty }
+        ?.get(0)
+        ?.toLanguageTag()
+        .orEmpty()
+    if (systemLocaleTag.isNotBlank()) {
+        SettingsManager.removeAdditionalSuggestionLocalesForInputStyle(context, systemLocaleTag, "qwertz")
+    }
+    SettingsManager.setAdditionalSuggestionLocalesForInputStyle(context, "de", "qwertz", listOf("en"))
+    SettingsManager.setAdditionalSuggestionLocalesForInputStyle(context, "en", "qwertz", listOf("de"))
     SettingsManager.setStaticVariationBarPreset(context, SettingsManager.STATIC_VARIATION_PRESET_DEV_CHOICE)
     val activeVariations = VariationRepository.loadVariations(
         assets = context.assets,

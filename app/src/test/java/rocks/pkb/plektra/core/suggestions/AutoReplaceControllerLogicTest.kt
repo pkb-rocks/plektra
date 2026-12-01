@@ -266,20 +266,37 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
-    fun bundledAutoSubstitutionOverridesKnownWordGuard() {
+    fun bundledAutoSubstitutionFollowsActiveLanguageInsteadOfLeakingAcrossLanguages() {
         val context = RuntimeEnvironment.getApplication()
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("en", "fr"))
         AutoCorrector.loadCorrections(context.assets, context)
 
+        assertNull(
+            AutoCorrector.processText(
+                textBeforeCursor = "Dont ",
+                locale = "de",
+                context = context,
+                isKnownWord = { true }
+            )
+        )
+        assertNull(
+            AutoCorrector.processText(
+                textBeforeCursor = "ca ",
+                locale = "de",
+                context = context,
+                isKnownWord = { true }
+            )
+        )
+
         val dontCorrection = AutoCorrector.processText(
             textBeforeCursor = "Dont ",
-            locale = "de",
+            locale = "en",
             context = context,
             isKnownWord = { true }
         )
         val caCorrection = AutoCorrector.processText(
             textBeforeCursor = "ca ",
-            locale = "de",
+            locale = "fr",
             context = context,
             isKnownWord = { true }
         )

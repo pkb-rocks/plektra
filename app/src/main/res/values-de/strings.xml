@@ -150,6 +150,11 @@
     <string name="auto_correct_suggestions_personalization_description">Lernt aus deiner Eingabe für Wortfolge- und Startvorschläge. Ausgeschaltet bleiben gespeicherte Wörter erhalten und es werden nur Wörterbuchvorschläge genutzt.</string>
     <string name="auto_correct_add_word_button_title">„Wort hinzufügen“ (+)-Taste anzeigen</string>
     <string name="auto_correct_add_word_button_description">Zeigt die +-Taste in der Vorschlagsleiste für unbekannte Wörter an. Ausgeschaltet wird der Platz für einen dritten Vorschlag genutzt.</string>
+    <string name="auto_correct_auto_learn_title">Unbekannte Wörter automatisch lernen</string>
+    <string name="auto_correct_auto_learn_description">Nimmt ein Wort ins persönliche Wörterbuch auf, sobald du es mehrmals getippt und stehen gelassen hast. Setzt personalisierte Vorschläge voraus.</string>
+    <string name="auto_correct_auto_learn_info">Ein Vorkommen zählt, wenn du das Wort mit Leerzeichen oder Satzzeichen abschließt, es so stehen lässt und das nächste Wort beginnst. Löschen, Korrigieren oder Rückgängigmachen zählt nicht, ebenso wenig Passwort- und private Felder, Web- und E-Mail-Adressen, Wörter mit Ziffern, Wörter unter drei Buchstaben oder Wörter, die das Wörterbuch schon kennt. Gezählt wird je Sprache und nur auf diesem Gerät. Entfernst du ein gelerntes Wort aus dem persönlichen Wörterbuch, wird es nicht erneut automatisch gelernt.</string>
+    <string name="auto_correct_auto_learn_off">Aus</string>
+    <string name="auto_correct_auto_learn_after">Nach %1$d×</string>
     <string name="auto_correct_accent_matching_title">Akzente &amp; Schreibzeichen</string>
     <string name="auto_correct_auto_replace_title">Automatische Korrektur</string>
     <string name="auto_correct_auto_replace_description">Wörterbuchvorschläge nutzen, um wahrscheinliche Tippfehler bei Leerzeichen oder Enter zu korrigieren.</string>
@@ -162,6 +167,8 @@
     <string name="user_dict_add_hint">Wort hinzufügen</string>
     <string name="user_dict_add_button">Wort speichern</string>
     <string name="user_dict_empty_state">Noch keine Benutzerwörter gespeichert.</string>
+    <string name="user_dict_auto_learned_label">Automatisch gelernt</string>
+    <string name="user_dict_auto_learn_link_description">Wörter, die du immer wieder tippst, kommen hierher. Entfernst du eines, wird es nicht erneut gelernt.</string>
     <string name="user_dict_edit_title">Wort bearbeiten</string>
     <string name="user_dict_frequency_label">Verwendungen: %1$d</string>
     <string name="auto_correct_keyboard_proximity_title">Tastatur-Näherungsbewertung</string>
@@ -1526,6 +1533,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="kw_auto_correction_suggestions">Vorschläge, Kandidaten, Vorhersage</string>
     <string name="kw_auto_correction_suggestions_personalization">personalisieren, personalisiert, Personalisierung, lernen, Nutzung, Verlauf, nächstes Wort, leeres Feld, Vorhersagen, Datenschutz, nur Wörterbuch</string>
     <string name="kw_auto_correction_add_word_button">Plus, gelbes Plus, Wort hinzufügen, dritter Vorschlag, Vorschlagsleiste, Slot, Plus ausblenden</string>
+    <string name="kw_auto_correction_auto_learn">automatisch lernen, Wörter lernen, unbekannte Wörter, neue Wörter, automatisch hinzufügen, ins Wörterbuch, persönliches Wörterbuch, Benutzerwörterbuch, getippte Wörter, Schwelle</string>
     <string name="kw_auto_correction_accent_matching">Akzente, Diakritika, Übereinstimmung</string>
     <string name="kw_accessibility_suggestions_delay">Verzögerung, Vorschläge, Barrierefreiheit, Timeout</string>
     <string name="kw_keyboard_timing_long_press">Langdruck, lange Taste, Verzögerung, Timing, Schwellenwert</string>

@@ -127,6 +127,14 @@
     <string name="user_dict_add_hint">Додати слово</string>
     <string name="user_dict_add_button">Зберегти слово</string>
     <string name="user_dict_empty_state">Власних слів ще немає.</string>
+    <string name="auto_correct_auto_learn_title">Автоматично запам\'ятовувати незнайомі слова</string>
+    <string name="auto_correct_auto_learn_description">Додає слово до словника користувача, коли ви кілька разів надрукували й залишили його. Потрібні персоналізовані пропозиції.</string>
+    <string name="auto_correct_auto_learn_info">Використання зараховується, коли ви завершуєте слово пробілом або розділовим знаком, залишаєте його як є й починаєте наступне слово. Видалення, виправлення чи скасування не зараховуються, як і поля паролів і приватні поля, веб- та e-mail-адреси, слова з цифрами, слова, коротші за три літери, і слова, які словник уже знає. Використання рахуються окремо для кожної мови й залишаються на цьому пристрої. Запам\'ятоване слово, видалене зі словника користувача, більше не запам\'ятовується автоматично.</string>
+    <string name="auto_correct_auto_learn_off">Вимк.</string>
+    <string name="auto_correct_auto_learn_after">Після %1$d×</string>
+    <string name="user_dict_auto_learned_label">Запам\'ятовано автоматично</string>
+    <string name="user_dict_auto_learn_link_description">Сюди потрапляють слова, які ви часто друкуєте. Видаліть слово, щоб воно не запам\'ятовувалося знову.</string>
+    <string name="kw_auto_correction_auto_learn">автоматичне запам\'ятовування, запам\'ятовувати слова, незнайомі слова, нові слова, додавати автоматично, додати до словника, особистий словник, словник користувача, надруковані слова, поріг</string>
     <string name="user_dict_edit_title">Редагувати слово</string>
     <string name="user_dict_frequency_label">Використань: %1$d</string>
     <string name="sym_customize_title">Налаштувати SYM клавіатуру</string>

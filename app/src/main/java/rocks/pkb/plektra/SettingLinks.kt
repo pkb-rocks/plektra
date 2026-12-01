@@ -81,6 +81,7 @@ object SettingLinkIds {
     const val AUTO_CORRECTION_SUGGESTIONS = "auto_correction.suggestions"
     const val AUTO_CORRECTION_SUGGESTIONS_PERSONALIZATION = "auto_correction.suggestions_personalization"
     const val AUTO_CORRECTION_ADD_WORD_BUTTON = "auto_correction.add_word_button"
+    const val AUTO_CORRECTION_AUTO_LEARN_WORDS = "auto_correction.auto_learn_words"
     const val AUTO_CORRECTION_STARTER_WORDS = "auto_correction.starter_words"
     const val AUTO_CORRECTION_ACCENT_MATCHING = "auto_correction.accent_matching"
     const val AUTO_CORRECTION_KEYBOARD_PROXIMITY = "auto_correction.keyboard_proximity"
@@ -202,7 +203,8 @@ enum class SettingAvailability {
     TextReplacementsEnabled,
     AutoReplaceEnabled,
     CtrlTapLatchesEnabled,
-    TrackpadShizukuProvider
+    TrackpadShizukuProvider,
+    SuggestionsPersonalizationEnabled
 }
 
 data class SettingEntry(
@@ -228,6 +230,8 @@ data class SettingEntry(
             SettingsManager.getCtrlTapLatches(context)
         SettingAvailability.TrackpadShizukuProvider ->
             SettingsManager.getTrackpadProvider(context) == SettingsManager.TRACKPAD_PROVIDER_SHIZUKU
+        SettingAvailability.SuggestionsPersonalizationEnabled ->
+            SettingsManager.getSuggestionsPersonalizationEnabled(context)
     }
 }
 
@@ -635,6 +639,15 @@ object SettingLinkRegistry {
             R.string.auto_correct_suggestions_personalization_title,
             R.string.auto_correct_suggestions_personalization_description,
             destination = SettingsDestination.AutoCorrection
+        ),
+        entry(
+            SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS,
+            R.string.auto_correct_auto_learn_title,
+            R.string.auto_correct_auto_learn_description,
+            destination = SettingsDestination.AutoCorrection,
+            // Learning needs personalization; until it is on, links lead to that switch.
+            availability = SettingAvailability.SuggestionsPersonalizationEnabled,
+            unavailableFallbackId = SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS_PERSONALIZATION
         ),
         entry(
             SettingLinkIds.AUTO_CORRECTION_ADD_WORD_BUTTON,
@@ -1149,6 +1162,7 @@ object SettingLinkRegistry {
         SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS_PERSONALIZATION to R.string.kw_auto_correction_suggestions_personalization,
         SettingLinkIds.AUTO_CORRECTION_STARTER_WORDS to R.string.kw_auto_correction_starter_words,
         SettingLinkIds.AUTO_CORRECTION_ADD_WORD_BUTTON to R.string.kw_auto_correction_add_word_button,
+        SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS to R.string.kw_auto_correction_auto_learn,
         SettingLinkIds.AUTO_CORRECTION_ACCENT_MATCHING to R.string.kw_auto_correction_accent_matching,
         SettingLinkIds.AUTO_CORRECTION_EXACT_TYPING to R.string.kw_auto_correction_exact_typing,
         SettingLinkIds.ACCESSIBILITY_SUGGESTIONS_DELAY to R.string.kw_accessibility_suggestions_delay,

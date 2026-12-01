@@ -59,6 +59,7 @@
       "rocks.pkb.plektra.backup.RestoreManagerAndBackupContractTest",
       "rocks.pkb.plektra.backup.RestoreManagerIntegrationTest",
       "rocks.pkb.plektra.backup.ThemePhotoBackgroundBackupTest",
+      "rocks.pkb.plektra.backup.UnknownWordBackupExclusionTest",
       "rocks.pkb.plektra.backup.ZipHelperTest",
       "rocks.pkb.plektra.clipboard.ClipboardHistoryPrivacyTest",
       "rocks.pkb.plektra.clipboard.ClipboardHistoryTest",
@@ -156,7 +157,8 @@
       "rocks.pkb.plektra.inputmethod.ui.LedStatusViewTest",
       "rocks.pkb.plektra.inputmethod.ui.ModifierLedLayoutTest",
       "rocks.pkb.plektra.ui.theme.AppThemeResolverTest",
-      "rocks.pkb.plektra.SuggestionSettingsLayoutTest"
+      "rocks.pkb.plektra.SuggestionSettingsLayoutTest",
+      "rocks.pkb.plektra.AutoLearnWordsSettingLinkTest"
     ],
     "editing": [
       "rocks.pkb.plektra.AppEnterBehaviorDefaultsTest",
@@ -206,12 +208,15 @@
       "rocks.pkb.plektra.core.suggestions.CurrentWordTrackerTest",
       "rocks.pkb.plektra.core.suggestions.DictionaryRepositoryTest",
       "rocks.pkb.plektra.core.suggestions.NextWordPredictorAsyncLearningTest",
+      "rocks.pkb.plektra.core.suggestions.SuggestionControllerAutoLearnTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerNextWordTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerReplacementReadinessTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionDictionaryReloadTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionEngineTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionPersonalizationAndAddWordTest",
       "rocks.pkb.plektra.core.suggestions.SymSpellTest",
+      "rocks.pkb.plektra.core.suggestions.UnknownWordPolicyTest",
+      "rocks.pkb.plektra.core.suggestions.UnknownWordStoreTest",
       "rocks.pkb.plektra.core.suggestions.UserNGramStoreTest",
       "rocks.pkb.plektra.core.suggestions.UserOnlyDictionaryTest",
       "rocks.pkb.plektra.core.suggestions.WordNormalizationTest",
@@ -250,6 +255,7 @@
       "rocks.pkb.plektra.inputmethod.speech.SpeechSessionControllerTest"
     ],
     "ime-integration": [
+      "rocks.pkb.plektra.inputmethod.AutoLearnUnknownWordServiceE2ETest",
       "rocks.pkb.plektra.inputmethod.DirectBootImeLifecycleTest",
       "rocks.pkb.plektra.inputmethod.DisabledSmartFeaturesRegressionTest",
       "rocks.pkb.plektra.inputmethod.HardwareOnlySmoothCaretTest",

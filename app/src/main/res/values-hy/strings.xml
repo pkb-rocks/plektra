@@ -103,6 +103,14 @@
     <string name="user_dict_add_hint">Ավելացնել բառ</string>
     <string name="user_dict_add_button">Պահպանել բառ</string>
     <string name="user_dict_empty_state">Օգտագործողի բառեր դեռ չեն պահպանվել:</string>
+    <string name="auto_correct_auto_learn_title">Ավտոմատ սովորել անծանոթ բառերը</string>
+    <string name="auto_correct_auto_learn_description">Բառը ավելացնում է օգտագործողի բառարանին, երբ այն մի քանի անգամ մուտքագրել և անփոփոխ եք թողել։ Պահանջում է անհատականացված առաջարկներ։</string>
+    <string name="auto_correct_auto_learn_info">Օգտագործումը հաշվվում է, երբ բառն ավարտում եք բացատով կամ կետադրական նշանով, թողնում եք այնպես, ինչպես կա, և սկսում հաջորդ բառը։ Ջնջելը, ուղղելը կամ չեղարկելը չեն հաշվվում, ինչպես նաև գաղտնաբառի և անձնական դաշտերը, վեբ և էլ. փոստի հասցեները, թվանշաններով բառերը, երեք տառից կարճ բառերը և այն բառերը, որոնք բառարանն արդեն գիտի։ Օգտագործումները հաշվվում են ըստ լեզվի և մնում են այս սարքում։ Օգտագործողի բառարանից հեռացված սովորած բառը այլևս ավտոմատ չի սովորվում։</string>
+    <string name="auto_correct_auto_learn_off">Անջատված</string>
+    <string name="auto_correct_auto_learn_after">%1$d անգամից հետո</string>
+    <string name="user_dict_auto_learned_label">Սովորած ավտոմատ</string>
+    <string name="user_dict_auto_learn_link_description">Այստեղ են հայտնվում այն բառերը, որոնք հաճախ եք մուտքագրում։ Հեռացրեք բառը, որպեսզի այն կրկին չսովորվի։</string>
+    <string name="kw_auto_correction_auto_learn">ավտոմատ սովորել, բառեր սովորել, անծանոթ բառեր, նոր բառեր, ավելացնել ավտոմատ, ավելացնել բառարանին, անձնական բառարան, օգտագործողի բառարան, մուտքագրված բառեր, շեմ</string>
     <string name="user_dict_edit_title">Խմբագրել բառ</string>
     <string name="user_dict_frequency_label">Օգտագործումներ: %1$d</string>
     <string name="auto_correct_keyboard_proximity_title">Դասակարգում ստեղնաշարի մոտիկությամբ</string>

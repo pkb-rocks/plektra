@@ -31,4 +31,7 @@
 
     <!-- Theme photos referenced by keyboard themes in the shared preferences -->
     <include domain="file" path="theme-images/"/>
+
+    <!-- No database domain: unknown_word_counts.db holds counts of unknown words that are
+         not learned yet and must stay on this device. -->
 </full-backup-content>

@@ -110,6 +110,14 @@
     <string name="user_dict_add_hint">Añadir una palabra</string>
     <string name="user_dict_add_button">Guardar palabra</string>
     <string name="user_dict_empty_state">Aún no se han guardado palabras de usuario.</string>
+    <string name="auto_correct_auto_learn_title">Aprender palabras desconocidas automáticamente</string>
+    <string name="auto_correct_auto_learn_description">Añade una palabra al diccionario de usuario después de que la escribas y la dejes así varias veces. Requiere las sugerencias personalizadas.</string>
+    <string name="auto_correct_auto_learn_info">Un uso cuenta cuando terminas la palabra con un espacio o un signo de puntuación, la dejas tal cual y empiezas la palabra siguiente. Borrarla, corregirla o deshacerla no cuenta, ni tampoco los campos de contraseña o privados, las direcciones web y de correo, las palabras con cifras, las palabras de menos de tres letras ni las que el diccionario ya conoce. Los usos se cuentan por idioma y se quedan en este dispositivo. Una palabra aprendida que quitas del diccionario de usuario ya no se vuelve a aprender automáticamente.</string>
+    <string name="auto_correct_auto_learn_off">Desactivado</string>
+    <string name="auto_correct_auto_learn_after">Tras %1$d×</string>
+    <string name="user_dict_auto_learned_label">Aprendida automáticamente</string>
+    <string name="user_dict_auto_learn_link_description">Aquí llegan las palabras que escribes a menudo. Quita una para que no se vuelva a aprender.</string>
+    <string name="kw_auto_correction_auto_learn">aprendizaje automático, aprender palabras, palabras desconocidas, palabras nuevas, añadir automáticamente, añadir al diccionario, diccionario personal, diccionario de usuario, palabras escritas, umbral</string>
     <string name="user_dict_edit_title">Editar palabra</string>
     <string name="user_dict_frequency_label">Usos: %1$d</string>
     <string name="auto_correct_keyboard_proximity_title">Clasificación por Proximidad de Teclado</string>

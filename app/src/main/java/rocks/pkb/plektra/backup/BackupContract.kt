@@ -295,10 +295,13 @@ internal object BackupPreferenceContract {
             "sym_mappings_custom" to PreferenceValueType.STRING,
             "sym_mappings_page2_custom" to PreferenceValueType.STRING,
             "user_dictionary_entries" to PreferenceValueType.STRING,
+            // Words removed from the user dictionary, so that a restore does not learn them again.
+            "user_dictionary_blocked_words" to PreferenceValueType.STRING,
             "suggestions_bold" to PreferenceValueType.BOOLEAN,
             "suggestions_personalization_enabled" to PreferenceValueType.BOOLEAN,
             "suggestion_starter_words_enabled" to PreferenceValueType.BOOLEAN,
             "suggestions_add_word_button_enabled" to PreferenceValueType.BOOLEAN,
+            "suggestions_auto_learn_threshold" to PreferenceValueType.INT,
             "auto_correct_enabled" to PreferenceValueType.BOOLEAN,
             "auto_correct_enabled_languages" to PreferenceValueType.STRING,
             "suggestions_enabled" to PreferenceValueType.BOOLEAN,

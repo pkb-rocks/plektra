@@ -127,6 +127,14 @@
     <string name="user_dict_add_hint">Добавить слово</string>
     <string name="user_dict_add_button">Сохранить слово</string>
     <string name="user_dict_empty_state">Пользовательские слова ещё не сохранены.</string>
+    <string name="auto_correct_auto_learn_title">Автоматически запоминать незнакомые слова</string>
+    <string name="auto_correct_auto_learn_description">Добавляет слово в словарь пользователя, когда вы несколько раз напечатали и оставили его. Требуются персонализированные подсказки.</string>
+    <string name="auto_correct_auto_learn_info">Использование засчитывается, когда вы завершаете слово пробелом или знаком препинания, оставляете его как есть и начинаете следующее слово. Удаление, исправление или отмена не засчитываются, как и поля паролей и приватные поля, веб- и e-mail-адреса, слова с цифрами, слова короче трёх букв и слова, которые словарь уже знает. Использования считаются отдельно для каждого языка и остаются на этом устройстве. Запомненное слово, удалённое из словаря пользователя, больше не запоминается автоматически.</string>
+    <string name="auto_correct_auto_learn_off">Выкл.</string>
+    <string name="auto_correct_auto_learn_after">После %1$d×</string>
+    <string name="user_dict_auto_learned_label">Запомнено автоматически</string>
+    <string name="user_dict_auto_learn_link_description">Сюда попадают слова, которые вы часто печатаете. Удалите слово, чтобы оно не запоминалось снова.</string>
+    <string name="kw_auto_correction_auto_learn">автоматическое запоминание, запоминать слова, незнакомые слова, новые слова, добавлять автоматически, добавить в словарь, личный словарь, словарь пользователя, напечатанные слова, порог</string>
     <string name="user_dict_edit_title">Править слово</string>
     <string name="user_dict_frequency_label">Использование: %1$d</string>
     <string name="sym_customize_title">Изменить клавиатуру SYM</string>

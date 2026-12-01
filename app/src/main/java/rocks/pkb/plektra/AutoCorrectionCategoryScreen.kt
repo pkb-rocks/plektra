@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.*
@@ -73,6 +74,9 @@ fun AutoCorrectionCategoryScreen(
     var suggestionsAddWordButtonEnabled by remember {
         mutableStateOf(SettingsManager.getSuggestionsAddWordButtonEnabled(context))
     }
+    var autoLearnThreshold by remember {
+        mutableStateOf(SettingsManager.getSuggestionsAutoLearnThreshold(context))
+    }
     var starterWordsEnabled by remember {
         mutableStateOf(SettingsManager.getSuggestionStarterWordsEnabled(context))
     }
@@ -102,6 +106,7 @@ fun AutoCorrectionCategoryScreen(
             suggestionsEnabled = SettingsManager.getSuggestionsEnabled(context)
             suggestionsPersonalizationEnabled = SettingsManager.getSuggestionsPersonalizationEnabled(context)
             suggestionsAddWordButtonEnabled = SettingsManager.getSuggestionsAddWordButtonEnabled(context)
+            autoLearnThreshold = SettingsManager.getSuggestionsAutoLearnThreshold(context)
             starterWordsEnabled = SettingsManager.getSuggestionStarterWordsEnabled(context)
             autoSpaceAfterSuggestion = SettingsManager.getAutoSpaceAfterSuggestion(context)
             accentMatchingEnabled = SettingsManager.getAccentMatchingEnabled(context)
@@ -331,6 +336,15 @@ fun AutoCorrectionCategoryScreen(
                             }
                         )
 
+                        AutoLearnUnknownWordsRow(
+                            threshold = autoLearnThreshold,
+                            enabled = experimentalSuggestionsEnabled && suggestionsPersonalizationEnabled,
+                            onThresholdChange = { threshold ->
+                                autoLearnThreshold = threshold
+                                SettingsManager.setSuggestionsAutoLearnThreshold(context, threshold)
+                            }
+                        )
+
                         AutoCorrectionSwitchRow(
                             icon = Icons.Filled.AddCircleOutline,
                             title = stringResource(R.string.auto_correct_add_word_button_title),
@@ -478,9 +492,38 @@ private fun AutoCorrectionLinkRow(
     SettingsNavigationRow(title = title, description = description, icon = icon, linkId = linkId, onClick = onClick)
 }
 
+@Composable
+private fun autoLearnThresholdLabel(threshold: Int): String =
+    if (threshold <= 0) {
+        stringResource(R.string.auto_correct_auto_learn_off)
+    } else {
+        stringResource(R.string.auto_correct_auto_learn_after, threshold)
+    }
+
+/** Off, after three or after five uses; learning depends on personalized suggestions. */
+@Composable
+private fun AutoLearnUnknownWordsRow(
+    threshold: Int,
+    enabled: Boolean,
+    onThresholdChange: (Int) -> Unit
+) {
+    SettingsChoiceRow(
+        title = stringResource(R.string.auto_correct_auto_learn_title),
+        selected = threshold,
+        options = SettingsManager.SUGGESTIONS_AUTO_LEARN_THRESHOLDS,
+        label = { autoLearnThresholdLabel(it) },
+        onSelected = onThresholdChange,
+        description = stringResource(R.string.auto_correct_auto_learn_description),
+        info = stringResource(R.string.auto_correct_auto_learn_info),
+        icon = Icons.Filled.Spellcheck,
+        enabled = enabled,
+        linkId = SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS
+    )
+}
+
 private enum class UserDictSource { DEFAULT, USER }
 
-private data class UserDictItem(val word: String, val source: UserDictSource)
+private data class UserDictItem(val word: String, val source: UserDictSource, val autoLearned: Boolean = false)
 
 @Composable
 private fun UserDictionaryScreen(
@@ -511,7 +554,7 @@ private fun UserDictionaryScreen(
         // Ensure cache is populated from persistent storage before snapshots/removals.
         userStore.loadUserEntries(context)
         val defaults = defaultStore.loadEntries().map { UserDictItem(it.word, UserDictSource.DEFAULT) }
-        val users = userStore.getSnapshot().map { it.word }.map { UserDictItem(it, UserDictSource.USER) }
+        val users = userStore.getSnapshot().map { UserDictItem(it.word, UserDictSource.USER, it.autoLearned) }
         entries = (defaults + users).sortedBy { it.word.lowercase() }
     }
 
@@ -618,6 +661,9 @@ private fun UserDictionaryScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                AutoLearnSettingLinkRow()
+            }
             if (filteredEntries.isEmpty()) {
                 item {
                     Text(
@@ -641,11 +687,19 @@ private fun UserDictionaryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = entry.word,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.word,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                if (entry.autoLearned) {
+                                    Text(
+                                        text = stringResource(R.string.user_dict_auto_learned_label),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             IconButton(onClick = {
                                 editingEntry = entry
                                 dialogWord = entry.word
@@ -704,6 +758,39 @@ private fun UserDictionaryScreen(
             }
         )
     }
+}
+
+/**
+ * Leads from the learned words to the setting that adds them through its setting link. The
+ * dictionary is a child page of the same settings page, so the link opens that page anew
+ * instead of highlighting in place.
+ */
+@Composable
+private fun AutoLearnSettingLinkRow() {
+    val context = LocalContext.current
+    var threshold by remember { mutableStateOf(SettingsManager.getSuggestionsAutoLearnThreshold(context)) }
+    var personalizationEnabled by remember {
+        mutableStateOf(SettingsManager.getSuggestionsPersonalizationEnabled(context))
+    }
+    DisposableEffect(context) {
+        val preferences = SettingsManager.getPreferences(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            threshold = SettingsManager.getSuggestionsAutoLearnThreshold(context)
+            personalizationEnabled = SettingsManager.getSuggestionsPersonalizationEnabled(context)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    SettingsNavigationRow(
+        title = stringResource(R.string.auto_correct_auto_learn_title),
+        value = autoLearnThresholdLabel(if (personalizationEnabled) threshold else 0),
+        description = stringResource(R.string.user_dict_auto_learn_link_description),
+        icon = Icons.Filled.Spellcheck,
+        onClick = {
+            val entry = SettingLinkRegistry.byId(SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS) ?: return@SettingsNavigationRow
+            openSettingEntryByLink(context, entry)
+        }
+    )
 }
 
 @Composable

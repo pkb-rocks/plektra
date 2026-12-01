@@ -2,6 +2,7 @@ package rocks.pkb.plektra
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -55,7 +56,22 @@ fun TrackpadGestureSettingsScreen(
         mutableStateOf(SettingsManager.getTrackpadDeleteSwipeThreshold(context))
     }
     var showTutorialDialog by remember { mutableStateOf(false) }
-    var showSensitivitySettings by remember { mutableStateOf(settingsChild(context, "trackpad") == "sensitivity") }
+    // Turning on while Screen trackpad is on asks first (TrackpadFeatureExclusivity).
+    var confirmEnable by remember { mutableStateOf(false) }
+    // Follow the Screen trackpad page, a restore or the IME's reconcile while this page is up.
+    ObserveTrackpadFeaturePrefs { trackpadGesturesEnabled = SettingsManager.getTrackpadGesturesEnabled(context) }
+    // The page is decided once from the hosting activity's intent (see TrackpadSettingsNavigation.kt).
+    val initialPage = remember {
+        trackpadGesturePageFor(settingsChild(context, TRACKPAD_CHILD_SECTION), settingsLinkId(context))
+    }
+    var showSensitivitySettings by remember { mutableStateOf(initialPage == TrackpadGesturePage.Sensitivity) }
+    // child page (hold a key, swipe anywhere on the screen to move the cursor).
+    // Opened from its row it is its own activity (Back finishes it); opened by a setting link it
+    // replaces this screen in place (Back returns to the gesture settings).
+    val screenTrackpadIsOwnActivity = remember {
+        settingsChild(context, TRACKPAD_CHILD_SECTION) == TRACKPAD_CHILD_PAGE_SCREEN
+    }
+    var showScreenTrackpadSettings by remember { mutableStateOf(initialPage == TrackpadGesturePage.ScreenTrackpad) }
     var shizukuStatus by remember { mutableStateOf(ShizukuStatus.NotConnected) }
     var trackpadProvider by remember { mutableStateOf(SettingsManager.getTrackpadProvider(context)) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
@@ -89,6 +105,7 @@ fun TrackpadGestureSettingsScreen(
             SettingLinkIds.TRACKPAD_PROVIDER,
             SettingLinkIds.TRACKPAD_SHIZUKU_DEVICE,
             SettingLinkIds.TRACKPAD_SENSITIVITY,
+            SettingLinkIds.TRACKPAD_SCREEN_TRACKPAD,
             SettingLinkIds.TRACKPAD_DEBUG -> showSensitivitySettings = false
         }
     }
@@ -113,6 +130,18 @@ fun TrackpadGestureSettingsScreen(
                     shizukuDeviceDiscoveryFailed = true
                 }
         }
+    }
+
+    // the child page brings its own top bar
+    if (showScreenTrackpadSettings) {
+        BackHandler(enabled = !screenTrackpadIsOwnActivity) { showScreenTrackpadSettings = false }
+        ScreenTrackpadSettingsScreen(
+            modifier = modifier,
+            onBack = {
+                if (screenTrackpadIsOwnActivity) context.settingsActivity().finish() else showScreenTrackpadSettings = false
+            }
+        )
+        return
     }
 
     Scaffold(
@@ -164,11 +193,27 @@ fun TrackpadGestureSettingsScreen(
                 checked = trackpadGesturesEnabled,
                 linkId = SettingLinkIds.TRACKPAD_GESTURES_ENABLED,
                 extra = { FeatureStatusIcon(FeatureStatus.Experimental) },
-                onCheckedChange = { enabled ->
-                    trackpadGesturesEnabled = enabled
-                    SettingsManager.setTrackpadGesturesEnabled(context, enabled)
+                onCheckedChange = { wanted ->
+                    val screenTrackpadOn = SettingsManager.isScreenTrackpadEnabled(context)
+                    if (wanted && TrackpadFeatureExclusivity.enablingNeedsConfirmation(TrackpadFeature.TRACKPAD_GESTURES, screenTrackpadOn)) {
+                        confirmEnable = true
+                    } else {
+                        TrackpadFeatureExclusivity.setEnabled(context, TrackpadFeature.TRACKPAD_GESTURES, wanted)
+                        trackpadGesturesEnabled = wanted
+                    }
                 }
             )
+            if (confirmEnable) {
+                TrackpadExclusiveDialog(
+                    feature = TrackpadFeature.TRACKPAD_GESTURES,
+                    onContinue = {
+                        confirmEnable = false
+                        TrackpadFeatureExclusivity.setEnabled(context, TrackpadFeature.TRACKPAD_GESTURES, true)
+                        trackpadGesturesEnabled = true
+                    },
+                    onDismiss = { confirmEnable = false }
+                )
+            }
 
             if (DeviceSpecific.isTitan2EliteDevice()) {
                 SettingsSupportingText(stringResource(R.string.trackpad_titan2_elite_scroll_assistant_note))
@@ -380,8 +425,17 @@ fun TrackpadGestureSettingsScreen(
                 description = stringResource(R.string.trackpad_sensitivity_description),
                 icon = Icons.Filled.Speed,
                 linkId = SettingLinkIds.TRACKPAD_SENSITIVITY,
-                onClick = { openSettingsChild(context, "trackpad", "sensitivity") },
+                onClick = { openSettingsChild(context, TRACKPAD_CHILD_SECTION, TRACKPAD_CHILD_PAGE_SENSITIVITY) },
                 trailing = { SettingsValueText("${suggestionSwipeThreshold.toInt()} / ${deleteSwipeThreshold.toInt()}") }
+            )
+
+            // row opening the screen trackpad child page
+            SettingsNavigationRow(
+                title = stringResource(R.string.screen_trackpad_title),
+                description = stringResource(R.string.screen_trackpad_description),
+                icon = Icons.Filled.OpenWith,
+                linkId = SettingLinkIds.TRACKPAD_SCREEN_TRACKPAD,
+                onClick = { openSettingsChild(context, TRACKPAD_CHILD_SECTION, TRACKPAD_CHILD_PAGE_SCREEN) }
             )
 
             SettingsNavigationRow(

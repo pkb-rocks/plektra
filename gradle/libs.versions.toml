@@ -9,6 +9,14 @@ lifecycleRuntimeKtx = "2.9.2"
 activityCompose = "1.10.1"
 composeBom = "2024.09.00"
 robolectric = "4.11.1"
+# Exact org.robolectric:android-all-instrumented versions from Robolectric 4.11.1 DefaultSdkProvider
+# for the @Config(sdk = [29..34]) levels used by unit tests (keep aligned when upgrading Robolectric).
+robolectricAndroidAll29 = "10-robolectric-5803371-i4"
+robolectricAndroidAll30 = "11-robolectric-6757853-i4"
+robolectricAndroidAll31 = "12-robolectric-7732740-i4"
+robolectricAndroidAll32 = "12.1-robolectric-8229987-i4"
+robolectricAndroidAll33 = "13-robolectric-9030017-i4"
+robolectricAndroidAll34 = "14-robolectric-10818077-i4"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -27,6 +35,12 @@ androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-man
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+robolectric-android-all-sdk29 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll29" }
+robolectric-android-all-sdk30 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll30" }
+robolectric-android-all-sdk31 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll31" }
+robolectric-android-all-sdk32 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll32" }
+robolectric-android-all-sdk33 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll33" }
+robolectric-android-all-sdk34 = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll34" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -49,7 +49,7 @@ jobs:
       - name: Compile Stable Debug and unit tests once
         id: compile
         if: steps.paths.outputs.android == 'true'
-        run: ./gradlew :app:compileStableDebugUnitTestSources --console=plain --max-workers=2
+        run: ./gradlew :app:compileStableDebugUnitTestSources :app:prepareRobolectricRuntime --console=plain --max-workers=2
       - name: Tests / app-distribution
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: python3 scripts/ci-tests.py run --topic app-distribution

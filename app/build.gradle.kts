@@ -22,9 +22,35 @@ abstract class MockitoInstrumentationArguments : CommandLineArgumentProvider {
     override fun asArguments() = listOf("-javaagent:${agent.singleFile.absolutePath}")
 }
 
+abstract class RobolectricOfflineArguments : CommandLineArgumentProvider {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val runtimeDir: DirectoryProperty
+
+    override fun asArguments() = listOf(
+        "-Drobolectric.offline=true",
+        "-Drobolectric.dependency.dir=${runtimeDir.get().asFile.absolutePath}"
+    )
+}
+
 val mockitoVersion = "5.11.0"
 val mockitoInstrumentation = configurations.create("mockitoInstrumentation") {
     isCanBeConsumed = false
+}
+
+// Each android-all-instrumented version shares group:module, so resolve each SDK separately to prevent
+// Gradle conflict resolution from collapsing them to a single version.
+val robolectricRuntimeConfigurations = listOf(29, 30, 31, 32, 33, 34).associateWith { sdk ->
+    configurations.create("robolectricRuntimeSdk$sdk") {
+        isCanBeConsumed = false
+        isTransitive = false
+    }
+}
+
+val robolectricRuntimeDir = layout.buildDirectory.dir("robolectric-runtime")
+val prepareRobolectricRuntime = tasks.register<Sync>("prepareRobolectricRuntime") {
+    robolectricRuntimeConfigurations.values.forEach { from(it) }
+    into(robolectricRuntimeDir)
 }
 
 // Config di firma letta da release/keystore.properties (non tracciato) o da env vars
@@ -386,6 +412,10 @@ android {
             it.jvmArgumentProviders.add(objects.newInstance<MockitoInstrumentationArguments>().apply {
                 agent.from(mockitoInstrumentation.filter { file -> file.name.startsWith("byte-buddy-agent-") })
             })
+            // Serve Robolectric's preinstrumented android-all jars from Gradle's dependency cache so test JVMs stay offline.
+            it.jvmArgumentProviders.add(objects.newInstance<RobolectricOfflineArguments>().apply {
+                runtimeDir.fileProvider(prepareRobolectricRuntime.map { task -> task.destinationDir })
+            })
         }
     }
 }
@@ -522,6 +552,13 @@ dependencies {
     testDebugImplementation(libs.androidx.ui.test.junit4)
     // Resolve the agent from Mockito's own dependency graph to keep both versions aligned.
     add(mockitoInstrumentation.name, "org.mockito:mockito-core:$mockitoVersion")
+    // Pre-resolve the exact Robolectric preinstrumented android-all jars used by @Config(sdk = [29..34]).
+    add(robolectricRuntimeConfigurations.getValue(29).name, libs.robolectric.android.all.sdk29)
+    add(robolectricRuntimeConfigurations.getValue(30).name, libs.robolectric.android.all.sdk30)
+    add(robolectricRuntimeConfigurations.getValue(31).name, libs.robolectric.android.all.sdk31)
+    add(robolectricRuntimeConfigurations.getValue(32).name, libs.robolectric.android.all.sdk32)
+    add(robolectricRuntimeConfigurations.getValue(33).name, libs.robolectric.android.all.sdk33)
+    add(robolectricRuntimeConfigurations.getValue(34).name, libs.robolectric.android.all.sdk34)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")

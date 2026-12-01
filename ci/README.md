@@ -10,6 +10,7 @@ The source set determines execution; names such as `E2E` or `DeviceBehavior` do
 not imply a device test.
 
 ```sh
+python3 scripts/ci-workflows.py check
 python3 scripts/ci-tests.py check
 python3 -m unittest discover -s scripts/tests
 python3 scripts/ci-tests.py run --topic keys-modifiers
@@ -17,9 +18,7 @@ python3 scripts/ci-tests.py run --topic keys-modifiers
 
 ## PR checks
 
-One Android job checks the catalog and Python guards, then generates and verifies
-BuildConfig and merged manifests for all six flavors in Debug and Release, with
-and without the F-Droid flag. These tasks do not compile variant Kotlin or Java.
+One Android job checks workflow security guards (`ci-workflows.py`: read-only top-level `permissions:`, full 40-char commit SHA pinning on external `uses:`, and no `${{ ... }}` template interpolation inside `run:` scripts, rejecting unsupported YAML flow collections, tags, and anchors/aliases outside allowlisted `on:`/`needs:`/`permissions:` syntax), checks the test catalog, runs the Python guard unit tests, then generates and verifies BuildConfig and merged manifests for all six flavors in Debug and Release, with and without the F-Droid flag. These tasks do not compile variant Kotlin or Java.
 Contracts cover package/channel identity, update flags, version channel, icons,
 launcher aliases, provider authorities, IME identity and accessibility-service
 presence. Existing `FlavorBuildConfigTest`, `ImeIdentityTest`,
@@ -54,7 +53,10 @@ incomplete Android job.
 
 Each manually dispatched distribution workflow runs one complete Stable Debug
 suite for its checked-out revision, so an arbitrary dispatch ref cannot rely on
-unrelated PR results. Generated contracts check variant configuration without
+unrelated PR results. Canonical Stable, Nightly, and Play distribution artifacts
+are currently built and signed locally using hardware PIV keys (see
+`docs/releasing.md`), while these dispatch workflows remain pinned and input-validated.
+Generated contracts check variant configuration without
 repeating full suites for Nightly, Play or F-Droid. Existing packaging, signing,
 secret handling and publishing commands remain in place.
 

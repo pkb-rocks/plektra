@@ -22,6 +22,10 @@ on:
         default: true
         type: boolean
 
+permissions:
+  contents: read
+
+# Canonical nightly releases are currently built and PIV-signed locally (see docs/releasing.md).
 jobs:
   build-nightly:
     runs-on: ubuntu-latest
@@ -31,10 +35,29 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate dispatch inputs
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          NIGHTLY_TIMESTAMP: ${{ inputs.nightly_timestamp }}
+        run: |
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]{2}\.(0[1-9]|1[0-2])$ ]]; then
+            echo "version_name must use CalVer YY.MM" >&2
+            exit 1
+          fi
+          if [[ ! "$ARTIFACT_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+            echo "artifact_name must be an alphanumeric slug" >&2
+            exit 1
+          fi
+          if [[ -n "$NIGHTLY_TIMESTAMP" && ! "$NIGHTLY_TIMESTAMP" =~ ^[0-9]{8}\.[0-9]{6}$ ]]; then
+            echo "nightly_timestamp must use UTC YYYYMMDD.HHmmss" >&2
+            exit 1
+          fi
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
@@ -67,39 +90,51 @@ jobs:
         id: nightly_meta
         env:
           PLEKTRA_NIGHTLY_TIMESTAMP: ${{ inputs.nightly_timestamp }}
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           chmod +x ./scripts/nightly-version.sh
-          ./scripts/nightly-version.sh "${{ inputs.version_name }}" >> "$GITHUB_OUTPUT"
+          ./scripts/nightly-version.sh "$VERSION_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Run canonical Stable Debug unit tests
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          NIGHTLY_VERSION_CODE: ${{ steps.nightly_meta.outputs.version_code }}
+          NIGHTLY_SUFFIX: ${{ steps.nightly_meta.outputs.nightly_suffix }}
         run: |
           python3 scripts/ci-tests.py run --variant StableDebug \
-            --gradle-arg=-PPLEKTRA_VERSION_NAME=${{ inputs.version_name }} \
-            --gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_CODE=${{ steps.nightly_meta.outputs.version_code }} \
-            --gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.${{ steps.nightly_meta.outputs.nightly_suffix }}
+            "--gradle-arg=-PPLEKTRA_VERSION_NAME=$VERSION_NAME" \
+            "--gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_CODE=$NIGHTLY_VERSION_CODE" \
+            "--gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.$NIGHTLY_SUFFIX"
 
       - name: Check generated variant contracts
         run: python3 scripts/ci-variants.py
 
       - name: Build nightly APK
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          NIGHTLY_VERSION_CODE: ${{ steps.nightly_meta.outputs.version_code }}
+          NIGHTLY_SUFFIX: ${{ steps.nightly_meta.outputs.nightly_suffix }}
         run: |
           ./gradlew :app:assembleNightlyRelease \
-            -PPLEKTRA_VERSION_NAME=${{ inputs.version_name }} \
-            -PPLEKTRA_NIGHTLY_VERSION_CODE=${{ steps.nightly_meta.outputs.version_code }} \
-            -PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.${{ steps.nightly_meta.outputs.nightly_suffix }}
+            "-PPLEKTRA_VERSION_NAME=$VERSION_NAME" \
+            "-PPLEKTRA_NIGHTLY_VERSION_CODE=$NIGHTLY_VERSION_CODE" \
+            "-PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.$NIGHTLY_SUFFIX"
 
       - name: Verify built nightly package
+        env:
+          FULL_VERSION: ${{ steps.nightly_meta.outputs.full_version }}
+          VERSION_CODE: ${{ steps.nightly_meta.outputs.version_code }}
         run: |
           python3 scripts/ci-artifact.py app/build/outputs/apk/nightly/release/app-nightly-release.apk \
             --package rocks.pkb.plektra.nightly \
-            --version-name '${{ steps.nightly_meta.outputs.full_version }}' \
-            --version-code '${{ steps.nightly_meta.outputs.version_code }}'
+            --version-name "$FULL_VERSION" \
+            --version-code "$VERSION_CODE"
 
       - name: Compute checksums
         run: sha256sum app/build/outputs/apk/nightly/release/app-nightly-release.apk | tee app/build/outputs/apk/nightly/release/app-nightly-release.apk.sha256
 
       - name: Upload nightly APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plektra-${{ inputs.artifact_name }}-${{ steps.nightly_meta.outputs.full_version }}
           path: |
@@ -120,7 +155,7 @@ jobs:
 
       - name: Create GitHub nightly pre-release
         if: ${{ inputs.publish_github_prerelease }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ steps.nightly_meta.outputs.tag_name }}
           name: Plektra Nightly v${{ steps.nightly_meta.outputs.full_version }}

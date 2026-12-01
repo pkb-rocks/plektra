@@ -124,6 +124,7 @@ class LintGuardTest(unittest.TestCase):
 
 paths = module('ci_paths', SCRIPTS / 'ci-paths.py')
 variants = module('ci_variants', SCRIPTS / 'ci-variants.py')
+workflows = module('ci_workflows', SCRIPTS / 'ci-workflows.py')
 
 
 class PathSelectionTest(unittest.TestCase):
@@ -212,6 +213,158 @@ class VariantContractTest(unittest.TestCase):
                 manifest.find('application/activity-alias').set(variants.ANDROID + 'enabled', 'false')
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 variants.check_contract(config, manifest, 'stable', 'release')
+
+
+class WorkflowSecurityGuardTest(unittest.TestCase):
+    SHA = '3d3c42e5aac5ba805825da76410c181273ba90b1'
+
+    def valid_workflow(self):
+        return f'''name: Sample
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # uses: actions/checkout@v4
+    steps:
+      - uses: actions/checkout@{self.SHA} # v7.0.1
+      - uses: ./.github/actions/local-helper
+      - name: Safe env handling
+        env:
+          TITLE: ${{{{ github.event.pull_request.title }}}}
+          VERSION_NAME: ${{{{ inputs.version_name }}}}
+        run: |
+          echo "$TITLE"
+          echo "version=$VERSION_NAME"
+          cat <<'YAML'
+          uses: actions/checkout@v4
+          YAML
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: echo "release ok"
+'''
+
+    def test_repository_workflows_satisfy_security_guards(self):
+        checked = workflows.validate_workflows()
+        self.assertGreaterEqual(len(checked), 4)
+
+    def test_valid_workflow_with_safe_env_comments_and_local_action_passes(self):
+        workflows.validate_workflow_text(self.valid_workflow(), source='valid.yml')
+        flow_perm = self.valid_workflow().replace('permissions:\n  contents: read', 'permissions: { contents: read }', 1)
+        workflows.validate_workflow_text(flow_perm, source='flow.yml')
+
+    def test_missing_broad_or_writable_top_permissions_fail(self):
+        base = self.valid_workflow()
+        cases = [
+            ('missing_top', base.replace('permissions:\n  contents: read\n', '', 1)),
+            ('top_write_all', base.replace('permissions:\n  contents: read', 'permissions: write-all', 1)),
+            ('top_contents_write', base.replace('  contents: read', '  contents: write', 1)),
+            ('empty_perm', base.replace('  contents: read\n', '', 1)),
+            ('job_write_all', base.replace('    permissions:\n      contents: write', '    permissions: write-all', 1)),
+        ]
+        for label, text in cases:
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                workflows.validate_workflow_text(text, source=f'{label}.yml')
+
+    def test_unpinned_external_and_reusable_uses_fail(self):
+        cases = [
+            f'      - uses: actions/checkout@v4',
+            f'      - uses: actions/checkout@main',
+            f'      - uses: actions/checkout@{self.SHA[:7]}',
+            f'      - uses: "actions/checkout@v4" # pinned tag is invalid',
+            f'      - uses: docker://alpine:3.20',
+            f'    uses: org/repo/.github/workflows/reuse.yml@v1',
+        ]
+        base = self.valid_workflow()
+        for line in cases:
+            text = base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', line, 1)
+            with self.subTest(uses=line.strip()), self.assertRaises(ValueError):
+                workflows.validate_workflow_text(text, source='unpinned.yml')
+
+    def test_template_injection_in_run_steps_fail(self):
+        base = self.valid_workflow()
+        cases = [
+            '      - run: echo "${{ inputs.version_name }}"',
+            '      - run: echo ${{ github.event.pull_request.title }}',
+            '      - name: Inline ref\n        run: echo "${{ github.head_ref }}"',
+            '      - name: Wrapped\n        run: |\n          echo "${{ format(\'{0}\', inputs.version_name) }}"',
+            '      - name: Plain scalar\n        run:\n          echo "${{ github.event.comment.body }}"',
+            '      - run:\n        echo "${{ inputs.version_name }}"',
+            '      - name: Unindented continuation\n        run: echo hello\n          ${{ inputs.version_name }}',
+            '      - name: Multiline double quoted\n        run: "echo hello\n          ${{ inputs.version_name }}"',
+            "      - name: Multiline single quoted\n        run: 'echo hello\n          ${{ inputs.version_name }}'",
+        ]
+        for snippet in cases:
+            text = base.replace('      - run: echo "release ok"', snippet, 1)
+            with self.subTest(snippet=snippet), self.assertRaises(ValueError):
+                workflows.validate_workflow_text(text, source='injection.yml')
+
+    def test_multiline_quoted_run_without_expressions_passes(self):
+        base = self.valid_workflow()
+        safe = (
+            '      - name: Multiline safe quoted\n'
+            '        env:\n'
+            '          VERSION_NAME: ${{ inputs.version_name }}\n'
+            '        run: "echo hello\n'
+            '          $VERSION_NAME"'
+        )
+        workflows.validate_workflow_text(
+            base.replace('      - run: echo "release ok"', safe, 1),
+            source='safe-multiline.yml',
+        )
+
+    def test_flow_syntax_and_yaml_aliases_fail_closed(self):
+        base = self.valid_workflow()
+        cases = [
+            ('flow_step', base.replace('      - run: echo "release ok"', '      - { run: "echo ${{ inputs.version_name }}" }', 1)),
+            ('flow_steps_key', base.replace('    steps:\n      - run: echo "release ok"', '    steps: [{ uses: actions/checkout@v4 }]', 1)),
+            ('flow_jobs_key', 'name: Flow\npermissions: { contents: read }\njobs: { build: { runs-on: ubuntu-latest } }\n'),
+            ('job_flow_mapping', 'name: FlowJob\npermissions:\n  contents: read\njobs:\n  build: { runs-on: x, permissions: write-all, steps: [ {uses: actions/checkout@v4}, {run: "echo ${{ github.head_ref }}"} ] }\n'),
+            ('steps_flow_next_line', base.replace('    steps:\n      - run: echo "release ok"', '    steps:\n      [ { run: "echo ${{ github.head_ref }}" } ]', 1)),
+            ('dash_alone_then_flow', base.replace('      - run: echo "release ok"', '      -\n        { run: "echo ${{ github.head_ref }}" }', 1)),
+            ('perm_alias', base.replace('    permissions:\n      contents: write', '    permissions: *shared_perms', 1)),
+            ('perm_anchor_key', base.replace('    permissions:\n      contents: write', '    &p permissions: write-all', 1)),
+            ('perm_block_scalar', base.replace('    permissions:\n      contents: write', '    permissions: >-\n      write-all', 1)),
+            ('uses_anchor', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', '      - uses: &chk actions/checkout@v4', 1)),
+            ('uses_tag_key', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', '      - !!str uses: actions/checkout@v4', 1)),
+            ('uses_block_scalar', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', '      - uses: >-\n          actions/checkout@v4', 1)),
+            ('job_uses_block_scalar', 'name: Reuse\npermissions:\n  contents: read\njobs:\n  call:\n    uses: >-\n      org/repo/.github/workflows/ci.yml@v4\n'),
+            ('run_alias', base.replace('      - run: echo "release ok"', '      - run: *shared_cmd', 1)),
+            ('run_anchor_key', base.replace('      - run: echo "release ok"', '      - &k run: echo ${{ github.head_ref }}', 1)),
+            ('run_tag_key', base.replace('      - run: echo "release ok"', '      - !!str run: echo ${{ github.head_ref }}', 1)),
+            ('tagged_block_run', base.replace('      - run: echo "release ok"', '      - run: !!str |\n          echo a: ${{ github.head_ref }}', 1)),
+            ('step_alias_list_item', base.replace('      - run: echo "release ok"', '      - *s', 1)),
+            ('plain_cont_dash', base.replace('      - run: echo "release ok"', '      - run: echo hi\n          - ${{ github.head_ref }}', 1)),
+            ('dq_hex_escape', base.replace('      - run: echo "release ok"', r'      - run: "echo \x24{{ github.head_ref }}"', 1)),
+            ('dq_unicode_escape', base.replace('      - run: echo "release ok"', r'      - run: "echo \u0024{{ github.head_ref }}"', 1)),
+            ('dq_escaped_eol_break', base.replace('      - run: echo "release ok"', '      - run: "echo $\\\n          {{ github.head_ref }}"', 1)),
+            ('dash_empty_block_other_key', base.replace('      - run: echo "release ok"', '      - name: |\n        run: echo ${{ github.head_ref }}', 1)),
+            ('explicit_question_key', base.replace('      - run: echo "release ok"', '      - ? run\n        : echo ${{ github.head_ref }}', 1)),
+            ('escaped_dq_run_key', base.replace('      - run: echo "release ok"', r'      - "r\x75n": echo ${{ github.head_ref }}', 1)),
+            ('escaped_dq_uses_key', base.replace(f'      - uses: actions/checkout@{self.SHA} # v7.0.1', r'      - "\x75ses": actions/checkout@v4', 1)),
+            ('escaped_dq_perm_key', base.replace('    permissions:\n      contents: write', '    "p\\x65rmissions": write-all', 1)),
+        ]
+        for label, text in cases:
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                workflows.validate_workflow_text(text, source=f'{label}.yml')
+
+    def test_explicit_dash_indent_and_literal_backslash_do_not_false_positive(self):
+        base = self.valid_workflow()
+        workflow = base.replace(
+            '      - run: echo "release ok"',
+            (
+                '      - run: |2\n'
+                '          echo "indented block"\n'
+                '        env:\n'
+                '          X: ${{ inputs.version_name }}\n'
+                '      - run: "echo \\\\\\\\x24"'
+            ),
+            1,
+        )
+        workflows.validate_workflow_text(workflow, source='explicit-indent.yml')
 
 
 if __name__ == '__main__':

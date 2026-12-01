@@ -12,12 +12,29 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read
+
+# Canonical Play bundles are currently built and PIV-signed locally (see docs/releasing.md).
 jobs:
   build-play-bundles:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate dispatch inputs
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]{2}\.(0[1-9]|1[0-2])(\.[1-9][0-9]*)?$ ]]; then
+            echo "version_name must use CalVer YY.MM or YY.MM.N" >&2
+            exit 1
+          fi
+          if [[ ! "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo "version_code must be a positive integer" >&2
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
@@ -43,11 +60,17 @@ jobs:
       - name: Check generated variant contracts
         run: python3 scripts/ci-variants.py
       - name: Build Play bundles
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           ./gradlew :app:bundlePlayStableRelease :app:bundlePlayNightlyRelease \
-            -PPLEKTRA_VERSION_NAME=${{ inputs.version_name }} \
-            -PPLEKTRA_VERSION_CODE=${{ inputs.version_code }}
+            "-PPLEKTRA_VERSION_NAME=$VERSION_NAME" \
+            "-PPLEKTRA_VERSION_CODE=$VERSION_CODE"
       - name: Verify built Play packages
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           curl --fail --location --silent --show-error \
             https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
@@ -60,11 +83,11 @@ jobs:
           test "${#nightly[@]}" -eq 1
           python3 scripts/ci-artifact.py "${stable[0]}" \
             --bundletool "$RUNNER_TEMP/bundletool.jar" --package rocks.pkb.plektra.unsovereign \
-            --version-name '${{ inputs.version_name }}' --version-code '${{ inputs.version_code }}'
+            --version-name "$VERSION_NAME" --version-code "$VERSION_CODE"
           python3 scripts/ci-artifact.py "${nightly[0]}" \
             --bundletool "$RUNNER_TEMP/bundletool.jar" --package rocks.pkb.plektra.unsovereign.nightly \
-            --version-name '${{ inputs.version_name }}-nightly' --version-code '${{ inputs.version_code }}'
-      - uses: actions/upload-artifact@v4
+            --version-name "${VERSION_NAME}-nightly" --version-code "$VERSION_CODE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plektra-play-${{ inputs.version_name }}
           path: app/build/outputs/bundle/play*/release/*.aab

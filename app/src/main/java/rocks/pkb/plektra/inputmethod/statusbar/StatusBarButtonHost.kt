@@ -1,6 +1,7 @@
 package rocks.pkb.plektra.inputmethod.statusbar
 
 import android.content.Context
+import android.graphics.Color
 import android.widget.ImageView
 import android.widget.TextView
 import android.util.TypedValue
@@ -224,6 +225,12 @@ class StatusBarButtonHost(
     }
 
     private fun applyTheme(view: View, fallbackHeight: Int? = null, state: ButtonState? = null) {
+        val theme = themeOverride
+        val active = state is ButtonState.MinimalUiState && state.isActive
+        val badgeSurface = theme?.let {
+            recordingColors[view] ?: if (active) it.pressedColor else it.normalColor
+        } ?: StatusBarButtonStyles.NORMAL_COLOR
+        val badgeIconColor = theme?.iconColor ?: Color.WHITE
         (view.getTag(rocks.pkb.plektra.R.id.tag_badge_view) as? TextView)?.let { badge ->
             val params = view.layoutParams
             val enlargedSlimButton = params != null && params.height > 0 &&
@@ -237,14 +244,17 @@ class StatusBarButtonHost(
                     badge.layoutParams = badgeParams
                 }
             }
+            rocks.pkb.plektra.inputmethod.statusbar.button.ClipboardButtonFactory.applyBadgeStyle(
+                badge,
+                badgeSurface,
+                badgeIconColor
+            )
         }
-        val theme = themeOverride ?: return
-        (view.getTag(rocks.pkb.plektra.R.id.tag_badge_view) as? TextView)?.setTextColor(theme.iconColor)
+        if (theme == null) return
         val height = view.layoutParams?.height?.takeIf { it > 0 }
             ?: view.height.takeIf { it > 0 }
             ?: fallbackHeight?.takeIf { it > 0 }
         if (height != null) {
-            val active = state is ButtonState.MinimalUiState && state.isActive
             val normalColor = recordingColors[view] ?: if (active) theme.pressedColor else theme.normalColor
             val background = StatusBarButtonStyles.createButtonDrawable(
                 heightPx = height,

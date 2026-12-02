@@ -3,6 +3,8 @@ package rocks.pkb.plektra.inputmethod
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.InputConnection
@@ -950,6 +952,164 @@ class InputEventRouterModifierE2ETest {
     }
 
     @Test
+    fun softwareCtrlSelectAll_beatsActiveAltOneShot() {
+        val callbacks = callbacksWithCurrentLayout()
+        primeAltOneShot(callbacks)
+        modifierStateController.ctrlOneShot = true
+        val result = routeKeyDown(
+            KeyEvent.KEYCODE_A,
+            keyDown(
+                KeyEvent.KEYCODE_A,
+                KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON,
+                flags = KeyEvent.FLAG_SOFT_KEYBOARD
+            ),
+            callbacks
+        )
+        assertTrue(result is InputEventRouter.EditableFieldRoutingResult.Consume)
+        assertEquals(listOf(android.R.id.selectAll), inputConnectionRecorder.contextMenuActions)
+        assertTrue(inputConnectionRecorder.committedTexts.isEmpty())
+        assertFalse(modifierStateController.altOneShot)
+    }
+
+    @Test
+    fun softwareHeldCtrl_beatsPersistentAltLatchWithoutClearingLatch() {
+        val callbacks = callbacksWithCurrentLayout()
+        modifierStateController.altLatchActive = true
+        modifierStateController.ctrlPressed = true
+        val result = routeKeyDown(
+            KeyEvent.KEYCODE_A,
+            keyDown(
+                KeyEvent.KEYCODE_A,
+                KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON,
+                flags = KeyEvent.FLAG_SOFT_KEYBOARD
+            ),
+            callbacks
+        )
+        assertTrue(result is InputEventRouter.EditableFieldRoutingResult.Consume)
+        assertEquals(listOf(android.R.id.selectAll), inputConnectionRecorder.contextMenuActions)
+        assertTrue(inputConnectionRecorder.committedTexts.isEmpty())
+        assertTrue(modifierStateController.altLatchActive)
+    }
+
+    @Test
+    fun softwareNativeCtrl_stripsAltBitsAndPreservesShift_forAltOneShotAndLatch() {
+        ctrlKeyMap = mapOf(
+            KeyEvent.KEYCODE_A to KeyMappingLoader.CtrlMapping("native_ctrl", "")
+        )
+        val callbacks = callbacksWithCurrentLayout()
+        primeAltOneShot(callbacks)
+        modifierStateController.ctrlOneShot = true
+        val oneShotResult = routeKeyDown(
+            KeyEvent.KEYCODE_A,
+            keyDown(
+                KeyEvent.KEYCODE_A,
+                KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON or
+                    KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON,
+                flags = KeyEvent.FLAG_SOFT_KEYBOARD
+            ),
+            callbacks
+        )
+        assertTrue(oneShotResult is InputEventRouter.EditableFieldRoutingResult.Consume)
+        assertTrue(inputConnectionRecorder.committedTexts.isEmpty())
+        assertFalse(modifierStateController.altOneShot)
+        val oneShotSent = inputConnectionRecorder.sentKeyEvents.single()
+        assertEquals(KeyEvent.KEYCODE_A, oneShotSent.keyCode)
+        assertTrue(oneShotSent.isCtrlPressed)
+        assertTrue(oneShotSent.isShiftPressed)
+        assertEquals(0, oneShotSent.metaState and KeyEvent.META_ALT_MASK)
+
+        inputConnectionRecorder.sentKeyEvents.clear()
+        modifierStateController.altLatchActive = true
+        modifierStateController.ctrlPressed = true
+        val latchResult = routeKeyDown(
+            KeyEvent.KEYCODE_A,
+            keyDown(
+                KeyEvent.KEYCODE_A,
+                KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON or
+                    KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON,
+                flags = KeyEvent.FLAG_SOFT_KEYBOARD
+            ),
+            callbacks
+        )
+        assertTrue(latchResult is InputEventRouter.EditableFieldRoutingResult.Consume)
+        assertTrue(inputConnectionRecorder.committedTexts.isEmpty())
+        assertTrue(modifierStateController.altLatchActive)
+
+        val sentEvent = inputConnectionRecorder.sentKeyEvents.single()
+        assertEquals(KeyEvent.KEYCODE_A, sentEvent.keyCode)
+        assertTrue(sentEvent.isCtrlPressed)
+        assertTrue(sentEvent.isShiftPressed)
+        assertEquals(0, sentEvent.metaState and KeyEvent.META_ALT_MASK)
+    }
+
+    @Test
+    fun softwareUnmappedCtrl_declinedCallSuper_preservesAltOneShotAndCommitsLetter() {
+        ctrlKeyMap = emptyMap()
+        val callbacks = callbacksWithCurrentLayout()
+        primeAltOneShot(callbacks)
+        modifierStateController.ctrlOneShot = true
+        val result = routeKeyDown(
+            KeyEvent.KEYCODE_Q,
+            keyDown(
+                KeyEvent.KEYCODE_Q,
+                KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON,
+                flags = KeyEvent.FLAG_SOFT_KEYBOARD
+            ),
+            callbacks
+        )
+        assertTrue(result is InputEventRouter.EditableFieldRoutingResult.Consume)
+        assertEquals(listOf("q"), inputConnectionRecorder.committedTexts)
+        assertTrue(inputConnectionRecorder.sentKeyEvents.isEmpty())
+        assertTrue(modifierStateController.altOneShot)
+        assertEquals(0, callbacks.clearAltOneShotCalls)
+    }
+
+    @Test
+    fun physicalAltCtrl_keepsAltPrecedenceAndAltMeta() {
+        val callbacks = callbacksWithCurrentLayout()
+        primeAltOneShot(callbacks)
+        modifierStateController.ctrlPressed = true
+        modifierStateController.ctrlPhysicallyPressed = true
+        val altResult = routeKeyDown(
+            KeyEvent.KEYCODE_A,
+            keyDown(
+                KeyEvent.KEYCODE_A,
+                KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+            ),
+            callbacks
+        )
+        assertTrue(altResult is InputEventRouter.EditableFieldRoutingResult.Consume)
+        assertEquals(listOf("@"), inputConnectionRecorder.committedTexts)
+        assertTrue(inputConnectionRecorder.contextMenuActions.isEmpty())
+
+        // Unmapped physical Alt+Ctrl keeps original Alt meta bits on native Ctrl passthrough.
+        alternateCharacterManager.removeAltKeyMapping(KeyEvent.KEYCODE_Q)
+        ctrlKeyMap = mapOf(
+            KeyEvent.KEYCODE_Q to KeyMappingLoader.CtrlMapping("native_ctrl", "")
+        )
+        inputConnectionRecorder.committedTexts.clear()
+        val unmappedAltResult = routeKeyDown(
+            KeyEvent.KEYCODE_Q,
+            keyDown(
+                KeyEvent.KEYCODE_Q,
+                KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+            ),
+            callbacks
+        )
+        assertTrue(unmappedAltResult is InputEventRouter.EditableFieldRoutingResult.Consume)
+        val sentEvent = inputConnectionRecorder.sentKeyEvents.single()
+        assertEquals(KeyEvent.KEYCODE_Q, sentEvent.keyCode)
+        assertTrue(sentEvent.isCtrlPressed)
+        assertTrue(sentEvent.isAltPressed)
+    }
+
+    @Test
     fun letterKeyMappedToPunctuation_keepsAltLongPressAndCommitsLayoutText() {
         rocks.pkb.plektra.data.layout.LayoutMappingRepository.loadLayout(context.assets, "greek", context)
         val callbacks = callbacksWithCurrentLayout()
@@ -1018,7 +1178,7 @@ class InputEventRouterModifierE2ETest {
         )
     }
 
-    private fun keyDown(keyCode: Int, metaState: Int = 0): KeyEvent {
+    private fun keyDown(keyCode: Int, metaState: Int = 0, flags: Int = 0): KeyEvent {
         // Explicit uptime-base time: the modifier latch compares it with the release time.
         return KeyEvent(
             0L,
@@ -1026,7 +1186,11 @@ class InputEventRouterModifierE2ETest {
             KeyEvent.ACTION_DOWN,
             keyCode,
             0,
-            metaState
+            metaState,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,
+            0,
+            flags,
+            InputDevice.SOURCE_KEYBOARD
         )
     }
 

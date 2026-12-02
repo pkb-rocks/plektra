@@ -26,6 +26,10 @@
 
     <!-- open the notification shade / quick settings from a key command -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <!-- Embedded wireless-ADB broker -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Query per vedere tutte le app installate che possono essere avviate -->
     <queries>
@@ -48,6 +52,7 @@
         <package android:name="com.clicks.companionapp" />
         <!-- Unihertz keyboard backlight settings for the device-control command -->
         <package android:name="com.agui.settings" />
+
     </queries>
 
     <application
@@ -306,6 +311,13 @@
             android:taskAffinity=""
             android:noHistory="true"
             android:finishOnTaskLaunch="true" />
+
+        <!-- vendored Shizuku ADB pairing foreground service. Wireless debugging starts at API 30. -->
+        <service
+            android:name="moe.shizuku.manager.adb.AdbPairingService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            tools:targetApi="30" />
 
         <!-- Shizuku provider -->
         <provider

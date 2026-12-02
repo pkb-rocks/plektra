@@ -892,19 +892,16 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             )
         )
 
-        // Switch to a plain editor without delivering the previous key-up.
-        val context = RuntimeEnvironment.getApplication()
-        SettingsManager.setAppEnterBehaviorOverrides(context, emptyList())
-        SettingsManager.setAutoCorrectEnabled(context, false)
-        SettingsManager.setAutoReplaceOnSpaceEnter(context, false)
+        // Switch to a restricted field with no IME action without delivering the previous key-up.
+        SettingsManager.setAppEnterBehaviorOverrides(service, emptyList())
+        SettingsManager.setAutoCorrectEnabled(service, false)
+        SettingsManager.setAutoReplaceOnSpaceEnter(service, false)
         service.onFinishInput()
         recorder = RecordingInputConnection()
         inputConnection = recorder.asProxy()
         editorInfo = EditorInfo().apply {
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_NONE
             packageName = "com.example.plain.editor"
         }
         setField(service, "mInputConnection", inputConnection)
@@ -923,6 +920,74 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
 
         assertFalse(downHandled)
         assertFalse(upHandled)
+    }
+
+    @Test
+    fun unhandledEnter_withNoEditableField_passesKeyUpThroughAfterPreviousLostKeyUp() {
+        configureAppEnterOverride(
+            packageName = "com.example.unlisted.chat",
+            strategy = SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION
+        )
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_ENTER,
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_795L, 2_795L)
+            )
+        )
+
+        // Close the editor without delivering the previous key-up, leaving no editable field.
+        service.onFinishInput()
+        val closedInfo = EditorInfo()
+        setField(service, "mInputConnection", null)
+        setField(service, "mStartedInputConnection", null)
+        setField(service, "mInputEditorInfo", closedInfo)
+        service.onStartInput(closedInfo, false)
+
+        val downHandled = service.onKeyDown(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_850L, 2_850L)
+        )
+        val upHandled = service.onKeyUp(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 2_850L, 2_890L)
+        )
+
+        assertFalse(downHandled)
+        assertFalse(upHandled)
+    }
+
+    @Test
+    fun consumedEnter_clearsPendingAltLongPressStateOnKeyUp() {
+        SettingsManager.setAppEnterBehaviorOverrides(service, emptyList())
+        SettingsManager.setLongPressModifier(service, "alt")
+        service.addAltKeyMapping(KeyEvent.KEYCODE_ENTER, "⏎")
+        service.onFinishInput()
+        recorder = RecordingInputConnection()
+        inputConnection = recorder.asProxy()
+        editorInfo = EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_NONE
+            packageName = "com.example.plain.editor"
+        }
+        setField(service, "mInputConnection", inputConnection)
+        setField(service, "mStartedInputConnection", inputConnection)
+        setField(service, "mInputEditorInfo", editorInfo)
+        service.onStartInput(editorInfo, false)
+
+        val altManager = getField<AlternateCharacterManager>(service, "alternateCharacterManager")
+        val downHandled = service.onKeyDown(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_900L, 2_900L)
+        )
+        assertTrue(downHandled)
+        assertTrue(altManager.hasPendingPress(KeyEvent.KEYCODE_ENTER))
+
+        val upHandled = service.onKeyUp(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 2_900L, 2_930L)
+        )
+        assertTrue(upHandled)
+        assertFalse(altManager.hasPendingPress(KeyEvent.KEYCODE_ENTER))
     }
 
     @Test

@@ -5863,6 +5863,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 ctrlActiveBeforePrelude
             )
         ) {
+            if (event != null) consumedEnterKeys.add(enterKey(event))
             return true
         }
         
@@ -5950,6 +5951,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     typedText = layoutTextForKey
                 ) { updateStatusBarText() }
             ) {
+                if (keyCode == KeyEvent.KEYCODE_ENTER && event != null) {
+                    consumedEnterKeys.add(enterKey(event))
+                }
                 return true
             }
         }
@@ -6054,7 +6058,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         return when (routingDecision) {
-            InputEventRouter.EditableFieldRoutingResult.Consume -> true
+            InputEventRouter.EditableFieldRoutingResult.Consume -> {
+                if (keyCode == KeyEvent.KEYCODE_ENTER && event != null) {
+                    consumedEnterKeys.add(enterKey(event))
+                }
+                true
+            }
             InputEventRouter.EditableFieldRoutingResult.CallSuper -> super.onKeyDown(keyCode, event)
             InputEventRouter.EditableFieldRoutingResult.Continue -> super.onKeyDown(keyCode, event)
         }

@@ -2317,10 +2317,12 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             assertFalse(controller.altOneShot)
             assertFalse(controller.ctrlOneShot)
             val oneShotDown = recorder.sentKeyEvents.single()
+            assertEquals(KeyEvent.ACTION_DOWN, oneShotDown.action)
             assertEquals(KeyEvent.KEYCODE_A, oneShotDown.keyCode)
             assertTrue(oneShotDown.isCtrlPressed)
             assertEquals(0, oneShotDown.metaState and KeyEvent.META_ALT_MASK)
             val oneShotUp = tracked.last { it.action == "KEY_UP" }
+            assertEquals(KeyEvent.KEYCODE_A, oneShotUp.keyCode)
             assertEquals(0, oneShotUp.metaState and KeyEvent.META_ALT_MASK)
 
             // 2. Persistent Alt latch + Ctrl one-shot: even after Ctrl one-shot clears on DOWN,
@@ -2335,14 +2337,44 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             assertTrue(controller.altLatchActive)
             assertFalse(controller.ctrlOneShot)
             val latchedDown = recorder.sentKeyEvents.single()
+            assertEquals(KeyEvent.ACTION_DOWN, latchedDown.action)
             assertEquals(KeyEvent.KEYCODE_A, latchedDown.keyCode)
             assertTrue(latchedDown.isCtrlPressed)
             assertEquals(0, latchedDown.metaState and KeyEvent.META_ALT_MASK)
             val latchedUp = tracked.last { it.action == "KEY_UP" }
+            assertEquals(KeyEvent.KEYCODE_A, latchedUp.keyCode)
             assertEquals(0, latchedUp.metaState and KeyEvent.META_ALT_MASK)
         } finally {
             KeyboardEventTracker.unregisterState()
         }
+    }
+
+    @Test
+    fun softwareSymModifierKeyDown_clearsActiveAltEvenWhenCtrlArmed() {
+        val controller = modifierController()
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val modDown = bars.onSoftwareKeyboardModifierKeyDown!!
+        val modUp = bars.onSoftwareKeyboardModifierKeyUp!!
+
+        // 1. Alt one-shot + Ctrl one-shot: on-screen SYM down still clears Alt.
+        controller.clearAltState(resetPressedState = true)
+        controller.clearCtrlState(resetPressedState = true)
+        controller.altOneShot = true
+        controller.ctrlOneShot = true
+        assertTrue(modDown.invoke(KeyEvent.KEYCODE_SYM))
+        assertFalse(controller.altOneShot)
+        assertTrue(controller.ctrlOneShot)
+        assertTrue(modUp.invoke(KeyEvent.KEYCODE_SYM))
+
+        // 2. Alt latch + Ctrl one-shot: on-screen SYM down still clears latched Alt.
+        controller.clearAltState(resetPressedState = true)
+        controller.clearCtrlState(resetPressedState = true)
+        controller.altLatchActive = true
+        controller.ctrlOneShot = true
+        assertTrue(modDown.invoke(KeyEvent.KEYCODE_SYM))
+        assertFalse(controller.altLatchActive)
+        assertTrue(controller.ctrlOneShot)
+        assertTrue(modUp.invoke(KeyEvent.KEYCODE_SYM))
     }
 
     private class RecordingInputConnection {

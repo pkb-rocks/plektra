@@ -3128,9 +3128,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (shiftPressed || shiftPhysicallyPressed || shiftOneShot || capsLockEnabled) {
             metaState = metaState or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
         }
-        val isAltModifierKey = keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT
-        if (!suppressAlt && (!ctrlActive || isAltModifierKey) &&
-            (altPressed || altPhysicallyPressed || altOneShot || altLatchActive)) {
+        if (!suppressAlt && (altPressed || altPhysicallyPressed || altOneShot || altLatchActive)) {
             metaState = metaState or KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
         }
         return metaState

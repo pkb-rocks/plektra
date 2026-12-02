@@ -1026,7 +1026,6 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="broker_blocked_wireless_debugging">Бездротове налагодження вимкнено. Android вимикає його після перезавантаження — увімкніть його знову в параметрах розробника.</string>
     <string name="broker_blocked_no_service">Бездротове налагодження увімкнено, але телефон його не оголошує. Вимкніть і знову ввімкніть його в параметрах розробника.</string>
     <string name="broker_blocked_not_paired">Не сполучено. Виконайте кроки, щоб налаштувати бездротове налагодження.</string>
-    <string name="broker_blocked_shizuku">Shizuku вибрано в розділі \"Привілейований доступ через\", але він не запущений, або Plektra не дозволено в Shizuku.</string>
     <string name="broker_repair">Сполучити знову</string>
     <string name="broker_pin_mismatch_body">Сертифікат adbd змінився. Забудьте сполучення та сполучіть знову.</string>
     <string name="broker_forgetting">Забування сполучення…</string>
@@ -1041,19 +1040,6 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="broker_audit_clear">Очистити журнал</string>
     <string name="broker_audit_ok">ок</string>
     <string name="broker_audit_failed">помилка</string>
-    <string name="privileged_access_shizuku_too_old">Shizuku: надто стара версія (потрібна версія 11 або новіша)</string>
-    <string name="privileged_access_shizuku_denied_permanently">Shizuku (Sui): Plektra відмовлено, повторного запиту не буде</string>
-    <string name="shizuku_blocked_not_allowed">Shizuku вибрано в розділі «Привілейований доступ через» і він запущений, але Plektra у ньому ще не дозволено.</string>
-    <string name="shizuku_blocked_denied_permanently">Shizuku вибрано в розділі «Привілейований доступ через», але Plektra відмовлено в Sui з пунктом \"Більше не запитувати\", тому Android не показуватиме запит знову. Дозвольте Plektra на екрані керування Sui (утримуйте піктограму «Налаштування» на головному екрані та виберіть ярлик Sui).</string>
-    <string name="shizuku_blocked_not_running">Shizuku вибрано в розділі «Привілейований доступ через», але він не запущений. Запустіть Shizuku і поверніться.</string>
-    <string name="shizuku_blocked_not_installed">Shizuku вибрано в розділі «Привілейований доступ через», але його не встановлено.</string>
-    <string name="shizuku_blocked_too_old">Shizuku вибрано в розділі «Привілейований доступ через», але запущений тут Shizuku надто старий. Plektra потрібен Shizuku версії 11 або новіший.</string>
-    <string name="shizuku_blocked_failed">Shizuku вибрано в розділі «Привілейований доступ через» і Plektra дозволено, але інструменти не змогли отримати через нього доступ до системи. Переконайтеся, що Shizuku досі запущений, а потім знову відкрийте цей екран.</string>
-    <string name="shizuku_blocked_allow">Дозволити Shizuku</string>
-    <string name="shizuku_blocked_open_sui">Відкрити параметри розробника (Sui)</string>
-    <string name="shizuku_blocked_use_broker">Щоб натомість використовувати вбудований брокер, виберіть його в Інструменти Titan 2 Elite &gt; Привілейований доступ через.</string>
-    <string name="shizuku_blocked_or_shizuku">Shizuku теж підійде: запустіть його та дозвольте в ньому Plektra — і інструменти використовуватимуть його без сполучення.</string>
     <string name="kw_main_titan2_elite_tools">titan, elite, t2e, налаштування пристрою, брокер, adb, бездротове налагодження, сполучення, привілейований, device setup, broker, wireless debugging, pairing, privileged</string>
-    <string name="kw_titan2_elite_tools_privileged_access">shizuku, shizukutendcf, брокер, привілейований, root, рут, shell, оболонка, adb, автоматично, бекенд, broker, privileged, automatic, backend</string>
     <string name="kw_titan2_elite_tools_device_setup">adb, бездротове налагодження, сполучити, сполучення, брокер, shizuku, надати, захищені налаштування, wireless debugging, pair, pairing, broker, grant, secure settings</string>
 </resources>

@@ -2059,7 +2059,6 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="broker_blocked_wireless_debugging">Drahtloses Debugging ist aus. Android schaltet es nach einem Neustart aus – aktiviere es in den Entwickleroptionen wieder.</string>
     <string name="broker_blocked_no_service">Drahtloses Debugging ist an, aber das Telefon macht es nicht sichtbar. Schalte es in den Entwickleroptionen aus und wieder ein.</string>
     <string name="broker_blocked_not_paired">Nicht gekoppelt. Folge den Schritten, um drahtloses Debugging einzurichten.</string>
-    <string name="broker_blocked_shizuku">Shizuku ist unter „Privilegierter Zugriff über“ ausgewählt, läuft aber nicht, oder Plektra ist in Shizuku nicht erlaubt.</string>
     <string name="broker_repair">Neu koppeln</string>
     <string name="broker_pin_mismatch_body">Das Zertifikat von adbd hat sich geändert. Vergiss die Kopplung und koppele erneut.</string>
     <string name="broker_forgetting">Kopplung wird vergessen…</string>
@@ -2074,19 +2073,6 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="broker_audit_clear">Protokoll löschen</string>
     <string name="broker_audit_ok">ok</string>
     <string name="broker_audit_failed">fehlgeschlagen</string>
-    <string name="privileged_access_shizuku_too_old">Shizuku: zu alt (benötigt Version 11 oder neuer)</string>
-    <string name="privileged_access_shizuku_denied_permanently">Shizuku (Sui): Plektra wurde abgelehnt und wird nicht erneut gefragt</string>
-    <string name="shizuku_blocked_not_allowed">Shizuku ist unter „Privilegierter Zugriff über“ ausgewählt und läuft, aber Plektra ist darin noch nicht erlaubt.</string>
-    <string name="shizuku_blocked_denied_permanently">Shizuku ist unter „Privilegierter Zugriff über“ ausgewählt, aber Plektra wurde in Sui mit „Nicht erneut fragen“ abgelehnt, daher zeigt Android die Abfrage nicht mehr an. Erlaube Plektra im Verwaltungsbildschirm von Sui (halte das Einstellungen-Symbol auf dem Startbildschirm gedrückt und wähle die Sui-Verknüpfung).</string>
-    <string name="shizuku_blocked_not_running">Shizuku ist unter „Privilegierter Zugriff über“ ausgewählt, läuft aber nicht. Starte Shizuku und komm dann zurück.</string>
-    <string name="shizuku_blocked_not_installed">Shizuku ist unter „Privilegierter Zugriff über“ ausgewählt, aber nicht installiert.</string>
-    <string name="shizuku_blocked_too_old">Shizuku ist unter „Privilegierter Zugriff über“ ausgewählt, aber das hier laufende Shizuku ist zu alt. Plektra benötigt Shizuku 11 oder neuer.</string>
-    <string name="shizuku_blocked_failed">Shizuku ist unter „Privilegierter Zugriff über“ ausgewählt und Plektra ist erlaubt, aber die Tools konnten das System darüber nicht erreichen. Prüfe, ob Shizuku noch läuft, und öffne dann diesen Bildschirm erneut.</string>
-    <string name="shizuku_blocked_allow">Shizuku erlauben</string>
-    <string name="shizuku_blocked_open_sui">Entwickleroptionen öffnen (Sui)</string>
-    <string name="shizuku_blocked_use_broker">Um stattdessen den integrierten Broker zu verwenden, wähle ihn unter Titan 2 Elite-Tools > Privilegierter Zugriff über.</string>
-    <string name="shizuku_blocked_or_shizuku">Shizuku funktioniert auch: Starte es und erlaube Plektra darin, dann nutzen die Tools es ohne Kopplung.</string>
     <string name="kw_main_titan2_elite_tools">titan, elite, t2e, Geräteeinrichtung, device setup, Broker, adb, drahtloses Debugging, wireless debugging, Kopplung, pairing, privilegiert, privileged</string>
-    <string name="kw_titan2_elite_tools_privileged_access">shizuku, shizukutendcf, Broker, privilegiert, root, Shell, adb, automatisch, Backend</string>
     <string name="kw_titan2_elite_tools_device_setup">adb, drahtloses Debugging, wireless debugging, koppeln, Kopplung, pair, pairing, Broker, shizuku, erteilen, sichere Einstellungen, secure settings</string>
 </resources>

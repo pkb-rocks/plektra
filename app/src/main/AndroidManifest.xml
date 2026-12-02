@@ -312,11 +312,12 @@
             android:noHistory="true"
             android:finishOnTaskLaunch="true" />
 
-        <!-- vendored Shizuku ADB pairing foreground service -->
+        <!-- vendored Shizuku ADB pairing foreground service. Wireless debugging starts at API 30. -->
         <service
             android:name="moe.shizuku.manager.adb.AdbPairingService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice"
+            tools:targetApi="30" />
 
         <!-- Shizuku provider -->
         <provider

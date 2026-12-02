@@ -482,7 +482,11 @@ class InputEventRouter(
             return EditableFieldRoutingResult.Consume
         }
 
-        if (!passThroughAltBoundary && (event?.isAltPressed == true || altLatchActive || altOneShotActive)) {
+        // A software Ctrl layer is drawn ahead of Alt (AospKeyboardView.previewLabelFor).
+        // Routing must follow that layer, or Alt+software-Ctrl+A inserts "@" instead of select-all (#265).
+        val softwareCtrlLayerActive = effectiveCtrlActive &&
+            ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
+        if (!passThroughAltBoundary && !softwareCtrlLayerActive && (event?.isAltPressed == true || altLatchActive || altOneShotActive)) {
             controllers.alternateCharacterManager.cancelPendingLongPress(keyCode)
             if (altOneShotActive) {
                 callbacks.clearAltOneShot()
@@ -510,6 +514,11 @@ class InputEventRouter(
         }
 
         if (event?.isCtrlPressed == true || params.ctrlLatchActive || params.ctrlOneShot || (params.isNumericField && effectiveCtrlActive)) {
+            if (softwareCtrlLayerActive && altOneShotActive) {
+                callbacks.clearAltOneShot()
+                callbacks.refreshStatusBar()
+                altOneShotActive = false
+            }
             if (
                 handleCtrlModifiedKey(
                     keyCode = keyCode,

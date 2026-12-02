@@ -3,6 +3,8 @@ package rocks.pkb.plektra.inputmethod
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.InputConnection
@@ -950,6 +952,27 @@ class InputEventRouterModifierE2ETest {
     }
 
     @Test
+    fun softwareCtrlSelectAll_beatsActiveAltOneShot() {
+        val callbacks = callbacksWithCurrentLayout()
+        primeAltOneShot(callbacks)
+        modifierStateController.ctrlOneShot = true
+        val result = routeKeyDown(
+            KeyEvent.KEYCODE_A,
+            keyDown(
+                KeyEvent.KEYCODE_A,
+                KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+                    KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON,
+                flags = KeyEvent.FLAG_SOFT_KEYBOARD
+            ),
+            callbacks
+        )
+        assertTrue(result is InputEventRouter.EditableFieldRoutingResult.Consume)
+        assertEquals(listOf(android.R.id.selectAll), inputConnectionRecorder.contextMenuActions)
+        assertTrue(inputConnectionRecorder.committedTexts.none { it.contains("@") })
+        assertFalse(modifierStateController.altOneShot)
+    }
+
+    @Test
     fun letterKeyMappedToPunctuation_keepsAltLongPressAndCommitsLayoutText() {
         rocks.pkb.plektra.data.layout.LayoutMappingRepository.loadLayout(context.assets, "greek", context)
         val callbacks = callbacksWithCurrentLayout()
@@ -1018,7 +1041,7 @@ class InputEventRouterModifierE2ETest {
         )
     }
 
-    private fun keyDown(keyCode: Int, metaState: Int = 0): KeyEvent {
+    private fun keyDown(keyCode: Int, metaState: Int = 0, flags: Int = 0): KeyEvent {
         // Explicit uptime-base time: the modifier latch compares it with the release time.
         return KeyEvent(
             0L,
@@ -1026,7 +1049,11 @@ class InputEventRouterModifierE2ETest {
             KeyEvent.ACTION_DOWN,
             keyCode,
             0,
-            metaState
+            metaState,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,
+            0,
+            flags,
+            InputDevice.SOURCE_KEYBOARD
         )
     }
 

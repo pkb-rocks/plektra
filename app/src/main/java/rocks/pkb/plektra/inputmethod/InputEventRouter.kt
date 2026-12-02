@@ -532,7 +532,15 @@ class InputEventRouter(
 
         // Ctrl shortcuts take precedence over Alt one-shot/latch so Ctrl+A/C/V/X/Z never insert
         // Alt characters (fixes plektra#265).
+        // A software Ctrl layer is drawn ahead of Alt (AospKeyboardView.previewLabelFor).
+        val softwareCtrlLayerActive = effectiveCtrlActive &&
+            ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
         if (event?.isCtrlPressed == true || params.ctrlLatchActive || params.ctrlOneShot || (params.isNumericField && effectiveCtrlActive)) {
+            if (softwareCtrlLayerActive && altOneShotActive) {
+                callbacks.clearAltOneShot()
+                callbacks.refreshStatusBar()
+                altOneShotActive = false
+            }
             if (
                 handleCtrlModifiedKey(
                     keyCode = keyCode,
@@ -572,7 +580,7 @@ class InputEventRouter(
             }
         }
 
-        if (!passThroughAltBoundary && (event?.isAltPressed == true || altLatchActive || altOneShotActive)) {
+        if (!passThroughAltBoundary && !softwareCtrlLayerActive && (event?.isAltPressed == true || altLatchActive || altOneShotActive)) {
             controllers.alternateCharacterManager.cancelPendingLongPress(keyCode)
             if (altOneShotActive) {
                 callbacks.clearAltOneShot()

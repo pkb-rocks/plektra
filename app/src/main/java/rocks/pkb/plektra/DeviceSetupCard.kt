@@ -462,5 +462,7 @@ private fun armPairing(context: Context) {
 }
 
 private fun stopPairing(context: Context) {
+    // Wireless debugging, and this pairing service, start at Android 11.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
     runCatching { context.stopService(AdbPairingService.stopIntent(context)) }
 }

@@ -191,6 +191,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var suppressNextLayoutReload: Boolean = false
     private var activeKeyboardLayoutName: String = "qwerty"
     private var consumeAltEnterUntilKeyUp: Boolean = false
+    // Tracks when onKeyDown consumed KEYCODE_ENTER itself so the matching ACTION_UP is also
+    // consumed even if the action moved focus to another editor or closed the field.
+    private var consumeEnterKeyUp: Boolean = false
     private val consumedLanguageSwitchKeys = mutableSetOf<Int>()
     // Keys whose Sym+C/V/X/A edit action ran: their repeats and release must not type.
     private val consumedSymEditKeys = mutableSetOf<Int>()
@@ -5363,6 +5366,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             ::textExpansionController.isInitialized &&
             textExpansionController.handleKeyDown(keyCode)
         ) {
+            if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                consumeEnterKeyUp = true
+            }
             return true
         }
 
@@ -5664,9 +5670,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_ENTER && event?.repeatCount == 0) {
-            // Recover if a previous chord lost its key-up while the input context changed.
-            consumeAltEnterUntilKeyUp = false
+        if (keyCode == KeyEvent.KEYCODE_ENTER && (event == null || event.repeatCount == 0)) {
+            // Recover if a previous chord or Enter action lost its key-up while the input context changed.
+            if (event != null) {
+                consumeAltEnterUntilKeyUp = false
+            }
+            consumeEnterKeyUp = false
         }
 
         // Keep repeats from a consumed Alt+Enter chord away from the editor.
@@ -5777,6 +5786,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 ctrlActiveBeforePrelude
             )
         ) {
+            consumeEnterKeyUp = true
             return true
         }
         
@@ -5864,6 +5874,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     typedText = layoutTextForKey
                 ) { updateStatusBarText() }
             ) {
+                if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                    consumeEnterKeyUp = true
+                }
                 return true
             }
         }
@@ -5959,7 +5972,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         return when (routingDecision) {
-            InputEventRouter.EditableFieldRoutingResult.Consume -> true
+            InputEventRouter.EditableFieldRoutingResult.Consume -> {
+                if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                    consumeEnterKeyUp = true
+                }
+                true
+            }
             InputEventRouter.EditableFieldRoutingResult.CallSuper -> super.onKeyDown(keyCode, event)
             InputEventRouter.EditableFieldRoutingResult.Continue -> super.onKeyDown(keyCode, event)
         }
@@ -6083,6 +6101,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         if (consumedSymEditKeys.remove(keyCode_)) {
             notifyDebugKeyEvent(keyCode, event, "KEY_UP", origin = "ime_service")
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_ENTER && consumeEnterKeyUp) {
+            consumeEnterKeyUp = false
+            notifyDebugKeyEvent(keyCode, event, "KEY_UP", origin = "ime_service")
+            if (::textExpansionController.isInitialized) {
+                textExpansionController.scheduleRefresh()
+            }
             return true
         }
 

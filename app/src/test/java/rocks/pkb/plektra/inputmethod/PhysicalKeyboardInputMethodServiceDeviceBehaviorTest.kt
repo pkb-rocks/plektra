@@ -820,6 +820,112 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun appEnter_manualPlainEnter_consumesMatchingKeyUpAfterInputRestart() {
+        configureAppEnterOverride(
+            packageName = "com.openbubbles.messaging",
+            strategy = SettingsManager.ENTER_SEND_STRATEGY_PLAIN_ENTER
+        )
+
+        val downHandled = service.onKeyDown(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_785L, 2_785L)
+        )
+        assertTrue(downHandled)
+        assertEquals(2, recorder.sentKeyEvents.size)
+
+        // Simulate the Enter action advancing focus to another box before key release.
+        service.onFinishInput()
+        focusNewField(
+            newRecorder = RecordingInputConnection(),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            packageName = "com.openbubbles.messaging"
+        )
+
+        val upHandled = service.onKeyUp(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 2_785L, 2_830L)
+        )
+
+        assertTrue(upHandled)
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun editorActionEnter_consumesMatchingKeyUpWhenFieldCloses() {
+        configureAppEnterOverride(
+            packageName = "com.example.unlisted.chat",
+            strategy = SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION
+        )
+        recorder.performEditorActionResult = false
+
+        val downHandled = service.onKeyDown(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_790L, 2_790L)
+        )
+        assertTrue(downHandled)
+
+        service.onFinishInput()
+        val closedInfo = EditorInfo()
+        setField(service, "mInputConnection", null)
+        setField(service, "mStartedInputConnection", null)
+        setField(service, "mInputEditorInfo", closedInfo)
+        service.onStartInput(closedInfo, false)
+
+        val upHandled = service.onKeyUp(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 2_790L, 2_835L)
+        )
+
+        assertTrue(upHandled)
+    }
+
+    @Test
+    fun unhandledEnter_passesKeyUpThroughAfterPreviousLostKeyUp() {
+        configureAppEnterOverride(
+            packageName = "com.example.unlisted.chat",
+            strategy = SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION
+        )
+        assertTrue(
+            service.onKeyDown(
+                KeyEvent.KEYCODE_ENTER,
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_795L, 2_795L)
+            )
+        )
+
+        // Switch to a plain editor without delivering the previous key-up.
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setAppEnterBehaviorOverrides(context, emptyList())
+        SettingsManager.setAutoCorrectEnabled(context, false)
+        SettingsManager.setAutoReplaceOnSpaceEnter(context, false)
+        service.onFinishInput()
+        recorder = RecordingInputConnection()
+        inputConnection = recorder.asProxy()
+        editorInfo = EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION
+            packageName = "com.example.plain.editor"
+        }
+        setField(service, "mInputConnection", inputConnection)
+        setField(service, "mStartedInputConnection", inputConnection)
+        setField(service, "mInputEditorInfo", editorInfo)
+        service.onStartInput(editorInfo, false)
+
+        val downHandled = service.onKeyDown(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_850L, 2_850L)
+        )
+        val upHandled = service.onKeyUp(
+            KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 2_850L, 2_890L)
+        )
+
+        assertFalse(downHandled)
+        assertFalse(upHandled)
+    }
+
+    @Test
     fun capWords_allAutoCapDisabled_clicksPowerAltPThenAStaysLowercase() {
         val context = RuntimeEnvironment.getApplication()
         SettingsManager.setAutoCapitalizeFirstLetter(context, false)

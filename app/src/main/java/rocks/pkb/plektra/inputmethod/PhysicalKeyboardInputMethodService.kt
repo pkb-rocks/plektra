@@ -100,6 +100,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         private const val MODIFIER_ICON_OFF = 0
         private const val MODIFIER_ICON_ACTIVE = 1
         private const val MODIFIER_ICON_LOCKED = 2
+        // Linux evdev KEY_ENTER scan code (mapped to PhysicalKeyboardKey.enter by Flutter/Android).
+        private const val LINUX_KEY_ENTER_SCAN_CODE = 28
         private const val DISCORD_PACKAGE_NAME = "com.discord"
         private const val FACEBOOK_MESSENGER_PACKAGE_NAME = "com.facebook.orca"
         private val MESSENGER_ENTER_BEHAVIOR_PACKAGES = setOf(
@@ -189,6 +191,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var suppressNextLayoutReload: Boolean = false
     private var activeKeyboardLayoutName: String = "qwerty"
     private var consumeAltEnterUntilKeyUp: Boolean = false
+    // Tracks when onKeyDown consumed KEYCODE_ENTER itself so only the matching ACTION_UP is also
+    // consumed, even if the action moved focus to another editor or closed the field.
+    private var consumeEnterKeyUp: Boolean = false
+    private var consumedEnterDownTime: Long? = null
     private val consumedLanguageSwitchKeys = mutableSetOf<Int>()
     // Keys whose Sym+C/V/X/A edit action ran: their repeats and release must not type.
     private val consumedSymEditKeys = mutableSetOf<Int>()
@@ -1212,6 +1218,34 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return true
     }
 
+    /**
+     * Synthesizes a hardware-compatible Enter [KeyEvent] using the [SystemClock.uptimeMillis]
+     * timebase and Linux `KEY_ENTER` scan code (28), so frameworks like Flutter that inspect
+     * [KeyEvent.getScanCode] for `PhysicalKeyboardKey.enter` recognize it even when the source
+     * key was remapped (e.g., Right Shift → Enter) or synthesized without a scan code.
+     */
+    private fun buildEnterSendKeyEvent(
+        action: Int,
+        metaState: Int,
+        event: KeyEvent?,
+        now: Long
+    ): KeyEvent {
+        val deviceId = event?.deviceId?.takeIf { it >= 0 } ?: android.view.KeyCharacterMap.VIRTUAL_KEYBOARD
+        val source = event?.source?.takeIf { it != 0 } ?: InputDevice.SOURCE_KEYBOARD
+        return KeyEvent(
+            now,
+            now,
+            action,
+            KeyEvent.KEYCODE_ENTER,
+            0,
+            metaState,
+            deviceId,
+            LINUX_KEY_ENTER_SCAN_CODE,
+            0,
+            source
+        )
+    }
+
     private fun performPlainEnterSend(
         keyCode: Int,
         inputConnection: InputConnection,
@@ -1219,9 +1253,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         outputKeyCodeName: String
     ): Boolean {
         inputConnection.finishComposingText()
-        val now = System.currentTimeMillis()
-        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0, 0)
-        val up = KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0, 0)
+        val now = SystemClock.uptimeMillis()
+        val down = buildEnterSendKeyEvent(KeyEvent.ACTION_DOWN, 0, event, now)
+        val up = buildEnterSendKeyEvent(KeyEvent.ACTION_UP, 0, event, now)
         val downPerformed = inputConnection.sendKeyEvent(down)
         val upPerformed = inputConnection.sendKeyEvent(up)
         val performed = downPerformed && upPerformed
@@ -1253,10 +1287,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         outputKeyCodeName: String
     ): Boolean {
         inputConnection.finishComposingText()
-        val now = System.currentTimeMillis()
+        val now = SystemClock.uptimeMillis()
         val metaState = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
-        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0, metaState)
-        val up = KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0, metaState)
+        val down = buildEnterSendKeyEvent(KeyEvent.ACTION_DOWN, metaState, event, now)
+        val up = buildEnterSendKeyEvent(KeyEvent.ACTION_UP, metaState, event, now)
         val downPerformed = inputConnection.sendKeyEvent(down)
         val upPerformed = inputConnection.sendKeyEvent(up)
         val performed = downPerformed && upPerformed
@@ -1292,6 +1326,16 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             ctrlLatchActive ||
             ctrlOneShot ||
             ctrlLatchFromNavMode
+    }
+
+    private fun markEnterKeyUpConsumed(event: KeyEvent?) {
+        consumeEnterKeyUp = true
+        consumedEnterDownTime = event?.downTime
+    }
+
+    private fun clearConsumedEnterKeyUp() {
+        consumeEnterKeyUp = false
+        consumedEnterDownTime = null
     }
 
     private fun commitEnterNewline(
@@ -5202,6 +5246,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             )
             return true
         }
+        if (keyCode == KeyEvent.KEYCODE_ENTER && (event == null || event.repeatCount == 0)) {
+            // Recover if a previous Enter action lost its key-up when window focus changed.
+            clearConsumedEnterKeyUp()
+        }
 
         // Check if we have an editable field at the very start
         val info = currentInputEditorInfo
@@ -5334,6 +5382,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             ::textExpansionController.isInitialized &&
             textExpansionController.handleKeyDown(keyCode)
         ) {
+            if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                markEnterKeyUpConsumed(event)
+            }
             return true
         }
 
@@ -5635,7 +5686,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_ENTER && event?.repeatCount == 0) {
+        if (keyCode == KeyEvent.KEYCODE_ENTER && event != null && event.repeatCount == 0) {
             // Recover if a previous chord lost its key-up while the input context changed.
             consumeAltEnterUntilKeyUp = false
         }
@@ -5748,6 +5799,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 ctrlActiveBeforePrelude
             )
         ) {
+            markEnterKeyUpConsumed(event)
             return true
         }
         
@@ -5835,6 +5887,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     typedText = layoutTextForKey
                 ) { updateStatusBarText() }
             ) {
+                if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                    markEnterKeyUpConsumed(event)
+                }
                 return true
             }
         }
@@ -5930,7 +5985,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         return when (routingDecision) {
-            InputEventRouter.EditableFieldRoutingResult.Consume -> true
+            InputEventRouter.EditableFieldRoutingResult.Consume -> {
+                if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                    markEnterKeyUpConsumed(event)
+                }
+                true
+            }
             InputEventRouter.EditableFieldRoutingResult.CallSuper -> super.onKeyDown(keyCode, event)
             InputEventRouter.EditableFieldRoutingResult.Continue -> super.onKeyDown(keyCode, event)
         }
@@ -6055,6 +6115,22 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (consumedSymEditKeys.remove(keyCode_)) {
             notifyDebugKeyEvent(keyCode, event, "KEY_UP", origin = "ime_service")
             return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_ENTER && consumeEnterKeyUp) {
+            val expectedDownTime = consumedEnterDownTime
+            val matchesConsumedDown =
+                expectedDownTime == null || event == null || event.downTime == expectedDownTime
+            clearConsumedEnterKeyUp()
+            if (matchesConsumedDown) {
+                if (::symLayoutController.isInitialized) {
+                    symLayoutController.handleKeyUp(keyCode, shiftPressed)
+                }
+                notifyDebugKeyEvent(keyCode, event, "KEY_UP", origin = "ime_service")
+                if (::textExpansionController.isInitialized) {
+                    textExpansionController.scheduleRefresh()
+                }
+                return true
+            }
         }
 
         // Check if we have an editable field at the start (same logic as onKeyDown)

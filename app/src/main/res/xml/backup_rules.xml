@@ -16,6 +16,8 @@
     <exclude domain="sharedpref" path="speech_credentials.xml"/>
     <!-- Share folder grants belong to this installation. -->
     <exclude domain="sharedpref" path="share_local.xml"/>
+    <!-- The embedded ADB private key and broker state belong to this phone's pairing. -->
+    <exclude domain="sharedpref" path="embedded_adb.xml"/>
     
     <!-- Include custom keyboard layouts directory -->
     <include domain="file" path="keyboard_layouts/"/>

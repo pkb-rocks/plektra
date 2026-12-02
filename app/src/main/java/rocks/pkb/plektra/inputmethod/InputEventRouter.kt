@@ -535,12 +535,8 @@ class InputEventRouter(
         // A software Ctrl layer is drawn ahead of Alt (AospKeyboardView.previewLabelFor).
         val softwareCtrlLayerActive = effectiveCtrlActive &&
             ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
-        if (event?.isCtrlPressed == true || params.ctrlLatchActive || params.ctrlOneShot || (params.isNumericField && effectiveCtrlActive)) {
-            if (softwareCtrlLayerActive && altOneShotActive) {
-                callbacks.clearAltOneShot()
-                callbacks.refreshStatusBar()
-                altOneShotActive = false
-            }
+        if (event?.isCtrlPressed == true || params.ctrlLatchActive || params.ctrlOneShot ||
+            (params.isNumericField && effectiveCtrlActive) || softwareCtrlLayerActive) {
             if (
                 handleCtrlModifiedKey(
                     keyCode = keyCode,
@@ -560,6 +556,11 @@ class InputEventRouter(
                     toggleMinimalUi = callbacks.toggleMinimalUi
                 )
             ) {
+                if (softwareCtrlLayerActive && altOneShotActive) {
+                    callbacks.clearAltOneShot()
+                    callbacks.refreshStatusBar()
+                    altOneShotActive = false
+                }
                 // Smart toggle: a tap-latched Ctrl is done after one shortcut (cursor moves keep it).
                 // On-screen keys carry the latched Ctrl in their meta state; only a physical
                 // chord means Ctrl is held. The mapping is the one the shortcut ran with.
@@ -1443,7 +1444,7 @@ class InputEventRouter(
         fun passThroughCtrlCombo(): Boolean {
             val ic = inputConnection ?: return false
             if (event != null) {
-                ic.sendKeyEvent(event.withKeyCodeAndCtrl(shortcutKeyCode))
+                ic.sendKeyEvent(event.withKeyCodeAndCtrl(shortcutKeyCode, stripAlt = isSoftwareEvent))
             } else {
                 val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or KeyEvent.META_CTRL_RIGHT_ON
                 val down = KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, shortcutKeyCode, 0, meta)
@@ -1847,8 +1848,9 @@ class InputEventRouter(
         )
     }
 
-    private fun KeyEvent.withKeyCodeAndCtrl(newKeyCode: Int): KeyEvent {
-        val ctrlMetaState = metaState or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+    private fun KeyEvent.withKeyCodeAndCtrl(newKeyCode: Int, stripAlt: Boolean = false): KeyEvent {
+        val baseMetaState = if (stripAlt) metaState and KeyEvent.META_ALT_MASK.inv() else metaState
+        val ctrlMetaState = baseMetaState or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
         if (keyCode == newKeyCode && metaState == ctrlMetaState) return this
         return KeyEvent(
             downTime,

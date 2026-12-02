@@ -3324,6 +3324,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     private fun handleSoftwareKeyboardKeyStroke(keyCode: Int): Boolean {
         val consumeCtrlOneShotAfterStroke = ctrlOneShot && !ctrlLatchActive && !ctrlLatchFromNavMode
+        val ctrlLayerActiveForStroke =
+            ctrlPressed ||
+                ctrlPhysicallyPressed ||
+                ctrlLatchActive ||
+                ctrlOneShot ||
+                ctrlLatchFromNavMode
         val softwareModifierActive =
             symTogglePendingOnKeyUp ||
                 symLayoutController.currentSymPage() in 1..4 ||
@@ -3331,19 +3337,22 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 altPhysicallyPressed ||
                 altLatchActive ||
                 altOneShot ||
-                ctrlPressed ||
-                ctrlPhysicallyPressed ||
-                ctrlLatchActive ||
-                ctrlOneShot ||
-                ctrlLatchFromNavMode
+                ctrlLayerActiveForStroke
         if (!softwareModifierActive) {
             return false
         }
         finishHardwareTapBeforeEdit()
         val (downHandled, upHandled) = try {
             dispatchingSoftwareKeyboardKey = true
-            dispatchSoftwareKeyboardSyntheticKey(keyCode, KeyEvent.ACTION_DOWN) to
-                dispatchSoftwareKeyboardSyntheticKey(keyCode, KeyEvent.ACTION_UP)
+            dispatchSoftwareKeyboardSyntheticKey(
+                keyCode,
+                KeyEvent.ACTION_DOWN,
+                suppressAlt = ctrlLayerActiveForStroke
+            ) to dispatchSoftwareKeyboardSyntheticKey(
+                keyCode,
+                KeyEvent.ACTION_UP,
+                suppressAlt = ctrlLayerActiveForStroke
+            )
         } finally {
             dispatchingSoftwareKeyboardKey = false
         }
@@ -3357,9 +3366,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return downHandled || upHandled
     }
 
-    private fun dispatchSoftwareKeyboardSyntheticKey(keyCode: Int, action: Int): Boolean {
+    private fun dispatchSoftwareKeyboardSyntheticKey(
+        keyCode: Int,
+        action: Int,
+        suppressAlt: Boolean = false
+    ): Boolean {
         val now = SystemClock.uptimeMillis()
-        val metaState = buildSoftwareKeyboardMetaState(keyCode)
+        val metaState = buildSoftwareKeyboardMetaState(keyCode, suppressAlt = suppressAlt)
         val event = KeyEvent(
             now,
             now,
@@ -3379,7 +3392,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
     }
 
-    private fun buildSoftwareKeyboardMetaState(keyCode: Int): Int {
+    private fun buildSoftwareKeyboardMetaState(keyCode: Int, suppressAlt: Boolean = false): Int {
         var metaState = 0
         val ctrlActive = keyCode == KeyEvent.KEYCODE_CTRL_LEFT ||
             keyCode == KeyEvent.KEYCODE_CTRL_RIGHT ||
@@ -3394,7 +3407,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (shiftPressed || shiftPhysicallyPressed || shiftOneShot || capsLockEnabled) {
             metaState = metaState or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
         }
-        if (altPressed || altPhysicallyPressed || altOneShot || altLatchActive) {
+        val isAltModifierKey = keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT
+        if (!suppressAlt && (!ctrlActive || isAltModifierKey) &&
+            (altPressed || altPhysicallyPressed || altOneShot || altLatchActive)) {
             metaState = metaState or KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
         }
         return metaState

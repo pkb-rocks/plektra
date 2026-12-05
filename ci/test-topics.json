@@ -211,6 +211,7 @@
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerReplacementReadinessTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionDictionaryReloadTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionEngineTest",
+      "rocks.pkb.plektra.core.suggestions.SuggestionMergeRankingTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionPersonalizationAndAddWordTest",
       "rocks.pkb.plektra.core.suggestions.SymSpellTest",
       "rocks.pkb.plektra.core.suggestions.UserNGramStoreTest",

@@ -37,19 +37,21 @@ class TypingTrainingConsentTest {
     }
 
     @Test
-    fun legacyConsentMovesOutOfPlektraPrefs() {
-        SettingsManager.getPreferences(context).edit().putBoolean(TypingTrainingConsent.LEGACY_KEY, true).commit()
+    fun legacyValueIsRemovedWithoutCountingAsConsent() {
+        listOf(true, false).forEach { legacyValue ->
+            SettingsManager.getPreferences(context).edit().putBoolean(TypingTrainingConsent.LEGACY_KEY, legacyValue).commit()
 
-        assertTrue(TypingTrainingConsent.isGiven(context))
-        assertFalse(SettingsManager.getPreferences(context).contains(TypingTrainingConsent.LEGACY_KEY))
-        assertTrue(TypingTrainingConsent.isGiven(context))
+            assertFalse(TypingTrainingConsent.isGiven(context))
+            assertFalse(SettingsManager.getPreferences(context).contains(TypingTrainingConsent.LEGACY_KEY))
+        }
     }
 
     @Test
-    fun declinedLegacyValueIsDroppedWithoutConsent() {
+    fun legacyValueDoesNotOverrideConsentGivenHere() {
+        TypingTrainingConsent.give(context)
         SettingsManager.getPreferences(context).edit().putBoolean(TypingTrainingConsent.LEGACY_KEY, false).commit()
 
-        assertFalse(TypingTrainingConsent.isGiven(context))
+        assertTrue(TypingTrainingConsent.isGiven(context))
         assertFalse(SettingsManager.getPreferences(context).contains(TypingTrainingConsent.LEGACY_KEY))
     }
 }

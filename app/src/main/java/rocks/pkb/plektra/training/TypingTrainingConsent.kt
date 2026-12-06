@@ -13,11 +13,14 @@ object TypingTrainingConsent {
     const val PREFERENCES = "typing_training_local"
     private const val KEY_SHARE_CONSENT = "share_consent_v2"
 
-    /** Former location in plektra_prefs, which Android backs up; moved on first access. */
+    /**
+     * Former location in plektra_prefs, which Android backs up. No public build ever wrote it, so a
+     * value found there is removed without being honoured: it may stem from another device.
+     */
     internal const val LEGACY_KEY = "typing_training_share_consent_v2"
 
     fun isGiven(context: Context): Boolean {
-        migrate(context)
+        dropLegacyValue(context)
         return local(context).getBoolean(KEY_SHARE_CONSENT, false)
     }
 
@@ -28,12 +31,8 @@ object TypingTrainingConsent {
     private fun local(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-    private fun migrate(context: Context) {
+    private fun dropLegacyValue(context: Context) {
         val legacy = SettingsManager.getPreferences(context)
-        if (!legacy.contains(LEGACY_KEY)) return
-        if (legacy.getBoolean(LEGACY_KEY, false)) {
-            local(context).edit().putBoolean(KEY_SHARE_CONSENT, true).commit()
-        }
-        legacy.edit().remove(LEGACY_KEY).apply()
+        if (legacy.contains(LEGACY_KEY)) legacy.edit().remove(LEGACY_KEY).apply()
     }
 }

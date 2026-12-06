@@ -6020,7 +6020,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 } else {
                     null
                 },
-                shouldDisableSmartFeatures = shouldDisableSmartFeatures
+                shouldDisableSmartFeatures = shouldDisableSmartFeatures,
+                isPasswordField = inputContextState.isPasswordField
             ),
             controllers = InputEventRouter.EditableFieldKeyDownControllers(
                 modifierStateController = modifierStateController,

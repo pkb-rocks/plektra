@@ -282,4 +282,16 @@ class SettingLinkCoverageTest {
         assertEquals(SettingLinkIds.AUTO_CORRECTION_MAX_DISTANCE, SettingLinkRegistry.visibleTarget(context, entry).id)
     }
 
+    @Test
+    fun smartCtrlLinkFollowsTheTapLatchItDependsOn() {
+        val entry = requireNotNull(SettingLinkRegistry.byId(SettingLinkIds.MODIFIERS_SMART_CTRL_OFF))
+
+        SettingsManager.setCtrlTapLatches(context, false)
+        assertFalse(entry.isAvailable(context))
+        assertEquals(SettingLinkIds.MODIFIERS_CTRL_TAP_LATCHES, SettingLinkRegistry.visibleTarget(context, entry).id)
+
+        SettingsManager.setCtrlTapLatches(context, true)
+        assertTrue(entry.isAvailable(context))
+        assertEquals(entry.id, SettingLinkRegistry.visibleTarget(context, entry).id)
+    }
 }

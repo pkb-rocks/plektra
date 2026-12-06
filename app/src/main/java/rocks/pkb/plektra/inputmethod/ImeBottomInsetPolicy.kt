@@ -18,14 +18,14 @@ internal object ImeBottomInsetPolicy {
     enum class CompactGestureClearance {
         /**
          * The upper half of the zone: taps on the lower part of a compact bottom row reach the
-         * keyboard, while a swipe starting there may become a system gesture. For touch devices,
-         * where that row is tapped often.
+         * keyboard, while a swipe starting there may become a system gesture. For touch devices
+         * and software keyboard modes, where that row is tapped often.
          */
         HALF,
 
         /**
          * None: the controls reach the display edge and follow its contour. For devices with a
-         * built-in hardware keyboard, which is typed on instead of the bar.
+         * built-in or connected hardware keyboard while typing on hardware rather than the bar.
          */
         NONE
     }
@@ -53,14 +53,22 @@ internal object ImeBottomInsetPolicy {
  */
 internal object ImeCaptionBarDefaults {
     /**
-     * Devices with a built-in hardware keyboard drop the bar and its bottom reserve: the keyboard
-     * replaces most taps on the bar, and the bar's controls then reach the display edge. Touch
-     * devices keep the light system bar unless the user hides it.
+     * Devices with a built-in or connected hardware keyboard drop the bar and its bottom reserve:
+     * the hardware keyboard replaces most taps on the bar, and the bar's controls then reach the
+     * display edge. Touch devices without a hardware keyboard keep the system bar unless the user
+     * hides it.
      */
-    fun hideByDefault(): Boolean = DeviceSpecific.hasBuiltInHardwareKeyboard()
+    fun hideByDefault(): Boolean = DeviceSpecific.hasConnectedHardwareKeyboard()
 
-    /** The bottom reserve below a hidden caption bar, see [ImeBottomInsetPolicy]. */
-    fun compactClearance(): ImeBottomInsetPolicy.CompactGestureClearance =
-        if (DeviceSpecific.hasBuiltInHardwareKeyboard()) ImeBottomInsetPolicy.CompactGestureClearance.NONE
+    /**
+     * The bottom reserve below a hidden caption bar, see [ImeBottomInsetPolicy]. Full software
+     * keyboard modes keep [ImeBottomInsetPolicy.CompactGestureClearance.HALF] so the bottom key
+     * row stays clear of the lower gesture zone even when a hardware keyboard is present.
+     */
+    fun compactClearance(
+        softwareKeyboardModeActive: Boolean = false
+    ): ImeBottomInsetPolicy.CompactGestureClearance =
+        if (!softwareKeyboardModeActive && DeviceSpecific.hasConnectedHardwareKeyboard())
+            ImeBottomInsetPolicy.CompactGestureClearance.NONE
         else ImeBottomInsetPolicy.CompactGestureClearance.HALF
 }

@@ -1,6 +1,7 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.content.Context
+import android.view.InputDevice
 import android.view.RoundedCorner
 import android.view.WindowInsets
 import androidx.core.graphics.Insets
@@ -15,6 +16,10 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowInputDevice
+import org.robolectric.util.ReflectionHelpers
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.clipboard.ClipboardHistoryManager
 
@@ -64,6 +69,33 @@ class ImeChromeInsetsTest {
     }
 
     @Test
+    @Config(shadows = [ExternalKeyboardInputDevice::class])
+    fun connectedExternalHardwareKeyboardReachesTheDisplayEdgeBelowAHiddenCaption() {
+        val keyboard = ShadowInputDevice.makeInputDeviceNamed("External Bluetooth Keyboard").also {
+            ReflectionHelpers.setField(it, "mId", 61)
+            ReflectionHelpers.setField(it, "mIsExternal", true)
+            ReflectionHelpers.setField(it, "mKeyboardType", InputDevice.KEYBOARD_TYPE_ALPHABETIC)
+            ReflectionHelpers.setField(it, "mSources", InputDevice.SOURCE_KEYBOARD)
+        }
+        try {
+            ExternalKeyboardInputDevice.devices = mapOf(61 to keyboard)
+            assertEquals("no reserve below a hidden caption with an active hardware keyboard", 0, chrome(captionVisible = false).paddingBottom)
+            assertEquals("a visible caption keeps the stable area", 96, chrome(captionVisible = true).paddingBottom)
+            assertEquals("three-button navigation stays protected", 120, chrome(captionVisible = false, navigationBottom = 120).paddingBottom)
+        } finally {
+            ExternalKeyboardInputDevice.devices = emptyMap()
+        }
+    }
+
+    @Test
+    fun softwareKeyboardModeOnHardwareKeyboardDevicesKeepsHalfOfTheGestureZone() {
+        titan2Elite()
+        val chrome = chrome(captionVisible = false, softwareKeyboardModeActive = true)
+        assertEquals("software keyboard mode keeps half of the mandatory gesture zone free", 32, chrome.paddingBottom)
+        assertEquals("a visible caption still keeps the stable area", 96, chrome(captionVisible = true, softwareKeyboardModeActive = true).paddingBottom)
+    }
+
+    @Test
     fun aBarHiddenByOthersKeepsTheStableAreaAfterOptOut() {
         SettingsManager.setHideImeCaptionBar(activity, false)
         assertEquals(96, chrome(captionVisible = false).paddingBottom)
@@ -99,10 +131,17 @@ class ImeChromeInsetsTest {
         assertNull(chrome(captionVisible = false, radius = 60).bottomCornerRadiiPx)
     }
 
-    private fun chrome(captionVisible: Boolean, radius: Int = 0): ImeChromeLayout {
+    private fun chrome(
+        captionVisible: Boolean,
+        radius: Int = 0,
+        navigationBottom: Int = 0,
+        softwareKeyboardModeActive: Boolean = false
+    ): ImeChromeLayout {
         val controller = StatusBarController(activity, clipboardHistoryManager = ClipboardHistoryManager(activity))
         val chrome = controller.getOrCreateLayout() as ImeChromeLayout
+        chrome.softwareKeyboardModeActive = softwareKeyboardModeActive
         val platform = WindowInsets.Builder()
+            .setInsetsIgnoringVisibility(WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 0, navigationBottom))
             .setInsetsIgnoringVisibility(WindowInsets.Type.systemGestures(), android.graphics.Insets.of(0, 0, 0, 96))
             .setInsets(WindowInsets.Type.mandatorySystemGestures(), android.graphics.Insets.of(0, 0, 0, 64))
             .setInsets(WindowInsets.Type.captionBar(), android.graphics.Insets.of(0, 0, 0, if (captionVisible) 96 else 0))
@@ -115,6 +154,21 @@ class ImeChromeInsetsTest {
         TestDisplayCorners.setBottomRadius(android.view.Display.DEFAULT_DISPLAY, radius)
         ViewCompat.dispatchApplyWindowInsets(chrome, WindowInsetsCompat.toWindowInsetsCompat(platform, chrome))
         return chrome
+    }
+
+    @Implements(InputDevice::class)
+    class ExternalKeyboardInputDevice : ShadowInputDevice() {
+        companion object {
+            @Volatile var devices: Map<Int, InputDevice> = emptyMap()
+
+            @JvmStatic
+            @Implementation
+            fun getDeviceIds(): IntArray = devices.keys.toIntArray()
+
+            @JvmStatic
+            @Implementation
+            fun getDevice(id: Int): InputDevice? = devices[id]
+        }
     }
 
     private fun corner(position: Int, radius: Int, centerX: Int) =

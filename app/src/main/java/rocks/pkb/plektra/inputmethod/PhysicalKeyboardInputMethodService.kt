@@ -2559,6 +2559,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 }
             } else if (key == SettingsManager.KEY_HIDE_IME_CAPTION_BAR) {
                 applyImeCaptionBarVisibility()
+                if (::candidatesBarController.isInitialized) {
+                    candidatesBarController.refreshWindowInsets()
+                }
             } else if (key == SettingsManager.KEY_IME_SWITCHER_IN_BAR) {
                 invalidateRenderedStatusSnapshot()
                 updateStatusBarText()

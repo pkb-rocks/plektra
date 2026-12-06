@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Binder
 import android.os.IBinder
 import android.os.Looper
+import android.view.InputDevice
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,6 +17,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowInputDevice
 import org.robolectric.util.ReflectionHelpers
 import rocks.pkb.plektra.SettingsManager
 
@@ -91,6 +95,44 @@ class ImeCaptionBarServiceTest {
         SettingsManager.setHideImeCaptionBar(service, false)
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(hiddenByPlektra())
+    }
+
+    @Test
+    @Config(shadows = [ExternalKeyboardInputDevice::class])
+    fun anExternalHardwareKeyboardHidesTheBarByDefaultAndRestoresItOnDisconnect() {
+        val keyboard = ShadowInputDevice.makeInputDeviceNamed("External Bluetooth Keyboard").also {
+            ReflectionHelpers.setField(it, "mId", 55)
+            ReflectionHelpers.setField(it, "mIsExternal", true)
+            ReflectionHelpers.setField(it, "mKeyboardType", InputDevice.KEYBOARD_TYPE_ALPHABETIC)
+            ReflectionHelpers.setField(it, "mSources", InputDevice.SOURCE_KEYBOARD)
+        }
+        try {
+            ExternalKeyboardInputDevice.devices = mapOf(55 to keyboard)
+            attachWindow()
+            service.onWindowShown()
+            assertTrue("an active external hardware keyboard hides the bar by default", hiddenByPlektra())
+
+            ExternalKeyboardInputDevice.devices = emptyMap()
+            service.onWindowShown()
+            assertFalse("disconnecting the keyboard restores the bar when no choice is stored", hiddenByPlektra())
+        } finally {
+            ExternalKeyboardInputDevice.devices = emptyMap()
+        }
+    }
+
+    @Implements(InputDevice::class)
+    class ExternalKeyboardInputDevice : ShadowInputDevice() {
+        companion object {
+            @Volatile var devices: Map<Int, InputDevice> = emptyMap()
+
+            @JvmStatic
+            @Implementation
+            fun getDeviceIds(): IntArray = devices.keys.toIntArray()
+
+            @JvmStatic
+            @Implementation
+            fun getDevice(id: Int): InputDevice? = devices[id]
+        }
     }
 
     @Test

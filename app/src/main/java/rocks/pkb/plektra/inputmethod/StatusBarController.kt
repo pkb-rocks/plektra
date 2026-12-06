@@ -773,13 +773,14 @@ class StatusBarController(
                         !insets.isVisible(WindowInsetsCompat.Type.captionBar())
                     // Stable insets keep the hidden caption height; the visible zone does not.
                     lastMandatoryGesturesBottom = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom
+                    val softwareKeyboardActive = (view as? ImeChromeLayout)?.softwareKeyboardModeActive == true
                     val bottomInset = ImeBottomInsetPolicy.resolve(
                         navigation = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom,
                         gestures = navAndGestures.bottom,
                         mandatoryGestures = lastMandatoryGesturesBottom,
                         cutout = cutout.bottom,
                         compactCaptionArea = compactCaptionArea,
-                        compactClearance = ImeCaptionBarDefaults.compactClearance()
+                        compactClearance = ImeCaptionBarDefaults.compactClearance(softwareKeyboardActive)
                     )
                     val appliedBottomPadding = baseBottomPadding + bottomInset
                     (view as? ImeChromeLayout)?.bottomCornerRadiiPx =

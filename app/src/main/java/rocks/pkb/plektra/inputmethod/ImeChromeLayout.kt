@@ -393,6 +393,7 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
             gravity = if (value) android.view.Gravity.TOP else android.view.Gravity.BOTTOM
             geometry.hardwareTopRounding = !value
             applyBottomCornerClip()
+            androidx.core.view.ViewCompat.requestApplyInsets(this)
             requestLayout()
         }
 

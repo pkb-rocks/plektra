@@ -1,6 +1,7 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.content.Context
+import android.view.InputDevice
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import org.junit.After
@@ -13,6 +14,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowInputDevice
+import org.robolectric.util.ReflectionHelpers
 import rocks.pkb.plektra.SettingsManager
 import java.lang.reflect.Proxy
 
@@ -69,6 +74,50 @@ class ImeCaptionBarControllerTest {
             assertTrue(SettingsManager.getHideImeCaptionBar(context))
         } finally {
             DeviceSpecific.clearTestOverrides()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ExternalKeyboardInputDevice::class])
+    fun connectedExternalHardwareKeyboardHidesTheBarByDefaultUntilDisconnectedOrOptedOut() {
+        DeviceSpecific.clearTestOverrides()
+        ExternalKeyboardInputDevice.devices = emptyMap()
+        val keyboard = ShadowInputDevice.makeInputDeviceNamed("External Bluetooth Keyboard").also {
+            ReflectionHelpers.setField(it, "mId", 42)
+            ReflectionHelpers.setField(it, "mIsExternal", true)
+            ReflectionHelpers.setField(it, "mKeyboardType", InputDevice.KEYBOARD_TYPE_ALPHABETIC)
+            ReflectionHelpers.setField(it, "mSources", InputDevice.SOURCE_KEYBOARD)
+        }
+        try {
+            assertFalse("without a connected keyboard the bar stays visible", SettingsManager.getHideImeCaptionBar(context))
+
+            ExternalKeyboardInputDevice.devices = mapOf(42 to keyboard)
+            assertTrue("an active hardware keyboard hides the bar by default", SettingsManager.getHideImeCaptionBar(context))
+            assertFalse("the default is not persisted", prefs().contains(SettingsManager.KEY_HIDE_IME_CAPTION_BAR))
+
+            SettingsManager.setHideImeCaptionBar(context, false)
+            assertFalse("a stored opt-out wins while connected", SettingsManager.getHideImeCaptionBar(context))
+
+            prefs().edit().remove(SettingsManager.KEY_HIDE_IME_CAPTION_BAR).commit()
+            ExternalKeyboardInputDevice.devices = emptyMap()
+            assertFalse("disconnecting returns to the touch default", SettingsManager.getHideImeCaptionBar(context))
+        } finally {
+            ExternalKeyboardInputDevice.devices = emptyMap()
+        }
+    }
+
+    @Implements(InputDevice::class)
+    class ExternalKeyboardInputDevice : ShadowInputDevice() {
+        companion object {
+            @Volatile var devices: Map<Int, InputDevice> = emptyMap()
+
+            @JvmStatic
+            @Implementation
+            fun getDeviceIds(): IntArray = devices.keys.toIntArray()
+
+            @JvmStatic
+            @Implementation
+            fun getDevice(id: Int): InputDevice? = devices[id]
         }
     }
 

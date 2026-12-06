@@ -7,7 +7,6 @@ import android.view.WindowManager
 import kotlinx.serialization.Serializable
 import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.SettingsManager
-import rocks.pkb.plektra.backup.BackupPreferenceContract
 import rocks.pkb.plektra.inputmethod.DeviceSpecific
 import kotlin.math.hypot
 
@@ -24,35 +23,108 @@ data class TypingTrainingContext(
     val settings: Map<String, String>
 ) {
     companion object {
-        private val secretKey = Regex("(api[_-]?key|token|secret|password|credential|auth)", RegexOption.IGNORE_CASE)
-
-        /** Settings that hold the user's own text, words, files or apps rather than configuration. */
-        private val personalKeys = setOf(
-            "snippets_v1",
-            "user_dictionary_entries",
-            "launcher_shortcuts",
-            "quick_launcher_command_customizations",
-            "app_enter_behavior_overrides",
-            "app_raw_mode_packages",
-            "typing_sound_custom_file_name",
-            "typing_sound_custom_display_name",
-            "clicks_red_button_binding_output",
-            "clicks_keyboard_button_binding_output",
-            "clicks_microphone_button_binding_output"
-        )
-        private val personalPrefixes = listOf("auto_correct_custom_")
-
         /**
-         * Only registered settings (the backup contract) are shared, so new or unknown keys stay
-         * private until someone decides otherwise; personal content and secret-like keys never.
+         * Plektra settings that shape how touches and key presses become text, which calibration and
+         * key-detection analysis need. Positive list: a setting is shared only once it is added
+         * here, so new keys, app lists, accessory identities and personal content stay on the device.
          */
+        internal val calibrationSettingKeys: Set<String> = setOf(
+            // Layout, keyboard mode and on-screen geometry
+            "keyboard_layout",
+            "keyboard_layout_auto_by_locale",
+            "keyboard_layout_list",
+            "physical_keyboard_profile_override",
+            "software_keyboard_mode",
+            "software_keyboard_layout_style",
+            "software_keyboard_number_row_enabled",
+            "software_keyboard_key_hints_enabled",
+            "software_keyboard_left_modifier_key",
+            "software_keyboard_right_modifier_key",
+            "software_keyboard_emoji_page_in_cycle",
+            "hardware_only_mode",
+            "slim_mode_override",
+            "titan2_layout_enabled",
+            "titan2_elite_rounded_corner_insets",
+            "titan2_elite_fill_bottom_corners",
+            // Touch resolution and key correction
+            "software_keyboard_nearest_key_touch_enabled",
+            "software_keyboard_key_correction_enabled",
+            "software_keyboard_key_correction_profiles",
+            "software_keyboard_long_press_layer_popup_enabled",
+            "software_keyboard_long_press_layer_popup_below_key",
+            "use_keyboard_proximity",
+            // Timing, long press and key filters
+            "long_press_threshold",
+            "long_press_modifier",
+            "bounce_keys_enabled",
+            "bounce_keys_delay_ms",
+            "bounce_keys_character_keys_enabled",
+            "bounce_keys_modifier_keys_enabled",
+            "bounce_keys_space_enabled",
+            "bounce_keys_enter_enabled",
+            "bounce_keys_backspace_enabled",
+            "overlapping_keys_enabled",
+            "clicks_overlapping_keys_enabled",
+            "clicks_overlapping_keys_mode",
+            "clicks_number_row_input_mode",
+            "clicks_number_row_repeat_enabled",
+            // Modifiers and hardware button modes
+            "shift_tap_latches",
+            "alt_tap_latches",
+            "ctrl_tap_latches",
+            "alt_latch_stays_on_space",
+            "ctrl_latch_stays_on_space",
+            "clear_alt_on_space",
+            "sym_auto_close",
+            "sym_auto_close_on_touch",
+            "shift_backspace_delete",
+            "alt_backspace_delete",
+            "backspace_at_start_delete",
+            "clicks_button_mode",
+            "clicks_meta_button_mode",
+            "clicks_alt_button_mode",
+            "clicks_microphone_button_mode",
+            // Feedback while typing
+            "tap_haptic_use_system",
+            "tap_haptic_duration_ms",
+            "typing_sound_mode",
+            "typing_sound_output_mode",
+            // Text processing that changes what is committed
+            "suggestions_enabled",
+            "auto_correct_enabled",
+            "auto_correct_enabled_languages",
+            "auto_replace_on_space_enter",
+            "max_auto_replace_distance",
+            "accent_matching_enabled",
+            "use_edit_type_ranking",
+            "auto_capitalize_first_letter",
+            "auto_capitalize_after_period",
+            "auto_capitalize_respect_manual_shift_off",
+            "double_space_to_period",
+            "comma_space",
+            "auto_space_after_suggestion",
+            "auto_space_punctuation",
+            "space_after_punctuation",
+            "smart_quotes",
+            "smart_quotes_style",
+            "mid_word_quote_to_apostrophe",
+            "spaced_hyphen_to_en_dash",
+            "spaced_hyphen_dash_style",
+            "french_punctuation_spacing",
+            "french_punctuation_only_french",
+            // Trackpad gestures on hardware keyboards
+            "trackpad_gestures_enabled",
+            "trackpad_swipe_threshold",
+            "trackpad_suggestion_swipe_threshold",
+            "trackpad_delete_swipe_threshold",
+            "trackpad_provider",
+            "swipe_to_delete",
+            "swipe_incremental_threshold"
+        )
+
+        /** The listed settings, with values flattened to strings. */
         internal fun shareableSettings(all: Map<String, *>): Map<String, String> = all
-            .filterKeys { key ->
-                BackupPreferenceContract.isExportable(PLEKTRA_PREFS, key) &&
-                    key !in personalKeys &&
-                    personalPrefixes.none(key::startsWith) &&
-                    !secretKey.containsMatchIn(key)
-            }
+            .filterKeys { key -> key in calibrationSettingKeys }
             .mapValues { (_, value) ->
                 when (value) {
                     is Set<*> -> value.map { it.toString() }.sorted().joinToString(prefix = "[", postfix = "]")
@@ -60,8 +132,6 @@ data class TypingTrainingContext(
                 }
             }
             .toSortedMap()
-
-        private const val PLEKTRA_PREFS = "plektra_prefs"
 
         fun capture(context: Context): TypingTrainingContext {
             val metrics = context.resources.displayMetrics

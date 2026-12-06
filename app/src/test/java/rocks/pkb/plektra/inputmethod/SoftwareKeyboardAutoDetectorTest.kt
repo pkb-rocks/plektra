@@ -64,6 +64,10 @@ class SoftwareKeyboardAutoDetectorTest {
     class ConnectedInputManager : ShadowInputManager() {
         @Implementation
         public override fun getInputDeviceIds(): IntArray = intArrayOf(34)
+
+        /** The connected keyboard is enabled, as Android reports for an active device. */
+        @Implementation
+        protected fun isInputDeviceEnabled(deviceId: Int): Boolean = deviceId == 34
     }
 
     @Test

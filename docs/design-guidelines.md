@@ -81,8 +81,13 @@ its built-in display. Navigation bar and cutout insets are always kept.
 
 Device-specific defaults are data, not parallel code paths:
 
-- `DeviceSpecific.hasBuiltInHardwareKeyboard()` decides keyboard-device
-  defaults such as hiding the IME caption bar and its bottom reserve.
+- `ImeCaptionBarDefaults` hides the IME caption bar and drops its bottom
+  reserve on devices with a built-in hardware keyboard
+  (`DeviceSpecific.hasBuiltInHardwareKeyboard()`) and while an enabled
+  hardware keyboard is connected (`DeviceSpecific.hasConnectedHardwareKeyboard()`).
+  In full software keyboard mode a connected keyboard alone keeps the bar, and
+  a hidden bar keeps half of the mandatory gesture zone free for the bottom
+  key row. The automatic default follows connecting and disconnecting.
 - `DisplayCorners` holds one detection per device family whose built-in
   display is the known rounded panel. A build for a device that shares the
   panel adds one entry; the contour, fallback radius and calibration default

@@ -444,6 +444,7 @@ object DeviceSpecific {
         return profiles.distinctBy { it.kind to it.profileId }
     }
 
+    /** A built-in keyboard, or an enabled alphabetic hardware keyboard that is connected. */
     fun hasConnectedHardwareKeyboard(): Boolean {
         if (hasBuiltInHardwareKeyboard()) {
             return true
@@ -452,6 +453,7 @@ object DeviceSpecific {
             val device = InputDevice.getDevice(deviceId) ?: return@any false
             val identity = keyboardInputIdentity(device)
             !identity.isVirtual &&
+                device.isEnabled &&
                 isKeyboardLike(identity) &&
                 identity.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
         }

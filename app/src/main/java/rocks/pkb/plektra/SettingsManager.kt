@@ -2549,19 +2549,50 @@ object SettingsManager {
     const val KEY_HIDE_IME_CAPTION_BAR = "hide_ime_caption_bar"
 
     /**
-     * Whether Plektra hides Android's IME caption bar (navigation handle, back and keyboard
-     * switch below the keyboard) on API 34+. A stored choice always wins; without one, the
-     * device default of [rocks.pkb.plektra.inputmethod.ImeCaptionBarDefaults] applies and is
-     * never persisted.
+     * The user's choice for Android's IME caption bar (navigation handle, back and keyboard
+     * switch below the keyboard) on API 34+. It is stored as [KEY_HIDE_IME_CAPTION_BAR]:
+     * `true` hides, `false` shows, and no stored value follows the device default.
      */
-    fun getHideImeCaptionBar(context: Context): Boolean {
+    enum class ImeCaptionBarChoice { AUTOMATIC, HIDE, SHOW }
+
+    fun getImeCaptionBarChoice(context: Context): ImeCaptionBarChoice {
         val prefs = getPreferences(context)
-        return if (prefs.contains(KEY_HIDE_IME_CAPTION_BAR)) prefs.getBoolean(KEY_HIDE_IME_CAPTION_BAR, false)
-        else rocks.pkb.plektra.inputmethod.ImeCaptionBarDefaults.hideByDefault()
+        return when {
+            !prefs.contains(KEY_HIDE_IME_CAPTION_BAR) -> ImeCaptionBarChoice.AUTOMATIC
+            prefs.getBoolean(KEY_HIDE_IME_CAPTION_BAR, false) -> ImeCaptionBarChoice.HIDE
+            else -> ImeCaptionBarChoice.SHOW
+        }
+    }
+
+    fun setImeCaptionBarChoice(context: Context, choice: ImeCaptionBarChoice) {
+        val editor = getPreferences(context).edit()
+        when (choice) {
+            ImeCaptionBarChoice.AUTOMATIC -> editor.remove(KEY_HIDE_IME_CAPTION_BAR)
+            ImeCaptionBarChoice.HIDE -> editor.putBoolean(KEY_HIDE_IME_CAPTION_BAR, true)
+            ImeCaptionBarChoice.SHOW -> editor.putBoolean(KEY_HIDE_IME_CAPTION_BAR, false)
+        }
+        editor.apply()
+    }
+
+    /**
+     * Whether the automatic choice hides the caption bar right now: it follows the built-in or
+     * connected hardware keyboard and the effective software keyboard mode, see
+     * [rocks.pkb.plektra.inputmethod.ImeCaptionBarDefaults]. It is never persisted.
+     */
+    fun hidesImeCaptionBarAutomatically(context: Context): Boolean =
+        rocks.pkb.plektra.inputmethod.ImeCaptionBarDefaults.hideByDefault(
+            fullSoftwareKeyboardMode = resolveEffectiveSoftwareKeyboardMode(context) == SoftwareKeyboardMode.FORCE_VIRTUAL
+        )
+
+    /** Whether Plektra hides the IME caption bar: a stored choice, else the automatic default. */
+    fun getHideImeCaptionBar(context: Context): Boolean = when (getImeCaptionBarChoice(context)) {
+        ImeCaptionBarChoice.AUTOMATIC -> hidesImeCaptionBarAutomatically(context)
+        ImeCaptionBarChoice.HIDE -> true
+        ImeCaptionBarChoice.SHOW -> false
     }
 
     fun setHideImeCaptionBar(context: Context, hide: Boolean) {
-        getPreferences(context).edit().putBoolean(KEY_HIDE_IME_CAPTION_BAR, hide).apply()
+        setImeCaptionBarChoice(context, if (hide) ImeCaptionBarChoice.HIDE else ImeCaptionBarChoice.SHOW)
     }
 
     const val KEY_IME_SWITCHER_IN_BAR = "ime_switcher_in_bar"

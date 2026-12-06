@@ -35,8 +35,13 @@
     <string name="hardware_only_mode_no_keyboard_title">Nessuna tastiera fisica rilevata</string>
     <string name="hardware_only_mode_title">Solo tastiera fisica</string>
     <string name="keyboard_bar_geometry_unavailable">Le regolazioni degli angoli sono disponibili sugli schermi con angoli arrotondati.</string>
-    <string name="keyboard_bar_hide_ime_caption_bar">Nascondi la barra di navigazione sotto Plektra</string>
-    <string name="keyboard_bar_hide_ime_caption_bar_description">Quando Plektra è aperto, nasconde l’indicatore di navigazione Android e i pulsanti Indietro e cambio tastiera sottostanti. La navigazione nelle altre app resta invariata.</string>
+    <string name="keyboard_bar_hide_ime_caption_bar">Barra di navigazione sotto Plektra</string>
+    <string name="keyboard_bar_hide_ime_caption_bar_description">Quando Plektra è aperto, Android mostra sotto l’indicatore di navigazione e i pulsanti Indietro e cambio tastiera. Scegli se Plektra li nasconde. La navigazione nelle altre app resta invariata.</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_description">Nascosta sui dispositivi con tastiera integrata e mentre scrivi su una tastiera fisica collegata</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_hidden">Automatico: nascosta</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_shown">Automatico: visibile</string>
+    <string name="keyboard_bar_ime_caption_bar_hide">Nascondi sempre</string>
+    <string name="keyboard_bar_ime_caption_bar_show">Mostra sempre</string>
     <string name="keyboard_bar_ime_switcher_in_bar">Pulsante cambio tastiera nella barra</string>
     <string name="keyboard_bar_ime_switcher_in_bar_description">Altrimenti si trova nel menu ☰. Quando Plektra nasconde la barra di navigazione, Android richiede il pulsante, che rimane nella barra.</string>
     <string name="kw_app_appearance_dark_surface">Superfici scure, Grigio, Nero OLED, dark surface, oled, amoled, pure black, true black, pitch black, gray, grey, surface</string>

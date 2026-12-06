@@ -437,6 +437,11 @@ class StatusBarController(
     private var lastInsetsLogSignature: String? = null
     private var lastHitBoundsLogSignature: String? = null
     private var lastMandatoryGesturesBottom: Int = 0
+    /**
+     * Full software keyboard mode as the bottom reserve sees it. It stays set while a surface
+     * such as the clipboard covers the keys, so the reserve does not jump with the surface.
+     */
+    private var fullSoftwareKeyboardModeForInsets: Boolean = false
     private var softwareKeyboardShown: Boolean = false
     private var lastSoftwareKeyboardHeight: Int = 0
     private var lastSoftwareKeyboardSymPageRendered: Int = 0
@@ -780,7 +785,7 @@ class StatusBarController(
                         mandatoryGestures = lastMandatoryGesturesBottom,
                         cutout = cutout.bottom,
                         compactCaptionArea = compactCaptionArea,
-                        compactClearance = ImeCaptionBarDefaults.compactClearance()
+                        compactClearance = ImeCaptionBarDefaults.compactClearance(fullSoftwareKeyboardModeForInsets)
                     )
                     val appliedBottomPadding = baseBottomPadding + bottomInset
                     (view as? ImeChromeLayout)?.bottomCornerRadiiPx =
@@ -3549,6 +3554,10 @@ class StatusBarController(
             isFullSoftwareKeyboardMode &&
                 !snapshot.clipboardOverlay
         (layout as? ImeChromeLayout)?.softwareKeyboardModeActive = shouldShowSoftwareKeyboard
+        if (fullSoftwareKeyboardModeForInsets != isFullSoftwareKeyboardMode) {
+            fullSoftwareKeyboardModeForInsets = isFullSoftwareKeyboardMode
+            refreshWindowInsets()
+        }
         if (snapshot.clipboardOverlay) {
             // Show clipboard as dedicated overlay (not part of SYM pages)
             updateClipboardView(

@@ -35,8 +35,13 @@
     <string name="hardware_only_mode_no_keyboard_title">Ֆիզիկական ստեղնաշար չի հայտնաբերվել</string>
     <string name="hardware_only_mode_title">Միայն ֆիզիկական ստեղնաշար</string>
     <string name="keyboard_bar_geometry_unavailable">Անկյունների կարգավորումները հասանելի են կլորացված անկյուններով էկրանների վրա։</string>
-    <string name="keyboard_bar_hide_ime_caption_bar">Թաքցնել Plektra-ի տակ գտնվող նավարկման գոտին</string>
-    <string name="keyboard_bar_hide_ime_caption_bar_description">Երբ Plektra-ն բաց է, թաքցնում է Android-ի նավարկման ցուցիչը և ներքևում գտնվող Հետ ու ստեղնաշարի փոփոխման կոճակները։ Այլ հավելվածներում նավարկումը չի փոխվում։</string>
+    <string name="keyboard_bar_hide_ime_caption_bar">Նավարկման գոտին Plektra-ի տակ</string>
+    <string name="keyboard_bar_hide_ime_caption_bar_description">Երբ Plektra-ն բաց է, Android-ը դրա տակ ցուցադրում է նավարկման ցուցիչը և Հետ ու ստեղնաշարի փոփոխման կոճակները։ Ընտրեք՝ արդյոք Plektra-ն թաքցնի դրանք։ Այլ հավելվածներում նավարկումը չի փոխվում։</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_description">Թաքցված է ներկառուցված ստեղնաշարով սարքերում և միացված ֆիզիկական ստեղնաշարով մուտքագրելիս</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_hidden">Ավտոմատ՝ թաքցված</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_shown">Ավտոմատ՝ ցուցադրված</string>
+    <string name="keyboard_bar_ime_caption_bar_hide">Միշտ թաքցնել</string>
+    <string name="keyboard_bar_ime_caption_bar_show">Միշտ ցուցադրել</string>
     <string name="keyboard_bar_ime_switcher_in_bar">Ստեղնաշարի փոփոխման կոճակը գոտում</string>
     <string name="keyboard_bar_ime_switcher_in_bar_description">Հակառակ դեպքում այն ☰ ընտրացանկում է։ Երբ Plektra-ն թաքցնում է նավարկման գոտին, Android-ը պահանջում է այդ կոճակը, և այն մնում է գոտում։</string>
     <string name="kw_app_appearance_dark_surface">Մուգ մակերեսներ, Մոխրագույն, OLED սև, dark surface, oled, amoled, pure black, true black, pitch black, gray, grey, surface</string>

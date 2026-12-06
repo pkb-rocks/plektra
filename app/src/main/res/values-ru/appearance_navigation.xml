@@ -35,8 +35,13 @@
     <string name="hardware_only_mode_no_keyboard_title">Физическая клавиатура не обнаружена</string>
     <string name="hardware_only_mode_title">Только физическая клавиатура</string>
     <string name="keyboard_bar_geometry_unavailable">Настройка углов доступна на экранах с закруглёнными углами.</string>
-    <string name="keyboard_bar_hide_ime_caption_bar">Скрывать панель навигации под Plektra</string>
-    <string name="keyboard_bar_hide_ime_caption_bar_description">Пока Plektra открыта, скрывает индикатор навигации Android и расположенные ниже кнопки «Назад» и смены клавиатуры. Навигация в других приложениях не меняется.</string>
+    <string name="keyboard_bar_hide_ime_caption_bar">Панель навигации под Plektra</string>
+    <string name="keyboard_bar_hide_ime_caption_bar_description">Пока Plektra открыта, Android показывает под ней индикатор навигации и кнопки «Назад» и смены клавиатуры. Выберите, должна ли Plektra их скрывать. Навигация в других приложениях не меняется.</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_description">Скрыта на устройствах со встроенной клавиатурой и при вводе с подключённой физической клавиатуры</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_hidden">Автоматически: скрыта</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_shown">Автоматически: показана</string>
+    <string name="keyboard_bar_ime_caption_bar_hide">Всегда скрывать</string>
+    <string name="keyboard_bar_ime_caption_bar_show">Всегда показывать</string>
     <string name="keyboard_bar_ime_switcher_in_bar">Кнопка смены клавиатуры на панели</string>
     <string name="keyboard_bar_ime_switcher_in_bar_description">Иначе она находится в меню ☰. Когда Plektra скрывает панель навигации, Android требует эту кнопку, и она остаётся на панели.</string>
     <string name="kw_app_appearance_dark_surface">Тёмные поверхности, Серый, Чёрный OLED, dark surface, oled, amoled, pure black, true black, pitch black, gray, grey, surface</string>

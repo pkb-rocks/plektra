@@ -72,6 +72,7 @@ import rocks.pkb.plektra.inputmethod.expansion.ExpansionPresentation
 import rocks.pkb.plektra.inputmethod.expansion.ExpansionRuntimeConfig
 import rocks.pkb.plektra.inputmethod.expansion.ExpansionTriggerKind
 import rocks.pkb.plektra.inputmethod.expansion.SnippetExpansionSource
+import rocks.pkb.plektra.inputmethod.expansion.SnippetPlaceholders
 import rocks.pkb.plektra.inputmethod.expansion.EmojiShortcodeSource
 import rocks.pkb.plektra.inputmethod.expansion.SymbolShortcodeSource
 import rocks.pkb.plektra.inputmethod.expansion.TextExpansionController
@@ -2091,6 +2092,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 suggestionController.onContextReset()
                 suggestionController.readInitialContext(currentInputConnection)
                 updateStatusBarText()
+            },
+            // A snippet's dates in the language being typed
+            localeProvider = {
+                SnippetPlaceholders.dateLocale(
+                    getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype?.localeString()
+                )
             }
         )
         prepareEnabledExpansionAssets()

@@ -98,12 +98,14 @@ class TextInputController(
         }
 
         // Reuse AutoCapitalizeHelper logic to check if already has sentence-ending punctuation
-        // (don't convert if punctuation already exists)
+        // (don't convert if punctuation already exists, including right before closing quotes)
         // Note: We check without requiring whitespace after, since we're about to add ". "
+        val beforeClosingQuotes = stripTrailingClosingQuotes(trimmed)
         if (AutoCapitalizeHelper.hasSentenceEndingPunctuation(
-            textBeforeCursor, 
-            requireWhitespaceAfter = false
-        )) {
+                beforeClosingQuotes,
+                requireWhitespaceAfter = false
+            ) || beforeClosingQuotes.lastOrNull() == '…'
+        ) {
             lastSpacePressTime = currentTime
             return false
         }
@@ -341,10 +343,12 @@ private fun isUnambiguouslyOpeningPunctuation(ch: Char): Boolean =
 /**
  * Unambiguously opening punctuation (START_PUNCTUATION such as `„ ‚ ( [ { 「` plus `¿ ¡`) always
  * suppresses the full stop; ambiguous quotes (`" ' “ ‘ « » ‹ ›`) do so only when preceded by the
- * start of text, whitespace, or another opening character.
+ * start of text, whitespace (space, tab, newline, etc.), or another opening character.
  *
- * French closing guillemets preceded by an ASCII space (e.g. `« bonjour »`) stay indistinguishable
- * from an opening `»` after whitespace and therefore keep the spaces.
+ * NBSP (`\u00A0`) and narrow NBSP (`\u202F`) immediately before `»` or `›` are recognized as
+ * French closing guillemet spacing (e.g. `«\u202Fbonjour\u202F»`, `«\u00A0Stop.\u00A0»`). With
+ * other whitespace before `»` (e.g. `« bonjour »`), the quote stays indistinguishable from an
+ * opening `»` after whitespace and therefore keeps the spaces.
  */
 private fun isOpeningPunctuationForDoubleSpace(text: CharSequence, index: Int): Boolean {
     var i = index
@@ -352,8 +356,31 @@ private fun isOpeningPunctuationForDoubleSpace(text: CharSequence, index: Int): 
         val ch = text[i]
         if (isUnambiguouslyOpeningPunctuation(ch)) return true
         if (ch !in AMBIGUOUS_QUOTES) return false
-        if (i == 0 || text[i - 1].isWhitespace()) return true
+        if (i == 0) return true
+        val prev = text[i - 1]
+        if (prev.isWhitespace()) {
+            val isFrenchClosingSpace = (ch == '»' || ch == '›') &&
+                (prev == '\u00A0' || prev == Punctuation.NARROW_NO_BREAK_SPACE)
+            return !isFrenchClosingSpace
+        }
         i--
     }
     return false
+}
+
+private fun isClosingQuoteForDoubleSpace(text: CharSequence, index: Int): Boolean {
+    val ch = text[index]
+    if (ch in AMBIGUOUS_QUOTES) return !isOpeningPunctuationForDoubleSpace(text, index)
+    return Character.getType(ch) == Character.FINAL_QUOTE_PUNCTUATION.toInt()
+}
+
+private fun stripTrailingClosingQuotes(text: CharSequence): CharSequence {
+    var end = text.length
+    while (end > 0 && isClosingQuoteForDoubleSpace(text, end - 1)) {
+        end--
+        while (end > 0 && (text[end - 1] == '\u00A0' || text[end - 1] == Punctuation.NARROW_NO_BREAK_SPACE)) {
+            end--
+        }
+    }
+    return text.subSequence(0, end)
 }

@@ -124,7 +124,9 @@ class TextInputControllerTest {
             "»Hallo«",
             "the students'",
             "«Hallo»",
-            "›Hallo‹"
+            "›Hallo‹",
+            "«\u202Fbonjour\u202F»",
+            "«\u00A0bonjour\u00A0»"
         )) {
             val inputConnection = FakeInputConnection(context, before)
 
@@ -134,9 +136,32 @@ class TextInputControllerTest {
     }
 
     @Test
+    fun doubleSpaceToPeriod_keepsSpacesAfterSentenceEndingPunctuationInsideClosingQuotes() {
+        SettingsManager.setDoubleSpaceToPeriod(context, true)
+        for (before in listOf(
+            "He said \"Stop.\"",
+            "\"Hi!\"",
+            "Er fragte „Wirklich?“",
+            "»Halt!«",
+            "He said “Wait…”",
+            "He said ‘Done.’",
+            "«\u202FStop\u202F!\u202F»",
+            "«\u00A0Stop.\u00A0»",
+            "Wait…"
+        )) {
+            val inputConnection = FakeInputConnection(context, before)
+
+            assertFalse(before, typeTwoSpaces(inputConnection))
+            assertEquals(before + "  ", inputConnection.text)
+        }
+    }
+
+    @Test
     fun doubleSpaceToPeriod_keepsSpacesAfterSpacePrecededFrenchClosingGuillemet() {
-        // With an ASCII space before `»`, closing French guillemets are locally indistinguishable
-        // from an opening German `»` after whitespace, so spaces are preserved conservatively.
+        // With regular whitespace (space, tab, newline) before `»`, closing French guillemets are
+        // locally indistinguishable from an opening German `»` after whitespace, so spaces are
+        // preserved conservatively. NBSP (`\u00A0`) and narrow NBSP (`\u202F`) are recognized as
+        // French closing spacing above.
         SettingsManager.setDoubleSpaceToPeriod(context, true)
         val before = "« bonjour »"
         val inputConnection = FakeInputConnection(context, before)

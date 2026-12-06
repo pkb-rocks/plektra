@@ -815,6 +815,27 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun appEnter_manualEditorAction_sendsWhenTheEditorDisablesFrameworkNextOrDone() {
+        for (action in listOf(EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_PREVIOUS)) {
+            configureAppEnterOverride(
+                packageName = "com.Slack",
+                strategy = SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION,
+                imeOptions = action or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+            )
+            recorder.performEditorActionResult = true
+
+            val handled = service.onKeyDown(
+                KeyEvent.KEYCODE_ENTER,
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_798L, 2_798L)
+            )
+
+            assertTrue(handled)
+            assertEquals("action $action", listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+            assertFalse(recorder.committedTexts.contains("\n"))
+        }
+    }
+
+    @Test
     fun appEnter_automaticMessengerStrategy_keepsSendWhenEditorDisablesItsAdvertisedAction() {
         val context = RuntimeEnvironment.getApplication()
         SettingsManager.setAppEnterBehaviorEnabled(context, true)

@@ -1125,21 +1125,27 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     /**
      * Resolves the editor action to dispatch when the user explicitly configured
-     * [SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION] for an app. Unlike [resolveEditorAction],
-     * this honors custom [EditorInfo.actionId] values and advertised actions even when a multiline
-     * editor also sets [EditorInfo.IME_FLAG_NO_ENTER_ACTION], falling back to [EditorInfo.IME_ACTION_SEND].
+     * [SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION] for an app, falling back to
+     * [EditorInfo.IME_ACTION_SEND].
+     *
+     * A multiline editor that sets [EditorInfo.IME_FLAG_NO_ENTER_ACTION] still counts with a
+     * custom [EditorInfo.actionId] or a send-like action (Send, Search, Go), as some chat and
+     * AI apps submit only through those. Next, Done and Previous there are usually the
+     * framework's default for a text field without its own action, so they send instead.
      */
     private fun resolveConfiguredSendEditorAction(info: EditorInfo?): Int {
         if (info == null) return EditorInfo.IME_ACTION_SEND
         if (info.actionId != 0) return info.actionId
         val maskedAction = info.imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
         return when (maskedAction) {
             EditorInfo.IME_ACTION_GO,
             EditorInfo.IME_ACTION_SEARCH,
-            EditorInfo.IME_ACTION_SEND,
+            EditorInfo.IME_ACTION_SEND -> maskedAction
             EditorInfo.IME_ACTION_NEXT,
             EditorInfo.IME_ACTION_DONE,
-            EditorInfo.IME_ACTION_PREVIOUS -> maskedAction
+            EditorInfo.IME_ACTION_PREVIOUS ->
+                if (noEnterAction) EditorInfo.IME_ACTION_SEND else maskedAction
             else -> EditorInfo.IME_ACTION_SEND
         }
     }
@@ -1402,8 +1408,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     ): Boolean {
         return when (resolveAppEnterSendStrategy(info)) {
             SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION -> {
-                // Only an explicit per-app choice overrides what the editor advertises; the
-                // automatic messenger default keeps sending when the editor disables its action.
+                // An explicit per-app choice also uses a custom or send-like action that the
+                // editor disables for Enter; the automatic messenger default keeps sending then.
                 val actionId = if (hasExplicitEditorActionSendStrategy(info)) {
                     resolveConfiguredSendEditorAction(info)
                 } else {

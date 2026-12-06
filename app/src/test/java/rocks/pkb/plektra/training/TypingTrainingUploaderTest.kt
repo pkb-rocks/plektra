@@ -50,6 +50,19 @@ class TypingTrainingUploaderTest {
     }
 
     @Test
+    fun idsTheServerWasNotAskedAboutAreIgnored() {
+        val file = temp.newFile("a.json").apply { writeText("""{"a":1}""") }
+        val stranger = "f".repeat(64)
+        server.enqueue(MockResponse().setBody("""{"known":["$stranger"]}"""))
+        server.enqueue(MockResponse().setResponseCode(201))
+
+        val result = uploader().uploadAll(listOf(file)) { _, _ -> }
+
+        assertEquals(TypingTrainingUploader.Result(uploaded = 1, alreadyKnown = 0, failed = 0), result)
+        assertEquals(setOf(TypingTrainingUploader.sessionId(file.readBytes())), uploader().uploadedIds())
+    }
+
+    @Test
     fun alreadySharedSessionsCauseNoRequests() {
         val file = temp.newFile("a.json").apply { writeText("{}") }
         temp.root.resolve("shared-ids.txt").writeText(TypingTrainingUploader.sessionId(file.readBytes()) + "\n")

@@ -57,7 +57,9 @@ class TypingTrainingUploader(
         val pending = sessions.mapNotNull { file -> runCatching { file to sessionId(file.readBytes()) }.getOrNull() }
             .filter { (_, id) -> id !in confirmed }
         if (pending.isEmpty()) return Result(0, 0, 0)
-        val known = runCatching { knownIds(pending.map { it.second }) }.getOrDefault(emptySet())
+        val pendingIds = pending.map { it.second }
+        // Only ids that were asked about count; anything else the server lists is ignored.
+        val known = runCatching { knownIds(pendingIds) }.getOrDefault(emptySet()) intersect pendingIds.toSet()
         var uploaded = 0
         var failed = 0
         known.forEach(::markUploaded)

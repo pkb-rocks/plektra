@@ -75,9 +75,9 @@
     <string name="auto_correct_languages_title">Gestionar reemplazos</string>
     <string name="auto_correct_languages_description">Las reglas guardadas se aplican antes de la corrección automática.</string>
     <string name="auto_correct_settings_title">Reemplazos de texto</string>
-    <string name="auto_correct_settings_description">Sin una selección manual, las reglas integradas siguen los idiomas de entrada y sugerencias activos. Los conjuntos seleccionados se aplican siempre, pero nunca reemplazan una palabra exacta de un diccionario activo.</string>
+    <string name="auto_correct_settings_description">Sin una selección manual, las reglas integradas siguen los idiomas de entrada y sugerencias activos. Los conjuntos seleccionados se aplican siempre, pero nunca reemplazan una palabra exacta presente en el diccionario de otro idioma activo.</string>
     <string name="auto_correct_follow_active_languages_title">Seguir los idiomas de entrada y sugerencias</string>
-    <string name="auto_correct_follow_active_languages_description">Usa automáticamente las reglas integradas de los idiomas activos. Desactívalo o elige un idioma abajo para fijar conjuntos de reglas.</string>
+    <string name="auto_correct_follow_active_languages_description">Usa automáticamente las reglas integradas de los idiomas activos. Desactiva esta opción o selecciona un idioma abajo para fijar conjuntos de reglas.</string>
     <string name="auto_correct_system_language">Idioma del sistema</string>
     <string name="auto_correct_ricette_plektra_description">Personalizaciones válidas para todas las sustituciones</string>
     <string name="auto_correct_other_languages">Otras Sustituciones</string>

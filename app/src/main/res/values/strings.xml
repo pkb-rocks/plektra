@@ -230,9 +230,9 @@
     <string name="auto_correct_languages_title">Manage text replacements</string>
     <string name="auto_correct_languages_description">Saved replacement rules run before automatic correction.</string>
     <string name="auto_correct_settings_title">Text Replacements</string>
-    <string name="auto_correct_settings_description">Without a custom selection, built-in rules follow the active input and suggestion languages. Selected rule sets always apply, but never replace an exact word from an active dictionary.</string>
+    <string name="auto_correct_settings_description">Without a manual selection, built-in rules follow the active input and suggestion languages. Selected rule sets always apply, but never replace an exact word known to another active language\'s dictionary.</string>
     <string name="auto_correct_follow_active_languages_title">Follow input and suggestion languages</string>
-    <string name="auto_correct_follow_active_languages_description">Automatically use built-in rules for the active languages. Turn off or toggle a language below to pin rule sets.</string>
+    <string name="auto_correct_follow_active_languages_description">Automatically use built-in rules for the active languages. Turn this off or toggle a language below to pin rule sets.</string>
     <string name="auto_correct_system_language">System language</string>
     <string name="auto_correct_ricette_plektra_description">Customizations valid for all substitutions</string>
     <string name="auto_correct_other_languages">Other Substitutions</string>

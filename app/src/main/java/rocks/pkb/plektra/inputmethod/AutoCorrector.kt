@@ -19,6 +19,7 @@ object AutoCorrector {
 
     private val corrections = mutableMapOf<String, Map<String, String>>()
     private val bundledCorrections = mutableMapOf<String, Map<String, String>>()
+    private val customCorrectionsCache = mutableMapOf<String, Pair<String?, Map<String, String>>>()
 
     /**
      * Information about the last applied correction.
@@ -97,6 +98,7 @@ object AutoCorrector {
         try {
             corrections.clear()
             bundledCorrections.clear()
+            customCorrectionsCache.clear()
             customLanguages.clear()
 
             // List of supported languages by default
@@ -349,17 +351,68 @@ object AutoCorrector {
         return null
     }
 
-    private fun isBundledLanguageDefault(locale: String, keyLower: String, replacement: String): Boolean {
+    private fun getCachedCustomCorrections(context: Context, locale: String): Map<String, String> {
+        val rawJson = rocks.pkb.plektra.SettingsManager.getPreferences(context)
+            .getString("auto_correct_custom_$locale", null)
+        val cached = customCorrectionsCache[locale]
+        if (cached != null && cached.first == rawJson) {
+            return cached.second
+        }
+        val parsed = if (rawJson == null) {
+            emptyMap()
+        } else {
+            rocks.pkb.plektra.SettingsManager.getCustomAutoCorrections(context, locale)
+        }
+        customCorrectionsCache[locale] = rawJson to parsed
+        return parsed
+    }
+
+    private fun loadBundledDefaultsForLocale(context: Context, locale: String): Map<String, String> {
+        bundledCorrections[locale]?.let { return it }
+        if (locale !in STANDARD_LANGUAGE_LOCALES) return emptyMap()
+        return try {
+            val fileName = "common/autocorrect/auto_corrections_$locale.json"
+            val jsonString = context.assets.open(fileName).bufferedReader().use { it.readText() }
+            val jsonObject = JSONObject(jsonString)
+            buildMap {
+                val keys = jsonObject.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (key != "__name") {
+                        put(key.lowercase(), jsonObject.getString(key))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    /**
+     * Returns true if [languageCode] has at least one persisted custom correction that
+     * actually differs from the bundled defaults for that language.
+     */
+    internal fun hasUserDefinedCustomCorrections(context: Context, languageCode: String): Boolean {
+        val normalized = languageCode.trim().lowercase()
+        if (normalized.isBlank()) return false
+        val custom = getCachedCustomCorrections(context, normalized)
+        if (custom.isEmpty()) return false
+        if (normalized !in STANDARD_LANGUAGE_LOCALES) return true
+        val bundled = loadBundledDefaultsForLocale(context, normalized)
+        return custom.any { (key, value) -> bundled[key.lowercase()] != value }
+    }
+
+    private fun isBundledLanguageTrigger(locale: String, keyLower: String): Boolean {
         if (locale !in STANDARD_LANGUAGE_LOCALES) return false
-        return bundledCorrections[locale]?.get(keyLower) == replacement
+        return bundledCorrections[locale]?.containsKey(keyLower) == true
     }
 
     private fun getUserDefinedCustomCorrection(word: String, locale: String, context: Context?): String? {
         if (context == null) return null
-        val customCorrections = rocks.pkb.plektra.SettingsManager.getCustomAutoCorrections(context, locale)
+        val customCorrections = getCachedCustomCorrections(context, locale)
         val wordLower = word.lowercase()
         val correction = customCorrections[wordLower] ?: return null
-        if (isBundledLanguageDefault(locale, wordLower, correction)) return null
+        if (isBundledLanguageTrigger(locale, wordLower)) return null
         return applyCapitalization(word, correction)
     }
 
@@ -497,8 +550,8 @@ object AutoCorrector {
                 text = text,
                 endIndex = exactSymbolEndIndex,
                 languagesToSearch = customLanguagesToSearch,
-                mapProvider = { lang -> rocks.pkb.plektra.SettingsManager.getCustomAutoCorrections(context, lang) },
-                entryFilter = { lang, keyLower, replacement -> !isBundledLanguageDefault(lang, keyLower, replacement) }
+                mapProvider = { lang -> getCachedCustomCorrections(context, lang) },
+                entryFilter = { lang, keyLower, _ -> !isBundledLanguageTrigger(lang, keyLower) }
             )
         } else {
             null

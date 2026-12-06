@@ -85,9 +85,9 @@
     <string name="auto_correct_languages_title">Керувати замінами</string>
     <string name="auto_correct_languages_description">Збережені правила виконуються перед автоматичною корекцією.</string>
     <string name="auto_correct_settings_title">Текстові заміни</string>
-    <string name="auto_correct_settings_description">Без ручного вибору вбудовані правила слідують за активними мовами введення та підказок. Обрані набори діють завжди, але ніколи не замінюють точне слово з активного словника.</string>
+    <string name="auto_correct_settings_description">Без ручного вибору вбудовані правила слідують за активними мовами введення та підказок. Обрані набори діють завжди, але ніколи не замінюють точне слово зі словника іншої активної мови.</string>
     <string name="auto_correct_follow_active_languages_title">Слідувати мовам введення та підказок</string>
-    <string name="auto_correct_follow_active_languages_description">Автоматично використовує вбудовані правила активних мов. Вимкніть або оберіть мову нижче, щоб закріпити набори правил.</string>
+    <string name="auto_correct_follow_active_languages_description">Автоматично використовує вбудовані правила активних мов. Вимкніть цей параметр або оберіть мову нижче, щоб закріпити набори правил.</string>
     <string name="auto_correct_system_language">Системна мова</string>
     <string name="auto_correct_ricette_plektra_description">Налаштування для всіх замін</string>
     <string name="auto_correct_other_languages">Інші заміни</string>

@@ -100,4 +100,35 @@ class TutorialDevsChoiceSettingsTest {
         assertEquals("s'il vous plaît", AutoCorrector.processText("svp ", locale = "de", context = context)?.second)
         assertNull(AutoCorrector.processText("im ", locale = "en", context = context))
     }
+
+    @Test
+    fun applyDevsChoiceSettings_ignoresUnchangedBundledCopiesAndUnrelatedSystemLocaleExtras() {
+        val context = RuntimeEnvironment.getApplication()
+        // Simulate AutoCorrectEditScreen saving unchanged bundled Italian defaults.
+        SettingsManager.saveCustomAutoCorrections(context, "it", mapOf("perche" to "perché", "cosi" to "così"))
+        SettingsManager.setAdditionalSuggestionLocalesForInputStyle(context, "fr-FR", "qwertz", listOf("es"))
+
+        val appConfig = context.applicationContext.resources.configuration
+        val originalLocales = appConfig.locales
+        try {
+            appConfig.setLocale(java.util.Locale.FRANCE)
+            applyDevsChoiceSettings(context)
+        } finally {
+            appConfig.setLocales(originalLocales)
+        }
+
+        val enabled = SettingsManager.getAutoCorrectEnabledLanguages(context)
+        assertFalse(
+            "Standard language with only unchanged bundled copies must not be enabled globally",
+            enabled.contains("it")
+        )
+        assertFalse(enabled.contains("en"))
+        assertTrue(enabled.contains("de"))
+        assertTrue(enabled.contains("x-plektra"))
+        assertEquals(
+            "Unrelated system locale suggestion extras must not be deleted",
+            listOf("es"),
+            SettingsManager.getAdditionalSuggestionLocalesForInputStyle(context, "fr-FR", "qwertz")
+        )
+    }
 }

@@ -703,7 +703,6 @@ class SuggestionController(
         val personalized = settingsProvider().personalizationEnabled
 
         if (primaryLang.isNotBlank() && primaryLang != excluded) {
-            if (!suggestionsActive) return true
             ensureDictionaryLoaded()
             if (!dictionaryRepository.isReady ||
                 dictionaryRepository.getExactWordFrequency(candidate, personalized) > 0

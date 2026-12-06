@@ -1657,7 +1657,7 @@ internal fun applyDevsChoiceSettings(context: Context) {
         .filter { lang ->
             lang.isNotBlank() &&
                 lang != "en" &&
-                SettingsManager.getCustomAutoCorrections(context, lang).isNotEmpty()
+                rocks.pkb.plektra.inputmethod.AutoCorrector.hasUserDefinedCustomCorrections(context, lang)
         }
         .filter { lang -> existingEnabled == null || lang in existingEnabled }
         .toSet()
@@ -1672,13 +1672,15 @@ internal fun applyDevsChoiceSettings(context: Context) {
     SettingsManager.setAutoCorrectEnabledLanguages(context, devsChoiceReplacementLanguages)
     SettingsManager.setExperimentalSuggestionsEnabled(context, true)
     SettingsManager.setSuggestionsEnabled(context, true)
-    val systemLocaleTag = context.applicationContext.resources.configuration.locales
+    val systemLocale = context.applicationContext.resources.configuration.locales
         .takeIf { !it.isEmpty }
         ?.get(0)
-        ?.toLanguageTag()
-        .orEmpty()
-    if (systemLocaleTag.isNotBlank()) {
-        SettingsManager.removeAdditionalSuggestionLocalesForInputStyle(context, systemLocaleTag, "qwertz")
+    val systemLanguage = systemLocale?.language?.lowercase(java.util.Locale.ROOT).orEmpty()
+    if (systemLanguage == "de" || systemLanguage == "en") {
+        val systemLocaleTag = systemLocale?.toLanguageTag().orEmpty()
+        if (systemLocaleTag.isNotBlank()) {
+            SettingsManager.removeAdditionalSuggestionLocalesForInputStyle(context, systemLocaleTag, "qwertz")
+        }
     }
     SettingsManager.setAdditionalSuggestionLocalesForInputStyle(context, "de", "qwertz", listOf("en"))
     SettingsManager.setAdditionalSuggestionLocalesForInputStyle(context, "en", "qwertz", listOf("de"))

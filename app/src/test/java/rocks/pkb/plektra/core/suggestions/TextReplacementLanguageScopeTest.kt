@@ -336,11 +336,69 @@ class TextReplacementLanguageScopeTest {
         assertEquals("im ", input.text)
     }
 
+    @Test
+    fun germanActiveWithExplicitEnglishSelectionAndDisabledSuggestions_protectsImAndReplacesDont() {
+        SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("de", "en", "x-plektra"))
+        AutoCorrector.loadCorrections(context.assets, context)
+
+        val germanRepo = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("im", 250)
+        }
+        val controller = newController(
+            primaryLocale = Locale.GERMAN,
+            reposByLanguage = mapOf("de" to germanRepo),
+            extraLocales = emptyList(),
+            experimentalSuggestionsEnabled = false
+        )
+
+        val imInput = FakeInputConnection(context, "im")
+        assertFalse(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput).replaced)
+        assertEquals("im ", imInput.text)
+
+        val dontInput = FakeInputConnection(context, "dont")
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, dontInput).replaced)
+        assertEquals("don't ", dontInput.text)
+    }
+
+    @Test
+    fun automaticMode_modifiedBundledEnglishImDoesNotOverwriteGermanIm() {
+        SettingsManager.saveCustomAutoCorrections(context, "en", mapOf("im" to "I am"))
+        AutoCorrector.loadCorrections(context.assets, context)
+
+        val germanRepo = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("im", 250)
+        }
+        val germanController = newController(
+            primaryLocale = Locale.GERMAN,
+            reposByLanguage = mapOf("de" to germanRepo),
+            extraLocales = emptyList()
+        )
+        val germanImInput = FakeInputConnection(context, "im")
+        assertFalse(germanController.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, germanImInput).replaced)
+        assertEquals("im ", germanImInput.text)
+
+        val englishRepo = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("I'm", 250)
+        }
+        val englishController = newController(
+            primaryLocale = Locale.ENGLISH,
+            reposByLanguage = mapOf("en" to englishRepo),
+            extraLocales = emptyList()
+        )
+        val englishImInput = FakeInputConnection(context, "im")
+        assertTrue(englishController.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, englishImInput).replaced)
+        assertEquals("I am ", englishImInput.text)
+    }
+
     private fun newController(
         primaryLocale: Locale,
         reposByLanguage: Map<String, DictionaryRepository>,
         extraLocales: List<Locale>,
-        autoReplaceOnSpaceEnter: Boolean = false
+        autoReplaceOnSpaceEnter: Boolean = false,
+        experimentalSuggestionsEnabled: Boolean = true
     ): SuggestionController {
         return SuggestionController(
             context = context,
@@ -348,11 +406,11 @@ class TextReplacementLanguageScopeTest {
             settingsProvider = {
                 SuggestionSettings(
                     textReplacementsEnabled = true,
-                    suggestionsEnabled = true,
+                    suggestionsEnabled = experimentalSuggestionsEnabled,
                     autoReplaceOnSpaceEnter = autoReplaceOnSpaceEnter
                 )
             },
-            isEnabled = { true },
+            isEnabled = { experimentalSuggestionsEnabled },
             onSuggestionsUpdated = {},
             currentLocale = primaryLocale,
             dictionaryRepositoryFactory = { _, _, _, locale, _ ->

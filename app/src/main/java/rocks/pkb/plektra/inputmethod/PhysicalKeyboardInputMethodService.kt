@@ -59,6 +59,9 @@ import rocks.pkb.plektra.data.mappings.AltModifierMappingResolver
 import rocks.pkb.plektra.data.variation.VariationRepository
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
 import rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardView
+import rocks.pkb.plektra.inputmethod.aospkeyboard.HardwareKeyDecision
+import rocks.pkb.plektra.inputmethod.aospkeyboard.HardwareKeySample
+import rocks.pkb.plektra.inputmethod.aospkeyboard.TouchTraceHub
 import rocks.pkb.plektra.inputmethod.aospkeyboard.SoftwareKeyboardLayoutTemplates
 import rocks.pkb.plektra.inputmethod.aospkeyboard.SoftwareKeyboardSymLabels
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.localeString
@@ -393,6 +396,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var imeCaptionBarRetryDecor: View? = null
     private var dispatchingClicksAccessibilityKeyEvent = false
     private var replayingProtectedNumberKey = false
+    /** Trace seq of the raw hardware key being handled; 0 outside typing training. */
+    private var tracedKeySeq = 0L
+    private var replayCauseSeq = 0L
     private val uiHandler = Handler(Looper.getMainLooper())
     // Modifier badge beside the text cursor, and the state of its cursor-update request
     private val caretBadgeController by lazy {
@@ -472,6 +478,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val isRawModeApp = SettingsManager.isRawModeApp(this, info?.packageName)
         inputContextState = InputContextState.fromEditorInfo(info, isRawModeApp)
         plektraSurfacesBlocked = SettingsManager.arePlektraSurfacesBlocked(this, info?.packageName)
+        // Key correction never touches restricted, literal, raw or typing-training fields.
+        rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.editorAllowsCorrection =
+            inputContextState.restrictedReason == null && !inputContextState.isAppRawMode && !TouchTraceHub.editorAllowsTrace
+        rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.invalidateWordContext()
     }
 
     /**
@@ -2083,6 +2093,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             isStorageAvailable = { !directBootLocked }
         )
         inputEventRouter.suggestionController = suggestionController
+        rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.charContext =
+            rocks.pkb.plektra.inputmethod.aospkeyboard.CharContext { prefix -> suggestionController.nextCharWeights(prefix) }
         if (!lockedAtCreate) rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(this)
         
         // Preload dictionary in background so it's ready when user focuses a field
@@ -4143,6 +4155,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         lastEditorSelectionStart = info?.initialSelStart ?: -1
         lastEditorSelectionEnd = info?.initialSelEnd ?: -1
         pendingEmojiSearchCommitCursors.clear()
+        // Tied to the editor, not to the on-screen keyboard: hardware-only typing is traced too.
+        TouchTraceHub.editorAllowsTrace = info?.packageName == packageName &&
+            TouchTraceHub.editorRequestsTrace(info?.privateImeOptions)
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
         pendingKeyboardSurfaceTransition = null
         if (!restarting) {
@@ -4351,6 +4366,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onFinishInput() {
+        TouchTraceHub.editorAllowsTrace = false
         cancelSpeechRecognition()
         ++speechEditorSession
         disableSmoothCaretExperiment()
@@ -5012,6 +5028,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             emojiSearchExternalSelectionStart = newSelStart
             emojiSearchExternalSelectionEnd = newSelEnd
         }
+        // Typing moves the cursor forward by a character or two; anything else loses the word context.
+        if (newSelStart != newSelEnd || newSelStart < oldSelStart || newSelStart - oldSelStart > 2) {
+            rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.invalidateWordContext()
+        }
         liveSpeechEditor?.let { editor ->
             val expected = if (candidatesEnd >= 0) candidatesEnd else editor.expectedCursor
             if ((oldSelStart != newSelStart || oldSelEnd != newSelEnd) &&
@@ -5234,6 +5254,79 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
     }
 
+    /**
+     * Records raw hardware keys while a typing-training field is focused (no-op otherwise).
+     * Returns true when the key is consumed: in training, Delete marks a mistake instead of
+     * deleting, so that the IME and the editor never disagree about the text.
+     */
+    private fun traceHardwareKey(keyCode: Int, event: KeyEvent?): Boolean {
+        tracedKeySeq = 0L
+        val sink = TouchTraceHub.activeSink ?: return false
+        if (event == null) return false
+        val seq = TouchTraceHub.nextSeq()
+        val origin = when {
+            replayingProtectedNumberKey -> "replay"
+            dispatchingClicksAccessibilityKeyEvent -> "accessibility"
+            else -> "device"
+        }
+        sink.onHardwareKey(
+            HardwareKeySample.from(event, seq, origin, if (replayingProtectedNumberKey) replayCauseSeq else 0L)
+        )
+        tracedKeySeq = seq
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            TouchTraceHub.noteRawDown(keyCode, TouchTraceHub.RawKeyDown(seq, event.eventTime, event.downTime))
+        }
+        if (keyCode != KeyEvent.KEYCODE_DEL && keyCode != KeyEvent.KEYCODE_FORWARD_DEL) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) sink.onUserDelete(event.eventTime)
+        return true
+    }
+
+    /** Records why a filter or remapping step dropped, replayed or rewrote the traced raw key. */
+    private fun traceKeyDecision(
+        action: String,
+        stage: String,
+        decision: String,
+        keyCode: Int,
+        reason: String = "",
+        outKeyCode: Int = keyCode,
+        deltaMs: Long = -1,
+        thresholdMs: Long = -1
+    ) {
+        val sink = TouchTraceHub.activeSink ?: return
+        sink.onKeyDecision(
+            HardwareKeyDecision(
+                seq = TouchTraceHub.nextSeq(),
+                causeSeq = tracedKeySeq,
+                uptimeMs = SystemClock.uptimeMillis(),
+                action = action,
+                stage = stage,
+                decision = decision,
+                reason = reason,
+                keyCode = keyCode,
+                outKeyCode = outKeyCode,
+                deltaMs = deltaMs,
+                thresholdMs = thresholdMs
+            )
+        )
+    }
+
+    private fun traceRemap(
+        action: String,
+        keyCode: Int,
+        event: KeyEvent?,
+        remapped: ClicksPowerButtonEventMapper.Result
+    ) {
+        if (TouchTraceHub.activeSink == null) return
+        when {
+            remapped.consume -> traceKeyDecision(
+                action, "remap", "consumed", keyCode,
+                reason = remapped.directAction?.toString() ?: "", outKeyCode = remapped.keyCode
+            )
+            remapped.keyCode != keyCode -> traceKeyDecision(action, "remap", "remapped", keyCode, outKeyCode = remapped.keyCode)
+            remapped.event !== event -> traceKeyDecision(action, "remap", "remapped", keyCode, reason = "event_rewritten")
+        }
+    }
+
     override fun onKeyLongPress(keyCode_: Int, event_: KeyEvent?): Boolean {
         if (!replayingProtectedNumberKey) {
             val accidentalInput = accidentalKeyInput(keyCode_, event_)
@@ -5242,10 +5335,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 event = event_,
                 resolution = accidentalInput.resolution,
                 configuration = accidentalInput.configuration
-            )?.let { return true }
+            )?.let { suppressed ->
+                traceKeyDecision("long_press", "accidental_keys", "suppressed", keyCode_, suppressed.reason.debugName)
+                return true
+            }
         }
         val profileEvent = DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
         val remapped = remapClicksPowerEvent(profileEvent, event_)
+        traceRemap("long_press", keyCode_, event_, remapped)
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
@@ -5277,6 +5374,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (!replayingProtectedNumberKey) {
             KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
         }
+        if (traceHardwareKey(keyCode_, event_)) return true
         if (liveSpeechEditor != null && (event_?.unicodeChar?.let { it != 0 } == true ||
             keyCode_ in listOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN))) {
@@ -5292,6 +5390,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 resolution = accidentalInput.resolution,
                 configuration = accidentalInput.configuration
             )?.let { suppressed ->
+                traceKeyDecision("down", "accidental_keys", "suppressed", keyCode_, suppressed.reason.debugName)
                 notifyDebugKeyEvent(
                     keyCode = keyCode_,
                     event = event_,
@@ -5303,6 +5402,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
         val remapped = remapClicksPowerEvent(profileEvent, event_)
+        traceRemap("down", keyCode_, event_, remapped)
         if (remapped.consume) {
             remapped.directAction?.let { ClicksButtonDirectActionExecutor.execute(this, it) }
             return true
@@ -5317,6 +5417,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             keyCode = keyCode,
             event = event
         )?.let { suppressed ->
+            traceKeyDecision("down", "clicks_shift_bounce", "suppressed", keyCode, deltaMs = suppressed.deltaMs)
             notifyDebugKeyEvent(
                 keyCode = keyCode,
                 event = event,
@@ -5327,6 +5428,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return true
         }
         bounceKeyFilter.shouldConsumeKeyDown(this, keyCode, event)?.let { suppressed ->
+            traceKeyDecision(
+                "down", "bounce_keys", "suppressed", keyCode, suppressed.category.debugName,
+                deltaMs = suppressed.deltaMs, thresholdMs = suppressed.thresholdMs
+            )
             notifyDebugKeyEvent(
                 keyCode = keyCode,
                 event = event,
@@ -6140,9 +6245,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (!replayingProtectedNumberKey) {
             KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
         }
+        if (traceHardwareKey(keyCode_, event_)) return true
         if (!replayingProtectedNumberKey) {
             when (val result = accidentalKeyPressFilter.onKeyUp(keyCode_, event_)) {
                 is AccidentalKeyPressFilter.KeyUpResult.Suppressed -> {
+                    traceKeyDecision("up", "accidental_keys", "suppressed", keyCode_, result.event.reason.debugName)
                     notifyDebugKeyEvent(
                         keyCode = keyCode_,
                         event = event_,
@@ -6153,6 +6260,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     return true
                 }
                 is AccidentalKeyPressFilter.KeyUpResult.ReplayTap -> {
+                    traceKeyDecision("up", "accidental_keys", "replay", keyCode_)
+                    replayCauseSeq = tracedKeySeq
                     replayProtectedNumberKey(keyCode_, result)
                     return true
                 }
@@ -6161,6 +6270,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         if (consumedLanguageSwitchKeys.remove(keyCode_)) return true
         val remapped = remapClicksPowerEvent(profileEvent, event_)
+        traceRemap("up", keyCode_, event_, remapped)
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
@@ -6169,6 +6279,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return true
         }
         clicksPowerShiftTapFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->
+            traceKeyDecision("up", "clicks_shift_bounce", "suppressed", keyCode, deltaMs = suppressed.deltaMs)
             notifyDebugKeyEvent(
                 keyCode = keyCode,
                 event = event,
@@ -6179,6 +6290,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return true
         }
         bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->
+            traceKeyDecision(
+                "up", "bounce_keys", "suppressed", keyCode, suppressed.category.debugName,
+                deltaMs = suppressed.deltaMs, thresholdMs = suppressed.thresholdMs
+            )
             notifyDebugKeyEvent(
                 keyCode = keyCode,
                 event = event,

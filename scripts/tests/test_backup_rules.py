@@ -43,3 +43,4 @@ class BackupRulesTest(unittest.TestCase):
                 self.assertTrue(backed_up(rules, 'file', 'keyboard_layouts/custom.json'))
                 self.assertTrue(backed_up(rules, 'file', 'user_defaults.json'))
                 self.assertFalse(backed_up(rules, 'sharedpref', 'speech_credentials.xml'))
+                self.assertFalse(backed_up(rules, 'sharedpref', 'typing_training_local.xml'))

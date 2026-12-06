@@ -9,6 +9,8 @@
         <exclude domain="sharedpref" path="speech_credentials.xml"/>
         <!-- Share folder grants belong to this installation. -->
         <exclude domain="sharedpref" path="share_local.xml"/>
+        <!-- Consent to share typing-training sessions is given per device. -->
+        <exclude domain="sharedpref" path="typing_training_local.xml"/>
         
         <!-- Include custom keyboard layouts directory -->
         <include domain="file" path="keyboard_layouts/"/>
@@ -34,6 +36,7 @@
         <exclude domain="sharedpref" path="speech_credentials.xml"/>
         <exclude domain="file" path="settings-staging/"/>
         <exclude domain="sharedpref" path="share_local.xml"/>
+        <exclude domain="sharedpref" path="typing_training_local.xml"/>
         <!-- Counts of unknown words not learned yet stay on this device, including SQLite
              journal files a killed process may leave behind. Cloud backup includes no
              databases at all. Learned words and removal blocks travel in the preferences. -->

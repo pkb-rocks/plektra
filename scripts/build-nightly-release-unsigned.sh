@@ -70,8 +70,11 @@ version_info=$(PLEKTRA_NIGHTLY_TIMESTAMP="$timestamp" "$root_dir/scripts/nightly
 nightly_suffix=$(printf '%s\n' "$version_info" | awk -F= '/^nightly_suffix=/{print $2}')
 version_code=$(printf '%s\n' "$version_info" | awk -F= '/^version_code=/{print $2}')
 full_version=$(printf '%s\n' "$version_info" | awk -F= '/^full_version=/{print $2}')
+# Public nightly sharing server; override with PLEKTRA_TYPING_TRAINING_UPLOAD_URL.
+typing_training_upload_url=${PLEKTRA_TYPING_TRAINING_UPLOAD_URL:-https://plektra.pkb.rocks}
 gradle_args=(
   -PPLEKTRA_UNSIGNED_RELEASE_BUILD=true
+  -Pplektra.typingTrainingUploadUrl="$typing_training_upload_url"
   -PPLEKTRA_VERSION_NAME="$base_version"
   -PPLEKTRA_NIGHTLY_VERSION_CODE="$version_code"
   -PPLEKTRA_NIGHTLY_VERSION_SUFFIX="-nightly.${nightly_suffix}"

@@ -196,6 +196,11 @@ object SettingsManager {
     const val KEY_HARDWARE_KEYPAD_AUTO_OPEN = "hardware_keypad_auto_open"
     private const val KEY_FIELD_SCOPED_VIRTUAL_PREVIOUS_OVERRIDE = "field_scoped_virtual_previous_override"
     private const val KEY_SOFTWARE_KEYBOARD_NEAREST_KEY_TOUCH_ENABLED = "software_keyboard_nearest_key_touch_enabled"
+    private const val KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_ENABLED = "software_keyboard_key_correction_enabled"
+    private const val KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_PROFILES = "software_keyboard_key_correction_profiles"
+    private const val KEY_TYPING_TRAINING_REMINDER_ENABLED = "typing_training_reminder_enabled"
+    private const val KEY_TYPING_TRAINING_REMINDER_LAST_AT = "typing_training_reminder_last_at"
+    private const val KEY_TYPING_TRAINING_WHATS_NEW_SHOWN = "typing_training_whats_new_shown"
     private const val KEY_UPDATE_REMINDER_INTERVAL = "update_reminder_interval"
     private const val KEY_UPDATE_REMINDER_LAST_TAG = "update_reminder_last_tag"
     private const val KEY_UPDATE_REMINDER_LAST_AT = "update_reminder_last_at"
@@ -866,6 +871,48 @@ object SettingsManager {
     fun setSoftwareKeyboardNearestKeyTouchEnabled(context: Context, enabled: Boolean) {
         getPreferences(context).edit()
             .putBoolean(KEY_SOFTWARE_KEYBOARD_NEAREST_KEY_TOUCH_ENABLED, enabled)
+            .apply()
+    }
+
+    /** Weekly reminder to practise and share typing-training sessions; nightly builds only. */
+    fun getTypingTrainingReminderEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_TYPING_TRAINING_REMINDER_ENABLED, true)
+
+    fun setTypingTrainingReminderEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_TYPING_TRAINING_REMINDER_ENABLED, enabled).apply()
+    }
+
+    fun getTypingTrainingReminderLastAt(context: Context): Long =
+        getPreferences(context).getLong(KEY_TYPING_TRAINING_REMINDER_LAST_AT, 0L)
+
+    fun setTypingTrainingReminderLastAt(context: Context, atMs: Long) {
+        getPreferences(context).edit().putLong(KEY_TYPING_TRAINING_REMINDER_LAST_AT, atMs).apply()
+    }
+
+    /** Whether a What's new page already invited to typing training; the card appears once. */
+    fun getTypingTrainingWhatsNewShown(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_TYPING_TRAINING_WHATS_NEW_SHOWN, false)
+
+    fun setTypingTrainingWhatsNewShown(context: Context) {
+        getPreferences(context).edit().putBoolean(KEY_TYPING_TRAINING_WHATS_NEW_SHOWN, true).apply()
+    }
+
+    fun getSoftwareKeyboardKeyCorrectionEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_ENABLED, false)
+
+    fun setSoftwareKeyboardKeyCorrectionEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit()
+            .putBoolean(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_ENABLED, enabled)
+            .apply()
+    }
+
+    /** Calibrated touch models per device posture and layout, as JSON (see KeyCorrectionProfile). */
+    fun getSoftwareKeyboardKeyCorrectionProfiles(context: Context): String? =
+        getPreferences(context).getString(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_PROFILES, null)
+
+    fun setSoftwareKeyboardKeyCorrectionProfiles(context: Context, json: String) {
+        getPreferences(context).edit()
+            .putString(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_PROFILES, json)
             .apply()
     }
 

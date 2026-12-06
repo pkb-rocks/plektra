@@ -63,6 +63,22 @@ class TypingTrainingUploaderTest {
     }
 
     @Test
+    fun redirectsAreNotFollowedAndCountAsFailure() {
+        val file = temp.newFile("a.json").apply { writeText("""{"a":1}""") }
+        val elsewhere = server.url("/elsewhere").toString()
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", elsewhere))
+        server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", elsewhere))
+        server.enqueue(MockResponse().setResponseCode(201))
+
+        val result = uploader().uploadAll(listOf(file)) { _, _ -> }
+
+        assertEquals(TypingTrainingUploader.Result(uploaded = 0, alreadyKnown = 0, failed = 1), result)
+        assertEquals(listOf("/v1/sessions/known", "/v1/sessions/${TypingTrainingUploader.sessionId(file.readBytes())}"),
+            List(server.requestCount) { server.takeRequest().path })
+        assertTrue(uploader().uploadedIds().isEmpty())
+    }
+
+    @Test
     fun alreadySharedSessionsCauseNoRequests() {
         val file = temp.newFile("a.json").apply { writeText("{}") }
         temp.root.resolve("shared-ids.txt").writeText(TypingTrainingUploader.sessionId(file.readBytes()) + "\n")

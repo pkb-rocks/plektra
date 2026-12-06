@@ -45,6 +45,9 @@ class TypingTrainingUploader(
     private val appVersion: String,
     private val uploadedLog: File,
     private val client: OkHttpClient = OkHttpClient.Builder()
+        // A redirect could send sessions elsewhere; a 3xx reply counts as failure (not successful).
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

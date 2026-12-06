@@ -410,7 +410,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
     }
 
     private fun shareAll() {
-        if (!TypingTrainingSharing.isConfigured) return
+        if (!TypingTrainingSharing.isConfigured || !TypingTrainingConsent.isGiven(this)) return
         val files = sessions.filter { !it.shared }.map { it.file }
         sharing = true
         shareStatus = getString(R.string.typing_training_share_progress, 0, files.size)

@@ -404,8 +404,16 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         screenAwakeController.onTouchAction(event.actionMasked)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            ledTouchActive = ledOnlyReservedHeightPx == null &&
-                geometry.ledsVisible && geometry.ledContains(width.toFloat(), height.toFloat(), event.x, event.y)
+            val chromeWidth = width.toFloat()
+            val chromeHeight = height.toFloat()
+            val contourLeds = ledOnlyReservedHeightPx == null && geometry.ledsVisible
+            ledTouchActive = contourLeds && geometry.ledTouchContains(chromeWidth, chromeHeight, event.x, event.y)
+            // Rails beside an outer key reach the key through the regular dispatch below,
+            // except beyond the display contour.
+            if (contourLeds && !ledTouchActive &&
+                geometry.ledBelongsToOuterKey(chromeWidth, chromeHeight, event.x, event.y) &&
+                !geometry.contains(chromeWidth, chromeHeight, event.x, event.y)
+            ) return false
         }
         if (ledTouchActive) {
             val indicator = indicatorView?.takeIf { it.visibility == View.VISIBLE } ?: return false

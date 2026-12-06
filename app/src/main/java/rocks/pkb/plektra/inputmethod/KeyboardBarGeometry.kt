@@ -304,6 +304,19 @@ internal class KeyboardBarGeometry(private val context: Context) {
         return ledRegion!!.contains(kotlin.math.floor(x).toInt(), kotlin.math.floor(y).toInt())
     }
 
+    /**
+     * Rails beside an outer key lie inside that key's slot and extend its touch area,
+     * so its edge stays reachable. Only rails without an adjacent key take LED gestures.
+     */
+    fun ledBelongsToOuterKey(width: Float, height: Float, x: Float, y: Float): Boolean {
+        if (!ledsVisible || !followDisplayContour) return false
+        val surface = (if (x < width / 2f) leftSurface else rightSurface) ?: return false
+        return surface.bounds.contains(x, y) && ledContains(width, height, x, y)
+    }
+
+    fun ledTouchContains(width: Float, height: Float, x: Float, y: Float): Boolean =
+        ledContains(width, height, x, y) && !ledBelongsToOuterKey(width, height, x, y)
+
     /** The physical display boundary is independent of LED visibility. */
     private fun buildDisplayPath(width: Float, height: Float, strokeInset: Float = 0f): Path? {
         val corners = radii ?: return null
@@ -326,7 +339,7 @@ internal class KeyboardBarGeometry(private val context: Context) {
             setPath(displayPath(width, height)!!, Region(0, 0, width.toInt(), height.toInt()))
         }
         return contentRegion!!.contains(kotlin.math.floor(x).toInt(), kotlin.math.floor(y).toInt()) &&
-            (!ledsVisible || !ledContains(width, height, x, y))
+            (!ledsVisible || !ledTouchContains(width, height, x, y))
     }
 
     fun reservedLedHeight(straightStripHeight: Int): Int =

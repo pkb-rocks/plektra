@@ -58,10 +58,11 @@ class ImeContentLayoutTest {
         val coordinate = FloatArray(2)
         android.graphics.PathMeasure(chrome.geometry.ledRailPath(1000f, 400f,
             leds.layout.segments.first()), false).let { it.getPosTan(it.length / 3f, coordinate, null) }
-        org.junit.Assert.assertFalse(chrome.geometry.contains(1000f, 400f, coordinate[0], coordinate[1]))
+        org.junit.Assert.assertTrue("The rail beside the outer canvas key belongs to the keyboard",
+            chrome.geometry.contains(1000f, 400f, coordinate[0], coordinate[1]))
         val event = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN,
             coordinate[0], coordinate[1] - indicator.top, 0)
-        try { org.junit.Assert.assertTrue("Overlay hit testing uses chrome-global coordinates", indicator.dispatchTouchEvent(event)) }
+        try { org.junit.Assert.assertFalse("The overlay leaves the key's rail to the keyboard", indicator.dispatchTouchEvent(event)) }
         finally { event.recycle() }
         val bitmap = Bitmap.createBitmap(1000, 400, Bitmap.Config.ARGB_8888)
         chrome.draw(Canvas(bitmap))
@@ -77,6 +78,13 @@ class ImeContentLayoutTest {
         org.junit.Assert.assertNull("No row does not require a menu-button fallback", chrome.geometry.ledRowTop)
         org.junit.Assert.assertFalse("The physical fallback still draws its rails",
             chrome.geometry.ledRailPath(1000f, 400f, leds.layout.segments.first()).isEmpty)
+        android.graphics.PathMeasure(chrome.geometry.ledRailPath(1000f, 400f,
+            leds.layout.segments.first()), false).let { it.getPosTan(it.length / 3f, coordinate, null) }
+        org.junit.Assert.assertFalse(chrome.geometry.contains(1000f, 400f, coordinate[0], coordinate[1]))
+        val railEvent = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN,
+            coordinate[0], coordinate[1] - indicator.top, 0)
+        try { org.junit.Assert.assertTrue("Overlay hit testing uses chrome-global coordinates", indicator.dispatchTouchEvent(railEvent)) }
+        finally { railEvent.recycle() }
     }
 
     @Test

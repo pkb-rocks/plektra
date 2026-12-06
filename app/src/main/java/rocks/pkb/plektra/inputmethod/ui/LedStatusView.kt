@@ -293,12 +293,27 @@ class LedStatusView(
         private val contentHeightPx: Int
     ) : ViewGroup(context) {
         private val segments = mutableListOf<ModifierLedSegment>()
+        private fun takesPointer(event: MotionEvent): Boolean {
+            if (cornerRadiiPx == null) return true
+            val frame = geometryFrame()
+            return barGeometry.ledTouchContains(frame.width, frame.height, event.x + frame.x, event.y + frame.y)
+        }
+
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-            if (cornerRadiiPx != null && event.actionMasked == MotionEvent.ACTION_DOWN) {
-                val frame = geometryFrame()
-                if (!barGeometry.ledContains(frame.width, frame.height, event.x + frame.x, event.y + frame.y)) return false
-            }
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && !takesPointer(event)) return false
             return super.dispatchTouchEvent(event)
+        }
+
+        // Touch exploration hit-tests like touches, so keys below the strip stay reachable.
+        override fun dispatchHoverEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT || takesPointer(event)) {
+                return super.dispatchHoverEvent(event)
+            }
+            if (isHovered) {
+                val exit = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_HOVER_EXIT }
+                try { super.dispatchHoverEvent(exit) } finally { exit.recycle() }
+            }
+            return false
         }
 
         var cornerRadiiPx: Pair<Int, Int>? = null

@@ -40,7 +40,7 @@ val mockitoInstrumentation = configurations.create("mockitoInstrumentation") {
 
 // Each android-all-instrumented version shares group:module, so resolve each SDK separately to prevent
 // Gradle conflict resolution from collapsing them to a single version.
-val robolectricRuntimeConfigurations = listOf(29, 30, 31, 32, 33, 34).associateWith { sdk ->
+val robolectricRuntimeConfigurations = listOf(29, 30, 32, 33, 34).associateWith { sdk ->
     configurations.create("robolectricRuntimeSdk$sdk") {
         isCanBeConsumed = false
         isTransitive = false
@@ -555,7 +555,6 @@ dependencies {
     // Pre-resolve the exact Robolectric preinstrumented android-all jars used by @Config(sdk = [29..34]).
     add(robolectricRuntimeConfigurations.getValue(29).name, libs.robolectric.android.all.sdk29)
     add(robolectricRuntimeConfigurations.getValue(30).name, libs.robolectric.android.all.sdk30)
-    add(robolectricRuntimeConfigurations.getValue(31).name, libs.robolectric.android.all.sdk31)
     add(robolectricRuntimeConfigurations.getValue(32).name, libs.robolectric.android.all.sdk32)
     add(robolectricRuntimeConfigurations.getValue(33).name, libs.robolectric.android.all.sdk33)
     add(robolectricRuntimeConfigurations.getValue(34).name, libs.robolectric.android.all.sdk34)

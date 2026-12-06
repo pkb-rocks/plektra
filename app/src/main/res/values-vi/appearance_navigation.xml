@@ -35,8 +35,13 @@
     <string name="hardware_only_mode_no_keyboard_title">Không phát hiện bàn phím vật lý</string>
     <string name="hardware_only_mode_title">Chỉ bàn phím vật lý</string>
     <string name="keyboard_bar_geometry_unavailable">Điều chỉnh góc khả dụng trên màn hình có góc bo tròn.</string>
-    <string name="keyboard_bar_hide_ime_caption_bar">Ẩn thanh điều hướng bên dưới Plektra</string>
-    <string name="keyboard_bar_hide_ime_caption_bar_description">Khi Plektra mở, ẩn thanh cử chỉ Android cùng nút Quay lại và chuyển bàn phím ở bên dưới. Điều hướng trong ứng dụng khác không thay đổi.</string>
+    <string name="keyboard_bar_hide_ime_caption_bar">Thanh điều hướng bên dưới Plektra</string>
+    <string name="keyboard_bar_hide_ime_caption_bar_description">Khi Plektra mở, Android hiển thị bên dưới thanh cử chỉ cùng nút Quay lại và chuyển bàn phím. Chọn xem Plektra có ẩn chúng hay không. Điều hướng trong ứng dụng khác không thay đổi.</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_description">Ẩn trên thiết bị có bàn phím tích hợp và khi bạn gõ trên bàn phím vật lý đã kết nối</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_hidden">Tự động: đang ẩn</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_shown">Tự động: đang hiện</string>
+    <string name="keyboard_bar_ime_caption_bar_hide">Luôn ẩn</string>
+    <string name="keyboard_bar_ime_caption_bar_show">Luôn hiện</string>
     <string name="keyboard_bar_ime_switcher_in_bar">Nút chuyển bàn phím trên thanh</string>
     <string name="keyboard_bar_ime_switcher_in_bar_description">Nếu không, nút nằm trong menu ☰. Khi Plektra ẩn thanh điều hướng, Android yêu cầu nút này và nút vẫn ở trên thanh.</string>
     <string name="kw_app_appearance_dark_surface">Bề mặt tối, Xám, Đen OLED, dark surface, oled, amoled, pure black, true black, pitch black, gray, grey, surface</string>

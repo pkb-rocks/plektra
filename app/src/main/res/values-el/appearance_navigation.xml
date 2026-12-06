@@ -35,8 +35,13 @@
     <string name="hardware_only_mode_no_keyboard_title">Δεν εντοπίστηκε φυσικό πληκτρολόγιο</string>
     <string name="hardware_only_mode_title">Μόνο φυσικό πληκτρολόγιο</string>
     <string name="keyboard_bar_geometry_unavailable">Οι ρυθμίσεις γωνιών διατίθενται σε οθόνες με στρογγυλεμένες γωνίες.</string>
-    <string name="keyboard_bar_hide_ime_caption_bar">Απόκρυψη γραμμής πλοήγησης κάτω από το Plektra</string>
-    <string name="keyboard_bar_hide_ime_caption_bar_description">Όταν το Plektra είναι ανοιχτό, κρύβει την ένδειξη πλοήγησης Android και τα κουμπιά επιστροφής και αλλαγής πληκτρολογίου από κάτω. Η πλοήγηση σε άλλες εφαρμογές παραμένει αμετάβλητη.</string>
+    <string name="keyboard_bar_hide_ime_caption_bar">Γραμμή πλοήγησης κάτω από το Plektra</string>
+    <string name="keyboard_bar_hide_ime_caption_bar_description">Όταν το Plektra είναι ανοιχτό, το Android εμφανίζει από κάτω την ένδειξη πλοήγησης και τα κουμπιά επιστροφής και αλλαγής πληκτρολογίου. Επιλέξτε αν το Plektra θα τα κρύβει. Η πλοήγηση σε άλλες εφαρμογές παραμένει αμετάβλητη.</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_description">Κρυφή σε συσκευές με ενσωματωμένο πληκτρολόγιο και όσο πληκτρολογείτε σε συνδεδεμένο φυσικό πληκτρολόγιο</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_hidden">Αυτόματα: κρυφή</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_shown">Αυτόματα: ορατή</string>
+    <string name="keyboard_bar_ime_caption_bar_hide">Να κρύβεται πάντα</string>
+    <string name="keyboard_bar_ime_caption_bar_show">Να εμφανίζεται πάντα</string>
     <string name="keyboard_bar_ime_switcher_in_bar">Κουμπί αλλαγής πληκτρολογίου στη γραμμή</string>
     <string name="keyboard_bar_ime_switcher_in_bar_description">Διαφορετικά βρίσκεται στο μενού ☰. Όταν το Plektra κρύβει τη γραμμή πλοήγησης, το Android ζητά το κουμπί και αυτό παραμένει στη γραμμή.</string>
     <string name="kw_app_appearance_dark_surface">Σκούρες επιφάνειες, Γκρι, Μαύρο OLED, dark surface, oled, amoled, pure black, true black, pitch black, gray, grey, surface</string>

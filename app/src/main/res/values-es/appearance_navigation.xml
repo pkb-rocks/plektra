@@ -35,8 +35,13 @@
     <string name="hardware_only_mode_no_keyboard_title">No se detectó ningún teclado físico</string>
     <string name="hardware_only_mode_title">Solo teclado físico</string>
     <string name="keyboard_bar_geometry_unavailable">Los ajustes de esquinas están disponibles en pantallas con esquinas redondeadas.</string>
-    <string name="keyboard_bar_hide_ime_caption_bar">Ocultar barra de navegación bajo Plektra</string>
-    <string name="keyboard_bar_hide_ime_caption_bar_description">Mientras Plektra está abierto, oculta el indicador de navegación de Android y los botones Atrás y de cambio de teclado situados debajo. La navegación en otras aplicaciones no cambia.</string>
+    <string name="keyboard_bar_hide_ime_caption_bar">Barra de navegación bajo Plektra</string>
+    <string name="keyboard_bar_hide_ime_caption_bar_description">Mientras Plektra está abierto, Android muestra debajo el indicador de navegación y los botones Atrás y de cambio de teclado. Elige si Plektra los oculta. La navegación en otras aplicaciones no cambia.</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_description">Oculta en dispositivos con teclado integrado y mientras escribes en un teclado físico conectado</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_hidden">Automático: oculta</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_shown">Automático: visible</string>
+    <string name="keyboard_bar_ime_caption_bar_hide">Ocultar siempre</string>
+    <string name="keyboard_bar_ime_caption_bar_show">Mostrar siempre</string>
     <string name="keyboard_bar_ime_switcher_in_bar">Botón de cambio de teclado en la barra</string>
     <string name="keyboard_bar_ime_switcher_in_bar_description">Si no, está en el menú ☰. Cuando Plektra oculta la barra de navegación, Android solicita el botón y este permanece en la barra.</string>
     <string name="kw_app_appearance_dark_surface">Superficies oscuras, Gris, Negro OLED, dark surface, oled, amoled, pure black, true black, pitch black, gray, grey, surface</string>

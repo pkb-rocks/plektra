@@ -76,6 +76,7 @@
       "rocks.pkb.plektra.ClicksButtonBindingScreenSyncTest",
       "rocks.pkb.plektra.CompactKeyHeightMigrationTest",
       "rocks.pkb.plektra.CustomizationSettingLinkTest",
+      "rocks.pkb.plektra.ImeCaptionBarChoiceRowTest",
       "rocks.pkb.plektra.ImeSettingsObserverTest",
       "rocks.pkb.plektra.KeyboardBarTypographyTest",
       "rocks.pkb.plektra.KeyboardTextScaleVisualTest",

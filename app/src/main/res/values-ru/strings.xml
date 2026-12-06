@@ -110,7 +110,7 @@
     <string name="auto_correct_suggestions_toggle_title">Предложения во время ввода</string>
     <string name="auto_correct_accent_matching_title">Акценты и знаки письма</string>
     <string name="auto_correct_auto_replace_title">Автоматическое исправление</string>
-    <string name="auto_correct_auto_replace_description">Использует предложения словаря для исправления вероятных опечаток при пробеле или Enter.</string>
+    <string name="auto_correct_auto_replace_description">Использует предложения словаря для исправления вероятных опечаток при пробеле или Enter. Если выключено, подсказки правописания остаются без исправлений по словарю. Для текстовых замен и заглавных букв есть отдельные настройки.</string>
     <string name="auto_correct_max_distance_title">Максимальное расстояние исправления</string>
     <string name="auto_correct_max_distance_off">Выключено</string>
     <string name="auto_correct_max_distance_description">Максимальное количество различий символов, разрешённых для автоисправления. 0 = выключено, 1-3 = повышение терпимости.</string>
@@ -121,6 +121,7 @@
     <string name="auto_correct_edit_type_ranking_title">Ранжирование по Типу Редактирования</string>
     <string name="auto_correct_edit_type_ranking_description">Сортировать предложения по типу редактирования (вставка &gt; замена &gt; удаление)</string>
     <string name="clear">Очистить</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Требуется включить Экспериментальные подсказки ввода выше.</string>
     <string name="experimental_suggestions_title">Экспериментальные подсказки ввода</string>
     <string name="experimental_suggestions_subtitle">Включить новый движок словаря/подсказок ввода (бета)</string>
     <string name="user_dict_title">Словарь пользователя</string>

@@ -97,7 +97,7 @@
     <string name="auto_correct_suggestions_toggle_title">Suggestions pendant la saisie</string>
     <string name="auto_correct_accent_matching_title">Accents et signes d’écriture</string>
     <string name="auto_correct_auto_replace_title">Correction automatique</string>
-    <string name="auto_correct_auto_replace_description">Utilise les suggestions du dictionnaire pour corriger les fautes probables avec Espace ou Entrée.</string>
+    <string name="auto_correct_auto_replace_description">Utilise les suggestions du dictionnaire pour corriger les fautes probables avec Espace ou Entrée. Désactivée, elle conserve les suggestions orthographiques sans corrections du dictionnaire. Les remplacements de texte et les majuscules ont leurs propres réglages.</string>
     <string name="auto_correct_max_distance_title">Distance maximale de correction</string>
     <string name="auto_correct_max_distance_off">Désactivé</string>
     <string name="auto_correct_max_distance_description">Tolérance : 0 = off, 1–3 = +.</string>
@@ -114,6 +114,7 @@
     <string name="auto_correct_edit_type_ranking_title">Classement par Type d\'Édition</string>
     <string name="auto_correct_edit_type_ranking_description">Classement : insert &gt; subst &gt; suppr</string>
     <string name="clear">Effacer</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Nécessite d’activer Suggestions expérimentales ci-dessus.</string>
     <string name="experimental_suggestions_title">Suggestions expérimentales</string>
     <string name="experimental_suggestions_subtitle">Activer le nouveau moteur de dictionnaire/suggestions (bêta)</string>
     <string name="sym_customize_title">Personnaliser le Clavier SYM</string>

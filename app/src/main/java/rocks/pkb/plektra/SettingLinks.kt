@@ -223,7 +223,7 @@ data class SettingEntry(
         SettingAvailability.TextReplacementsEnabled ->
             SettingsManager.getAutoCorrectEnabled(context)
         SettingAvailability.AutoReplaceEnabled ->
-            SettingsManager.getAutoReplaceOnSpaceEnter(context)
+            SettingsManager.isAutoReplaceOnSpaceEnterActive(context)
         SettingAvailability.CtrlTapLatchesEnabled ->
             SettingsManager.getCtrlTapLatches(context)
         SettingAvailability.TrackpadShizukuProvider ->

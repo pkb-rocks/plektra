@@ -245,7 +245,7 @@
     <string name="auto_correct_suggestions_toggle_title">Προτάσεις κατά την πληκτρολόγηση</string>
     <string name="auto_correct_accent_matching_title">Τόνοι &amp; ορθογραφικά σημάδια</string>
     <string name="auto_correct_auto_replace_title">Αυτόματη διόρθωση</string>
-    <string name="auto_correct_auto_replace_description">Χρησιμοποιεί προτάσεις λεξικού για διόρθωση πιθανών λαθών όταν πατάτε Space ή Enter.</string>
+    <string name="auto_correct_auto_replace_description">Χρησιμοποιεί προτάσεις λεξικού για διόρθωση πιθανών λαθών όταν πατάτε Space ή Enter. Αν μείνει απενεργοποιημένη, οι προτάσεις ορθογραφίας παραμένουν χωρίς διορθώσεις από το λεξικό. Οι αντικαταστάσεις κειμένου και τα κεφαλαία έχουν δικές τους ρυθμίσεις.</string>
     <string name="auto_correct_max_distance_title">Μέγιστη απόσταση διόρθωσης</string>
     <string name="auto_correct_max_distance_off">Ανενεργό</string>
     <string name="auto_correct_max_distance_description">Μέγιστος αριθμός διαφορών χαρακτήρων που επιτρέπονται για την αυτόματη διόρθωση. 0 = απενεργοποιημένο, 1-3 = αυξανόμενη ανοχή.</string>
@@ -256,6 +256,7 @@
     <string name="auto_correct_edit_type_ranking_title">Κατάταξη τύπου επεξεργασίας</string>
     <string name="auto_correct_edit_type_ranking_description">Κατατάσσει προτάσεις κατά τύπο επεξεργασίας (εισαγωγή > αντικατάσταση > διαγραφή)</string>
     <string name="clear">Εκκαθάριση</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Απαιτεί να είναι ενεργοποιημένες οι Πειραματικές προτάσεις παραπάνω.</string>
     <string name="experimental_suggestions_title">Πειραματικές προτάσεις</string>
     <string name="experimental_suggestions_subtitle">Ενεργοποίηση της νέας μηχανής λεξικού/προτάσεων (beta)</string>
 

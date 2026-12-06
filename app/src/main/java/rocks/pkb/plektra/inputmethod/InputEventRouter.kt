@@ -909,9 +909,8 @@ class InputEventRouter(
         }
 
         // Try new dictionary-based auto-replace undo first (if experimental suggestions enabled)
-        if (keyCode == KeyEvent.KEYCODE_DEL && 
-            SettingsManager.isExperimentalSuggestionsEnabled(context) &&
-            SettingsManager.getAutoReplaceOnSpaceEnter(context)) {
+        if (keyCode == KeyEvent.KEYCODE_DEL &&
+            SettingsManager.isAutoReplaceOnSpaceEnterActive(context)) {
             
             val sc = suggestionController
             if (sc != null) {

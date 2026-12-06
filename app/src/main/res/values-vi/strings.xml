@@ -121,7 +121,7 @@
     <string name="auto_correct_suggestions_toggle_title">Gợi ý khi đang gõ</string>
     <string name="auto_correct_accent_matching_title">Dấu và ký hiệu chính tả</string>
     <string name="auto_correct_auto_replace_title">Sửa tự động</string>
-    <string name="auto_correct_auto_replace_description">Dùng gợi ý từ điển để sửa lỗi có khả năng xảy ra khi nhấn Space hoặc Enter.</string>
+    <string name="auto_correct_auto_replace_description">Dùng gợi ý từ điển để sửa lỗi có khả năng xảy ra khi nhấn Space hoặc Enter. Khi tắt, gợi ý chính tả vẫn hiển thị nhưng không tự sửa theo từ điển. Thay thế văn bản và viết hoa có cài đặt riêng.</string>
     <string name="auto_correct_max_distance_title">Khoảng cách sửa tối đa</string>
     <string name="auto_correct_max_distance_off">Tắt</string>
     <string name="auto_correct_max_distance_description">Số khác biệt ký tự tối đa cho phép khi sửa tự động. 0 = tắt, 1-3 = độ dung sai tăng dần.</string>
@@ -132,6 +132,7 @@
     <string name="auto_correct_edit_type_ranking_title">Xếp hạng theo loại chỉnh sửa</string>
     <string name="auto_correct_edit_type_ranking_description">Xếp hạng gợi ý theo loại chỉnh sửa (chèn &gt; thay thế &gt; xóa)</string>
     <string name="clear">Xóa</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Cần bật Gợi ý thử nghiệm ở trên.</string>
     <string name="experimental_suggestions_title">Gợi ý thử nghiệm</string>
     <string name="experimental_suggestions_subtitle">Bật bộ máy từ điển/gợi ý mới (beta)</string>
     <string name="user_dict_title">Từ điển người dùng</string>

@@ -6,6 +6,7 @@ import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.inputmethod.AutoCorrector
+import rocks.pkb.plektra.inputmethod.PhysicalKeyboardInputMethodService
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -17,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -271,6 +273,59 @@ class SuggestionControllerReplacementReadinessTest {
 
         assertTrue(repository.awaitLoadCancellation())
         assertFalse(repository.isReady)
+    }
+
+    @Test
+    fun serviceKeepsDictionaryCorrectionOffWhileExperimentalSuggestionsAreOff() {
+        SettingsManager.setAutoCorrectEnabled(context, false)
+        SettingsManager.setAutoReplaceOnSpaceEnter(context, true)
+        SettingsManager.setExperimentalSuggestionsEnabled(context, false)
+        val repository = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("word", frequency = 250, source = SuggestionSource.MAIN)
+        }
+        val controller = newServiceSettingsController(repository)
+        val input = FakeInputConnection(context, "wird")
+
+        val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+
+        assertFalse(result.replaced)
+        assertEquals("wird ", input.text)
+    }
+
+    @Test
+    fun serviceCorrectsFromTheDictionaryOnceExperimentalSuggestionsAreOn() {
+        SettingsManager.setAutoCorrectEnabled(context, false)
+        SettingsManager.setAutoReplaceOnSpaceEnter(context, true)
+        SettingsManager.setExperimentalSuggestionsEnabled(context, true)
+        val repository = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("word", frequency = 250, source = SuggestionSource.MAIN)
+        }
+        val controller = newServiceSettingsController(repository)
+        val input = FakeInputConnection(context, "wird")
+
+        val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+
+        assertTrue(result.replaced)
+        assertEquals("word ", input.text)
+    }
+
+    /** Uses the settings the input method service hands its suggestion controller. */
+    private fun newServiceSettingsController(repository: DictionaryRepository): SuggestionController {
+        val service = Robolectric.buildService(PhysicalKeyboardInputMethodService::class.java).get()
+        val serviceSettings = PhysicalKeyboardInputMethodService::class.java
+            .getDeclaredMethod("getSuggestionSettings")
+            .apply { isAccessible = true }
+        return SuggestionController(
+            context = context,
+            assets = context.assets,
+            settingsProvider = { serviceSettings.invoke(service) as SuggestionSettings },
+            isEnabled = { SettingsManager.isExperimentalSuggestionsEnabled(context) },
+            onSuggestionsUpdated = {},
+            currentLocale = Locale.ENGLISH,
+            dictionaryRepositoryFactory = { _, _, _, _, _ -> repository }
+        ).also { controllers += it }
     }
 
     private fun newController(

@@ -100,7 +100,7 @@
     <string name="auto_correct_suggestions_toggle_title">Sugestie podczas pisania</string>
     <string name="auto_correct_accent_matching_title">Akcenty i znaki pisowni</string>
     <string name="auto_correct_auto_replace_title">Automatyczna korekta</string>
-    <string name="auto_correct_auto_replace_description">Używa sugestii słownika do poprawiania prawdopodobnych literówek po spacji lub Enter.</string>
+    <string name="auto_correct_auto_replace_description">Używa sugestii słownika do poprawiania prawdopodobnych literówek po spacji lub Enter. Gdy jest wyłączona, sugestie pisowni pozostają bez poprawek ze słownika. Zamiany tekstu i wielkie litery mają własne ustawienia.</string>
     <string name="auto_correct_max_distance_title">Maksymalna odległość korekty</string>
     <string name="auto_correct_max_distance_off">Wyłączone</string>
     <string name="auto_correct_max_distance_description">Maksymalna liczba różnic znaków dozwolonych dla auto-korekty. 0 = wyłączone, 1-3 = rosnąca tolerancja.</string>
@@ -117,6 +117,7 @@
     <string name="auto_correct_edit_type_ranking_title">Ranking Typu Edycji</string>
     <string name="auto_correct_edit_type_ranking_description">Sortuj sugestie według typu edycji (wstaw &gt; zamień &gt; usuń)</string>
     <string name="clear">Wyczyść</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Wymaga włączenia opcji Sugestie eksperymentalne powyżej.</string>
     <string name="experimental_suggestions_title">Sugestie eksperymentalne</string>
     <string name="experimental_suggestions_subtitle">Włącz nowy silnik słownika/sugestii (beta)</string>
     <string name="sym_customize_title">Dostosuj Klawiaturę SYM</string>

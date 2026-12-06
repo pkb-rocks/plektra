@@ -55,7 +55,7 @@ class TypingTrainingReminderWorker(context: Context, params: WorkerParameters) :
         }
         val dir = File(context.filesDir, "typing-training")
         val sessions = dir.listFiles { file -> file.extension == "json" && file.name.startsWith("session-") }.orEmpty()
-        val shared = File(dir, "shared-ids.txt").takeIf { it.exists() }?.readLines()?.toSet().orEmpty()
+        val shared = TypingTrainingSharing.sharedLog(context).takeIf { it.exists() }?.readLines()?.toSet().orEmpty()
         val unshared = sessions.count { file ->
             runCatching { TypingTrainingUploader.sessionId(file.readBytes()) !in shared }.getOrDefault(false)
         }

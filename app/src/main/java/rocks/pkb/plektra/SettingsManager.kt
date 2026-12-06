@@ -197,6 +197,7 @@ object SettingsManager {
     private const val KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_PROFILES = "software_keyboard_key_correction_profiles"
     private const val KEY_TYPING_TRAINING_REMINDER_ENABLED = "typing_training_reminder_enabled"
     private const val KEY_TYPING_TRAINING_REMINDER_LAST_AT = "typing_training_reminder_last_at"
+    private const val KEY_TYPING_TRAINING_WHATS_NEW_SHOWN = "typing_training_whats_new_shown"
     private const val KEY_SOFTWARE_KEYBOARD_LEFT_MODIFIER_KEY = "software_keyboard_left_modifier_key"
     private const val KEY_SOFTWARE_KEYBOARD_RIGHT_MODIFIER_KEY = "software_keyboard_right_modifier_key"
     private const val KEY_SOFTWARE_KEYBOARD_LONG_PRESS_LAYER_POPUP_ENABLED = "software_keyboard_long_press_layer_popup_enabled"
@@ -877,6 +878,14 @@ object SettingsManager {
 
     fun setTypingTrainingReminderLastAt(context: Context, atMs: Long) {
         getPreferences(context).edit().putLong(KEY_TYPING_TRAINING_REMINDER_LAST_AT, atMs).apply()
+    }
+
+    /** Whether a What's new page already invited to typing training; the card appears once. */
+    fun getTypingTrainingWhatsNewShown(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_TYPING_TRAINING_WHATS_NEW_SHOWN, false)
+
+    fun setTypingTrainingWhatsNewShown(context: Context) {
+        getPreferences(context).edit().putBoolean(KEY_TYPING_TRAINING_WHATS_NEW_SHOWN, true).apply()
     }
 
     fun getSoftwareKeyboardKeyCorrectionEnabled(context: Context): Boolean =

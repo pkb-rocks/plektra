@@ -30,6 +30,7 @@ import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowToast
 import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.R
+import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.TypingTrainingReminderSetting
 import rocks.pkb.plektra.TypingTrainingWhatsNewCard
 
@@ -127,10 +128,17 @@ class TypingTrainingReminderSurfacesTest {
     @get:Rule val compose = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    @Before
+    fun clearState() {
+        SettingsManager.getPreferences(context).edit().clear().commit()
+        TypingTrainingSharing.sharedLog(context).delete()
+    }
+
     @After
     fun restoreBuildGate() {
         TypingTrainingSharing.uploadUrl = BuildConfig.TYPING_TRAINING_UPLOAD_URL
         TypingTrainingReminderPolicy.releaseChannel = BuildConfig.RELEASE_CHANNEL
+        TypingTrainingSharing.sharedLog(context).delete()
     }
 
     private fun shown(id: Int) = compose.onAllNodesWithText(context.getString(id)).fetchSemanticsNodes().isNotEmpty()
@@ -161,5 +169,33 @@ class TypingTrainingReminderSurfacesTest {
 
         assertTrue(shown(R.string.typing_training_whats_new_title))
         assertTrue(shown(R.string.typing_training_reminder_setting_description))
+        // The next What's new page leaves the card out.
+        assertTrue(SettingsManager.getTypingTrainingWhatsNewShown(context))
+    }
+
+    @Test
+    fun whatsNewCardShownBeforeStaysAway() {
+        SettingsManager.setTypingTrainingWhatsNewShown(context)
+        showSurfaces(uploadUrl = "https://datadrop.example")
+
+        assertFalse(shown(R.string.typing_training_whats_new_title))
+        assertTrue(shown(R.string.typing_training_reminder_setting_description))
+    }
+
+    @Test
+    fun whatsNewCardStaysAwayOnceTheReminderIsOff() {
+        SettingsManager.setTypingTrainingReminderEnabled(context, false)
+        showSurfaces(uploadUrl = "https://datadrop.example")
+
+        assertFalse(shown(R.string.typing_training_whats_new_title))
+        assertFalse(SettingsManager.getTypingTrainingWhatsNewShown(context))
+    }
+
+    @Test
+    fun whatsNewCardStaysAwayAfterSharing() {
+        TypingTrainingSharing.sharedLog(context).apply { parentFile?.mkdirs(); writeText("${"a".repeat(64)}\n") }
+        showSurfaces(uploadUrl = "https://datadrop.example")
+
+        assertFalse(shown(R.string.typing_training_whats_new_title))
     }
 }

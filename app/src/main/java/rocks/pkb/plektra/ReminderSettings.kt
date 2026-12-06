@@ -16,9 +16,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +32,7 @@ import android.content.Intent
 import rocks.pkb.plektra.training.TypingTrainingActivity
 import rocks.pkb.plektra.training.TypingTrainingReminderPolicy
 import rocks.pkb.plektra.training.TypingTrainingReminderWorker
+import rocks.pkb.plektra.training.TypingTrainingSharing
 
 /** Weekly typing-training reminder on nightly builds, with an immediate off switch. */
 @Composable
@@ -51,11 +54,22 @@ internal fun TypingTrainingReminderSetting() {
     )
 }
 
-/** Invitation to practise and share on the What's new page of nightly builds. */
+/**
+ * Invitation to practise and share on the What's new page of nightly builds. It appears on one
+ * What's new page only, and not at all once the reminder is off or a session was shared.
+ */
 @Composable
 internal fun TypingTrainingWhatsNewCard() {
     val context = LocalContext.current
-    if (!TypingTrainingReminderPolicy.isAvailable()) return
+    // Decided once per page, so the card stays while it is on screen, also across rotation.
+    val show = rememberSaveable {
+        TypingTrainingReminderPolicy.isAvailable() &&
+            SettingsManager.getTypingTrainingReminderEnabled(context) &&
+            !SettingsManager.getTypingTrainingWhatsNewShown(context) &&
+            !TypingTrainingSharing.hasShared(context)
+    }
+    if (!show) return
+    LaunchedEffect(Unit) { SettingsManager.setTypingTrainingWhatsNewShown(context) }
     var enabled by remember { mutableStateOf(SettingsManager.getTypingTrainingReminderEnabled(context)) }
     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

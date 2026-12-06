@@ -1,5 +1,6 @@
 package rocks.pkb.plektra.training
 
+import android.content.Context
 import androidx.annotation.VisibleForTesting
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -26,6 +27,12 @@ object TypingTrainingSharing {
     internal var uploadUrl: String = BuildConfig.TYPING_TRAINING_UPLOAD_URL
 
     val isConfigured: Boolean get() = uploadUrl.isNotBlank()
+
+    /** The log of sessions the server confirmed, shared by the activity and the reminder. */
+    fun sharedLog(context: Context): File = File(File(context.filesDir, "typing-training"), "shared-ids.txt")
+
+    /** Whether any session from this device was shared. */
+    fun hasShared(context: Context): Boolean = sharedLog(context).length() > 0
 }
 
 /**

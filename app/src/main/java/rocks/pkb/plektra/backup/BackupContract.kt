@@ -508,6 +508,7 @@ internal object BackupPreferenceContract {
         "keyboard_theme_preview_viewport_scale" to "preview-only UI state",
         "dismissed_releases" to "release UI state",
         "typing_training_reminder_last_at" to "reminder runtime state",
+        "typing_training_whats_new_shown" to "onboarding UI state",
         "typing_training_share_consent_v2" to "legacy consent, moved to the per-device typing_training_local file",
         "tutorial_completed" to "onboarding UI state",
         "variations_updated" to "runtime refresh marker",

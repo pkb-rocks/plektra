@@ -137,7 +137,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
             baseUrl = TypingTrainingSharing.uploadUrl.trimEnd('/'),
             recipient = BuildConfig.TYPING_TRAINING_AGE_RECIPIENT,
             appVersion = BuildConfig.VERSION_NAME,
-            uploadedLog = File(sessionDir(), "shared-ids.txt")
+            uploadedLog = TypingTrainingSharing.sharedLog(this@TypingTrainingActivity)
         )
     }
     private val flaggedTargets = mutableStateListOf<Int>()

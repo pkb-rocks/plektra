@@ -14,7 +14,10 @@ data class MultiTapState(
     var suppressLongPress: Boolean = false,
     var lastCommitLength: Int = 0,
     var useUppercase: Boolean = false,
-    var replacedInWindow: Boolean = false
+    var replacedInWindow: Boolean = false,
+    var lastCommitText: String = "",
+    /** Another key's long press changed text since the last tap: verify before replacing. */
+    var verifyBeforeReplace: Boolean = false
 )
 
 /**
@@ -41,16 +44,19 @@ class MultiTapController(
     }
 
     /**
-     * Ends the running cycle once a long press of [longPressKeyCode] changed text, whichever key
-     * the cycle belongs to: with overlapping keys the long press may have replaced that cycle's
-     * text, and an editor without readable text cannot tell. The next tap then starts anew
-     * instead of deleting text the cycle no longer owns. Taps of other keys already end a cycle,
-     * so a running cycle keeps a true length, readable editor or not.
+     * Follows a long press of [longPressKeyCode] that changed text. It ends that key's own cycle.
+     * With overlapping keys, the long press may instead have changed the text of another key's
+     * running cycle: in place at its anchor, leaving the cycle's text before the cursor, or at
+     * the cursor, where it may have taken that text. The next tap of the cycle then replaces only
+     * when the text before the cursor still is the cycle's own; otherwise, and in an editor
+     * without readable text, it starts anew instead of deleting text the cycle no longer owns.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun endCycleFor(longPressKeyCode: Int) {
-        if (state.active) {
+        if (!state.active) return
+        if (state.lastKeyCode == longPressKeyCode) {
             finalizeCycle()
+        } else {
+            state.verifyBeforeReplace = true
         }
     }
 
@@ -79,6 +85,7 @@ class MultiTapController(
         val isSameKeyWithinWindow = state.active &&
             state.lastKeyCode == keyCode &&
             now < state.expiry &&
+            !(state.verifyBeforeReplace && !textBeforeCursorIs(inputConnection, state.lastCommitText)) &&
             !deletionSplitsSurrogatePair(inputConnection, replacedLength())
 
         val nextTapIndex = if (isSameKeyWithinWindow) {
@@ -112,6 +119,8 @@ class MultiTapController(
         state.active = true
         state.suppressLongPress = true
         state.lastCommitLength = text.length
+        state.lastCommitText = text
+        state.verifyBeforeReplace = false
         state.useUppercase = activeUppercase
         state.replacedInWindow = isSameKeyWithinWindow
 
@@ -119,6 +128,9 @@ class MultiTapController(
         handler.postDelayed(timeoutRunnable, timeoutMs)
         return TapResult(handled = true, committedText = text, replacedInWindow = isSameKeyWithinWindow)
     }
+
+    private fun textBeforeCursorIs(inputConnection: InputConnection, expected: String): Boolean =
+        expected.isNotEmpty() && inputConnection.getTextBeforeCursor(expected.length, 0)?.toString() == expected
 
     private fun replacedLength(): Int = if (state.lastCommitLength > 0) state.lastCommitLength else 1
 
@@ -140,6 +152,8 @@ class MultiTapController(
         state.suppressLongPress = false
         state.lastCommitLength = 0
         state.useUppercase = false
+        state.lastCommitText = ""
+        state.verifyBeforeReplace = false
         handler.removeCallbacks(timeoutRunnable)
     }
 
@@ -148,6 +162,8 @@ class MultiTapController(
         state.suppressLongPress = false
         state.lastCommitLength = 0
         state.useUppercase = false
+        state.lastCommitText = ""
+        state.verifyBeforeReplace = false
         handler.removeCallbacksAndMessages(null)
     }
 }

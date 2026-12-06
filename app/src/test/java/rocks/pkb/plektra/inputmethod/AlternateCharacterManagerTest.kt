@@ -202,6 +202,44 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
+    fun overlappingKeys_inPlaceLongPressKeepsTheOtherKeysCycle() {
+        // A readable editor: A's long press replaces its a at its anchor and leaves the o of O's
+        // running cycle before the cursor, so a second O tap still cycles o to ö.
+        SettingsManager.setLongPressModifier(context, "sym_emoji")
+        LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
+        val unsetPrefs = context.getSharedPreferences("alt_sym_manager_tests_default", Context.MODE_PRIVATE)
+        unsetPrefs.edit().clear().commit()
+        val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
+        val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
+        // The IME wires its multi-tap controller the same way.
+        manager.onLongPressApplied = controller::endCycleFor
+        val recorder = RecordingInputConnection(extractedTextAvailable = true, textBeforeCursorAvailable = true)
+        val inputConnection = recorder.asProxy()
+        val mappingA = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_A)!!
+        val mappingO = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_O)!!
+        val emoji = manager.getSymMappings()[KeyEvent.KEYCODE_A]!!
+
+        fun press(keyCode: Int, mapping: rocks.pkb.plektra.data.layout.LayoutMapping) {
+            controller.resetForNewKey(keyCode)
+            val tap = controller.handleTap(keyCode, mapping, false, inputConnection)
+            manager.scheduleLongPressOnly(keyCode, inputConnection, tap.committedText!!)
+        }
+        press(KeyEvent.KEYCODE_A, mappingA)
+        shadowOf(Looper.getMainLooper()).idleFor(150L, TimeUnit.MILLISECONDS)
+        // O is tapped briefly while A is still held.
+        press(KeyEvent.KEYCODE_O, mappingO)
+        shadowOf(Looper.getMainLooper()).idleFor(20L, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_O, symKeyActive = false)
+        shadowOf(Looper.getMainLooper()).idleFor(150L, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
+        assertEquals(emoji + "o", recorder.text)
+        press(KeyEvent.KEYCODE_O, mappingO)
+        manager.handleKeyUp(KeyEvent.KEYCODE_O, symKeyActive = false)
+
+        assertEquals(emoji + "ö", recorder.text)
+    }
+
+    @Test
     fun multiTap_withoutReadableText_stillCycles() {
         LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
         val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)

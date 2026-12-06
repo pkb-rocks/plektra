@@ -118,7 +118,9 @@
     <string name="auto_correct_languages_title">Textersetzungen verwalten</string>
     <string name="auto_correct_languages_description">Gespeicherte Ersetzungsregeln greifen vor der automatischen Korrektur.</string>
     <string name="auto_correct_settings_title">Textersetzungen</string>
-    <string name="auto_correct_settings_description">Wähle aus, welche Ersetzungsregeln aktiv sind. Diese exakten Regeln greifen vor der wörterbuchbasierten automatischen Korrektur.</string>
+    <string name="auto_correct_settings_description">Ohne manuelle Auswahl folgen die mitgelieferten Regeln den aktiven Eingabe- und Vorschlagssprachen. Ausgewählte Regelsätze gelten immer. Mitgelieferte Regeln ersetzen kein Wort, das das Wörterbuch einer anderen aktiven Sprache exakt kennt.</string>
+    <string name="auto_correct_follow_active_languages_title">Eingabe- und Vorschlagssprachen folgen</string>
+    <string name="auto_correct_follow_active_languages_description">Nutzt automatisch die Vorgaben der aktiven Sprachen. Diese Option ausschalten oder unten eine Sprache umschalten, um Regelsätze fest zu wählen.</string>
     <string name="auto_correct_system_language">Systemsprache</string>
     <string name="auto_correct_ricette_plektra_description">Anpassungen gültig für alle Ersetzungen</string>
     <string name="auto_correct_other_languages">Andere Ersetzungen</string>

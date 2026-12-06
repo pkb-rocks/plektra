@@ -266,22 +266,30 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
-    fun bundledAutoSubstitutionOverridesKnownWordGuard() {
+    fun explicitBundledSubstitutionsApplyAcrossLanguagesButRespectKnownWordGuard() {
         val context = RuntimeEnvironment.getApplication()
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("en", "fr"))
         AutoCorrector.loadCorrections(context.assets, context)
+
+        val germanKnownWords: (String) -> Boolean = { it.equals("im", ignoreCase = true) }
 
         val dontCorrection = AutoCorrector.processText(
             textBeforeCursor = "Dont ",
             locale = "de",
             context = context,
-            isKnownWord = { true }
+            isKnownWord = germanKnownWords
         )
         val caCorrection = AutoCorrector.processText(
             textBeforeCursor = "ca ",
             locale = "de",
             context = context,
-            isKnownWord = { true }
+            isKnownWord = germanKnownWords
+        )
+        val imCorrection = AutoCorrector.processText(
+            textBeforeCursor = "im ",
+            locale = "de",
+            context = context,
+            isKnownWord = germanKnownWords
         )
 
         assertNotNull(dontCorrection)
@@ -290,6 +298,7 @@ class AutoReplaceControllerLogicTest {
         assertNotNull(caCorrection)
         assertEquals("ca", caCorrection!!.first)
         assertEquals("ça", caCorrection.second)
+        assertNull("Exact known German word 'im' must not be replaced", imCorrection)
     }
 
     @Test

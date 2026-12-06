@@ -68,7 +68,9 @@
     <string name="auto_correct_languages_title">Կառավարել փոխարինումները</string>
     <string name="auto_correct_languages_description">Պահված կանոնները կիրառվում են ավտոմատ ուղղումից առաջ։</string>
     <string name="auto_correct_settings_title">Տեքստի փոխարինումներ</string>
-    <string name="auto_correct_settings_description">Ընտրեք ակտիվ կանոնների հավաքածուները։ Այս ճշգրիտ կանոնները կիրառվում են բառարանի վրա հիմնված ավտոմատ ուղղումից առաջ։</string>
+    <string name="auto_correct_settings_description">Առանց ձեռքով ընտրության՝ ներդրված կանոնները հետևում են ակտիվ մուտքագրման և առաջարկների լեզուներին։ Ընտրված հավաքածուները գործում են միշտ։ Ներդրված կանոնները երբեք չեն փոխարինում մեկ այլ ակտիվ լեզվի բառարանի ճշգրիտ բառը։</string>
+    <string name="auto_correct_follow_active_languages_title">Հետևել մուտքագրման և առաջարկների լեզուներին</string>
+    <string name="auto_correct_follow_active_languages_description">Ավտոմատ կերպով կիրառում է ակտիվ լեզուների ներդրված կանոնները։ Անջատեք այս ընտրանքը կամ ընտրեք լեզու ներքևում՝ կանոնների հավաքածուներն ամրագրելու համար։</string>
     <string name="auto_correct_system_language">Համակարգի լեզու</string>
     <string name="auto_correct_ricette_plektra_description">Կիրառվում է բոլոր փոխարինումների համար</string>
     <string name="auto_correct_other_languages">Այլ փոխարինումներ</string>

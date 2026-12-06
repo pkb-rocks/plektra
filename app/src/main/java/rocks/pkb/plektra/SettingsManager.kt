@@ -3708,6 +3708,14 @@ object SettingsManager {
     }
 
     /**
+     * Returns true when the user or a preset explicitly persisted enabled replacement languages.
+     */
+    fun hasExplicitAutoCorrectEnabledLanguages(context: Context): Boolean {
+        val languagesString = getPreferences(context).getString(KEY_AUTO_CORRECT_ENABLED_LANGUAGES, null)
+        return !languagesString.isNullOrBlank()
+    }
+
+    /**
      * Returns the list of languages enabled for auto-correction.
      * @return Set of language codes (e.g. "it", "en")
      */

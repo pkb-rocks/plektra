@@ -126,11 +126,27 @@ class TextReplacementActiveLanguageServiceTest {
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("de", "en", "x-plektra"))
         AutoCorrector.loadCorrections(context.assets, context)
 
+        val suggestionController = getField<SuggestionController>(service, "suggestionController")
+        val primaryRepository = getField<DictionaryRepository>(suggestionController, "dictionaryRepository")
+        runBlocking {
+            getField<Job?>(suggestionController, "currentLoadJob")?.join()
+            primaryRepository.loadIfNeeded()
+        }
+        assertTrue(primaryRepository.isReady)
+
         pressHardwareKey(KeyEvent.KEYCODE_I)
         pressHardwareKey(KeyEvent.KEYCODE_M)
         pressHardwareKey(KeyEvent.KEYCODE_SPACE)
 
         assertEquals("im ", editor.text)
+
+        pressHardwareKey(KeyEvent.KEYCODE_D)
+        pressHardwareKey(KeyEvent.KEYCODE_O)
+        pressHardwareKey(KeyEvent.KEYCODE_N)
+        pressHardwareKey(KeyEvent.KEYCODE_T)
+        pressHardwareKey(KeyEvent.KEYCODE_SPACE)
+
+        assertEquals("im don't ", editor.text)
     }
 
     @Test

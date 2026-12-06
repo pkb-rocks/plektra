@@ -72,7 +72,9 @@
     <string name="auto_correct_languages_title">Gérer les remplacements</string>
     <string name="auto_correct_languages_description">Les règles enregistrées passent avant la correction automatique.</string>
     <string name="auto_correct_settings_title">Remplacements de texte</string>
-    <string name="auto_correct_settings_description">Choisissez les jeux de règles actifs. Ces règles exactes passent avant la correction automatique basée sur le dictionnaire.</string>
+    <string name="auto_correct_settings_description">Sans sélection manuelle, les règles intégrées suivent les langues de saisie et de suggestion actives. Les jeux sélectionnés s\'appliquent toujours, sans jamais remplacer un mot exact d\'un dictionnaire actif.</string>
+    <string name="auto_correct_follow_active_languages_title">Suivre les langues de saisie et de suggestion</string>
+    <string name="auto_correct_follow_active_languages_description">Utilise automatiquement les règles intégrées des langues actives. Désactivez ou choisissez une langue ci-dessous pour fixer des jeux de règles.</string>
     <string name="auto_correct_system_language">Langue du système</string>
     <string name="auto_correct_ricette_plektra_description">Personnalisations valides pour toutes les substitutions</string>
     <string name="auto_correct_other_languages">Autres Substitutions</string>

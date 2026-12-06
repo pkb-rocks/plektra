@@ -96,7 +96,9 @@
     <string name="auto_correct_languages_title">Quản lý thay thế văn bản</string>
     <string name="auto_correct_languages_description">Quy tắc đã lưu chạy trước sửa tự động.</string>
     <string name="auto_correct_settings_title">Thay thế văn bản</string>
-    <string name="auto_correct_settings_description">Chọn bộ quy tắc đang bật. Các quy tắc chính xác này chạy trước sửa tự động dựa trên từ điển.</string>
+    <string name="auto_correct_settings_description">Khi chưa chọn thủ công, các quy tắc mặc định sẽ theo ngôn ngữ nhập và gợi ý đang hoạt động. Các bộ quy tắc đã chọn luôn được áp dụng, nhưng không bao giờ thay thế từ chính xác trong từ điển đang hoạt động.</string>
+    <string name="auto_correct_follow_active_languages_title">Theo ngôn ngữ nhập và gợi ý</string>
+    <string name="auto_correct_follow_active_languages_description">Tự động dùng quy tắc mặc định cho các ngôn ngữ đang hoạt động. Tắt hoặc chọn một ngôn ngữ bên dưới để cố định bộ quy tắc.</string>
     <string name="auto_correct_system_language">Ngôn ngữ hệ thống</string>
     <string name="auto_correct_ricette_plektra_description">Tùy chỉnh áp dụng cho tất cả bộ thay thế</string>
     <string name="auto_correct_other_languages">Bộ thay thế khác</string>

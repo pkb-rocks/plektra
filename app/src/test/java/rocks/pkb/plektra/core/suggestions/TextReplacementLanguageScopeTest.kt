@@ -47,7 +47,7 @@ class TextReplacementLanguageScopeTest {
     }
 
     @Test
-    fun germanActiveOnly_imPlusSpaceStaysImEvenWhenEnglishDefaultEnabled() {
+    fun germanActiveOnly_explicitSelectionAppliesCrossLanguageButProtectsExactKnownGermanWord() {
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("de", "en", "x-plektra"))
         AutoCorrector.loadCorrections(context.assets, context)
 
@@ -60,33 +60,41 @@ class TextReplacementLanguageScopeTest {
             reposByLanguage = mapOf("de" to germanRepo),
             extraLocales = emptyList()
         )
-        val input = FakeInputConnection(context, "im")
 
-        val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+        val imInput = FakeInputConnection(context, "im")
+        val imResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput)
+        assertFalse(imResult.replaced)
+        assertEquals("im ", imInput.text)
 
-        assertFalse(result.replaced)
-        assertEquals("im ", input.text)
+        val dontInput = FakeInputConnection(context, "dont")
+        val dontResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, dontInput)
+        assertTrue(dontResult.replaced)
+        assertEquals("don't ", dontInput.text)
     }
 
     @Test
-    fun germanActiveOnly_imPlusSpaceStaysImWhenEnabledLanguagesUnsetOnEnglishSystemLocale() {
+    fun germanActiveOnly_imAndDontStayUnreplacedWhenEnabledLanguagesUnsetOnEnglishSystemLocale() {
         // Robolectric default system locale is en_US; KEY_AUTO_CORRECT_ENABLED_LANGUAGES is unset.
         AutoCorrector.loadCorrections(context.assets, context)
 
         val germanRepo = FakeDictionaryRepository().apply {
-            isReady = false
+            isReady = true
+            addTestEntry("im", 250)
         }
         val controller = newController(
             primaryLocale = Locale.GERMAN,
             reposByLanguage = mapOf("de" to germanRepo),
             extraLocales = emptyList()
         )
-        val input = FakeInputConnection(context, "im")
+        val imInput = FakeInputConnection(context, "im")
+        val imResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput)
+        assertFalse(imResult.replaced)
+        assertEquals("im ", imInput.text)
 
-        val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
-
-        assertFalse(result.replaced)
-        assertEquals("im ", input.text)
+        val dontInput = FakeInputConnection(context, "dont")
+        val dontResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, dontInput)
+        assertFalse(dontResult.replaced)
+        assertEquals("dont ", dontInput.text)
     }
 
     @Test

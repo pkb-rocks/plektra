@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -133,7 +135,8 @@ private fun LanguageItem(
                 if (showToggle) {
                     Switch(
                         checked = isEnabled,
-                        onCheckedChange = onToggle
+                        onCheckedChange = onToggle,
+                        modifier = Modifier.semantics { contentDescription = languageName }
                     )
                 }
             }
@@ -198,9 +201,33 @@ fun AutoCorrectSettingsScreen(
         context.applicationContext.resources.configuration.locales[0].language.lowercase()
     }
 
-    // Load enabled languages
+    // Load whether rule sets follow the active languages or use an explicit selection
+    var followActiveLanguages by remember {
+        mutableStateOf(!SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context))
+    }
     var enabledLanguages by remember {
-        mutableStateOf(SettingsManager.getAutoCorrectEnabledLanguages(context))
+        mutableStateOf(
+            if (SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) {
+                SettingsManager.getAutoCorrectEnabledLanguages(context)
+            } else {
+                emptySet()
+            }
+        )
+    }
+
+    DisposableEffect(context) {
+        val prefs = SettingsManager.getPreferences(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            val explicit = SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)
+            followActiveLanguages = !explicit
+            enabledLanguages = if (explicit) {
+                SettingsManager.getAutoCorrectEnabledLanguages(context)
+            } else {
+                emptySet()
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     // Load corrections when screen is opened to ensure languages are available
@@ -223,46 +250,38 @@ fun AutoCorrectSettingsScreen(
         }
     }
 
-    // Helper to determine if a language is enabled
+    // Helper to determine if a language is explicitly pinned as enabled
     fun isLanguageEnabled(locale: String): Boolean {
-        // If set is empty, all languages are enabled (default)
-        return enabledLanguages.isEmpty() || enabledLanguages.contains(locale)
+        return !followActiveLanguages && enabledLanguages.contains(locale)
     }
 
-    // Helper to count how many languages are enabled (excluding x-plektra which is always enabled)
-    fun countEnabledLanguages(): Int {
-        return if (enabledLanguages.isEmpty()) {
-            allLanguages.size // All enabled
+    fun setFollowActiveLanguages(enabled: Boolean) {
+        if (enabled) {
+            followActiveLanguages = true
+            enabledLanguages = emptySet()
+            SettingsManager.setAutoCorrectEnabledLanguages(context, emptySet())
         } else {
-            enabledLanguages.size
+            val initial = SettingsManager.getAutoCorrectEnabledLanguages(context)
+                .ifEmpty { setOf("x-plektra") }
+            followActiveLanguages = false
+            enabledLanguages = initial
+            SettingsManager.setAutoCorrectEnabledLanguages(context, initial)
         }
     }
 
     // Helper to handle language toggle
     fun toggleLanguage(locale: String, currentEnabled: Boolean) {
         if (!currentEnabled) {
-            // Enable: add to list
-            val newSet = if (enabledLanguages.isEmpty()) {
-                // Was "all enabled", now enable only this one
+            val newSet = if (followActiveLanguages) {
                 setOf(locale)
             } else {
                 enabledLanguages + locale
             }
-
-            // If new set contains all languages, save as empty (all enabled)
-            val finalSet = if (newSet.size == allLanguages.size && newSet.containsAll(allLanguages)) {
-                emptySet<String>()
-            } else {
-                newSet
-            }
-
-            enabledLanguages = finalSet
-            SettingsManager.setAutoCorrectEnabledLanguages(context, finalSet)
+            followActiveLanguages = false
+            enabledLanguages = newSet
+            SettingsManager.setAutoCorrectEnabledLanguages(context, newSet)
         } else {
-            // Disable: verify it's not the last language
-            val enabledCount = countEnabledLanguages()
-            if (enabledCount <= 1) {
-                // This is the last enabled language, show toast and don't allow disabling
+            if (enabledLanguages.size <= 1) {
                 Toast.makeText(
                     context,
                     context.getString(R.string.auto_correct_at_least_one_language_required),
@@ -271,23 +290,9 @@ fun AutoCorrectSettingsScreen(
                 return
             }
 
-            val newSet = if (enabledLanguages.isEmpty()) {
-                // Was "all enabled", now disable this one
-                // So enable all others
-                allLanguages.filter { it != locale }.toSet()
-            } else {
-                enabledLanguages - locale
-            }
-
-            // If new set contains all languages, save as empty
-            val finalSet = if (newSet.size == allLanguages.size && newSet.containsAll(allLanguages)) {
-                emptySet<String>()
-            } else {
-                newSet
-            }
-
-            enabledLanguages = finalSet
-            SettingsManager.setAutoCorrectEnabledLanguages(context, finalSet)
+            val newSet = enabledLanguages - locale
+            enabledLanguages = newSet
+            SettingsManager.setAutoCorrectEnabledLanguages(context, newSet)
         }
     }
 
@@ -315,12 +320,12 @@ fun AutoCorrectSettingsScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
+                            .heightIn(min = 56.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Text(
@@ -330,6 +335,17 @@ fun AutoCorrectSettingsScreen(
                             )
                         }
                     }
+
+                    SettingsToggleRow(
+                        title = stringResource(R.string.auto_correct_follow_active_languages_title),
+                        description = stringResource(R.string.auto_correct_follow_active_languages_description),
+                        icon = Icons.Filled.Language,
+                        checked = followActiveLanguages,
+                        alwaysInlineDescription = true,
+                        onCheckedChange = { enabled ->
+                            setFollowActiveLanguages(enabled)
+                        }
+                    )
 
                     // System language (always at top)
                     if (allLanguages.contains(systemLocale)) {

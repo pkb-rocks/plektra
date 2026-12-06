@@ -147,7 +147,9 @@
     <string name="auto_correct_languages_title">Gestisci sostituzioni testo</string>
     <string name="auto_correct_languages_description">Le regole salvate vengono applicate prima della correzione automatica.</string>
     <string name="auto_correct_settings_title">Sostituzioni testo</string>
-    <string name="auto_correct_settings_description">Scegli quali set di regole sono attivi. Queste regole esatte vengono applicate prima della correzione automatica basata sul dizionario.</string>
+    <string name="auto_correct_settings_description">Senza una selezione manuale, le regole predefinite seguono le lingue di inserimento e dei suggerimenti attive. I set selezionati si applicano sempre, ma non sostituiscono mai una parola esatta di un dizionario attivo.</string>
+    <string name="auto_correct_follow_active_languages_title">Segui le lingue di inserimento e dei suggerimenti</string>
+    <string name="auto_correct_follow_active_languages_description">Usa automaticamente le regole predefinite per le lingue attive. Disattiva o seleziona una lingua sotto per fissare i set di regole.</string>
     <string name="auto_correct_system_language">Lingua di sistema</string>
     <string name="auto_correct_ricette_plektra_description">Personalizzazioni valide per tutte le sostituzioni</string>
     <string name="auto_correct_other_languages">Altre Sostituzioni</string>

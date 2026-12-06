@@ -72,6 +72,7 @@
     "ui-settings": [
       "rocks.pkb.plektra.AccessibilitySettingsLauncherTest",
       "rocks.pkb.plektra.AppAppearanceSettingsScreenTest",
+      "rocks.pkb.plektra.AutoCorrectSettingsScreenUiTest",
       "rocks.pkb.plektra.AutoCorrectionSuggestionSettingsUiTest",
       "rocks.pkb.plektra.ClicksButtonBindingScreenSyncTest",
       "rocks.pkb.plektra.CompactKeyHeightMigrationTest",

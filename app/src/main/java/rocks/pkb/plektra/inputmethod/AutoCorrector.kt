@@ -387,7 +387,7 @@ object AutoCorrector {
         if (isKnownWordInOtherActiveLanguage != null) {
             return !isKnownWordInOtherActiveLanguage(original, language)
         }
-        if (activeLanguages.size > 1 && isKnownWord?.invoke(original) == true) {
+        if (activeLanguages.any { it != language } && isKnownWord?.invoke(original) == true) {
             return false
         }
         if (context == null) {
@@ -449,30 +449,25 @@ object AutoCorrector {
             if (imeLanguage != null) add(imeLanguage)
         }
 
-        // Bundled language-bound defaults (it/en/es/fr/de/pl) only apply for active languages
-        // (and only when enabled if the user explicitly configured enabled languages).
-        // x-plektra ("Ricette Plektra") is language-independent.
+        // Without an explicit list, bundled defaults follow the active input and suggestion
+        // languages (+ x-plektra). When the user explicitly selected rule sets, those sets
+        // apply in every input language (while still respecting the exact known-word guard).
         val bundledLanguagesToSearch: Set<String> = buildSet {
-            if (resolvedActiveLanguages.isNotEmpty()) {
-                for (lang in resolvedActiveLanguages) {
-                    if (!corrections.containsKey(lang)) continue
-                    if (!hasExplicitEnabledLanguages || lang in enabledLanguages) {
-                        add(lang)
-                    }
-                }
-            } else if (hasExplicitEnabledLanguages) {
+            if (hasExplicitEnabledLanguages) {
                 for (lang in enabledLanguages) {
                     if (corrections.containsKey(lang)) add(lang)
                 }
+            } else if (resolvedActiveLanguages.isNotEmpty()) {
+                for (lang in resolvedActiveLanguages) {
+                    if (corrections.containsKey(lang)) add(lang)
+                }
+                if (corrections.containsKey("x-plektra")) add("x-plektra")
             } else if (context != null) {
                 for (lang in rocks.pkb.plektra.SettingsManager.getAutoCorrectEnabledLanguages(context)) {
                     val normalized = lang.lowercase()
                     if (corrections.containsKey(normalized)) add(normalized)
                 }
-            }
-
-            if (corrections.containsKey("x-plektra") && (!hasExplicitEnabledLanguages || "x-plektra" in enabledLanguages)) {
-                add("x-plektra")
+                if (corrections.containsKey("x-plektra")) add("x-plektra")
             }
         }
 

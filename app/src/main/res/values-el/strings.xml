@@ -213,7 +213,7 @@
     <string name="auto_correct_languages_title">Διαχείριση αντικαταστάσεων κειμένου</string>
     <string name="auto_correct_languages_description">Οι αποθηκευμένοι κανόνες αντικατάστασης εκτελούνται πριν από την αυτόματη διόρθωση.</string>
     <string name="auto_correct_settings_title">Αντικαταστάσεις κειμένου</string>
-    <string name="auto_correct_settings_description">Χωρίς χειροκίνητη επιλογή, οι ενσωματωμένοι κανόνες ακολουθούν τις ενεργές γλώσσες εισαγωγής και προτάσεων. Τα επιλεγμένα σύνολα ισχύουν πάντα, αλλά δεν αντικαθιστούν ποτέ μια ακριβή λέξη από το λεξικό άλλης ενεργής γλώσσας.</string>
+    <string name="auto_correct_settings_description">Χωρίς χειροκίνητη επιλογή, οι ενσωματωμένοι κανόνες ακολουθούν τις ενεργές γλώσσες εισαγωγής και προτάσεων. Τα επιλεγμένα σύνολα ισχύουν πάντα. Οι ενσωματωμένοι κανόνες δεν αντικαθιστούν ποτέ μια ακριβή λέξη από το λεξικό άλλης ενεργής γλώσσας.</string>
     <string name="auto_correct_follow_active_languages_title">Ακολούθηση γλωσσών εισαγωγής και προτάσεων</string>
     <string name="auto_correct_follow_active_languages_description">Χρησιμοποιεί αυτόματα τους ενσωματωμένους κανόνες των ενεργών γλωσσών. Απενεργοποιήστε αυτήν την επιλογή ή επιλέξτε μια γλώσσα παρακάτω για μόνιμη επιλογή.</string>
     <string name="auto_correct_system_language">Γλώσσα συστήματος</string>

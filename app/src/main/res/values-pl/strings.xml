@@ -75,7 +75,7 @@
     <string name="auto_correct_languages_title">Zarządzaj zamianami</string>
     <string name="auto_correct_languages_description">Zapisane reguły są stosowane przed automatyczną korektą.</string>
     <string name="auto_correct_settings_title">Zamiany tekstu</string>
-    <string name="auto_correct_settings_description">Bez ręcznego wyboru wbudowane reguły podążają za aktywnymi językami wprowadzania i podpowiedzi. Wybrane zestawy działają zawsze, ale nigdy nie zastępują dokładnego słowa znanego w słowniku innego aktywnego języka.</string>
+    <string name="auto_correct_settings_description">Bez ręcznego wyboru wbudowane reguły podążają za aktywnymi językami wprowadzania i podpowiedzi. Wybrane zestawy działają zawsze. Wbudowane reguły nigdy nie zastępują dokładnego słowa znanego w słowniku innego aktywnego języka.</string>
     <string name="auto_correct_follow_active_languages_title">Podążaj za językami wprowadzania i podpowiedzi</string>
     <string name="auto_correct_follow_active_languages_description">Automatycznie używa wbudowanych reguł dla aktywnych języków. Wyłącz tę opcję lub przełącz język poniżej, aby na stałe wybrać zestawy reguł.</string>
     <string name="auto_correct_system_language">Język systemowy</string>

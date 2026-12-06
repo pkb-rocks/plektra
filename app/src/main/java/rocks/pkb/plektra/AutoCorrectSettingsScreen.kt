@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.WindowInsets
-import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.localeString
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -185,14 +184,26 @@ private fun getLanguageDisplayName(context: Context, languageCode: String): Stri
     }
 }
 
+private fun isPlektraCurrentDefaultIme(context: Context): Boolean {
+    return try {
+        val defaultInputMethod = android.provider.Settings.Secure.getString(
+            context.contentResolver,
+            android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+        )
+        ImeIdentity.matchesImeId(defaultInputMethod)
+    } catch (_: Exception) {
+        false
+    }
+}
+
 /**
  * Resolves the rule-set languages currently effective in automatic mode:
- * active IME input and suggestion languages plus Ricette Plektra ("x-plektra").
- * Never falls back to the Android system language when an active IME language differs.
+ * active Plektra IME input and suggestion languages, Ricette Plektra ("x-plektra"),
+ * plus any language or custom rule set with user-defined custom entries.
+ * Never falls back to the Android system language or a foreign keyboard's active subtype.
  */
 internal fun resolveEffectiveAutoCorrectLanguages(context: Context): Set<String> {
     val available = AutoCorrector.getAllAvailableLanguages()
-    val layout = SettingsManager.getKeyboardLayout(context)
     val effective = linkedSetOf<String>()
 
     fun addLanguageIfSupported(localeTag: String?) {
@@ -209,14 +220,18 @@ internal fun resolveEffectiveAutoCorrectLanguages(context: Context): Set<String>
     }
 
     val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-    val currentSubtype = try {
-        imm?.currentInputMethodSubtype
-    } catch (_: Exception) {
+    val currentPlektraSubtype = if (isPlektraCurrentDefaultIme(context)) {
+        try {
+            imm?.currentInputMethodSubtype
+        } catch (_: Exception) {
+            null
+        }
+    } else {
         null
     }
 
-    val subtypesToInspect = if (currentSubtype != null) {
-        listOf(currentSubtype)
+    val subtypesToInspect = if (currentPlektraSubtype != null) {
+        listOf(currentPlektraSubtype)
     } else {
         getEnabledImeSubtypes(context)
     }
@@ -224,18 +239,22 @@ internal fun resolveEffectiveAutoCorrectLanguages(context: Context): Set<String>
     subtypesToInspect.forEach { subtype ->
         val subtypeLocale = subtype.localeString()
         addLanguageIfSupported(subtypeLocale)
-        if (subtypeLocale.isNotBlank()) {
-            val subtypeLayout = AdditionalSubtypeUtils.resolveInputStyleLayout(
-                context.assets,
-                context,
-                subtype
-            )
-            SettingsManager.getAdditionalSuggestionLocalesForInputStyle(context, subtypeLocale, subtypeLayout)
-                .forEach(::addLanguageIfSupported)
-            if (subtypeLayout != layout) {
-                SettingsManager.getAdditionalSuggestionLocalesForInputStyle(context, subtypeLocale, layout)
-                    .forEach(::addLanguageIfSupported)
+        AutoCorrector.resolveActiveAdditionalSuggestionLocales(context, subtypeLocale)
+            .forEach { extraLocale -> addLanguageIfSupported(extraLocale.language) }
+    }
+
+    val customLanguageCandidates = buildSet {
+        addAll(available)
+        SettingsManager.getPreferences(context).all.keys.forEach { key ->
+            if (key.startsWith("auto_correct_custom_")) {
+                val lang = key.removePrefix("auto_correct_custom_").trim().lowercase(Locale.ROOT)
+                if (lang.isNotBlank()) add(lang)
             }
+        }
+    }
+    customLanguageCandidates.forEach { lang ->
+        if (AutoCorrector.hasUserDefinedCustomCorrections(context, lang)) {
+            effective.add(lang)
         }
     }
 

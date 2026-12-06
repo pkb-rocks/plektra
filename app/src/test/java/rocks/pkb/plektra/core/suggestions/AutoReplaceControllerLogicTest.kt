@@ -266,7 +266,7 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
-    fun bundledAutoSubstitutionOverridesKnownWordGuard() {
+    fun explicitBundledSubstitutionsApplyAcrossLanguagesButRespectKnownWordGuard() {
         val context = RuntimeEnvironment.getApplication()
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("en", "fr"))
         AutoCorrector.loadCorrections(context.assets, context)

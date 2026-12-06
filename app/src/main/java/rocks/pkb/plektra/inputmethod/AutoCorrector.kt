@@ -389,6 +389,31 @@ object AutoCorrector {
     }
 
     /**
+     * Resolves active additional suggestion locales for [subtypeLocale] under the current
+     * global keyboard layout. Only returns additional locales when [suggestionsEnabled] is
+     * true, so runtime suggestion lookup and settings UI apply the exact same rule.
+     */
+    internal fun resolveActiveAdditionalSuggestionLocales(
+        context: Context,
+        subtypeLocale: String,
+        suggestionsEnabled: Boolean = rocks.pkb.plektra.SettingsManager.isExperimentalSuggestionsEnabled(context)
+    ): List<java.util.Locale> {
+        if (!suggestionsEnabled || subtypeLocale.isBlank()) return emptyList()
+        val layout = rocks.pkb.plektra.SettingsManager.getKeyboardLayout(context)
+        return rocks.pkb.plektra.SettingsManager
+            .getAdditionalSuggestionLocalesForInputStyle(context, subtypeLocale, layout)
+            .filterNot { tag -> tag.equals("x-plektra", ignoreCase = true) }
+            .mapNotNull { tag ->
+                try {
+                    rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.localeFromSubtypeString(tag)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to parse additional suggestion locale: $tag", e)
+                    null
+                }
+            }
+    }
+
+    /**
      * Returns true if [languageCode] has at least one persisted custom correction that
      * actually differs from the bundled defaults for that language.
      */

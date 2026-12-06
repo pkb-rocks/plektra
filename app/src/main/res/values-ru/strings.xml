@@ -85,7 +85,7 @@
     <string name="auto_correct_languages_title">Управлять заменами</string>
     <string name="auto_correct_languages_description">Сохранённые правила выполняются перед автоматическим исправлением.</string>
     <string name="auto_correct_settings_title">Текстовые замены</string>
-    <string name="auto_correct_settings_description">Без ручного выбора встроенные правила следуют активным языкам ввода и подсказок. Выбранные наборы действуют всегда, но никогда не заменяют точное слово из словаря другого активного языка.</string>
+    <string name="auto_correct_settings_description">Без ручного выбора встроенные правила следуют активным языкам ввода и подсказок. Выбранные наборы действуют всегда. Встроенные правила никогда не заменяют точное слово из словаря другого активного языка.</string>
     <string name="auto_correct_follow_active_languages_title">Следовать языкам ввода и подсказок</string>
     <string name="auto_correct_follow_active_languages_description">Автоматически использует встроенные правила активных языков. Отключите этот параметр или выберите язык ниже, чтобы закрепить наборы правил.</string>
     <string name="auto_correct_system_language">Язык системы</string>

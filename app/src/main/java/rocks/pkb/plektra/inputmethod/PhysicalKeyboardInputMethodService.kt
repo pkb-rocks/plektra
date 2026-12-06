@@ -4753,17 +4753,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val imm = getSystemService(InputMethodManager::class.java)
         val subtypeLocale = imm.currentInputMethodSubtype?.localeString()
             ?: getLocaleFromSubtype().toLanguageTag()
-        val layout = SettingsManager.getKeyboardLayout(this)
-        return SettingsManager.getAdditionalSuggestionLocalesForInputStyle(this, subtypeLocale, layout)
-            .filterNot { tag -> tag.equals("x-plektra", ignoreCase = true) }
-            .mapNotNull { tag ->
-                try {
-                    AdditionalSubtypeUtils.localeFromSubtypeString(tag)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to parse additional suggestion locale: $tag", e)
-                    null
-                }
-            }
+        return AutoCorrector.resolveActiveAdditionalSuggestionLocales(
+            context = this,
+            subtypeLocale = subtypeLocale
+        )
     }
     
     /**

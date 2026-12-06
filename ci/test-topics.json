@@ -230,6 +230,7 @@
       "rocks.pkb.plektra.core.suggestions.CasingHelperTest",
       "rocks.pkb.plektra.core.suggestions.CurrentWordTrackerTest",
       "rocks.pkb.plektra.core.suggestions.DictionaryRepositoryTest",
+      "rocks.pkb.plektra.core.suggestions.GermanBaseDictionaryEverydayWordsTest",
       "rocks.pkb.plektra.core.suggestions.NextWordPredictorAsyncLearningTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerAutoLearnTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerNextWordTest",

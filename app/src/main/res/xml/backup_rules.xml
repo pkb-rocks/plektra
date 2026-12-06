@@ -3,7 +3,7 @@
    Backup rules for Plektra keyboard app.
    Ensures user customizations (layouts, mappings, settings) are preserved during updates.
    See https://developer.android.com/guide/topics/data/autobackup for details.
-   Note: This file is ignored for devices older than API 31
+   Android 12 and newer use data_extraction_rules.xml.
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>

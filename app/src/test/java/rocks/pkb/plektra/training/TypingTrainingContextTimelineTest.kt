@@ -2,6 +2,7 @@ package rocks.pkb.plektra.training
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import rocks.pkb.plektra.inputmethod.aospkeyboard.KeyboardGeometrySnapshot
 
@@ -45,7 +46,7 @@ class TypingTrainingContextTimelineTest {
         timeline.onDeviceAdded(device(id = 9, descriptor = "usb"))
         now = 6_000
         timeline.onDeviceChanged(device(id = 9, descriptor = "usb"))
-        timeline.onDeviceChanged(device(id = 9, descriptor = "usb", name = "USB Keyboard 2"))
+        timeline.onDeviceChanged(device(id = 9, descriptor = "usb").copy(keyboardType = 1))
         now = 7_000
         timeline.onDeviceRemoved(9)
         now = 8_000
@@ -63,7 +64,24 @@ class TypingTrainingContextTimelineTest {
             timeline.changes.map { it.reason }
         )
         assertEquals(listOf(2, 2, 2, 3), timeline.changes.map { it.deviceEpisodeId })
-        assertEquals("usb", timeline.changes[2].values["descriptor"])
+        // A reconnected device keeps its session number; the descriptor itself is never recorded.
+        assertEquals(listOf(1, 2, 2), episodes.map { it.deviceNumber })
+        assertEquals("2", timeline.changes[2].values["deviceNumber"])
+        assertTrue(timeline.changes.none { "descriptor" in it.values || it.values.values.any { v -> "usb" == v } })
+    }
+
+    @Test
+    fun externalKeyboardNamesStayOnTheDevice() {
+        timeline.startDevices(listOf(device(id = 3, descriptor = "builtin", name = "aw9523-key", external = false)))
+        timeline.onDeviceAdded(device(id = 9, descriptor = "bt", name = "Anna's Magic Keyboard"))
+        timeline.onDeviceChanged(device(id = 9, descriptor = "bt", name = "Anna's Magic Keyboard (2)"))
+
+        val (builtIn, external) = timeline.inputDeviceEpisodes
+        assertEquals("aw9523-key", builtIn.name)
+        assertNull(external.name)
+        assertEquals(listOf("input_device_added"), timeline.changes.map { it.reason })
+        assertTrue(timeline.changes.none { "name" in it.values })
+        assertEquals("1", timeline.changes.single().values["vendorId"])
     }
 
     @Test
@@ -104,8 +122,8 @@ class TypingTrainingContextTimelineTest {
         xdpi = 400f, ydpi = 400f, keys = emptyList()
     )
 
-    private fun device(id: Int, descriptor: String, name: String = "Keyboard") = TrainingInputDevice(
+    private fun device(id: Int, descriptor: String, name: String = "Keyboard", external: Boolean = true) = TrainingInputDevice(
         id = id, descriptor = descriptor, name = name, vendorId = 1, productId = 2,
-        keyboardType = 2, sources = 0x101, external = true, virtual = false
+        keyboardType = 2, sources = 0x101, external = external, virtual = false
     )
 }

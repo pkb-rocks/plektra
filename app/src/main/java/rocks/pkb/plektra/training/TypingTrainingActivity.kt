@@ -641,8 +641,8 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
         keyboardMismatch = null
         lastResult = null
         startPosture = currentPosture()
-        startContext = TypingTrainingContext.capture(this)
         val sessionRecorder = TypingTrainingRecorder { onBackspaceAttempt(input?.text?.toString().orEmpty()) }
+        startContext = TypingTrainingContext.capture(this, sessionRecorder.timeline::deviceNumber)
         recorder = sessionRecorder
         TouchTraceHub.sink = sessionRecorder
         stallMonitor = MainThreadStallMonitor(onStall = sessionRecorder::onDiagnostic).also { it.start() }
@@ -741,7 +741,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
             plannedTargets = targetWords,
             diagnostics = sessionRecorder.diagnostics.toList(),
             context = startContext,
-            contextAtEnd = TypingTrainingContext.capture(this),
+            contextAtEnd = TypingTrainingContext.capture(this, sessionRecorder.timeline::deviceNumber),
             contextChanges = sessionRecorder.timeline.changes.toList(),
             inputDeviceEpisodes = sessionRecorder.timeline.inputDeviceEpisodes.toList(),
             keyDecisions = sessionRecorder.keyDecisions.toList(),

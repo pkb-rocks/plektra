@@ -176,6 +176,8 @@ data class TypingTrainingSession(
     /**
      * 6 adds [contextChanges], [inputDeviceEpisodes], [keyDecisions], [timerEvents], [captureStats],
      * seq/origin on hardware keys and build provenance in [context]; all optional for older sessions.
+     * 7 replaces input-device descriptors by session-local device numbers and keeps names of
+     * built-in keyboards only, in episodes, context changes, [context] and hardware keys.
      */
     val schemaVersion: Int = SCHEMA_VERSION,
     val startedAtEpochMs: Long,
@@ -229,7 +231,7 @@ data class TypingTrainingSession(
     val captureStats: CaptureStats? = null
 ) {
     companion object {
-        const val SCHEMA_VERSION = 6
+        const val SCHEMA_VERSION = 7
     }
 }
 

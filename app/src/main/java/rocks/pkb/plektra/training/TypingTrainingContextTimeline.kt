@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import kotlinx.serialization.Serializable
 import rocks.pkb.plektra.inputmethod.aospkeyboard.KeyboardGeometrySnapshot
+import rocks.pkb.plektra.inputmethod.aospkeyboard.TraceDevicePrivacy
 import rocks.pkb.plektra.inputmethod.aospkeyboard.TouchTraceHub
 
 /** One observed change of part of the session context; [values] holds only that part. */
@@ -30,10 +31,12 @@ data class ContextChange(
 @Serializable
 data class InputDeviceEpisode(
     val id: Int,
-    /** Runtime id; may be reused after reconnecting. [descriptor] stays stable across reconnects. */
+    /** Runtime id; may be reused after reconnecting. [deviceNumber] stays the same across reconnects. */
     val androidDeviceId: Int,
-    val descriptor: String,
-    val name: String,
+    /** Numbers the session's devices from 1 in order of appearance, in place of Android's stable descriptor. */
+    val deviceNumber: Int,
+    /** Built-in keyboards only; see [TraceDevicePrivacy.shareableName]. */
+    val name: String? = null,
     val vendorId: Int,
     val productId: Int,
     val keyboardType: Int,
@@ -46,7 +49,10 @@ data class InputDeviceEpisode(
     val disconnectedUptimeMs: Long? = null
 )
 
-/** Device identity as far as the input-device listener needs it; free of Android types. */
+/**
+ * Device identity as far as the input-device listener needs it; free of Android types. Its
+ * descriptor and raw name stay on the device: the timeline records [deviceNumber] and a filtered name.
+ */
 data class TrainingInputDevice(
     val id: Int,
     val descriptor: String,
@@ -74,6 +80,7 @@ class TypingTrainingContextTimeline(
     private val episodes = mutableListOf<InputDeviceEpisode>()
     private val openEpisodeByDeviceId = HashMap<Int, Int>()
     private val devicesByEpisode = HashMap<Int, TrainingInputDevice>()
+    private val deviceNumbers = HashMap<String, Int>()
     private var observed = 0L
     private var droppedChanges = 0L
     private var droppedEpisodes = 0L
@@ -81,6 +88,10 @@ class TypingTrainingContextTimeline(
     val changes: List<ContextChange> get() = recorded
 
     val inputDeviceEpisodes: List<InputDeviceEpisode> get() = episodes
+
+    /** Session-local number for an Android input-device descriptor; the same device keeps its number. */
+    fun deviceNumber(descriptor: String, androidDeviceId: Int): Int =
+        deviceNumbers.getOrPut(descriptor.ifEmpty { "id:$androidDeviceId" }) { deviceNumbers.size + 1 }
 
     fun onFold(values: Map<String, String>) {
         recordIfChanged("fold", values)
@@ -133,7 +144,7 @@ class TypingTrainingContextTimeline(
         devicesByEpisode.remove(episodeId)
         record(
             "input_device_removed",
-            mapOf("androidDeviceId" to deviceId.toString(), "descriptor" to episode.descriptor),
+            mapOf("androidDeviceId" to deviceId.toString(), "deviceNumber" to episode.deviceNumber.toString()),
             episodeId,
             now
         )
@@ -150,7 +161,7 @@ class TypingTrainingContextTimeline(
             onDeviceAdded(device)
             return
         }
-        if (devicesByEpisode[episodeId] == device) return
+        if (devicesByEpisode[episodeId]?.let(::deviceValues) == deviceValues(device)) return
         devicesByEpisode[episodeId] = device
         record("input_device_changed", deviceValues(device), episodeId)
     }
@@ -185,8 +196,8 @@ class TypingTrainingContextTimeline(
         val episode = InputDeviceEpisode(
             id = episodes.size + 1,
             androidDeviceId = device.id,
-            descriptor = device.descriptor,
-            name = device.name,
+            deviceNumber = deviceNumber(device.descriptor, device.id),
+            name = TraceDevicePrivacy.shareableName(device.name, device.external),
             vendorId = device.vendorId,
             productId = device.productId,
             keyboardType = device.keyboardType,
@@ -201,17 +212,17 @@ class TypingTrainingContextTimeline(
         return episode
     }
 
-    private fun deviceValues(device: TrainingInputDevice): Map<String, String> = mapOf(
-        "androidDeviceId" to device.id.toString(),
-        "descriptor" to device.descriptor,
-        "name" to device.name,
-        "vendorId" to device.vendorId.toString(),
-        "productId" to device.productId.toString(),
-        "keyboardType" to device.keyboardType.toString(),
-        "sources" to "0x" + Integer.toHexString(device.sources),
-        "external" to device.external.toString(),
-        "virtual" to device.virtual.toString()
-    )
+    private fun deviceValues(device: TrainingInputDevice): Map<String, String> = buildMap {
+        put("androidDeviceId", device.id.toString())
+        put("deviceNumber", deviceNumber(device.descriptor, device.id).toString())
+        TraceDevicePrivacy.shareableName(device.name, device.external)?.let { put("name", it) }
+        put("vendorId", device.vendorId.toString())
+        put("productId", device.productId.toString())
+        put("keyboardType", device.keyboardType.toString())
+        put("sources", "0x" + Integer.toHexString(device.sources))
+        put("external", device.external.toString())
+        put("virtual", device.virtual.toString())
+    }
 
     companion object {
         const val KIND = "context_change"
@@ -252,7 +263,11 @@ class TypingTrainingInputDeviceObserver(
             val isKeyboard = (device.sources and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD ||
                 device.keyboardType != InputDevice.KEYBOARD_TYPE_NONE
             if (!isKeyboard) return null
-            return TrainingInputDevice(
+            return trainingDevice(device)
+        }
+
+        fun trainingDevice(device: InputDevice): TrainingInputDevice =
+            TrainingInputDevice(
                 id = device.id,
                 descriptor = device.descriptor.orEmpty(),
                 name = device.name.orEmpty(),
@@ -263,6 +278,5 @@ class TypingTrainingInputDeviceObserver(
                 external = device.isExternal,
                 virtual = device.isVirtual
             )
-        }
     }
 }

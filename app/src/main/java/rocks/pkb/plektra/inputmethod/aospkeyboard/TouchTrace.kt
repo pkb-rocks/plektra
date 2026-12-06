@@ -13,6 +13,21 @@ import kotlin.math.sqrt
  * focused editor requested it (see [TouchTraceHub.TRAINING_IME_OPTION]); normal typing in
  * other apps is never traced.
  */
+/** What a recorded session may say about an input device. */
+object TraceDevicePrivacy {
+    /** Serial numbers, MAC addresses and long digit-bearing ids, as some vendors put them into names. */
+    private val identifierLike = Regex(
+        "(?i)\\b(sn|s/n|serial|imei)\\b|[0-9a-f]{2}([:-][0-9a-f]{2}){5}|\\b(?=(?:[a-z]*[0-9]){4})[a-z0-9]{8,}\\b"
+    )
+
+    /**
+     * External keyboards are often named after their owner (»Anna's Magic Keyboard«), so only
+     * built-in keyboards keep a name, and only one without an identifier in it.
+     */
+    fun shareableName(name: String?, external: Boolean): String? =
+        name?.trim()?.takeIf { !external && it.isNotEmpty() && !identifierLike.containsMatchIn(it) }
+}
+
 object TouchTraceHub {
     const val TRAINING_IME_OPTION = "rocks.pkb.plektra.typing_training"
 
@@ -231,7 +246,9 @@ data class HardwareKeySample(
             causeSeq: Long = 0
         ): HardwareKeySample {
             val device = deviceInfo.getOrPut(event.deviceId) {
-                event.device.let { DeviceInfo(it?.name, it?.vendorId ?: 0, it?.productId ?: 0) }
+                event.device.let {
+                    DeviceInfo(TraceDevicePrivacy.shareableName(it?.name, it?.isExternal == true), it?.vendorId ?: 0, it?.productId ?: 0)
+                }
             }
             return HardwareKeySample(
                 action = when (event.action) {

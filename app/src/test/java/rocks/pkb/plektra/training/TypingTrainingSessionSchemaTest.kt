@@ -55,7 +55,7 @@ class TypingTrainingSessionSchemaTest {
 
         assertEquals(session, decoded)
         val fields = Json.parseToJsonElement(encoded).jsonObject
-        assertEquals("6", fields.getValue("schemaVersion").toString())
+        assertEquals("7", fields.getValue("schemaVersion").toString())
         listOf("contextChanges", "inputDeviceEpisodes", "keyDecisions", "timerEvents", "captureStats").forEach {
             assertTrue(it, it in fields)
         }
@@ -134,7 +134,7 @@ class TypingTrainingSessionSchemaTest {
             hardwareKeys = v5.hardwareKeys.map { it.copy(seq = 3) },
             contextChanges = recorder.timeline.changes,
             inputDeviceEpisodes = listOf(
-                InputDeviceEpisode(1, 5, "abc", "Keyboard", 1, 2, 2, 0x101, true, false, connectedUptimeMs = null)
+                InputDeviceEpisode(1, 5, deviceNumber = 1, name = null, vendorId = 1, productId = 2, keyboardType = 2, sources = 0x101, external = true, virtual = false, connectedUptimeMs = null)
             ),
             keyDecisions = listOf(
                 HardwareKeyDecision(4, 3, 1_001, "down", "bounce_keys", "suppressed", "character", 29, deltaMs = 12, thresholdMs = 40)

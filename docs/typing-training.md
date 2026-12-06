@@ -33,6 +33,8 @@ Every phrase, chat and token carries a `source` field naming the model that wrot
 
 Sharing is opt-in and needs explicit consent in the app. Sessions are encrypted on the device to an [age](https://age-encryption.org) X25519 recipient and uploaded to a [plektra-datadrop](https://github.com/pkb-rocks/plektra-datadrop) server, which stores only ciphertext.
 
+Besides the practice texts and input traces, a session describes its technical context. Keyboards appear with type, sources and vendor and product ID; Android's stable device descriptor is replaced by a number counting the session's devices from 1. Only built-in keyboards keep their name, and not if it contains a serial number or similar identifier; external keyboards are often named after their owner. Of the Plektra settings, only a fixed list of configuration keys that shape how input becomes text is included (`calibrationSettingKeys` in `TypingTrainingContext.kt`). Consent is stored per installation and is not restored from a backup.
+
 Builds without an upload URL disable sharing, the weekly practice reminder and its What's new card. Saving and exporting sessions keep working. To enable sharing, pass the server's base URL (`https://` only) as a Gradle property:
 
 ```sh

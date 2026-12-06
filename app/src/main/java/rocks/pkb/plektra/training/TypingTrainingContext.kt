@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.inputmethod.DeviceSpecific
+import rocks.pkb.plektra.inputmethod.aospkeyboard.TraceDevicePrivacy
 import kotlin.math.hypot
 
 /** Everything needed to attribute a session to a device, keyboard and configuration later. */
@@ -133,7 +134,27 @@ data class TypingTrainingContext(
             }
             .toSortedMap()
 
-        fun capture(context: Context): TypingTrainingContext {
+        /**
+         * [deviceNumber] numbers keyboards within the session (see [TypingTrainingContextTimeline.deviceNumber]),
+         * so the stable Android descriptor never leaves the device.
+         */
+        /** The shareable part of a keyboard: no descriptor, and a name only for built-in keyboards. */
+        internal fun inputDeviceValues(
+            device: TrainingInputDevice,
+            deviceNumber: (descriptor: String, androidDeviceId: Int) -> Int
+        ): Map<String, String> = buildMap {
+            put("id", device.id.toString())
+            put("deviceNumber", deviceNumber(device.descriptor, device.id).toString())
+            TraceDevicePrivacy.shareableName(device.name, device.external)?.let { put("name", it) }
+            put("vendorId", device.vendorId.toString())
+            put("productId", device.productId.toString())
+            put("keyboardType", device.keyboardType.toString())
+            put("sources", "0x" + Integer.toHexString(device.sources))
+            put("external", device.external.toString())
+            put("virtual", device.virtual.toString())
+        }
+
+        fun capture(context: Context, deviceNumber: (descriptor: String, androidDeviceId: Int) -> Int): TypingTrainingContext {
             val metrics = context.resources.displayMetrics
             val configuration = context.resources.configuration
             @Suppress("DEPRECATION")
@@ -205,19 +226,7 @@ data class TypingTrainingContext(
                         (device.sources and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD ||
                             device.keyboardType != InputDevice.KEYBOARD_TYPE_NONE
                     }
-                    .map { device ->
-                        mapOf(
-                            "id" to device.id.toString(),
-                            "name" to (device.name ?: ""),
-                            "descriptor" to (device.descriptor ?: ""),
-                            "vendorId" to device.vendorId.toString(),
-                            "productId" to device.productId.toString(),
-                            "keyboardType" to device.keyboardType.toString(),
-                            "sources" to "0x" + Integer.toHexString(device.sources),
-                            "external" to device.isExternal.toString(),
-                            "virtual" to device.isVirtual.toString()
-                        )
-                    },
+                    .map { device -> inputDeviceValues(TypingTrainingInputDeviceObserver.trainingDevice(device), deviceNumber) },
                 settings = shareableSettings(SettingsManager.getPreferences(context).all)
             )
         }

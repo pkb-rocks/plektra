@@ -2693,6 +2693,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 scheduleKeyboardSurfaceTransition(
                     mode = effectiveMode
                 )
+                // The automatic caption bar choice follows the software keyboard mode.
+                applyImeCaptionBarVisibility()
             } else if (key == SettingsManager.KEY_SOFTWARE_KEYBOARD_KEY_HINTS_ENABLED) {
                 Handler(Looper.getMainLooper()).post {
                     invalidateRenderedStatusSnapshot()

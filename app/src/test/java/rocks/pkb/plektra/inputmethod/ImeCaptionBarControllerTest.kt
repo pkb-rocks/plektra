@@ -1,7 +1,6 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.content.Context
-import android.view.InputDevice
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import org.junit.After
@@ -14,10 +13,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
-import org.robolectric.shadows.ShadowInputDevice
-import org.robolectric.util.ReflectionHelpers
 import rocks.pkb.plektra.SettingsManager
 import java.lang.reflect.Proxy
 
@@ -78,48 +73,99 @@ class ImeCaptionBarControllerTest {
     }
 
     @Test
-    @Config(shadows = [ExternalKeyboardInputDevice::class])
+    @Config(shadows = [ShadowConnectedInputDevices::class])
     fun connectedExternalHardwareKeyboardHidesTheBarByDefaultUntilDisconnectedOrOptedOut() {
         DeviceSpecific.clearTestOverrides()
-        ExternalKeyboardInputDevice.devices = emptyMap()
-        val keyboard = ShadowInputDevice.makeInputDeviceNamed("External Bluetooth Keyboard").also {
-            ReflectionHelpers.setField(it, "mId", 42)
-            ReflectionHelpers.setField(it, "mIsExternal", true)
-            ReflectionHelpers.setField(it, "mKeyboardType", InputDevice.KEYBOARD_TYPE_ALPHABETIC)
-            ReflectionHelpers.setField(it, "mSources", InputDevice.SOURCE_KEYBOARD)
-        }
+        ShadowConnectedInputDevices.reset()
+        val keyboard = ShadowConnectedInputDevices.externalKeyboard(42)
         try {
             assertFalse("without a connected keyboard the bar stays visible", SettingsManager.getHideImeCaptionBar(context))
 
-            ExternalKeyboardInputDevice.devices = mapOf(42 to keyboard)
+            ShadowConnectedInputDevices.devices = mapOf(42 to keyboard)
             assertTrue("an active hardware keyboard hides the bar by default", SettingsManager.getHideImeCaptionBar(context))
             assertFalse("the default is not persisted", prefs().contains(SettingsManager.KEY_HIDE_IME_CAPTION_BAR))
 
             SettingsManager.setHideImeCaptionBar(context, false)
             assertFalse("a stored opt-out wins while connected", SettingsManager.getHideImeCaptionBar(context))
 
-            prefs().edit().remove(SettingsManager.KEY_HIDE_IME_CAPTION_BAR).commit()
-            ExternalKeyboardInputDevice.devices = emptyMap()
+            SettingsManager.setImeCaptionBarChoice(context, SettingsManager.ImeCaptionBarChoice.AUTOMATIC)
+            ShadowConnectedInputDevices.devices = emptyMap()
             assertFalse("disconnecting returns to the touch default", SettingsManager.getHideImeCaptionBar(context))
         } finally {
-            ExternalKeyboardInputDevice.devices = emptyMap()
+            ShadowConnectedInputDevices.reset()
         }
     }
 
-    @Implements(InputDevice::class)
-    class ExternalKeyboardInputDevice : ShadowInputDevice() {
-        companion object {
-            @Volatile var devices: Map<Int, InputDevice> = emptyMap()
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun aDisabledExternalKeyboardIsNoHardwareKeyboard() {
+        DeviceSpecific.clearTestOverrides()
+        ShadowConnectedInputDevices.reset()
+        try {
+            ShadowConnectedInputDevices.devices = mapOf(43 to ShadowConnectedInputDevices.externalKeyboard(43))
+            ShadowConnectedInputDevices.disabledIds = setOf(43)
+            assertFalse(DeviceSpecific.hasConnectedHardwareKeyboard())
+            assertFalse("a disabled keyboard keeps the bar", SettingsManager.getHideImeCaptionBar(context))
+            assertEquals(ImeBottomInsetPolicy.CompactGestureClearance.HALF, ImeCaptionBarDefaults.compactClearance(false))
 
-            @JvmStatic
-            @Implementation
-            fun getDeviceIds(): IntArray = devices.keys.toIntArray()
-
-            @JvmStatic
-            @Implementation
-            fun getDevice(id: Int): InputDevice? = devices[id]
+            ShadowConnectedInputDevices.disabledIds = emptySet()
+            assertTrue(DeviceSpecific.hasConnectedHardwareKeyboard())
+            assertTrue(SettingsManager.getHideImeCaptionBar(context))
+        } finally {
+            ShadowConnectedInputDevices.reset()
         }
     }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun fullSoftwareKeyboardModeKeepsTheBarForAnExternalKeyboardOnly() {
+        DeviceSpecific.clearTestOverrides()
+        ShadowConnectedInputDevices.reset()
+        try {
+            ShadowConnectedInputDevices.devices = mapOf(44 to ShadowConnectedInputDevices.externalKeyboard(44, "YubiKey OTP+FIDO+CCID"))
+            SettingsManager.setSoftwareKeyboardMode(context, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+            assertFalse("typing on the display keeps back and switch", SettingsManager.getHideImeCaptionBar(context))
+            assertEquals(ImeBottomInsetPolicy.CompactGestureClearance.HALF, ImeCaptionBarDefaults.compactClearance(true))
+
+            SettingsManager.setSoftwareKeyboardMode(context, SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE)
+            assertTrue(SettingsManager.getHideImeCaptionBar(context))
+            assertEquals(ImeBottomInsetPolicy.CompactGestureClearance.NONE, ImeCaptionBarDefaults.compactClearance(false))
+
+            ShadowConnectedInputDevices.reset()
+            titan2Elite()
+            SettingsManager.setSoftwareKeyboardMode(context, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+            assertTrue("a built-in keyboard keeps hiding the bar", SettingsManager.getHideImeCaptionBar(context))
+            assertEquals("with half of the gesture zone as reserve",
+                ImeBottomInsetPolicy.CompactGestureClearance.HALF, ImeCaptionBarDefaults.compactClearance(true))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+            DeviceSpecific.clearTestOverrides()
+        }
+    }
+
+    @Test
+    fun theChoiceKeepsStoredValuesAndReturnsToAutomatic() {
+        DeviceSpecific.clearTestOverrides()
+        assertEquals(SettingsManager.ImeCaptionBarChoice.AUTOMATIC, SettingsManager.getImeCaptionBarChoice(context))
+
+        prefs().edit().putBoolean(SettingsManager.KEY_HIDE_IME_CAPTION_BAR, true).commit()
+        assertEquals("a stored true stays a choice to hide", SettingsManager.ImeCaptionBarChoice.HIDE, SettingsManager.getImeCaptionBarChoice(context))
+        prefs().edit().putBoolean(SettingsManager.KEY_HIDE_IME_CAPTION_BAR, false).commit()
+        assertEquals("a stored false stays a choice to show", SettingsManager.ImeCaptionBarChoice.SHOW, SettingsManager.getImeCaptionBarChoice(context))
+
+        SettingsManager.setImeCaptionBarChoice(context, SettingsManager.ImeCaptionBarChoice.HIDE)
+        assertTrue(prefs().getBoolean(SettingsManager.KEY_HIDE_IME_CAPTION_BAR, false))
+        assertTrue(SettingsManager.getHideImeCaptionBar(context))
+
+        SettingsManager.setImeCaptionBarChoice(context, SettingsManager.ImeCaptionBarChoice.AUTOMATIC)
+        assertFalse("automatic stores nothing", prefs().contains(SettingsManager.KEY_HIDE_IME_CAPTION_BAR))
+        assertFalse("and follows the touch default again", SettingsManager.getHideImeCaptionBar(context))
+    }
+
+    private fun titan2Elite() = DeviceSpecific.setBuildFingerprintForTests(
+        brand = "unihertz", manufacturer = "unihertz", model = "Titan 2 Elite",
+        device = "titan2", product = "titan2", board = "G72BoardV1"
+    )
 
     @Test
     fun showsTheBarAgainOnlyAfterHidingItItself() {

@@ -53,22 +53,23 @@ internal object ImeBottomInsetPolicy {
  */
 internal object ImeCaptionBarDefaults {
     /**
-     * Devices with a built-in or connected hardware keyboard drop the bar and its bottom reserve:
-     * the hardware keyboard replaces most taps on the bar, and the bar's controls then reach the
-     * display edge. Touch devices without a hardware keyboard keep the system bar unless the user
-     * hides it.
+     * Built-in hardware keyboards drop the bar and its bottom reserve: the keyboard replaces most
+     * taps on the bar, and the bar's controls then reach the display edge. A connected hardware
+     * keyboard does so too while it is typed on; in full software keyboard mode the user types on
+     * the display, so the bar's back and switch buttons stay. Touch devices keep the bar unless
+     * the user hides it.
      */
-    fun hideByDefault(): Boolean = DeviceSpecific.hasConnectedHardwareKeyboard()
+    fun hideByDefault(fullSoftwareKeyboardMode: Boolean): Boolean =
+        DeviceSpecific.hasBuiltInHardwareKeyboard() ||
+            (!fullSoftwareKeyboardMode && DeviceSpecific.hasConnectedHardwareKeyboard())
 
     /**
      * The bottom reserve below a hidden caption bar, see [ImeBottomInsetPolicy]. Full software
-     * keyboard modes keep [ImeBottomInsetPolicy.CompactGestureClearance.HALF] so the bottom key
+     * keyboard mode keeps [ImeBottomInsetPolicy.CompactGestureClearance.HALF] so the bottom key
      * row stays clear of the lower gesture zone even when a hardware keyboard is present.
      */
-    fun compactClearance(
-        softwareKeyboardModeActive: Boolean = false
-    ): ImeBottomInsetPolicy.CompactGestureClearance =
-        if (!softwareKeyboardModeActive && DeviceSpecific.hasConnectedHardwareKeyboard())
+    fun compactClearance(fullSoftwareKeyboardMode: Boolean): ImeBottomInsetPolicy.CompactGestureClearance =
+        if (!fullSoftwareKeyboardMode && DeviceSpecific.hasConnectedHardwareKeyboard())
             ImeBottomInsetPolicy.CompactGestureClearance.NONE
         else ImeBottomInsetPolicy.CompactGestureClearance.HALF
 }

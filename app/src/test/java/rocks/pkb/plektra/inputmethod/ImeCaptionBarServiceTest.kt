@@ -4,8 +4,9 @@ import android.content.Context
 import android.os.Binder
 import android.os.IBinder
 import android.os.Looper
-import android.view.InputDevice
+import android.view.ViewGroup
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -17,11 +18,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
-import org.robolectric.shadows.ShadowInputDevice
 import org.robolectric.util.ReflectionHelpers
 import rocks.pkb.plektra.SettingsManager
+import java.time.Duration
 
 /** The caption bar choice follows the IME window, the setting and the device default, not the profile. */
 @RunWith(RobolectricTestRunner::class)
@@ -98,41 +97,95 @@ class ImeCaptionBarServiceTest {
     }
 
     @Test
-    @Config(shadows = [ExternalKeyboardInputDevice::class])
+    @Config(shadows = [ShadowConnectedInputDevices::class])
     fun anExternalHardwareKeyboardHidesTheBarByDefaultAndRestoresItOnDisconnect() {
-        val keyboard = ShadowInputDevice.makeInputDeviceNamed("External Bluetooth Keyboard").also {
-            ReflectionHelpers.setField(it, "mId", 55)
-            ReflectionHelpers.setField(it, "mIsExternal", true)
-            ReflectionHelpers.setField(it, "mKeyboardType", InputDevice.KEYBOARD_TYPE_ALPHABETIC)
-            ReflectionHelpers.setField(it, "mSources", InputDevice.SOURCE_KEYBOARD)
-        }
         try {
-            ExternalKeyboardInputDevice.devices = mapOf(55 to keyboard)
+            ShadowConnectedInputDevices.devices = mapOf(55 to ShadowConnectedInputDevices.externalKeyboard(55))
             attachWindow()
             service.onWindowShown()
             assertTrue("an active external hardware keyboard hides the bar by default", hiddenByPlektra())
 
-            ExternalKeyboardInputDevice.devices = emptyMap()
+            ShadowConnectedInputDevices.devices = emptyMap()
             service.onWindowShown()
             assertFalse("disconnecting the keyboard restores the bar when no choice is stored", hiddenByPlektra())
         } finally {
-            ExternalKeyboardInputDevice.devices = emptyMap()
+            ShadowConnectedInputDevices.reset()
         }
     }
 
-    @Implements(InputDevice::class)
-    class ExternalKeyboardInputDevice : ShadowInputDevice() {
-        companion object {
-            @Volatile var devices: Map<Int, InputDevice> = emptyMap()
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun connectingAndDisconnectingWhileShownFollowTheInputDeviceListener() {
+        try {
+            attachWindow()
+            service.onWindowShown()
+            val chrome = inputChrome()
+            assertFalse(hiddenByPlektra())
+            assertEquals("the touch default keeps the stable area", 96, dispatchImeInsets(chrome, captionVisible = true).paddingBottom)
 
-            @JvmStatic
-            @Implementation
-            fun getDeviceIds(): IntArray = devices.keys.toIntArray()
+            ShadowConnectedInputDevices.connect(ShadowConnectedInputDevices.externalKeyboard(56))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("the refresh waits for further device events", hiddenByPlektra())
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120))
+            assertTrue("connecting hides the bar", hiddenByPlektra())
+            assertEquals("and drops the reserve", 0, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
 
-            @JvmStatic
-            @Implementation
-            fun getDevice(id: Int): InputDevice? = devices[id]
+            ShadowConnectedInputDevices.disconnect(56)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120))
+            assertFalse("disconnecting shows the bar again", hiddenByPlektra())
+            assertEquals(96, dispatchImeInsets(chrome, captionVisible = true).paddingBottom)
+        } finally {
+            ShadowConnectedInputDevices.reset()
         }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun theFullSoftwareKeyboardKeepsTheBarForAnExternalKeyboard() {
+        try {
+            ShadowConnectedInputDevices.devices = mapOf(57 to ShadowConnectedInputDevices.externalKeyboard(57, "YubiKey OTP+FIDO+CCID"))
+            attachWindow()
+            service.onWindowShown()
+            assertTrue(hiddenByPlektra())
+
+            SettingsManager.setSoftwareKeyboardMode(service, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("typing on the display shows back and switch again", hiddenByPlektra())
+
+            SettingsManager.setSoftwareKeyboardMode(service, SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(hiddenByPlektra())
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    fun changingTheChoiceRequestsFreshInsetsAndMovesTheReserve() {
+        DeviceSpecific.setBuildFingerprintForTests(
+            brand = "unihertz", manufacturer = "unihertz", model = "Titan 2 Elite",
+            device = "titan2", product = "titan2", board = "G72BoardV1"
+        )
+        attachWindow()
+        service.onWindowShown()
+        val chrome = inputChrome()
+        val parent = InsetsRequestRecorder(service).apply { addView(chrome) }
+        assertTrue(hiddenByPlektra())
+        assertEquals(0, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+
+        parent.requests = 0
+        SettingsManager.setImeCaptionBarChoice(service, SettingsManager.ImeCaptionBarChoice.SHOW)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("the choice asks for fresh insets", parent.requests > 0)
+        assertFalse(hiddenByPlektra())
+        assertEquals("a bar hidden by others keeps the stable area", 96, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+
+        parent.requests = 0
+        SettingsManager.setImeCaptionBarChoice(service, SettingsManager.ImeCaptionBarChoice.AUTOMATIC)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(parent.requests > 0)
+        assertTrue("automatic follows the built-in keyboard again", hiddenByPlektra())
+        assertEquals(0, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
     }
 
     @Test
@@ -213,6 +266,14 @@ class ImeCaptionBarServiceTest {
         )
         imeWindow.show()
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** The full input view's keyboard chrome, detached from any window. */
+    private fun inputChrome(): ImeChromeLayout {
+        val bars = ReflectionHelpers.getField<CandidatesBarController>(service, "candidatesBarController")
+        val chrome = ReflectionHelpers.getField<StatusBarController>(bars, "inputStatusBar").getOrCreateLayout() as ImeChromeLayout
+        (chrome.parent as? ViewGroup)?.removeView(chrome)
+        return chrome
     }
 
     private fun hiddenByPlektra(): Boolean {

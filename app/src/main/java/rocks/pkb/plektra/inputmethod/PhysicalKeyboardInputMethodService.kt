@@ -333,6 +333,20 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var isLanguageSwitchInProgress: Boolean = false
     // Stato per ricordare se il nav mode era attivo prima di entrare in un campo di testo
     private var navModeWasActiveBeforeEditableField: Boolean = false
+    private var navModeSuspendedForQuickLauncher: Boolean = false
+    private val quickLauncherSessionListener = object : QuickLauncherSession.Listener {
+        override fun onQuickLauncherEntered() {
+            if (::navModeController.isInitialized) {
+                suspendNavModeForQuickLauncherIfNeeded()
+            }
+        }
+
+        override fun onQuickLauncherExited() {
+            if (::navModeController.isInitialized && !inputContextState.isReallyEditable) {
+                restoreNavModeAfterQuickLauncherIfNeeded(enteringEditableField = false)
+            }
+        }
+    }
 
     // Trackpad gesture detection
     private val trackpadScope = CoroutineScope(Dispatchers.IO)
@@ -1978,6 +1992,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val lockedAtCreate = DirectBootStorage.runAfterUnlock(this, directBootUnlockListener)
         smoothCaretOverlayController = SmoothCaretOverlayController(this)
         ClicksAccessibilityKeyBridge.register(this)
+        QuickLauncherSession.register(application)
+        QuickLauncherSession.registerListener(quickLauncherSessionListener)
         lastSystemLocalesSignature = resources.configuration.locales.toLanguageTags()
         lastImeConfiguration = Configuration(resources.configuration)
         prefs = getSharedPreferences("plektra_prefs", Context.MODE_PRIVATE)
@@ -2495,7 +2511,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Configura callbacks per gestire nav mode durante power shortcuts
         launcherShortcutController.setNavModeCallbacks(
             exitNavMode = { navModeController.exitNavMode() },
-            enterNavMode = { navModeController.enterNavMode() }
+            enterNavMode = {
+                if (QuickLauncherSession.isForeground()) {
+                    navModeSuspendedForQuickLauncher = true
+                } else {
+                    navModeController.enterNavMode()
+                }
+            }
         )
 
         // Initialize keyboard layout
@@ -3163,6 +3185,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (::smoothCaretOverlayController.isInitialized) smoothCaretOverlayController.release()
         caretBadgeController.destroy()
         ClicksAccessibilityKeyBridge.unregister(this)
+        QuickLauncherSession.unregisterListener(quickLauncherSessionListener)
         clicksPowerShiftTapFilter.reset()
         accidentalKeyPressFilter.reset()
         clicksPowerButtonEventMapper.reset()
@@ -4050,6 +4073,28 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         traceImeVisibility("onBindInput")
     }
 
+    private fun isQuickLauncherTarget(info: EditorInfo? = currentInputEditorInfo): Boolean {
+        val targetPackage = info?.packageName ?: currentPackageName
+        return QuickLauncherSession.isQuickLauncherTarget(packageName, targetPackage)
+    }
+
+    private fun suspendNavModeForQuickLauncherIfNeeded() {
+        if (navModeController.isNavModeActive() || (ctrlLatchFromNavMode && ctrlLatchActive)) {
+            navModeSuspendedForQuickLauncher = true
+            navModeController.exitNavMode()
+        }
+    }
+
+    private fun restoreNavModeAfterQuickLauncherIfNeeded(enteringEditableField: Boolean) {
+        if (!navModeSuspendedForQuickLauncher) return
+        navModeSuspendedForQuickLauncher = false
+        if (enteringEditableField) {
+            navModeWasActiveBeforeEditableField = true
+        } else {
+            navModeController.enterNavMode()
+        }
+    }
+
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         // Runs a pending handoff before this input starts, also after a missed ACTION_USER_UNLOCKED.
         DirectBootStorage.completeUnlock(this)
@@ -4134,12 +4179,20 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
         
-        if (!restarting) {
-            if (ctrlLatchFromNavMode && ctrlLatchActive) {
-                val inputConnection = currentInputConnection
-                val hasValidInputConnection = inputConnection != null
+        val isQuickLauncher = isQuickLauncherTarget(info)
+        if (isQuickLauncher) {
+            suspendNavModeForQuickLauncherIfNeeded()
+            if (!restarting) {
+                resetModifierStates(preserveNavMode = false)
+            }
+        } else if (!restarting) {
+            val inputConnection = currentInputConnection
+            val hasValidInputConnection = inputConnection != null
+            val enteringReallyEditable = isReallyEditable && hasValidInputConnection
+            restoreNavModeAfterQuickLauncherIfNeeded(enteringEditableField = enteringReallyEditable)
 
-                if (isReallyEditable && hasValidInputConnection) {
+            if (ctrlLatchFromNavMode && ctrlLatchActive) {
+                if (enteringReallyEditable) {
                     // Ricorda che nav mode era attivo prima di entrare nel campo di testo
                     navModeWasActiveBeforeEditableField = true
                     navModeController.exitNavMode()
@@ -4274,12 +4327,20 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         inputContextState = InputContextState.EMPTY
         multiTapController.cancelAll()
         disableEmojiSearchInputCapture()
-        resetModifierStates(preserveNavMode = true)
-        // Se nav mode era attivo prima di entrare nel campo di testo, riattivalo ora
-        if (navModeWasActiveBeforeEditableField) {
-            navModeController.enterNavMode()
-            navModeWasActiveBeforeEditableField = false
-        } else if (!navModeController.isNavModeActive()) {
+        val enteringQuickLauncher = QuickLauncherSession.isForeground()
+        if (enteringQuickLauncher) {
+            suspendNavModeForQuickLauncherIfNeeded()
+            resetModifierStates(preserveNavMode = false)
+        } else {
+            resetModifierStates(preserveNavMode = true)
+            restoreNavModeAfterQuickLauncherIfNeeded(enteringEditableField = false)
+            // Se nav mode era attivo prima di entrare nel campo di testo, riattivalo ora
+            if (navModeWasActiveBeforeEditableField) {
+                navModeController.enterNavMode()
+                navModeWasActiveBeforeEditableField = false
+            }
+        }
+        if (!navModeController.isNavModeActive()) {
             hideStatusIcon()
             lastSystemStatusIconResId = null
         }
@@ -4298,7 +4359,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Retention cleanup continues while the IME service lives, including on the lock screen.
         if (finishingInput) {
             multiTapController.cancelAll()
-            resetModifierStates(preserveNavMode = true)
+            val enteringQuickLauncher = QuickLauncherSession.isForeground()
+            if (enteringQuickLauncher) {
+                suspendNavModeForQuickLauncherIfNeeded()
+            }
+            resetModifierStates(preserveNavMode = !enteringQuickLauncher)
             suggestionController.onContextReset()
             if (!navModeController.isNavModeActive()) {
                 hideStatusIcon()
@@ -5612,7 +5677,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 ctrlLatchActive = ctrlLatchActive,
                 editorInfo = info,
                 currentPackageName = currentPackageName,
-                powerShortcutsEnabled = powerShortcutsEnabled
+                powerShortcutsEnabled = powerShortcutsEnabled,
+                allowNavMode = !isQuickLauncherTarget(info)
             )
         }
         
@@ -6146,7 +6212,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     },
                     callSuper = { super.onKeyUp(keyCode, event) },
                     currentInputConnection = { currentInputConnection }
-                )
+                ),
+                allowNavMode = !isQuickLauncherTarget(info)
             )
         }
         

@@ -560,7 +560,7 @@ class InputEventRouter(
             callbacks.getCharacterFromLayout(keyCode, event, effectiveShiftForLongPress)
         }
         val hasLongPressSupport = when (longPressMode) {
-            "shift" -> !longPressSuppressed && event != null && event.unicodeChar != 0 && event.unicodeChar.toChar().isLetter()
+            "shift" -> !longPressSuppressed && AlternateCharacterManager.eventAllowsShiftLongPress(event)
             "variations" -> !longPressSuppressed && charForLongPress != null && controllers.variationStateController.hasVariationsFor(charForLongPress)
             "sym", "sym_symbols", "sym_emoji" -> !longPressSuppressed && controllers.alternateCharacterManager.hasSymLongPressMapping(
                 keyCode = keyCode,

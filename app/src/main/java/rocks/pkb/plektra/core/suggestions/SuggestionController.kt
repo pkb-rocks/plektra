@@ -399,7 +399,11 @@ class SuggestionController(
             coroutineContext.ensureActive()
             if (generation != suggestionGeneration.get()) return@launch
             if (personalizedSnapshot && !settingsProvider().personalizationEnabled) return@launch
-            val next = mergeSuggestionResults(primary, extraSuggestions, activeSettings.maxSuggestions, localeSnapshot)
+            val next = if (extraSuggestions.isEmpty()) {
+                primary.take(activeSettings.maxSuggestions)
+            } else {
+                mergeSuggestionResults(primary, extraSuggestions, activeSettings.maxSuggestions, localeSnapshot)
+            }
 
             cursorHandler.post {
                 val preCheckSettings = settingsProvider()
@@ -1232,9 +1236,9 @@ class SuggestionController(
         val seen = HashSet<String>()
         return (primary.map { it to PRIMARY_SUGGESTION_BOOST } + extras.map { it to 0.0 })
             .sortedWith(
-                compareByDescending<Pair<SuggestionResult, Double>> { (result, boost) ->
-                    result.score + boost
-                }.thenBy { (result, _) -> result.candidate.length }
+                compareBy<Pair<SuggestionResult, Double>> { (result, _) -> result.distance }
+                    .thenByDescending { (result, boost) -> result.score + boost }
+                    .thenBy { (result, _) -> result.candidate.length }
             )
             .map { it.first }
             .filter { result -> seen.add(result.candidate.lowercase(locale)) }

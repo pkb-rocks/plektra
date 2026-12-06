@@ -122,7 +122,11 @@ resolve_adb() {
 
 cd "$ROOT_DIR"
 
+# Same sharing server as the public nightly; PLEKTRA_TYPING_TRAINING_UPLOAD_URL= (empty) builds without sharing.
+TYPING_TRAINING_UPLOAD_URL="${PLEKTRA_TYPING_TRAINING_UPLOAD_URL-https://plektra.pkb.rocks}"
+
 ./gradlew :app:assembleNightlyDebug \
+  -Pplektra.typingTrainingUploadUrl="$TYPING_TRAINING_UPLOAD_URL" \
   -PPLEKTRA_VERSION_NAME="$BASE_VERSION" \
   -PPLEKTRA_NIGHTLY_VERSION_CODE="$VERSION_CODE" \
   -PPLEKTRA_NIGHTLY_VERSION_SUFFIX="-nightly.${NIGHTLY_SUFFIX}"

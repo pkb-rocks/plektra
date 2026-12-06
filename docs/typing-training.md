@@ -33,11 +33,13 @@ Every phrase, chat and token carries a `source` field naming the model that wrot
 
 Sharing is opt-in and needs explicit consent in the app. Sessions are encrypted on the device to an [age](https://age-encryption.org) X25519 recipient and uploaded to a [plektra-datadrop](https://github.com/pkb-rocks/plektra-datadrop) server, which stores only ciphertext.
 
-Builds without an upload URL disable sharing, the weekly practice reminder and its What's new card. Saving and exporting sessions keep working. To enable sharing, pass the server's base URL as a Gradle property:
+Builds without an upload URL disable sharing, the weekly practice reminder and its What's new card. Saving and exporting sessions keep working. To enable sharing, pass the server's base URL (`https://` only) as a Gradle property:
 
 ```sh
-./gradlew assembleNightlyRelease -Pplektra.typingTrainingUploadUrl=https://example.org
+./gradlew assembleNightlyRelease -Pplektra.typingTrainingUploadUrl=https://plektra.pkb.rocks
 ```
+
+The public nightly uses `https://plektra.pkb.rocks`. `.github/workflows/debug.yml` and the `scripts/build-nightly*.sh` scripts pass it by default; the environment variable `PLEKTRA_TYPING_TRAINING_UPLOAD_URL` (in the workflow the repository variable of the same name) overrides it. Packaging a direct nightly release (`assemble`, `bundle`, `install` or `publish` of `NightlyRelease` or `NightlyNoAccessibilityRelease`, also through `assemble` or `build`) without the property fails. Debug, stable and Play builds may omit it; `scripts/build-nightly-debug.sh` builds without sharing when the variable is set but empty.
 
 The public recipient key is set in `TYPING_TRAINING_AGE_RECIPIENT` in `app/build.gradle.kts`.
 

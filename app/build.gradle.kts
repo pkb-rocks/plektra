@@ -109,6 +109,13 @@ fun shouldValidateStableSigning(taskNames: List<String>): Boolean {
     }
 }
 
+/**
+ * Direct nightly release packages (GitHub pre-release, F-Droid nightly) must carry the typing-training
+ * upload server, so that sharing is not silently missing from a public build. Debug, stable and Play
+ * builds may omit it. Checked against the task graph, so `assemble` and `build` count too.
+ */
+val nightlyReleasePackagingTask = Regex("(assemble|bundle|package|install|publish)(Nightly|NightlyNoAccessibility)Release")
+
 fun shouldValidatePlaySigning(taskNames: List<String>): Boolean =
     taskNames.any { task ->
         task.contains("PlayStableRelease", ignoreCase = true) ||
@@ -129,6 +136,21 @@ android {
     val isUnsignedReleaseBuild = gradleBooleanProperty("PLEKTRA_UNSIGNED_RELEASE_BUILD")
     val githubRepository = providers.gradleProperty("PLEKTRA_GITHUB_REPOSITORY")
         .orNull ?: "pkb-rocks/plektra"
+    val typingTrainingUploadUrl = providers.gradleProperty("plektra.typingTrainingUploadUrl").orNull?.trim().orEmpty()
+    if (typingTrainingUploadUrl.isNotEmpty() && !typingTrainingUploadUrl.matches(Regex("https://[^\\s\"\\\\]+"))) {
+        throw GradleException("plektra.typingTrainingUploadUrl must be an https:// URL, got: $typingTrainingUploadUrl")
+    }
+    if (typingTrainingUploadUrl.isEmpty()) {
+        gradle.taskGraph.whenReady {
+            val packaging = allTasks.firstOrNull { it.project == project && nightlyReleasePackagingTask.matches(it.name) }
+            if (packaging != null) {
+                throw GradleException(
+                    "${packaging.path} needs the typing-training upload server: pass " +
+                        "-Pplektra.typingTrainingUploadUrl=https://plektra.pkb.rocks (see docs/typing-training.md)."
+                )
+            }
+        }
+    }
     if (!githubRepository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
         throw GradleException(
             "PLEKTRA_GITHUB_REPOSITORY must have the form owner/repository"
@@ -156,11 +178,7 @@ android {
         // "true", "false" or "unknown"; untracked files count as dirty.
         buildConfigField("String", "GIT_DIRTY", "\"$gitDirty\"")
         // Opt-in typing-training upload: sessions are end-to-end encrypted to this age recipient.
-        buildConfigField(
-            "String",
-            "TYPING_TRAINING_UPLOAD_URL",
-            "\"${(project.findProperty("plektra.typingTrainingUploadUrl") as String?).orEmpty()}\""
-        )
+        buildConfigField("String", "TYPING_TRAINING_UPLOAD_URL", "\"$typingTrainingUploadUrl\"")
         buildConfigField(
             "String",
             "TYPING_TRAINING_AGE_RECIPIENT",

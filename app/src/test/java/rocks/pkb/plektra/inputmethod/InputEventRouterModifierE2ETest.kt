@@ -93,6 +93,8 @@ class InputEventRouterModifierE2ETest {
         SettingsManager.setSmartCtrlOffAfterShortcut(context, false)
         SettingsManager.setCtrlTapLatches(context, false)
         SettingsManager.setLayoutAwareCtrlShortcutsEnabled(context, false)
+        SettingsManager.setSpaceAfterPunctuation(context, "")
+        rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker.clear()
         AutoSpaceTracker.clear()
     }
 
@@ -1163,6 +1165,26 @@ class InputEventRouterModifierE2ETest {
             altMappingsOverride = mapOf(KeyEvent.KEYCODE_K to "\"")
         )
 
+        assertFalse(modifierStateController.altLatchActive)
+    }
+
+    @Test
+    fun smartAlt_quoteAfterADeferredPunctuationSpaceOpens() {
+        SettingsManager.setSpaceAfterPunctuation(context, ",")
+        SettingsManager.setSmartAltOffAfterOpening(context, true)
+        modifierStateController.altLatchActive = true
+        inputConnectionRecorder.textBeforeCursor = "Er sagte,"
+        // The comma was typed with its space deferred until more text follows
+        rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker.onTextCommitted(context, ",")
+
+        routeKeyDown(
+            keyCode = KeyEvent.KEYCODE_K,
+            event = keyDown(KeyEvent.KEYCODE_K),
+            callbacks = TestCallbacks(modifierStateController),
+            altMappingsOverride = mapOf(KeyEvent.KEYCODE_K to "\"")
+        )
+
+        assertEquals("Er sagte, \"", inputConnectionRecorder.textBeforeCursor)
         assertFalse(modifierStateController.altLatchActive)
     }
 

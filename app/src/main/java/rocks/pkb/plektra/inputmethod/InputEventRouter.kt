@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker
 import rocks.pkb.plektra.core.NavModeController
 import rocks.pkb.plektra.core.SmartModifierToggle
 import rocks.pkb.plektra.data.mappings.KeyMappingLoader
@@ -503,8 +504,13 @@ class InputEventRouter(
                 controllers.alternateCharacterManager.resolveAltText(keyCode, params.altMappingsOverride)
                     ?.let { typed ->
                         SmartModifierToggle.opensQuoteOrBracket(typed) {
-                            // A password field's text is not read for this
-                            if (params.isPasswordField) null else ic?.getTextBeforeCursor(1, 0)
+                            when {
+                                // The space deferred after punctuation lands right before it
+                                DeferredPunctuationSpaceTracker.spaceComesBefore(typed) -> " "
+                                // A password field's text is not read for this
+                                params.isPasswordField -> null
+                                else -> ic?.getTextBeforeCursor(1, 0)
+                            }
                         }
                     } == true
             if (

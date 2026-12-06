@@ -54,4 +54,10 @@ object DeferredPunctuationSpaceTracker {
     }
 
     internal fun isPending(): Boolean = pending
+
+    /** Whether committing [text] next first inserts the pending space, as [prepareForTextCommit] does. */
+    fun spaceComesBefore(text: CharSequence): Boolean {
+        val first = text.firstOrNull() ?: return false
+        return pending && !first.isWhitespace() && first !in NO_SPACE_BEFORE
+    }
 }

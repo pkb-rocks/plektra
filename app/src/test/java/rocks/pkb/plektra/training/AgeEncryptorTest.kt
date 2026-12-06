@@ -36,6 +36,10 @@ class AgeEncryptorTest {
     fun referenceAgeCliDecryptsEmptySingleAndMultiChunkPayloads() {
         val age = ageTool("age")
         val keygen = ageTool("age-keygen")
+        // CI installs a pinned age release and sets PLEKTRA_REQUIRE_AGE_CLI, so the test cannot skip there.
+        if (System.getenv("PLEKTRA_REQUIRE_AGE_CLI") == "true") {
+            assertTrue("age and age-keygen must be installed", age != null && keygen != null)
+        }
         assumeTrue("age CLI not installed", age != null && keygen != null)
         // A fresh identity per run, so that no private key is stored in the repository.
         val identityFile = File.createTempFile("age-identity", ".txt").apply { delete(); deleteOnExit() }

@@ -99,6 +99,15 @@ class AutoLearnUnknownWordServiceE2ETest {
     }
 
     @Test
+    fun fastTypingWithoutPausesBetweenKeysStillCounts() {
+        // No pause reaches the cursor debounce, so the next boundary has to confirm each use.
+        typeKeys("$WORD $WORD $WORD ist ", msPerKey = 0)
+
+        assertTrue(editor.text, editor.text.lowercase().endsWith("$WORD $WORD $WORD ist "))
+        assertTrue(learned())
+    }
+
+    @Test
     fun removedAutoLearnedWordIsNotLearnedAgain() {
         typeKeys("$WORD $WORD $WORD ok ")
         assertTrue(learned())
@@ -111,6 +120,24 @@ class AutoLearnUnknownWordServiceE2ETest {
         typeKeys("$WORD $WORD $WORD $WORD ok")
         assertFalse(learned())
         assertFalse(controller().isKnownWordInActiveDictionaries(WORD))
+    }
+
+    @Test
+    fun keyboardStartDeletesCountsLeftWhileLearningWasOff() {
+        val store = UnknownWordStore.shared(context)
+        store.recordUnknownWord("it-IT", WORD, WORD, false)
+        // Written without the setter, e.g. by Android restoring the preferences.
+        SettingsManager.getPreferences(context).edit()
+            .putBoolean(SettingsManager.KEY_SUGGESTIONS_PERSONALIZATION_ENABLED, false)
+            .commit()
+
+        val second = Robolectric.buildService(PhysicalKeyboardInputMethodService::class.java).create()
+        try {
+            settle()
+            assertEquals(null, store.unknownWordCount("it-IT", WORD))
+        } finally {
+            second.destroy()
+        }
     }
 
     @Test
@@ -138,7 +165,12 @@ class AutoLearnUnknownWordServiceE2ETest {
             .apply { isAccessible = true }
             .get(service) as SuggestionController
 
-    private fun typeKeys(text: String) {
+    /**
+     * Types like a hardware keyboard, [msPerKey] apart; the cursor debounce is 120 ms. With 0 no
+     * time passes between keys: idleFor runs the service's delayed tasks, whose clock steps let the
+     * debounce fire even for short intervals, so a burst faster than the debounce needs 0.
+     */
+    private fun typeKeys(text: String, msPerKey: Long = 150) {
         text.forEach { ch ->
             val keyCode = when (ch) {
                 ' ' -> KeyEvent.KEYCODE_SPACE
@@ -146,8 +178,8 @@ class AutoLearnUnknownWordServiceE2ETest {
                 else -> error("No key for '$ch'")
             }
             val down = KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0)
-            val up = KeyEvent(eventTime, eventTime + 40, KeyEvent.ACTION_UP, keyCode, 0)
-            eventTime += 200
+            val up = KeyEvent(eventTime, eventTime + 30, KeyEvent.ACTION_UP, keyCode, 0)
+            eventTime += if (msPerKey > 0) msPerKey else 60
             val cursorBefore = editor.text.length
             if (!service.onKeyDown(keyCode, down)) editor.commitText(ch.toString(), 1)
             service.onKeyUp(keyCode, up)
@@ -156,7 +188,8 @@ class AutoLearnUnknownWordServiceE2ETest {
             if (cursorAfter != cursorBefore) {
                 service.onUpdateSelection(cursorBefore, cursorBefore, cursorAfter, cursorAfter, -1, -1)
             }
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
+            if (msPerKey > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(msPerKey))
+            else shadowOf(Looper.getMainLooper()).idle()
         }
         settle()
     }

@@ -3452,7 +3452,8 @@ object SettingsManager {
     }
 
     /**
-     * Enables or disables usage-based suggestion personalization without deleting stored data.
+     * Enables or disables usage-based suggestion personalization. Learned words and next-word data
+     * stay; counts of unknown words not learned yet are deleted when it is turned off.
      */
     fun setSuggestionsPersonalizationEnabled(context: Context, enabled: Boolean) {
         val editor = getPreferences(context).edit()
@@ -3461,6 +3462,7 @@ object SettingsManager {
             editor.putBoolean(KEY_SUGGESTION_STARTER_WORDS_ENABLED, getSuggestionsPersonalizationEnabled(context))
         }
         editor.putBoolean(KEY_SUGGESTIONS_PERSONALIZATION_ENABLED, enabled).apply()
+        rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
     /**
@@ -3511,6 +3513,7 @@ object SettingsManager {
         getPreferences(context).edit()
             .putInt(KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD, threshold)
             .apply()
+        rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
     /**

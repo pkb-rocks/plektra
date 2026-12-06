@@ -500,6 +500,10 @@ class SuggestionController(
             }
         }
 
+        // A word completed here may follow a held unknown word. With fast hardware typing no
+        // cursor update got through the debounce in between, so decide the held word first.
+        confirmPendingUnknownWord(inputConnection)
+
         val boundaryChar = boundaryCharOverride ?: boundaryCharFor(keyCode, event)
         val wordBeforeBoundary = tracker.currentWord.takeIf { it.isNotBlank() }
         val result = autoReplaceController.handleBoundary(

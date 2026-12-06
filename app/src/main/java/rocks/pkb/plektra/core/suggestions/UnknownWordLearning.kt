@@ -7,6 +7,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import rocks.pkb.plektra.SettingsManager
 
 /** Current count of an unknown word in one language and the spelling that would be learned. */
 data class UnknownWordCount(val spelling: String, val count: Int)
@@ -141,6 +142,20 @@ internal object UnknownWordLearningStorage {
         val key = UnknownWordPolicy.keyFor(word.trim()).takeIf { it.isNotEmpty() } ?: return
         val store = UnknownWordStore.shared(context)
         executor.execute { store.unblockUnknownWord(key) }
+    }
+
+    /**
+     * Counts are only kept while they can lead somewhere: switching auto-learning to Off or
+     * turning personalization off deletes them. Learned words and removal blocks stay. Called by
+     * the setters, after a restore and when the keyboard starts, which covers values written
+     * without the setters.
+     */
+    fun clearCountsIfLearningOff(context: Context) {
+        val learningOn = SettingsManager.getSuggestionsPersonalizationEnabled(context) &&
+            SettingsManager.getSuggestionsAutoLearnThreshold(context) > 0
+        if (learningOn) return
+        val store = UnknownWordStore.shared(context)
+        executor.execute { store.clearUnknownWordCounts() }
     }
 
     internal fun flushForTests() {

@@ -93,6 +93,29 @@ class UnknownWordBackupExclusionTest {
     }
 
     @Test
+    fun restoringSettingsWithLearningOffDeletesTheCounts() = runBlocking {
+        // Written without the setter, as a restore writes preferences.
+        SettingsManager.getPreferences(context).edit()
+            .putInt(SettingsManager.KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD, 0)
+            .commit()
+        val archive = File.createTempFile("unknown_words_off_", ".zip", context.cacheDir)
+        try {
+            assertTrue(BackupManager.createBackup(context, Uri.fromFile(archive)) is BackupResult.Success)
+            store.recordUnknownWord("de-DE", COUNTED, COUNTED, false, 1L)
+
+            assertTrue(
+                RestoreManager.restore(context, Uri.fromFile(archive), RestoreManager.ImportMode.UNCHANGED)
+                    is RestoreResult.Success
+            )
+            UnknownWordLearningStorage.flushForTests()
+
+            assertEquals(null, store.unknownWordCount("de-DE", COUNTED))
+        } finally {
+            archive.delete()
+        }
+    }
+
+    @Test
     fun backupContractKnowsTheBlocksAndNoCounts() {
         assertEquals(
             PreferenceValueType.STRING,

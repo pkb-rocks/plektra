@@ -2026,6 +2026,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             isStorageAvailable = { !directBootLocked }
         )
         inputEventRouter.suggestionController = suggestionController
+        if (!lockedAtCreate) rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(this)
         
         // Preload dictionary in background so it's ready when user focuses a field
         if (!lockedAtCreate) suggestionController.preloadDictionary()

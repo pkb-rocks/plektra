@@ -140,7 +140,7 @@
     <string name="user_dict_empty_state">Chưa có từ người dùng nào được lưu.</string>
     <string name="auto_correct_auto_learn_title">Tự động học từ chưa biết</string>
     <string name="auto_correct_auto_learn_description">Thêm một từ vào từ điển người dùng sau khi bạn đã gõ và giữ nguyên từ đó vài lần. Cần bật gợi ý cá nhân hóa.</string>
-    <string name="auto_correct_auto_learn_info">Một lần dùng được tính khi bạn kết thúc từ bằng dấu cách hoặc dấu câu, giữ nguyên từ đó và bắt đầu từ tiếp theo. Xóa, sửa hoặc hoàn tác từ không được tính, cũng như các trường mật khẩu hoặc riêng tư, địa chỉ web và email, từ có chữ số, từ ngắn hơn ba chữ cái hoặc từ mà từ điển đã biết. Số lần dùng được đếm theo từng ngôn ngữ và chỉ lưu trên thiết bị này. Từ đã học bị xóa khỏi từ điển người dùng sẽ không được tự động học lại.</string>
+    <string name="auto_correct_auto_learn_info">Một lần dùng được tính khi bạn kết thúc từ bằng dấu cách hoặc dấu câu, giữ nguyên từ đó và bắt đầu từ tiếp theo. Xóa, sửa hoặc hoàn tác từ không được tính, cũng như các trường mật khẩu hoặc riêng tư, địa chỉ web và email, từ có chữ số, từ ngắn hơn ba chữ cái hoặc từ mà từ điển đã biết. Số lần dùng được đếm theo từng ngôn ngữ và chỉ lưu trên thiết bị này. Từ đã học bị xóa khỏi từ điển người dùng sẽ không được tự động học lại. Chọn Tắt hoặc tắt gợi ý cá nhân hóa sẽ xóa các lần đếm này; các từ đã học vẫn được giữ.</string>
     <string name="auto_correct_auto_learn_off">Tắt</string>
     <string name="auto_correct_auto_learn_after">Sau %1$d lần</string>
     <string name="user_dict_auto_learned_label">Đã tự động học</string>

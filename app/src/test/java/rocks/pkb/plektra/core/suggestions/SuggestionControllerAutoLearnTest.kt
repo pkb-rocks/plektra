@@ -159,6 +159,18 @@ class SuggestionControllerAutoLearnTest {
     }
 
     @Test
+    fun nextBoundaryConfirmsWhenNoKeyOrCursorUpdateReportedTheNextWord() {
+        val controller = newController()
+        val input = TextBuffer()
+        input.type(controller, "zorblax ")
+        // Fast hardware typing: the letters reach the editor and the debounced cursor update has
+        // not run yet when the next boundary arrives.
+        input.commitText("ist", 1)
+        input.type(controller, " ")
+        assertEquals(1, count("zorblax"))
+    }
+
+    @Test
     fun wordReplacedAfterItsBoundaryIsNotCounted() {
         val controller = newController()
         val input = TextBuffer()
@@ -289,6 +301,35 @@ class SuggestionControllerAutoLearnTest {
         UserDictionaryStore().removeWord(context, "zorblax")
         settle()
         assertTrue(store.isUnknownWordBlocked("zorblax"))
+    }
+
+    @Test
+    fun switchingLearningOffDeletesCountsButKeepsLearnedWordsAndBlocks() {
+        val controller = newController()
+        val input = TextBuffer()
+        input.type(controller, "zorblax zorblax n")
+        UserDictionaryStore().addWord(context, "Quintax", autoLearned = true)
+        store.blockUnknownWord("removedword", 1L)
+
+        // Changing the threshold while learning stays on keeps the counts.
+        SettingsManager.setSuggestionsAutoLearnThreshold(context, 5)
+        assertEquals(2, count("zorblax"))
+
+        SettingsManager.setSuggestionsAutoLearnThreshold(context, 0)
+        assertNull(count("zorblax"))
+        assertTrue(store.isUnknownWordBlocked("removedword"))
+        assertTrue(UserDictionaryStore().getSnapshot().any { it.word == "Quintax" && it.autoLearned })
+
+        SettingsManager.setSuggestionsAutoLearnThreshold(context, 3)
+        input.type(controller, "ext zorblax n")
+        assertEquals(1, count("zorblax"))
+
+        SettingsManager.setSuggestionsPersonalizationEnabled(context, false)
+        assertNull(count("zorblax"))
+        assertTrue(store.isUnknownWordBlocked("removedword"))
+        assertTrue(UserDictionaryStore().getSnapshot().any { it.word == "Quintax" && it.autoLearned })
+
+        UserDictionaryStore().removeWord(context, "Quintax")
     }
 
     @Test

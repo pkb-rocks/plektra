@@ -55,6 +55,7 @@ object SettingLinkIds {
     const val TEXT_INPUT_CLEAR_ALT_ON_SPACE = "text_input.clear_alt_on_space"
     const val TEXT_INPUT_AUTO_SHOW_KEYBOARD = "text_input.auto_show_keyboard"
     const val TEXT_INPUT_AUTO_SHOW_RESPECT_APP_VISIBILITY = "text_input.auto_show_respect_app_visibility"
+    const val TEXT_INPUT_SEARCH_BAR_WAITS = "text_input.search_bar_waits"
     const val TEXT_INPUT_EXPERIMENTAL_SMOOTH_CARET = "text_input.experimental_smooth_caret"
     const val TEXT_INPUT_ALT_CTRL_SPEECH_SHORTCUT = "text_input.alt_ctrl_speech_shortcut"
     const val TEXT_INPUT_SHIFT_BACKSPACE_DELETE = "text_input.shift_backspace_delete"
@@ -81,6 +82,7 @@ object SettingLinkIds {
     const val AUTO_CORRECTION_SUGGESTIONS = "auto_correction.suggestions"
     const val AUTO_CORRECTION_SUGGESTIONS_PERSONALIZATION = "auto_correction.suggestions_personalization"
     const val AUTO_CORRECTION_ADD_WORD_BUTTON = "auto_correction.add_word_button"
+    const val AUTO_CORRECTION_AUTO_LEARN_WORDS = "auto_correction.auto_learn_words"
     const val AUTO_CORRECTION_STARTER_WORDS = "auto_correction.starter_words"
     const val AUTO_CORRECTION_ACCENT_MATCHING = "auto_correction.accent_matching"
     const val AUTO_CORRECTION_KEYBOARD_PROXIMITY = "auto_correction.keyboard_proximity"
@@ -139,6 +141,8 @@ object SettingLinkIds {
     const val MODIFIERS_ALT_LATCH_STAYS_ON_SPACE = "modifiers.alt_latch_stays_on_space"
     const val MODIFIERS_CTRL_TAP_LATCHES = "modifiers.ctrl_tap_latches"
     const val MODIFIERS_CTRL_LATCH_STAYS_ON_SPACE = "modifiers.ctrl_latch_stays_on_space"
+    const val MODIFIERS_SMART_ALT_OFF = "modifiers.smart_alt_off"
+    const val MODIFIERS_SMART_CTRL_OFF = "modifiers.smart_ctrl_off"
     // Custom input styles screen
     const val CUSTOM_INPUT_STYLES_LAYOUT_MODE = "custom_input_styles.layout_mode"
     const val CUSTOM_INPUT_STYLES_ALT_SHIFT_LAYOUT_SWITCH =
@@ -202,7 +206,8 @@ enum class SettingAvailability {
     TextReplacementsEnabled,
     AutoReplaceEnabled,
     CtrlTapLatchesEnabled,
-    TrackpadShizukuProvider
+    TrackpadShizukuProvider,
+    SuggestionsPersonalizationEnabled
 }
 
 data class SettingEntry(
@@ -223,11 +228,13 @@ data class SettingEntry(
         SettingAvailability.TextReplacementsEnabled ->
             SettingsManager.getAutoCorrectEnabled(context)
         SettingAvailability.AutoReplaceEnabled ->
-            SettingsManager.getAutoReplaceOnSpaceEnter(context)
+            SettingsManager.isAutoReplaceOnSpaceEnterActive(context)
         SettingAvailability.CtrlTapLatchesEnabled ->
             SettingsManager.getCtrlTapLatches(context)
         SettingAvailability.TrackpadShizukuProvider ->
             SettingsManager.getTrackpadProvider(context) == SettingsManager.TRACKPAD_PROVIDER_SHIZUKU
+        SettingAvailability.SuggestionsPersonalizationEnabled ->
+            SettingsManager.getSuggestionsPersonalizationEnabled(context)
     }
 }
 
@@ -510,6 +517,14 @@ object SettingLinkRegistry {
             unavailableFallbackId = SettingLinkIds.TEXT_INPUT_AUTO_SHOW_KEYBOARD,
             availabilityCheck = { SettingsManager.getAutoShowKeyboard(it) }
         ),
+        SettingEntry(
+            id = SettingLinkIds.TEXT_INPUT_SEARCH_BAR_WAITS,
+            titleRes = R.string.search_bar_waits_title,
+            summaryRes = R.string.search_bar_waits_description,
+            route = SettingRoute(destination = SettingsDestination.TextInput),
+            unavailableFallbackId = SettingLinkIds.TEXT_INPUT_AUTO_SHOW_KEYBOARD,
+            availabilityCheck = { SettingsManager.getAutoShowKeyboard(it) }
+        ),
         entry(
             SettingLinkIds.TEXT_INPUT_EXPERIMENTAL_SMOOTH_CARET,
             R.string.experimental_smooth_caret_title,
@@ -635,6 +650,15 @@ object SettingLinkRegistry {
             R.string.auto_correct_suggestions_personalization_title,
             R.string.auto_correct_suggestions_personalization_description,
             destination = SettingsDestination.AutoCorrection
+        ),
+        entry(
+            SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS,
+            R.string.auto_correct_auto_learn_title,
+            R.string.auto_correct_auto_learn_description,
+            destination = SettingsDestination.AutoCorrection,
+            // Learning needs personalization; until it is on, links lead to that switch.
+            availability = SettingAvailability.SuggestionsPersonalizationEnabled,
+            unavailableFallbackId = SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS_PERSONALIZATION
         ),
         entry(
             SettingLinkIds.AUTO_CORRECTION_ADD_WORD_BUTTON,
@@ -913,6 +937,20 @@ object SettingLinkRegistry {
             availability = SettingAvailability.CtrlTapLatchesEnabled,
             unavailableFallbackId = SettingLinkIds.MODIFIERS_CTRL_TAP_LATCHES
         ),
+        entry(
+            SettingLinkIds.MODIFIERS_SMART_ALT_OFF,
+            R.string.smart_alt_off_title,
+            R.string.smart_alt_off_description,
+            destination = SettingsDestination.Modifiers
+        ),
+        entry(
+            SettingLinkIds.MODIFIERS_SMART_CTRL_OFF,
+            R.string.smart_ctrl_off_title,
+            R.string.smart_ctrl_off_description,
+            destination = SettingsDestination.Modifiers,
+            availability = SettingAvailability.CtrlTapLatchesEnabled,
+            unavailableFallbackId = SettingLinkIds.MODIFIERS_CTRL_TAP_LATCHES
+        ),
 
         entry(
             SettingLinkIds.CUSTOM_INPUT_STYLES_LAYOUT_MODE,
@@ -1149,6 +1187,7 @@ object SettingLinkRegistry {
         SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS_PERSONALIZATION to R.string.kw_auto_correction_suggestions_personalization,
         SettingLinkIds.AUTO_CORRECTION_STARTER_WORDS to R.string.kw_auto_correction_starter_words,
         SettingLinkIds.AUTO_CORRECTION_ADD_WORD_BUTTON to R.string.kw_auto_correction_add_word_button,
+        SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS to R.string.kw_auto_correction_auto_learn,
         SettingLinkIds.AUTO_CORRECTION_ACCENT_MATCHING to R.string.kw_auto_correction_accent_matching,
         SettingLinkIds.AUTO_CORRECTION_EXACT_TYPING to R.string.kw_auto_correction_exact_typing,
         SettingLinkIds.ACCESSIBILITY_SUGGESTIONS_DELAY to R.string.kw_accessibility_suggestions_delay,

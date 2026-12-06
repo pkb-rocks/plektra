@@ -75,6 +75,7 @@ import rocks.pkb.plektra.inputmethod.expansion.ExpansionPresentation
 import rocks.pkb.plektra.inputmethod.expansion.ExpansionRuntimeConfig
 import rocks.pkb.plektra.inputmethod.expansion.ExpansionTriggerKind
 import rocks.pkb.plektra.inputmethod.expansion.SnippetExpansionSource
+import rocks.pkb.plektra.inputmethod.expansion.SnippetPlaceholders
 import rocks.pkb.plektra.inputmethod.expansion.EmojiShortcodeSource
 import rocks.pkb.plektra.inputmethod.expansion.SymbolShortcodeSource
 import rocks.pkb.plektra.inputmethod.expansion.TextExpansionController
@@ -335,6 +336,20 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var isLanguageSwitchInProgress: Boolean = false
     // Stato per ricordare se il nav mode era attivo prima di entrare in un campo di testo
     private var navModeWasActiveBeforeEditableField: Boolean = false
+    private var navModeSuspendedForQuickLauncher: Boolean = false
+    private val quickLauncherSessionListener = object : QuickLauncherSession.Listener {
+        override fun onQuickLauncherEntered() {
+            if (::navModeController.isInitialized) {
+                suspendNavModeForQuickLauncherIfNeeded()
+            }
+        }
+
+        override fun onQuickLauncherExited() {
+            if (::navModeController.isInitialized && !inputContextState.isReallyEditable) {
+                restoreNavModeAfterQuickLauncherIfNeeded(enteringEditableField = false)
+            }
+        }
+    }
 
     // Trackpad gesture detection
     private val trackpadScope = CoroutineScope(Dispatchers.IO)
@@ -1065,8 +1080,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 !inputContextState.shouldDisablePersonalizedLearning,
             starterWordsEnabled = SettingsManager.getSuggestionStarterWordsEnabled(this),
             showAddWordButton = SettingsManager.getSuggestionsAddWordButtonEnabled(this),
+            autoLearnThreshold = SettingsManager.getSuggestionsAutoLearnThreshold(this),
             accentMatching = SettingsManager.getAccentMatchingEnabled(this),
-            autoReplaceOnSpaceEnter = SettingsManager.getAutoReplaceOnSpaceEnter(this),
+            autoReplaceOnSpaceEnter = SettingsManager.isAutoReplaceOnSpaceEnterActive(this),
             maxAutoReplaceDistance = SettingsManager.getMaxAutoReplaceDistance(this),
             maxSuggestions = 3,
             useKeyboardProximity = SettingsManager.getUseKeyboardProximity(this),
@@ -1133,6 +1149,33 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
     }
 
+    /**
+     * Resolves the editor action to dispatch when the user explicitly configured
+     * [SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION] for an app, falling back to
+     * [EditorInfo.IME_ACTION_SEND].
+     *
+     * A multiline editor that sets [EditorInfo.IME_FLAG_NO_ENTER_ACTION] still counts with a
+     * custom [EditorInfo.actionId] or a send-like action (Send, Search, Go), as some chat and
+     * AI apps submit only through those. Next, Done and Previous there are usually the
+     * framework's default for a text field without its own action, so they send instead.
+     */
+    private fun resolveConfiguredSendEditorAction(info: EditorInfo?): Int {
+        if (info == null) return EditorInfo.IME_ACTION_SEND
+        if (info.actionId != 0) return info.actionId
+        val maskedAction = info.imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
+        return when (maskedAction) {
+            EditorInfo.IME_ACTION_GO,
+            EditorInfo.IME_ACTION_SEARCH,
+            EditorInfo.IME_ACTION_SEND -> maskedAction
+            EditorInfo.IME_ACTION_NEXT,
+            EditorInfo.IME_ACTION_DONE,
+            EditorInfo.IME_ACTION_PREVIOUS ->
+                if (noEnterAction) EditorInfo.IME_ACTION_SEND else maskedAction
+            else -> EditorInfo.IME_ACTION_SEND
+        }
+    }
+
     private fun resolveAppEnterBehavior(info: EditorInfo?): String? {
         val packageName = info?.packageName ?: return null
         if (!SettingsManager.getAppEnterBehaviorEnabled(this)) return null
@@ -1168,6 +1211,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             .firstOrNull { it.packageName == packageName }
             ?.additionalSendShortcut
             ?: SettingsManager.ENTER_ADDITIONAL_SEND_SHORTCUT_NONE
+    }
+
+    private fun hasExplicitEditorActionSendStrategy(info: EditorInfo?): Boolean {
+        val packageName = info?.packageName ?: return false
+        return SettingsManager.getAppEnterBehaviorOverrides(this)
+            .firstOrNull { it.packageName == packageName }
+            ?.sendStrategy == SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION
     }
 
     private fun resolveAppEnterSendStrategy(info: EditorInfo?): String? {
@@ -1384,7 +1434,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     ): Boolean {
         return when (resolveAppEnterSendStrategy(info)) {
             SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION -> {
-                val actionId = resolveEditorAction(info) ?: EditorInfo.IME_ACTION_SEND
+                // An explicit per-app choice also uses a custom or send-like action that the
+                // editor disables for Enter; the automatic messenger default keeps sending then.
+                val actionId = if (hasExplicitEditorActionSendStrategy(info)) {
+                    resolveConfiguredSendEditorAction(info)
+                } else {
+                    resolveEditorAction(info) ?: EditorInfo.IME_ACTION_SEND
+                }
                 performEnterEditorAction(
                     keyCode = keyCode,
                     actionId = actionId,
@@ -1987,6 +2043,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val lockedAtCreate = DirectBootStorage.runAfterUnlock(this, directBootUnlockListener)
         smoothCaretOverlayController = SmoothCaretOverlayController(this)
         ClicksAccessibilityKeyBridge.register(this)
+        QuickLauncherSession.register(application)
+        QuickLauncherSession.registerListener(quickLauncherSessionListener)
         lastSystemLocalesSignature = resources.configuration.locales.toLanguageTags()
         lastImeConfiguration = Configuration(resources.configuration)
         prefs = getSharedPreferences("plektra_prefs", Context.MODE_PRIVATE)
@@ -2037,6 +2095,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         inputEventRouter.suggestionController = suggestionController
         rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.charContext =
             rocks.pkb.plektra.inputmethod.aospkeyboard.CharContext { prefix -> suggestionController.nextCharWeights(prefix) }
+        if (!lockedAtCreate) rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(this)
         
         // Preload dictionary in background so it's ready when user focuses a field
         if (!lockedAtCreate) suggestionController.preloadDictionary()
@@ -2103,6 +2162,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 suggestionController.onContextReset()
                 suggestionController.readInitialContext(currentInputConnection)
                 updateStatusBarText()
+            },
+            // A snippet's dates in the language being typed
+            localeProvider = {
+                SnippetPlaceholders.dateLocale(
+                    getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype?.localeString()
+                )
             }
         )
         prepareEnabledExpansionAssets()
@@ -2381,6 +2446,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         alternateCharacterManager.onBoundaryTextRequested = { text, inputConnection ->
             handleBoundaryTextBeforeCommit(text, inputConnection)
         }
+        alternateCharacterManager.onLongPressApplied = { keyCode ->
+            multiTapController.endCycleFor(keyCode)
+        }
         // Register callback to be notified when an Alt character is inserted after long press.
         // Variations are updated automatically by updateStatusBarText().
         alternateCharacterManager.onAltCharInserted = { char ->
@@ -2497,7 +2565,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Configura callbacks per gestire nav mode durante power shortcuts
         launcherShortcutController.setNavModeCallbacks(
             exitNavMode = { navModeController.exitNavMode() },
-            enterNavMode = { navModeController.enterNavMode() }
+            enterNavMode = {
+                if (QuickLauncherSession.isForeground()) {
+                    navModeSuspendedForQuickLauncher = true
+                } else {
+                    navModeController.enterNavMode()
+                }
+            }
         )
 
         // Initialize keyboard layout
@@ -3165,6 +3239,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (::smoothCaretOverlayController.isInitialized) smoothCaretOverlayController.release()
         caretBadgeController.destroy()
         ClicksAccessibilityKeyBridge.unregister(this)
+        QuickLauncherSession.unregisterListener(quickLauncherSessionListener)
         clicksPowerShiftTapFilter.reset()
         accidentalKeyPressFilter.reset()
         clicksPowerButtonEventMapper.reset()
@@ -3339,6 +3414,24 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             keyboardVisibilityController.onEvaluateInputViewShown(systemShouldShowInputView)
         requestedInputViewShown = resolvedShowInputView
         return resolvedShowInputView
+    }
+
+    // The app whose text field last started, so a search bar can be told focused by an app as it
+    // opens from one the user went to in an app already open. Forgotten when another app's window
+    // starts an input without a text field, such as the launcher's on Home: the app opened again
+    // from there waits again.
+    private var lastTextFieldPackage: String? = null
+
+    private fun forgetTextFieldAppWhenAnotherStarts(info: EditorInfo?) {
+        if (info?.packageName != lastTextFieldPackage) lastTextFieldPackage = null
+    }
+
+    /** An app opening on its search bar, with Search bars wait for typing on. */
+    private fun searchBarWaitsForTyping(info: EditorInfo?): Boolean {
+        val pkg = info?.packageName
+        val openedApp = pkg != null && pkg != lastTextFieldPackage
+        lastTextFieldPackage = pkg
+        return openedApp && pkg != packageName && SearchBarWait.isActive(this) && SearchBarWait.isSearchBar(info)
     }
 
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
@@ -4034,6 +4127,28 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         traceImeVisibility("onBindInput")
     }
 
+    private fun isQuickLauncherTarget(info: EditorInfo? = currentInputEditorInfo): Boolean {
+        val targetPackage = info?.packageName ?: currentPackageName
+        return QuickLauncherSession.isQuickLauncherTarget(packageName, targetPackage)
+    }
+
+    private fun suspendNavModeForQuickLauncherIfNeeded() {
+        if (navModeController.isNavModeActive() || (ctrlLatchFromNavMode && ctrlLatchActive)) {
+            navModeSuspendedForQuickLauncher = true
+            navModeController.exitNavMode()
+        }
+    }
+
+    private fun restoreNavModeAfterQuickLauncherIfNeeded(enteringEditableField: Boolean) {
+        if (!navModeSuspendedForQuickLauncher) return
+        navModeSuspendedForQuickLauncher = false
+        if (enteringEditableField) {
+            navModeWasActiveBeforeEditableField = true
+        } else {
+            navModeController.enterNavMode()
+        }
+    }
+
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         // Runs a pending handoff before this input starts, also after a missed ACTION_USER_UNLOCKED.
         DirectBootStorage.completeUnlock(this)
@@ -4046,6 +4161,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
         pendingKeyboardSurfaceTransition = null
         if (!restarting) {
+            TextSelectionHelper.clearSelectionAnchor()
             cancelSpeechRecognition()
             ++speechEditorSession
         }
@@ -4059,7 +4175,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             // Text context alone cannot identify a field: every empty editor looks like "|".
             clearAutoCapSuppression()
         }
-        DeferredPunctuationSpaceTracker.clear()
+        DeferredPunctuationSpaceTracker.startField(info)
         bounceKeyFilter.reset()
         clicksPowerShiftTapFilter.reset()
         accidentalKeyPressFilter.reset()
@@ -4068,6 +4184,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         editorHasActiveSelection = false
         
         currentPackageName = info?.packageName
+        if (!restarting) forgetTextFieldAppWhenAnotherStarts(info)
         updateDebugImeContextSnapshot(info)
         
         // Reset clipboard overlay when starting new input
@@ -4110,6 +4227,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     SettingsManager.getHardwareKeypadAutoOpen(this)
                 )
             when {
+                // Search bars wait for typing: the first key, a tap or the app's own request shows it
+                searchBarWaitsForTyping(info) -> traceImeVisibility("search bar waits for typing")
                 // No own show while the decision is open: the next show request is the app's.
                 autoOpenKeypad && respectAppVisibility -> hardwareKeypadAutoOpen.begin()
                 autoOpenKeypad -> openKeypadForCurrentField()
@@ -4117,12 +4236,20 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
         
-        if (!restarting) {
-            if (ctrlLatchFromNavMode && ctrlLatchActive) {
-                val inputConnection = currentInputConnection
-                val hasValidInputConnection = inputConnection != null
+        val isQuickLauncher = isQuickLauncherTarget(info)
+        if (isQuickLauncher) {
+            suspendNavModeForQuickLauncherIfNeeded()
+            if (!restarting) {
+                resetModifierStates(preserveNavMode = false)
+            }
+        } else if (!restarting) {
+            val inputConnection = currentInputConnection
+            val hasValidInputConnection = inputConnection != null
+            val enteringReallyEditable = isReallyEditable && hasValidInputConnection
+            restoreNavModeAfterQuickLauncherIfNeeded(enteringEditableField = enteringReallyEditable)
 
-                if (isReallyEditable && hasValidInputConnection) {
+            if (ctrlLatchFromNavMode && ctrlLatchActive) {
+                if (enteringReallyEditable) {
                     // Ricorda che nav mode era attivo prima di entrare nel campo di testo
                     navModeWasActiveBeforeEditableField = true
                     navModeController.exitNavMode()
@@ -4134,6 +4261,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         initializeInputContext(restarting)
+        suggestionController.onInputFinished()
         suggestionController.onContextReset()
 
         // Always reset shift one-shot when entering a field (both restarting and new field)
@@ -4175,6 +4303,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         isInputViewActive = inputContextState.isEditable
         traceImeVisibility("onStartInputView restarting=$restarting")
         initializeInputContext(restarting)
+        suggestionController.onInputFinished()
         suggestionController.onContextReset()
         
         // Read word at cursor immediately when entering a populated text field
@@ -4252,18 +4381,27 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         softwareKeypadSession.onFieldFinished()
         accidentalKeyPressFilter.reset()
         isInputViewActive = false
+        if (::suggestionController.isInitialized) suggestionController.onInputFinished()
         if (::candidatesBarController.isInitialized) {
             candidatesBarController.resetSuggestionActionMode()
         }
         inputContextState = InputContextState.EMPTY
         multiTapController.cancelAll()
         disableEmojiSearchInputCapture()
-        resetModifierStates(preserveNavMode = true)
-        // Se nav mode era attivo prima di entrare nel campo di testo, riattivalo ora
-        if (navModeWasActiveBeforeEditableField) {
-            navModeController.enterNavMode()
-            navModeWasActiveBeforeEditableField = false
-        } else if (!navModeController.isNavModeActive()) {
+        val enteringQuickLauncher = QuickLauncherSession.isForeground()
+        if (enteringQuickLauncher) {
+            suspendNavModeForQuickLauncherIfNeeded()
+            resetModifierStates(preserveNavMode = false)
+        } else {
+            resetModifierStates(preserveNavMode = true)
+            restoreNavModeAfterQuickLauncherIfNeeded(enteringEditableField = false)
+            // Se nav mode era attivo prima di entrare nel campo di testo, riattivalo ora
+            if (navModeWasActiveBeforeEditableField) {
+                navModeController.enterNavMode()
+                navModeWasActiveBeforeEditableField = false
+            }
+        }
+        if (!navModeController.isNavModeActive()) {
             hideStatusIcon()
             lastSystemStatusIconResId = null
         }
@@ -4282,7 +4420,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Retention cleanup continues while the IME service lives, including on the lock screen.
         if (finishingInput) {
             multiTapController.cancelAll()
-            resetModifierStates(preserveNavMode = true)
+            val enteringQuickLauncher = QuickLauncherSession.isForeground()
+            if (enteringQuickLauncher) {
+                suspendNavModeForQuickLauncherIfNeeded()
+            }
+            resetModifierStates(preserveNavMode = !enteringQuickLauncher)
             suggestionController.onContextReset()
             if (!navModeController.isNavModeActive()) {
                 hideStatusIcon()
@@ -4769,17 +4911,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val imm = getSystemService(InputMethodManager::class.java)
         val subtypeLocale = imm.currentInputMethodSubtype?.localeString()
             ?: getLocaleFromSubtype().toLanguageTag()
-        val layout = SettingsManager.getKeyboardLayout(this)
-        return SettingsManager.getAdditionalSuggestionLocalesForInputStyle(this, subtypeLocale, layout)
-            .filterNot { tag -> tag.equals("x-plektra", ignoreCase = true) }
-            .mapNotNull { tag ->
-                try {
-                    AdditionalSubtypeUtils.localeFromSubtypeString(tag)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to parse additional suggestion locale: $tag", e)
-                    null
-                }
-            }
+        return AutoCorrector.resolveActiveAdditionalSuggestionLocales(
+            context = this,
+            subtypeLocale = subtypeLocale
+        )
     }
     
     /**
@@ -5685,7 +5820,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 ctrlLatchActive = ctrlLatchActive,
                 editorInfo = info,
                 currentPackageName = currentPackageName,
-                powerShortcutsEnabled = powerShortcutsEnabled
+                powerShortcutsEnabled = powerShortcutsEnabled,
+                allowNavMode = !isQuickLauncherTarget(info)
             )
         }
         
@@ -5987,7 +6123,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 } else {
                     null
                 },
-                shouldDisableSmartFeatures = shouldDisableSmartFeatures
+                shouldDisableSmartFeatures = shouldDisableSmartFeatures,
+                isPasswordField = inputContextState.isPasswordField
             ),
             controllers = InputEventRouter.EditableFieldKeyDownControllers(
                 modifierStateController = modifierStateController,
@@ -6229,7 +6366,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     },
                     callSuper = { super.onKeyUp(keyCode, event) },
                     currentInputConnection = { currentInputConnection }
-                )
+                ),
+                allowNavMode = !isQuickLauncherTarget(info)
             )
         }
         

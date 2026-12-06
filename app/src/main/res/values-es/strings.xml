@@ -75,7 +75,9 @@
     <string name="auto_correct_languages_title">Gestionar reemplazos</string>
     <string name="auto_correct_languages_description">Las reglas guardadas se aplican antes de la corrección automática.</string>
     <string name="auto_correct_settings_title">Reemplazos de texto</string>
-    <string name="auto_correct_settings_description">Elige qué conjuntos de reglas están activos. Estas reglas exactas se aplican antes de la corrección automática basada en diccionario.</string>
+    <string name="auto_correct_settings_description">Sin una selección manual, las reglas integradas siguen los idiomas de entrada y sugerencias activos. Los conjuntos seleccionados se aplican siempre. Las reglas integradas nunca reemplazan una palabra exacta presente en el diccionario de otro idioma activo.</string>
+    <string name="auto_correct_follow_active_languages_title">Seguir los idiomas de entrada y sugerencias</string>
+    <string name="auto_correct_follow_active_languages_description">Usa automáticamente las reglas integradas de los idiomas activos. Desactiva esta opción o selecciona un idioma abajo para fijar conjuntos de reglas.</string>
     <string name="auto_correct_system_language">Idioma del sistema</string>
     <string name="auto_correct_ricette_plektra_description">Personalizaciones válidas para todas las sustituciones</string>
     <string name="auto_correct_other_languages">Otras Sustituciones</string>
@@ -100,7 +102,7 @@
     <string name="auto_correct_suggestions_toggle_title">Sugerencias mientras se escribe</string>
     <string name="auto_correct_accent_matching_title">Acentos y signos ortográficos</string>
     <string name="auto_correct_auto_replace_title">Corrección automática</string>
-    <string name="auto_correct_auto_replace_description">Usa sugerencias del diccionario para corregir errores probables al pulsar Espacio o Enter.</string>
+    <string name="auto_correct_auto_replace_description">Usa sugerencias del diccionario para corregir errores probables al pulsar Espacio o Enter. Si está desactivada, se mantienen las sugerencias ortográficas sin correcciones del diccionario. Los reemplazos de texto y las mayúsculas tienen sus propios ajustes.</string>
     <string name="auto_correct_max_distance_title">Distancia máxima de corrección</string>
     <string name="auto_correct_max_distance_off">Desactivado</string>
     <string name="auto_correct_max_distance_description">Número máximo de diferencias de caracteres permitidas para la auto-corrección. 0 = desactivado, 1-3 = tolerancia creciente.</string>
@@ -110,6 +112,14 @@
     <string name="user_dict_add_hint">Añadir una palabra</string>
     <string name="user_dict_add_button">Guardar palabra</string>
     <string name="user_dict_empty_state">Aún no se han guardado palabras de usuario.</string>
+    <string name="auto_correct_auto_learn_title">Aprender palabras desconocidas automáticamente</string>
+    <string name="auto_correct_auto_learn_description">Añade una palabra al diccionario de usuario después de que la escribas y la dejes así varias veces. Requiere las sugerencias personalizadas.</string>
+    <string name="auto_correct_auto_learn_info">Un uso cuenta cuando terminas la palabra con un espacio o un signo de puntuación, la dejas tal cual y empiezas la palabra siguiente. Borrarla, corregirla o deshacerla no cuenta, ni tampoco los campos de contraseña o privados, las direcciones web y de correo, las palabras con cifras, las palabras de menos de tres letras ni las que el diccionario ya conoce. Los usos se cuentan por idioma y se quedan en este dispositivo. Una palabra aprendida que quitas del diccionario de usuario ya no se vuelve a aprender automáticamente. Elegir Desactivado o desactivar las sugerencias personalizadas borra estos recuentos; las palabras aprendidas se conservan.</string>
+    <string name="auto_correct_auto_learn_off">Desactivado</string>
+    <string name="auto_correct_auto_learn_after">Tras %1$d×</string>
+    <string name="user_dict_auto_learned_label">Aprendida automáticamente</string>
+    <string name="user_dict_auto_learn_link_description">Aquí llegan las palabras que escribes a menudo. Quita una para que no se vuelva a aprender.</string>
+    <string name="kw_auto_correction_auto_learn">aprendizaje automático, aprender palabras, palabras desconocidas, palabras nuevas, añadir automáticamente, añadir al diccionario, diccionario personal, diccionario de usuario, palabras escritas, umbral</string>
     <string name="user_dict_edit_title">Editar palabra</string>
     <string name="user_dict_frequency_label">Usos: %1$d</string>
     <string name="auto_correct_keyboard_proximity_title">Clasificación por Proximidad de Teclado</string>
@@ -117,6 +127,7 @@
     <string name="auto_correct_edit_type_ranking_title">Clasificación por Tipo de Edición</string>
     <string name="auto_correct_edit_type_ranking_description">Ordenar sugerencias por tipo de edición (insertar &gt; sustituir &gt; eliminar)</string>
     <string name="clear">Limpiar</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Requiere activar Sugerencias experimentales arriba.</string>
     <string name="experimental_suggestions_title">Sugerencias experimentales</string>
     <string name="experimental_suggestions_subtitle">Habilitar el nuevo motor de diccionario/sugerencias (beta)</string>
     <string name="sym_customize_title">Personalizar Teclado SYM</string>
@@ -1066,4 +1077,13 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="key_correction_offsets_unvalidated">Desplazamientos de teclas desactivados: hacen falta al menos dos sesiones para comprobarlos.</string>
     <string name="key_correction_validation">Comprobación (toques: %1$d): solo zona de la tecla %2$.1f %% · sin desplazamientos %3$.1f %% · con desplazamientos %4$.1f %% de errores</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm en horizontal, %3$+.1f mm en vertical (toques: %4$d)</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Recordatorios de actualización</string>
+    <string name="update_reminder_description">Con qué frecuencia Plektra te recuerda una nueva versión hasta que la instales.</string>
+    <string name="update_reminder_once">Una vez al publicarse</string>
+    <string name="update_reminder_daily">A diario hasta instalarla</string>
+    <string name="update_reminder_every_3_days">Cada 3 días hasta instalarla</string>
+    <string name="update_reminder_weekly">Cada semana hasta instalarla</string>
+    <string name="update_reminder_off">Desactivados</string>
 </resources>

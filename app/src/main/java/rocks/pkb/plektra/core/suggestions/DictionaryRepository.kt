@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerializationException
 import java.io.File
+import rocks.pkb.plektra.core.initializeUserDefaultsFile
 import java.io.FileInputStream
 import java.io.InputStream
 import kotlin.math.pow
@@ -28,6 +29,8 @@ interface DictionaryRepository {
     suspend fun loadIfNeeded()
     suspend fun refreshUserEntries()
     fun addUserEntryQuick(word: String)
+    /** [autoLearned] marks a word that learning unknown words added, see [UserDictionaryStore.addWord]. */
+    fun addUserEntryQuick(word: String, autoLearned: Boolean) = addUserEntryQuick(word)
     fun removeUserEntry(word: String)
     fun markUsed(word: String)
     fun effectiveFrequency(entry: DictionaryEntry): Int
@@ -288,8 +291,10 @@ class AndroidDictionaryRepository(
      * Lightweight add: updates persistent store, then merges a single USER entry
      * into the in-memory indices and SymSpell without rebuilding everything.
      */
-    override fun addUserEntryQuick(word: String) {
-        userDictionaryStore.addWord(context, word)
+    override fun addUserEntryQuick(word: String) = addUserEntryQuick(word, autoLearned = false)
+
+    override fun addUserEntryQuick(word: String, autoLearned: Boolean) {
+        userDictionaryStore.addWord(context, word, autoLearned)
         // Find latest frequency from snapshot; default to 1
         val freq = userDictionaryStore.getSnapshot()
             .firstOrNull { it.word.equals(word, ignoreCase = true) }
@@ -663,15 +668,10 @@ class AndroidDictionaryRepository(
         val fileName = "user_defaults.json"
         val file = context.getFileStreamPath(fileName)
         
-        // Ensure we have a local editable copy if asset exists
-        if (!file.exists()) {
-            try {
-                assets.open("common/dictionaries/$fileName").use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
-                }
-            } catch (_: Exception) {
-                // No asset; leave file absent
-            }
+        try {
+            initializeUserDefaultsFile(file) { assets.open("common/dictionaries/$fileName") }
+        } catch (_: Exception) {
+            // Read from the asset below. A later load can retry the local copy.
         }
         
         return try {

@@ -96,7 +96,9 @@
     <string name="auto_correct_languages_title">Quản lý thay thế văn bản</string>
     <string name="auto_correct_languages_description">Quy tắc đã lưu chạy trước sửa tự động.</string>
     <string name="auto_correct_settings_title">Thay thế văn bản</string>
-    <string name="auto_correct_settings_description">Chọn bộ quy tắc đang bật. Các quy tắc chính xác này chạy trước sửa tự động dựa trên từ điển.</string>
+    <string name="auto_correct_settings_description">Khi chưa chọn thủ công, các quy tắc mặc định sẽ theo ngôn ngữ nhập và gợi ý đang hoạt động. Các bộ quy tắc đã chọn luôn được áp dụng. Các quy tắc mặc định không bao giờ thay thế từ chính xác có trong từ điển của một ngôn ngữ đang hoạt động khác.</string>
+    <string name="auto_correct_follow_active_languages_title">Theo ngôn ngữ nhập và gợi ý</string>
+    <string name="auto_correct_follow_active_languages_description">Tự động dùng quy tắc mặc định cho các ngôn ngữ đang hoạt động. Tắt tùy chọn này hoặc chọn một ngôn ngữ bên dưới để cố định bộ quy tắc.</string>
     <string name="auto_correct_system_language">Ngôn ngữ hệ thống</string>
     <string name="auto_correct_ricette_plektra_description">Tùy chỉnh áp dụng cho tất cả bộ thay thế</string>
     <string name="auto_correct_other_languages">Bộ thay thế khác</string>
@@ -121,7 +123,7 @@
     <string name="auto_correct_suggestions_toggle_title">Gợi ý khi đang gõ</string>
     <string name="auto_correct_accent_matching_title">Dấu và ký hiệu chính tả</string>
     <string name="auto_correct_auto_replace_title">Sửa tự động</string>
-    <string name="auto_correct_auto_replace_description">Dùng gợi ý từ điển để sửa lỗi có khả năng xảy ra khi nhấn Space hoặc Enter.</string>
+    <string name="auto_correct_auto_replace_description">Dùng gợi ý từ điển để sửa lỗi có khả năng xảy ra khi nhấn Space hoặc Enter. Khi tắt, gợi ý chính tả vẫn hiển thị nhưng không tự sửa theo từ điển. Thay thế văn bản và viết hoa có cài đặt riêng.</string>
     <string name="auto_correct_max_distance_title">Khoảng cách sửa tối đa</string>
     <string name="auto_correct_max_distance_off">Tắt</string>
     <string name="auto_correct_max_distance_description">Số khác biệt ký tự tối đa cho phép khi sửa tự động. 0 = tắt, 1-3 = độ dung sai tăng dần.</string>
@@ -132,12 +134,21 @@
     <string name="auto_correct_edit_type_ranking_title">Xếp hạng theo loại chỉnh sửa</string>
     <string name="auto_correct_edit_type_ranking_description">Xếp hạng gợi ý theo loại chỉnh sửa (chèn &gt; thay thế &gt; xóa)</string>
     <string name="clear">Xóa</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Cần bật Gợi ý thử nghiệm ở trên.</string>
     <string name="experimental_suggestions_title">Gợi ý thử nghiệm</string>
     <string name="experimental_suggestions_subtitle">Bật bộ máy từ điển/gợi ý mới (beta)</string>
     <string name="user_dict_title">Từ điển người dùng</string>
     <string name="user_dict_add_hint">Thêm từ</string>
     <string name="user_dict_add_button">Lưu từ</string>
     <string name="user_dict_empty_state">Chưa có từ người dùng nào được lưu.</string>
+    <string name="auto_correct_auto_learn_title">Tự động học từ chưa biết</string>
+    <string name="auto_correct_auto_learn_description">Thêm một từ vào từ điển người dùng sau khi bạn đã gõ và giữ nguyên từ đó vài lần. Cần bật gợi ý cá nhân hóa.</string>
+    <string name="auto_correct_auto_learn_info">Một lần dùng được tính khi bạn kết thúc từ bằng dấu cách hoặc dấu câu, giữ nguyên từ đó và bắt đầu từ tiếp theo. Xóa, sửa hoặc hoàn tác từ không được tính, cũng như các trường mật khẩu hoặc riêng tư, địa chỉ web và email, từ có chữ số, từ ngắn hơn ba chữ cái hoặc từ mà từ điển đã biết. Số lần dùng được đếm theo từng ngôn ngữ và chỉ lưu trên thiết bị này. Từ đã học bị xóa khỏi từ điển người dùng sẽ không được tự động học lại. Chọn Tắt hoặc tắt gợi ý cá nhân hóa sẽ xóa các lần đếm này; các từ đã học vẫn được giữ.</string>
+    <string name="auto_correct_auto_learn_off">Tắt</string>
+    <string name="auto_correct_auto_learn_after">Sau %1$d lần</string>
+    <string name="user_dict_auto_learned_label">Đã tự động học</string>
+    <string name="user_dict_auto_learn_link_description">Những từ bạn thường gõ sẽ được thêm vào đây. Xóa một từ để nó không được học lại.</string>
+    <string name="kw_auto_correction_auto_learn">tự động học, học từ, từ chưa biết, từ mới, tự động thêm, thêm vào từ điển, từ điển cá nhân, từ điển người dùng, từ đã gõ, ngưỡng</string>
     <string name="user_dict_edit_title">Sửa từ</string>
     <string name="user_dict_frequency_label">Số lần dùng: %1$d</string>
     <string name="sym_customize_title">Tùy chỉnh bàn phím SYM</string>
@@ -1062,4 +1073,13 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="key_correction_offsets_unvalidated">Độ lệch phím đang tắt: cần ít nhất hai phiên để kiểm tra.</string>
     <string name="key_correction_validation">Kiểm tra trên %1$d lần chạm: chỉ theo vùng phím %2$.1f %% · không có độ lệch %3$.1f %% · có độ lệch %4$.1f %% sai</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm theo chiều ngang, %3$+.1f mm theo chiều dọc (%4$d lần chạm)</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Lời nhắc cập nhật</string>
+    <string name="update_reminder_description">Tần suất Plektra nhắc bạn về phiên bản mới cho đến khi được cài đặt.</string>
+    <string name="update_reminder_once">Một lần khi phát hành</string>
+    <string name="update_reminder_daily">Hằng ngày cho đến khi cài đặt</string>
+    <string name="update_reminder_every_3_days">3 ngày một lần cho đến khi cài đặt</string>
+    <string name="update_reminder_weekly">Hằng tuần cho đến khi cài đặt</string>
+    <string name="update_reminder_off">Tắt</string>
 </resources>

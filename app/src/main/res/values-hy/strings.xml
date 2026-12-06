@@ -68,7 +68,9 @@
     <string name="auto_correct_languages_title">Կառավարել փոխարինումները</string>
     <string name="auto_correct_languages_description">Պահված կանոնները կիրառվում են ավտոմատ ուղղումից առաջ։</string>
     <string name="auto_correct_settings_title">Տեքստի փոխարինումներ</string>
-    <string name="auto_correct_settings_description">Ընտրեք ակտիվ կանոնների հավաքածուները։ Այս ճշգրիտ կանոնները կիրառվում են բառարանի վրա հիմնված ավտոմատ ուղղումից առաջ։</string>
+    <string name="auto_correct_settings_description">Առանց ձեռքով ընտրության՝ ներդրված կանոնները հետևում են ակտիվ մուտքագրման և առաջարկների լեզուներին։ Ընտրված հավաքածուները գործում են միշտ։ Ներդրված կանոնները երբեք չեն փոխարինում մեկ այլ ակտիվ լեզվի բառարանի ճշգրիտ բառը։</string>
+    <string name="auto_correct_follow_active_languages_title">Հետևել մուտքագրման և առաջարկների լեզուներին</string>
+    <string name="auto_correct_follow_active_languages_description">Ավտոմատ կերպով կիրառում է ակտիվ լեզուների ներդրված կանոնները։ Անջատեք այս ընտրանքը կամ ընտրեք լեզու ներքևում՝ կանոնների հավաքածուներն ամրագրելու համար։</string>
     <string name="auto_correct_system_language">Համակարգի լեզու</string>
     <string name="auto_correct_ricette_plektra_description">Կիրառվում է բոլոր փոխարինումների համար</string>
     <string name="auto_correct_other_languages">Այլ փոխարինումներ</string>
@@ -93,7 +95,7 @@
     <string name="auto_correct_suggestions_toggle_title">Առաջարկներ մուտքագրելիս</string>
     <string name="auto_correct_accent_matching_title">Շեշտեր և ուղղագրական նշաններ</string>
     <string name="auto_correct_auto_replace_title">Ավտոմատ ուղղում</string>
-    <string name="auto_correct_auto_replace_description">Օգտագործում է բառարանի առաջարկները՝ հավանական վրիպակները բացատ կամ Enter սեղմելիս ուղղելու համար։</string>
+    <string name="auto_correct_auto_replace_description">Օգտագործում է բառարանի առաջարկները՝ հավանական վրիպակները բացատ կամ Enter սեղմելիս ուղղելու համար։ Անջատված լինելու դեպքում ուղղագրական առաջարկները մնում են առանց բառարանային ուղղումների։ Տեքստի փոխարինումները և մեծատառերը ունեն իրենց կարգավորումները։</string>
     <string name="auto_correct_max_distance_title">Ուղղման առավելագույն հեռավորություն</string>
     <string name="auto_correct_max_distance_off">Անջատված</string>
     <string name="auto_correct_max_distance_description">Նիշերի առավելագույն քանակի տարբերություններ, թույլատրված ավտո-ուղղման համար։ 0 = անջատված, 1-3 = աճող հանդուրժողականություն։</string>
@@ -103,6 +105,14 @@
     <string name="user_dict_add_hint">Ավելացնել բառ</string>
     <string name="user_dict_add_button">Պահպանել բառ</string>
     <string name="user_dict_empty_state">Օգտագործողի բառեր դեռ չեն պահպանվել:</string>
+    <string name="auto_correct_auto_learn_title">Ավտոմատ սովորել անծանոթ բառերը</string>
+    <string name="auto_correct_auto_learn_description">Բառը ավելացնում է օգտագործողի բառարանին, երբ այն մի քանի անգամ մուտքագրել և անփոփոխ եք թողել։ Պահանջում է անհատականացված առաջարկներ։</string>
+    <string name="auto_correct_auto_learn_info">Օգտագործումը հաշվվում է, երբ բառն ավարտում եք բացատով կամ կետադրական նշանով, թողնում եք այնպես, ինչպես կա, և սկսում հաջորդ բառը։ Ջնջելը, ուղղելը կամ չեղարկելը չեն հաշվվում, ինչպես նաև գաղտնաբառի և անձնական դաշտերը, վեբ և էլ. փոստի հասցեները, թվանշաններով բառերը, երեք տառից կարճ բառերը և այն բառերը, որոնք բառարանն արդեն գիտի։ Օգտագործումները հաշվվում են ըստ լեզվի և մնում են այս սարքում։ Օգտագործողի բառարանից հեռացված սովորած բառը այլևս ավտոմատ չի սովորվում։ «Անջատված» ընտրելը կամ անհատականացված առաջարկներն անջատելը ջնջում է այս հաշվարկները, իսկ սովորած բառերը մնում են։</string>
+    <string name="auto_correct_auto_learn_off">Անջատված</string>
+    <string name="auto_correct_auto_learn_after">%1$d անգամից հետո</string>
+    <string name="user_dict_auto_learned_label">Սովորած ավտոմատ</string>
+    <string name="user_dict_auto_learn_link_description">Այստեղ են հայտնվում այն բառերը, որոնք հաճախ եք մուտքագրում։ Հեռացրեք բառը, որպեսզի այն կրկին չսովորվի։</string>
+    <string name="kw_auto_correction_auto_learn">ավտոմատ սովորել, բառեր սովորել, անծանոթ բառեր, նոր բառեր, ավելացնել ավտոմատ, ավելացնել բառարանին, անձնական բառարան, օգտագործողի բառարան, մուտքագրված բառեր, շեմ</string>
     <string name="user_dict_edit_title">Խմբագրել բառ</string>
     <string name="user_dict_frequency_label">Օգտագործումներ: %1$d</string>
     <string name="auto_correct_keyboard_proximity_title">Դասակարգում ստեղնաշարի մոտիկությամբ</string>
@@ -110,6 +120,7 @@
     <string name="auto_correct_edit_type_ranking_title">Դասակարգում խմբագրման տեսակով</string>
     <string name="auto_correct_edit_type_ranking_description">Դասակարգել առաջարկները խմբագրման տեսակով (տեղադրում &gt; փոխարինում &gt; ջնջում)</string>
     <string name="clear">Մաքրել</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Պահանջում է միացնել Փորձարարական առաջարկներ տարբերակը վերևում։</string>
     <string name="experimental_suggestions_title">Փորձարարական առաջարկներ</string>
     <string name="experimental_suggestions_subtitle">Միացնել նոր բառարան/առաջարկների շարժիչը (բետա)</string>
     <string name="sym_customize_title">Փոփոխել SYM ստեղնաշարը</string>
@@ -1064,4 +1075,13 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="key_correction_offsets_unvalidated">Ստեղների շեղումներն անջատված են՝ ստուգման համար անհրաժեշտ է առնվազն երկու սեանս։</string>
     <string name="key_correction_validation">Ստուգում (հպումներ՝ %1$d)՝ միայն ստեղնի տիրույթով %2$.1f %% · առանց շեղումների %3$.1f %% · շեղումներով %4$.1f %% սխալ</string>
     <string name="key_correction_offset_row">%1$s՝ %2$+.1f մմ հորիզոնական, %3$+.1f մմ ուղղահայաց (հպումներ՝ %4$d)</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Թարմացման հիշեցումներ</string>
+    <string name="update_reminder_description">Որքան հաճախ է Plektra-ն հիշեցնում նոր տարբերակի մասին, մինչև այն տեղադրվի։</string>
+    <string name="update_reminder_once">Մեկ անգամ՝ թողարկման պահին</string>
+    <string name="update_reminder_daily">Ամեն օր՝ մինչև տեղադրումը</string>
+    <string name="update_reminder_every_3_days">3 օրը մեկ՝ մինչև տեղադրումը</string>
+    <string name="update_reminder_weekly">Շաբաթը մեկ՝ մինչև տեղադրումը</string>
+    <string name="update_reminder_off">Անջատված</string>
 </resources>

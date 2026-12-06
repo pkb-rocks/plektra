@@ -14,6 +14,7 @@ import rocks.pkb.plektra.commands.CommandSourceId
 import rocks.pkb.plektra.commands.CommandSurface
 import rocks.pkb.plektra.commands.PlektraCommandSource
 import rocks.pkb.plektra.core.Punctuation
+import rocks.pkb.plektra.core.writeSettingsFileAtomically
 import rocks.pkb.plektra.data.layout.BundledLayoutAssets
 import rocks.pkb.plektra.data.layout.LayoutFileStore
 import rocks.pkb.plektra.inputmethod.DeviceSpecific
@@ -26,7 +27,6 @@ import rocks.pkb.plektra.inputmethod.expansion.TextExpansionEngine
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
@@ -83,6 +83,7 @@ object SettingsManager {
     const val KEY_SUGGESTIONS_PERSONALIZATION_ENABLED = "suggestions_personalization_enabled"
     const val KEY_SUGGESTION_STARTER_WORDS_ENABLED = "suggestion_starter_words_enabled"
     const val KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED = "suggestions_add_word_button_enabled"
+    const val KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD = "suggestions_auto_learn_threshold"
     private const val KEY_SNIPPETS_ENABLED = "snippets_enabled"
     private const val KEY_SNIPPETS_PREFIX = "snippets_prefix"
     private const val KEY_SNIPPETS = "snippets_v1"
@@ -156,6 +157,8 @@ object SettingsManager {
     private const val KEY_CTRL_TAP_LATCHES = "ctrl_tap_latches"
     private const val KEY_ALT_LATCH_STAYS_ON_SPACE = "alt_latch_stays_on_space"
     private const val KEY_CTRL_LATCH_STAYS_ON_SPACE = "ctrl_latch_stays_on_space"
+    private const val KEY_SMART_ALT_OFF_AFTER_OPENING = "smart_alt_off_after_opening"
+    private const val KEY_SMART_CTRL_OFF_AFTER_SHORTCUT = "smart_ctrl_off_after_shortcut"
     private const val KEY_EMOJI_PICKER_EXPANDED_HEIGHT = "emoji_picker_expanded_height"
     private const val KEY_EMOJI_PICKER_STAYS_OPEN = "emoji_picker_stays_open" // Full emoji picker stays open after an emoji
     private const val KEY_DISMISSED_RELEASES = "dismissed_releases" // Set of release tag_names that were dismissed
@@ -198,6 +201,9 @@ object SettingsManager {
     private const val KEY_TYPING_TRAINING_REMINDER_ENABLED = "typing_training_reminder_enabled"
     private const val KEY_TYPING_TRAINING_REMINDER_LAST_AT = "typing_training_reminder_last_at"
     private const val KEY_TYPING_TRAINING_WHATS_NEW_SHOWN = "typing_training_whats_new_shown"
+    private const val KEY_UPDATE_REMINDER_INTERVAL = "update_reminder_interval"
+    private const val KEY_UPDATE_REMINDER_LAST_TAG = "update_reminder_last_tag"
+    private const val KEY_UPDATE_REMINDER_LAST_AT = "update_reminder_last_at"
     private const val KEY_SOFTWARE_KEYBOARD_LEFT_MODIFIER_KEY = "software_keyboard_left_modifier_key"
     private const val KEY_SOFTWARE_KEYBOARD_RIGHT_MODIFIER_KEY = "software_keyboard_right_modifier_key"
     private const val KEY_SOFTWARE_KEYBOARD_LONG_PRESS_LAYER_POPUP_ENABLED = "software_keyboard_long_press_layer_popup_enabled"
@@ -437,6 +443,9 @@ object SettingsManager {
     private const val DEFAULT_USE_EDIT_TYPE_RANKING = false
     private const val DEFAULT_SUGGESTIONS_PERSONALIZATION_ENABLED = true
     private const val DEFAULT_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED = true
+    /** Off, after three or after five confirmed uses; anything else stored reads as the default. */
+    val SUGGESTIONS_AUTO_LEARN_THRESHOLDS = listOf(0, 3, 5)
+    const val DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD = 3
     private const val DEFAULT_IME_OVERLAY_DEBUG_LOGGING = false
     private const val DEFAULT_CLIPBOARD_HISTORY_ENABLED = true
     private const val DEFAULT_CLIPBOARD_RETENTION_TIME = 0L // Keep normal entries until deleted
@@ -904,6 +913,28 @@ object SettingsManager {
     fun setSoftwareKeyboardKeyCorrectionProfiles(context: Context, json: String) {
         getPreferences(context).edit()
             .putString(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_PROFILES, json)
+            .apply()
+    }
+
+    fun getUpdateReminderInterval(context: Context): rocks.pkb.plektra.update.UpdateReminderInterval =
+        rocks.pkb.plektra.update.UpdateReminderInterval.fromPersistedValue(
+            getPreferences(context).getString(KEY_UPDATE_REMINDER_INTERVAL, null)
+        ) ?: rocks.pkb.plektra.update.UpdateReminderInterval.defaultFor(BuildConfig.RELEASE_CHANNEL)
+
+    fun setUpdateReminderInterval(context: Context, interval: rocks.pkb.plektra.update.UpdateReminderInterval) {
+        getPreferences(context).edit().putString(KEY_UPDATE_REMINDER_INTERVAL, interval.persistedValue).apply()
+    }
+
+    /** Release tag and time of the last update notification, for the reminder interval. */
+    fun getUpdateReminderLastNotified(context: Context): Pair<String?, Long> {
+        val prefs = getPreferences(context)
+        return prefs.getString(KEY_UPDATE_REMINDER_LAST_TAG, null) to prefs.getLong(KEY_UPDATE_REMINDER_LAST_AT, 0L)
+    }
+
+    fun setUpdateReminderLastNotified(context: Context, releaseTag: String, atMs: Long) {
+        getPreferences(context).edit()
+            .putString(KEY_UPDATE_REMINDER_LAST_TAG, releaseTag)
+            .putLong(KEY_UPDATE_REMINDER_LAST_AT, atMs)
             .apply()
     }
 
@@ -1817,6 +1848,11 @@ object SettingsManager {
     fun getLongPressThreshold(context: Context): Long {
         return getPreferences(context).getLong(KEY_LONG_PRESS_THRESHOLD, DEFAULT_LONG_PRESS_THRESHOLD)
     }
+
+    /** The hardware long-press threshold stored in [prefs], with the same default, clamped to its range. */
+    fun getLongPressThreshold(prefs: SharedPreferences): Long =
+        prefs.getLong(KEY_LONG_PRESS_THRESHOLD, DEFAULT_LONG_PRESS_THRESHOLD)
+            .coerceIn(MIN_LONG_PRESS_THRESHOLD, MAX_LONG_PRESS_THRESHOLD)
     
     /**
      * Sets the long-press threshold in milliseconds.
@@ -1903,6 +1939,22 @@ object SettingsManager {
         getPreferences(context).edit()
             .putBoolean(KEY_CTRL_LATCH_STAYS_ON_SPACE, enabled)
             .apply()
+    }
+
+    /** Smart toggle: a latched Alt switches off after an opening quote or bracket typed with Alt. */
+    fun getSmartAltOffAfterOpening(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_SMART_ALT_OFF_AFTER_OPENING, false)
+
+    fun setSmartAltOffAfterOpening(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_SMART_ALT_OFF_AFTER_OPENING, enabled).apply()
+    }
+
+    /** Smart toggle: a tap-latched Ctrl switches off after one shortcut (not after cursor moves). */
+    fun getSmartCtrlOffAfterShortcut(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_SMART_CTRL_OFF_AFTER_SHORTCUT, false)
+
+    fun setSmartCtrlOffAfterShortcut(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_SMART_CTRL_OFF_AFTER_SHORTCUT, enabled).apply()
     }
     
     /**
@@ -3495,7 +3547,8 @@ object SettingsManager {
     }
 
     /**
-     * Enables or disables usage-based suggestion personalization without deleting stored data.
+     * Enables or disables usage-based suggestion personalization. Learned words and next-word data
+     * stay; counts of unknown words not learned yet are deleted when it is turned off.
      */
     fun setSuggestionsPersonalizationEnabled(context: Context, enabled: Boolean) {
         val editor = getPreferences(context).edit()
@@ -3504,6 +3557,7 @@ object SettingsManager {
             editor.putBoolean(KEY_SUGGESTION_STARTER_WORDS_ENABLED, getSuggestionsPersonalizationEnabled(context))
         }
         editor.putBoolean(KEY_SUGGESTIONS_PERSONALIZATION_ENABLED, enabled).apply()
+        rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
     /**
@@ -3535,6 +3589,26 @@ object SettingsManager {
         getPreferences(context).edit()
             .putBoolean(KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED, enabled)
             .apply()
+    }
+
+    /**
+     * How many confirmed uses add an unknown word to the user dictionary on its own; 0 is off.
+     * Counting additionally needs personalization, see [getSuggestionsPersonalizationEnabled].
+     */
+    fun getSuggestionsAutoLearnThreshold(context: Context): Int {
+        val stored = getPreferences(context).getInt(
+            KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD,
+            DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD
+        )
+        return stored.takeIf { it in SUGGESTIONS_AUTO_LEARN_THRESHOLDS } ?: DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD
+    }
+
+    fun setSuggestionsAutoLearnThreshold(context: Context, threshold: Int) {
+        require(threshold in SUGGESTIONS_AUTO_LEARN_THRESHOLDS) { "Unsupported auto-learn threshold $threshold" }
+        getPreferences(context).edit()
+            .putInt(KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD, threshold)
+            .apply()
+        rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
     /**
@@ -3605,6 +3679,13 @@ object SettingsManager {
     }
 
     /**
+     * Whether dictionary corrections run at Space and Enter: they draw on the experimental
+     * suggestion engine, so they stay off while it is off even if the switch is on.
+     */
+    fun isAutoReplaceOnSpaceEnterActive(context: Context): Boolean =
+        isExperimentalSuggestionsEnabled(context) && getAutoReplaceOnSpaceEnter(context)
+
+    /**
      * Returns whether auto-replace on space/enter is enabled.
      */
     fun getAutoReplaceOnSpaceEnter(context: Context): Boolean {
@@ -3671,6 +3752,14 @@ object SettingsManager {
         getPreferences(context).edit()
             .putBoolean(KEY_USE_EDIT_TYPE_RANKING, enabled)
             .apply()
+    }
+
+    /**
+     * Returns true when the user or a preset explicitly persisted enabled replacement languages.
+     */
+    fun hasExplicitAutoCorrectEnabledLanguages(context: Context): Boolean {
+        val languagesString = getPreferences(context).getString(KEY_AUTO_CORRECT_ENABLED_LANGUAGES, null)
+        return !languagesString.isNullOrBlank()
     }
 
     /**
@@ -4013,7 +4102,11 @@ object SettingsManager {
     }
 
     /** Returns 1 for Emoji and 2 for Symbols. */
-    fun resolveLongPressSymPage(context: Context): Int = when (getLongPressModifier(context)) {
+    fun resolveLongPressSymPage(context: Context): Int =
+        resolveLongPressSymPage(context, getLongPressModifier(context))
+
+    /** The SYM page a long press in [longPressMode] reads. */
+    fun resolveLongPressSymPage(context: Context, longPressMode: String): Int = when (longPressMode) {
         "sym_emoji" -> 1
         "sym_symbols" -> 2
         else -> if (getSymPagesConfig(context).prefersEmojiLongPressLayer()) 1 else 2
@@ -4842,11 +4935,9 @@ object SettingsManager {
         }
         
         try {
-            val inputStream: InputStream = context.assets.open("common/ctrl/$NAV_MODE_MAPPINGS_FILE_NAME")
-            val outputStream = FileOutputStream(mappingsFile)
-            inputStream.copyTo(outputStream)
-            inputStream.close()
-            outputStream.close()
+            mappingsFile.writeSettingsFileAtomically { output ->
+                context.assets.open("common/ctrl/$NAV_MODE_MAPPINGS_FILE_NAME").use { it.copyTo(output) }
+            }
             migrateNavModeMappingsFileIfNeeded(context)
             Log.d(TAG, "Nav mode mappings file initialized from assets")
         } catch (e: Exception) {
@@ -4898,7 +4989,7 @@ object SettingsManager {
                 )
             }
 
-            mappingsFile.writeText(jsonObject.toString())
+            mappingsFile.writeSettingsFileAtomically(jsonObject.toString())
             prefs.edit()
                 .putInt(KEY_NAV_MODE_DEFAULT_MAPPINGS_VERSION, CURRENT_NAV_MODE_DEFAULT_MAPPINGS_VERSION)
                 .putLong(KEY_NAV_MODE_MAPPINGS_UPDATED, System.currentTimeMillis())
@@ -4973,7 +5064,7 @@ object SettingsManager {
             jsonObject.put("mappings", mappingsObject)
             
             val mappingsFile = getNavModeMappingsFile(context)
-            mappingsFile.writeText(jsonObject.toString())
+            mappingsFile.writeSettingsFileAtomically(jsonObject.toString())
             
             // Update timestamp in SharedPreferences to notify the service
             getPreferences(context).edit()
@@ -6097,9 +6188,7 @@ object SettingsManager {
             staticVariationsAlt.forEach { altArray.put(it) }
             jsonObject.put("staticVariationsAlt", altArray)
 
-            FileOutputStream(getVariationsFile(context)).use { outputStream ->
-                outputStream.write(jsonObject.toString(2).toByteArray())
-            }
+            getVariationsFile(context).writeSettingsFileAtomically(jsonObject.toString(2))
         } catch (e: Exception) {
             Log.e(TAG, "Error saving static variation rows", e)
         }
@@ -6154,9 +6243,7 @@ object SettingsManager {
                 jsonObject.put("staticVariationsAlt", staticArray)
             }
             
-            FileOutputStream(getVariationsFile(context)).use { outputStream ->
-                outputStream.write(jsonObject.toString(2).toByteArray(Charsets.UTF_8))
-            }
+            getVariationsFile(context).writeSettingsFileAtomically(jsonObject.toString(2))
             
             notifyVariationsUpdated(context)
             
@@ -6173,9 +6260,7 @@ object SettingsManager {
             staticVariations.forEach { staticArray.put(it) }
             jsonObject.put("staticVariations", staticArray)
 
-            FileOutputStream(getVariationsFile(context)).use { outputStream ->
-                outputStream.write(jsonObject.toString(2).toByteArray(Charsets.UTF_8))
-            }
+            getVariationsFile(context).writeSettingsFileAtomically(jsonObject.toString(2))
 
             notifyVariationsUpdated(context)
             Log.d(TAG, "Static variation base preset saved to ${getVariationsFile(context).absolutePath}")
@@ -6190,11 +6275,9 @@ object SettingsManager {
     fun resetVariationsToDefault(context: Context): Unit = keyboardSourceChange(context) {
         try {
             val variationsFile = getVariationsFile(context)
-            val inputStream = context.assets.open("common/variations/defaultvariations.json")
-            FileOutputStream(variationsFile).use { outputStream ->
-                inputStream.copyTo(outputStream)
+            variationsFile.writeSettingsFileAtomically { output ->
+                context.assets.open("common/variations/defaultvariations.json").use { it.copyTo(output) }
             }
-            inputStream.close()
             
             notifyVariationsUpdated(context)
             

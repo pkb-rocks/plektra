@@ -213,7 +213,9 @@
     <string name="auto_correct_languages_title">Διαχείριση αντικαταστάσεων κειμένου</string>
     <string name="auto_correct_languages_description">Οι αποθηκευμένοι κανόνες αντικατάστασης εκτελούνται πριν από την αυτόματη διόρθωση.</string>
     <string name="auto_correct_settings_title">Αντικαταστάσεις κειμένου</string>
-    <string name="auto_correct_settings_description">Επιλέξτε ποια σύνολα κανόνων αντικατάστασης είναι ενεργά. Αυτοί οι ακριβείς κανόνες εκτελούνται πριν από την αυτόματη διόρθωση βάσει λεξικού.</string>
+    <string name="auto_correct_settings_description">Χωρίς χειροκίνητη επιλογή, οι ενσωματωμένοι κανόνες ακολουθούν τις ενεργές γλώσσες εισαγωγής και προτάσεων. Τα επιλεγμένα σύνολα ισχύουν πάντα. Οι ενσωματωμένοι κανόνες δεν αντικαθιστούν ποτέ μια ακριβή λέξη από το λεξικό άλλης ενεργής γλώσσας.</string>
+    <string name="auto_correct_follow_active_languages_title">Ακολούθηση γλωσσών εισαγωγής και προτάσεων</string>
+    <string name="auto_correct_follow_active_languages_description">Χρησιμοποιεί αυτόματα τους ενσωματωμένους κανόνες των ενεργών γλωσσών. Απενεργοποιήστε αυτήν την επιλογή ή επιλέξτε μια γλώσσα παρακάτω για μόνιμη επιλογή.</string>
     <string name="auto_correct_system_language">Γλώσσα συστήματος</string>
     <string name="auto_correct_ricette_plektra_description">Προσαρμογές που ισχύουν για όλες τις αντικαταστάσεις</string>
     <string name="auto_correct_other_languages">Άλλες αντικαταστάσεις</string>
@@ -245,7 +247,7 @@
     <string name="auto_correct_suggestions_toggle_title">Προτάσεις κατά την πληκτρολόγηση</string>
     <string name="auto_correct_accent_matching_title">Τόνοι &amp; ορθογραφικά σημάδια</string>
     <string name="auto_correct_auto_replace_title">Αυτόματη διόρθωση</string>
-    <string name="auto_correct_auto_replace_description">Χρησιμοποιεί προτάσεις λεξικού για διόρθωση πιθανών λαθών όταν πατάτε Space ή Enter.</string>
+    <string name="auto_correct_auto_replace_description">Χρησιμοποιεί προτάσεις λεξικού για διόρθωση πιθανών λαθών όταν πατάτε Space ή Enter. Αν μείνει απενεργοποιημένη, οι προτάσεις ορθογραφίας παραμένουν χωρίς διορθώσεις από το λεξικό. Οι αντικαταστάσεις κειμένου και τα κεφαλαία έχουν δικές τους ρυθμίσεις.</string>
     <string name="auto_correct_max_distance_title">Μέγιστη απόσταση διόρθωσης</string>
     <string name="auto_correct_max_distance_off">Ανενεργό</string>
     <string name="auto_correct_max_distance_description">Μέγιστος αριθμός διαφορών χαρακτήρων που επιτρέπονται για την αυτόματη διόρθωση. 0 = απενεργοποιημένο, 1-3 = αυξανόμενη ανοχή.</string>
@@ -256,6 +258,7 @@
     <string name="auto_correct_edit_type_ranking_title">Κατάταξη τύπου επεξεργασίας</string>
     <string name="auto_correct_edit_type_ranking_description">Κατατάσσει προτάσεις κατά τύπο επεξεργασίας (εισαγωγή > αντικατάσταση > διαγραφή)</string>
     <string name="clear">Εκκαθάριση</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Απαιτεί να είναι ενεργοποιημένες οι Πειραματικές προτάσεις παραπάνω.</string>
     <string name="experimental_suggestions_title">Πειραματικές προτάσεις</string>
     <string name="experimental_suggestions_subtitle">Ενεργοποίηση της νέας μηχανής λεξικού/προτάσεων (beta)</string>
 
@@ -264,6 +267,14 @@
     <string name="user_dict_add_hint">Προσθήκη λέξης</string>
     <string name="user_dict_add_button">Αποθήκευση λέξης</string>
     <string name="user_dict_empty_state">Δεν έχουν αποθηκευτεί ακόμη λέξεις χρήστη.</string>
+    <string name="auto_correct_auto_learn_title">Αυτόματη εκμάθηση άγνωστων λέξεων</string>
+    <string name="auto_correct_auto_learn_description">Προσθέτει μια λέξη στο λεξικό χρήστη όταν την έχετε πληκτρολογήσει και αφήσει ως έχει αρκετές φορές. Απαιτεί εξατομικευμένες προτάσεις.</string>
+    <string name="auto_correct_auto_learn_info">Μια χρήση μετράει όταν ολοκληρώνετε τη λέξη με κενό ή σημείο στίξης, την αφήνετε όπως είναι και ξεκινάτε την επόμενη λέξη. Η διαγραφή, η διόρθωση ή η αναίρεση δεν μετράνε, ούτε τα πεδία κωδικών και τα ιδιωτικά πεδία, οι διευθύνσεις ιστού και email, οι λέξεις με ψηφία, οι λέξεις με λιγότερα από τρία γράμματα ή όσες γνωρίζει ήδη το λεξικό. Οι χρήσεις μετρώνται ανά γλώσσα και μένουν σε αυτή τη συσκευή. Μια λέξη που αφαιρείτε από το λεξικό χρήστη δεν μαθαίνεται ξανά αυτόματα. Η επιλογή «Ανενεργό» ή η απενεργοποίηση των εξατομικευμένων προτάσεων διαγράφει αυτές τις μετρήσεις· οι λέξεις που μαθεύτηκαν παραμένουν.</string>
+    <string name="auto_correct_auto_learn_off">Ανενεργό</string>
+    <string name="auto_correct_auto_learn_after">Μετά από %1$d×</string>
+    <string name="user_dict_auto_learned_label">Μαθεύτηκε αυτόματα</string>
+    <string name="user_dict_auto_learn_link_description">Εδώ έρχονται οι λέξεις που πληκτρολογείτε συχνά. Αφαιρέστε μια για να μη μαθευτεί ξανά.</string>
+    <string name="kw_auto_correction_auto_learn">αυτόματη εκμάθηση, εκμάθηση λέξεων, άγνωστες λέξεις, νέες λέξεις, αυτόματη προσθήκη, προσθήκη στο λεξικό, προσωπικό λεξικό, λεξικό χρήστη, πληκτρολογημένες λέξεις, όριο</string>
     <string name="user_dict_edit_title">Επεξεργασία λέξης</string>
     <string name="user_dict_frequency_label">Χρήσεις: %1$d</string>
 
@@ -1907,4 +1918,13 @@ QWERTZ σε φυσικό QWERTY
     <string name="key_correction_offsets_unvalidated">Μετατοπίσεις πλήκτρων ανενεργές: για τον έλεγχο χρειάζονται τουλάχιστον δύο συνεδρίες.</string>
     <string name="key_correction_validation">Έλεγχος (αγγίγματα: %1$d): μόνο περιοχή πλήκτρου %2$.1f %% · χωρίς μετατοπίσεις %3$.1f %% · με μετατοπίσεις %4$.1f %% λάθη</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm οριζόντια, %3$+.1f mm κάθετα (αγγίγματα: %4$d)</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Υπενθυμίσεις ενημερώσεων</string>
+    <string name="update_reminder_description">Πόσο συχνά σας υπενθυμίζει το Plektra μια νέα έκδοση μέχρι να εγκατασταθεί.</string>
+    <string name="update_reminder_once">Μία φορά κατά την κυκλοφορία</string>
+    <string name="update_reminder_daily">Καθημερινά μέχρι την εγκατάσταση</string>
+    <string name="update_reminder_every_3_days">Κάθε 3 ημέρες μέχρι την εγκατάσταση</string>
+    <string name="update_reminder_weekly">Εβδομαδιαία μέχρι την εγκατάσταση</string>
+    <string name="update_reminder_off">Ανενεργές</string>
 </resources>

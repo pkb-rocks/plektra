@@ -26,12 +26,23 @@
 
         <!-- Theme photos referenced by keyboard themes in the shared preferences -->
         <include domain="file" path="theme-images/"/>
+
+        <!-- No database domain: unknown_word_counts.db holds counts of unknown words that are
+             not learned yet and must stay on this device. -->
     </cloud-backup>
     <device-transfer>
         <exclude domain="device_sharedpref" path="direct_boot_keyboard_config.xml"/>
         <exclude domain="device_file" path="direct_boot_files/"/>
         <exclude domain="sharedpref" path="speech_credentials.xml"/>
+        <exclude domain="file" path="settings-staging/"/>
         <exclude domain="sharedpref" path="share_local.xml"/>
         <exclude domain="sharedpref" path="typing_training_local.xml"/>
+        <!-- Counts of unknown words not learned yet stay on this device, including SQLite
+             journal files a killed process may leave behind. Cloud backup includes no
+             databases at all. Learned words and removal blocks travel in the preferences. -->
+        <exclude domain="database" path="unknown_word_counts.db"/>
+        <exclude domain="database" path="unknown_word_counts.db-journal"/>
+        <exclude domain="database" path="unknown_word_counts.db-wal"/>
+        <exclude domain="database" path="unknown_word_counts.db-shm"/>
     </device-transfer>
 </data-extraction-rules>

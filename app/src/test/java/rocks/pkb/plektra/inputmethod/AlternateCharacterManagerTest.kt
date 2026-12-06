@@ -80,6 +80,179 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
+    fun longPress_withoutStoredThreshold_firesAfterTheSettingsDefault() {
+        SettingsManager.setLongPressModifier(context, "alt")
+        val unsetPrefs = context.getSharedPreferences("alt_sym_manager_tests_default", Context.MODE_PRIVATE)
+        unsetPrefs.edit().clear().commit()
+        val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
+        manager.addAltKeyMapping(KeyEvent.KEYCODE_A, "x")
+        val recorder = RecordingInputConnection()
+        val defaultMs = SettingsManager.getDefaultLongPressThreshold()
+
+        manager.handleKeyWithAltMapping(KeyEvent.KEYCODE_A, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A), false, recorder.asProxy())
+        shadowOf(Looper.getMainLooper()).idleFor(defaultMs - 20L, TimeUnit.MILLISECONDS)
+        assertEquals("a", recorder.text)
+        shadowOf(Looper.getMainLooper()).idleFor(40L, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
+
+        assertEquals("x", recorder.text)
+    }
+
+    @Test
+    fun symLongPress_readsTheSymPageWhenItFires() {
+        SettingsManager.setLongPressModifier(context, "sym_emoji")
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val recorder = RecordingInputConnection()
+
+        manager.handleKeyWithAltMapping(KeyEvent.KEYCODE_A, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A), false, recorder.asProxy())
+        SettingsManager.setLongPressModifier(context, "sym_symbols")
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
+
+        assertEquals(manager.getSymMappings2()[KeyEvent.KEYCODE_A], recorder.text)
+    }
+
+    /**
+     * German multi-tap with an emoji long press at the default threshold, which lies inside the
+     * multi-tap window: A held until 😢, released, A tapped again before the window ends.
+     */
+    private fun multiTapAfterEmojiLongPress(
+        textBeforeCursorAvailable: Boolean,
+        wire: (AlternateCharacterManager, MultiTapController) -> Unit = { _, _ -> }
+    ): String {
+        SettingsManager.setLongPressModifier(context, "sym_emoji")
+        LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
+        val unsetPrefs = context.getSharedPreferences("alt_sym_manager_tests_default", Context.MODE_PRIVATE)
+        unsetPrefs.edit().clear().commit()
+        val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
+        val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
+        wire(manager, controller)
+        val recorder = RecordingInputConnection(textBeforeCursorAvailable = textBeforeCursorAvailable)
+        val inputConnection = recorder.asProxy()
+        val mapping = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_A)!!
+        val emoji = manager.getSymMappings()[KeyEvent.KEYCODE_A]!!
+        assertEquals(2, emoji.length)
+
+        // As the IME does it: the tap commits, then the long press is scheduled on top.
+        val first = controller.handleTap(KeyEvent.KEYCODE_A, mapping, false, inputConnection)
+        manager.scheduleLongPressOnly(KeyEvent.KEYCODE_A, inputConnection, first.committedText!!)
+        shadowOf(Looper.getMainLooper()).idleFor(SettingsManager.getDefaultLongPressThreshold() + 30L, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
+        assertEquals(emoji, recorder.text)
+        controller.handleTap(KeyEvent.KEYCODE_A, mapping, false, inputConnection)
+        return recorder.text
+    }
+
+    @Test
+    fun multiTapAfterEmojiLongPress_neverSplitsTheEmoji() {
+        val emoji = AlternateCharacterManager(context.assets, prefs, context).getSymMappings()[KeyEvent.KEYCODE_A]
+
+        assertEquals(emoji + "a", multiTapAfterEmojiLongPress(textBeforeCursorAvailable = true))
+    }
+
+    @Test
+    fun emojiLongPress_endsTheMultiTapCycle_evenWithoutReadableText() {
+        val emoji = AlternateCharacterManager(context.assets, prefs, context).getSymMappings()[KeyEvent.KEYCODE_A]
+
+        val text = multiTapAfterEmojiLongPress(textBeforeCursorAvailable = false) { manager, controller ->
+            // The IME wires its multi-tap controller the same way.
+            manager.onLongPressApplied = controller::endCycleFor
+        }
+
+        assertEquals(emoji + "a", text)
+    }
+
+    @Test
+    fun overlappingKeys_emojiLongPressIsNeverCutByTheNextTap() {
+        // German multi-tap, emoji long press at the default threshold, and an editor that reports
+        // neither extracted text nor text before the cursor. A is held; O goes down 150 ms later.
+        SettingsManager.setLongPressModifier(context, "sym_emoji")
+        LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
+        val unsetPrefs = context.getSharedPreferences("alt_sym_manager_tests_default", Context.MODE_PRIVATE)
+        unsetPrefs.edit().clear().commit()
+        val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
+        val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
+        // The IME wires its multi-tap controller the same way.
+        manager.onLongPressApplied = controller::endCycleFor
+        val recorder = RecordingInputConnection(extractedTextAvailable = false, textBeforeCursorAvailable = false)
+        val inputConnection = recorder.asProxy()
+        val mappingA = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_A)!!
+        val mappingO = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_O)!!
+
+        // As the IME does it per key down: end another key's cycle, tap, schedule the long press.
+        fun press(keyCode: Int, mapping: rocks.pkb.plektra.data.layout.LayoutMapping) {
+            controller.resetForNewKey(keyCode)
+            val tap = controller.handleTap(keyCode, mapping, false, inputConnection)
+            manager.scheduleLongPressOnly(keyCode, inputConnection, tap.committedText!!)
+        }
+        press(KeyEvent.KEYCODE_A, mappingA)
+        shadowOf(Looper.getMainLooper()).idleFor(150L, TimeUnit.MILLISECONDS)
+        press(KeyEvent.KEYCODE_O, mappingO)
+        // A's long press fires; without readable text it takes the last insertion, the o.
+        shadowOf(Looper.getMainLooper()).idleFor(170L, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_O, symKeyActive = false)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
+        val afterLongPress = recorder.text
+        assertTrue(afterLongPress, afterLongPress.any(Char::isSurrogate))
+        // O again inside its multi-tap window.
+        press(KeyEvent.KEYCODE_O, mappingO)
+        manager.handleKeyUp(KeyEvent.KEYCODE_O, symKeyActive = false)
+
+        assertEquals(afterLongPress + "o", recorder.text)
+    }
+
+    @Test
+    fun overlappingKeys_inPlaceLongPressKeepsTheOtherKeysCycle() {
+        // A readable editor: A's long press replaces its a at its anchor and leaves the o of O's
+        // running cycle before the cursor, so a second O tap still cycles o to ö.
+        SettingsManager.setLongPressModifier(context, "sym_emoji")
+        LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
+        val unsetPrefs = context.getSharedPreferences("alt_sym_manager_tests_default", Context.MODE_PRIVATE)
+        unsetPrefs.edit().clear().commit()
+        val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
+        val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
+        // The IME wires its multi-tap controller the same way.
+        manager.onLongPressApplied = controller::endCycleFor
+        val recorder = RecordingInputConnection(extractedTextAvailable = true, textBeforeCursorAvailable = true)
+        val inputConnection = recorder.asProxy()
+        val mappingA = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_A)!!
+        val mappingO = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_O)!!
+        val emoji = manager.getSymMappings()[KeyEvent.KEYCODE_A]!!
+
+        fun press(keyCode: Int, mapping: rocks.pkb.plektra.data.layout.LayoutMapping) {
+            controller.resetForNewKey(keyCode)
+            val tap = controller.handleTap(keyCode, mapping, false, inputConnection)
+            manager.scheduleLongPressOnly(keyCode, inputConnection, tap.committedText!!)
+        }
+        press(KeyEvent.KEYCODE_A, mappingA)
+        shadowOf(Looper.getMainLooper()).idleFor(150L, TimeUnit.MILLISECONDS)
+        // O is tapped briefly while A is still held.
+        press(KeyEvent.KEYCODE_O, mappingO)
+        shadowOf(Looper.getMainLooper()).idleFor(20L, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_O, symKeyActive = false)
+        shadowOf(Looper.getMainLooper()).idleFor(150L, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
+        assertEquals(emoji + "o", recorder.text)
+        press(KeyEvent.KEYCODE_O, mappingO)
+        manager.handleKeyUp(KeyEvent.KEYCODE_O, symKeyActive = false)
+
+        assertEquals(emoji + "ö", recorder.text)
+    }
+
+    @Test
+    fun multiTap_withoutReadableText_stillCycles() {
+        LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
+        val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
+        val recorder = RecordingInputConnection(extractedTextAvailable = false, textBeforeCursorAvailable = false)
+        val mapping = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_A)!!
+
+        controller.handleTap(KeyEvent.KEYCODE_A, mapping, false, recorder.asProxy())
+        controller.handleTap(KeyEvent.KEYCODE_A, mapping, false, recorder.asProxy())
+
+        assertEquals("ä", recorder.text)
+    }
+
+    @Test
     fun shiftLongPress_replacesWholeMultiCharacterOutput() {
         SettingsManager.setLongPressModifier(context, "shift")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)

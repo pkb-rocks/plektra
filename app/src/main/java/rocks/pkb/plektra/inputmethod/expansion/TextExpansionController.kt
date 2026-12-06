@@ -5,6 +5,7 @@ import android.os.Handler
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.InputConnection
+import java.util.Locale
 import rocks.pkb.plektra.core.InputContextState
 
 class TextExpansionController(
@@ -18,7 +19,11 @@ class TextExpansionController(
     private val showSuggestionBar: (List<String>, (String) -> Unit) -> Unit,
     private val clearSuggestionBar: () -> Unit,
     private val requestSurfaceUpdate: () -> Unit,
-    private val onCommitted: (String) -> Unit
+    private val onCommitted: (String) -> Unit,
+    /** The clipboard's text for a snippet's {clipboard}; read only when a snippet asks for it. */
+    private val clipboardTextProvider: () -> String? = { SnippetPlaceholders.clipboardText(context) },
+    /** The locale a snippet's dates are written in; asked only when a snippet has placeholders. */
+    private val localeProvider: () -> Locale = { Locale.getDefault() }
 ) {
     companion object {
         private const val REFRESH_DELAY_MS = 24L
@@ -167,13 +172,21 @@ class TextExpansionController(
             clear()
             return
         }
+        val replacement = if (
+            match.provider == ExpansionProvider.SNIPPET &&
+            SnippetPlaceholders.hasPlaceholders(match.replacement)
+        ) {
+            SnippetPlaceholders.fill(match.replacement, locale = localeProvider(), clipboard = clipboardTextProvider)
+        } else {
+            match.replacement
+        }
         inputConnection.beginBatchEdit()
         inputConnection.finishComposingText()
         inputConnection.deleteSurroundingText(query.token.length, 0)
-        inputConnection.commitText(match.replacement + suffix, 1)
+        inputConnection.commitText(replacement + suffix, 1)
         inputConnection.endBatchEdit()
         clear()
-        onCommitted(match.replacement + suffix)
+        onCommitted(replacement + suffix)
     }
 
     private fun render(presentation: ExpansionPresentation) {
@@ -223,7 +236,7 @@ class TextExpansionController(
     }
 
     private fun hasVisibleMatches(): Boolean =
-        activeConfig?.presentation != ExpansionPresentation.OFF && activeMatches.isNotEmpty()
+        activeMatches.isNotEmpty() && (suggestionBarVisible || popup?.isShowing() == true)
 
     private fun moveSelection(delta: Int): Boolean {
         if (activeMatches.isEmpty()) return false

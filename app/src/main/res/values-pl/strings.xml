@@ -75,7 +75,9 @@
     <string name="auto_correct_languages_title">Zarządzaj zamianami</string>
     <string name="auto_correct_languages_description">Zapisane reguły są stosowane przed automatyczną korektą.</string>
     <string name="auto_correct_settings_title">Zamiany tekstu</string>
-    <string name="auto_correct_settings_description">Wybierz aktywne zestawy reguł. Te dokładne reguły działają przed automatyczną korektą opartą na słowniku.</string>
+    <string name="auto_correct_settings_description">Bez ręcznego wyboru wbudowane reguły podążają za aktywnymi językami wprowadzania i podpowiedzi. Wybrane zestawy działają zawsze. Wbudowane reguły nigdy nie zastępują dokładnego słowa znanego w słowniku innego aktywnego języka.</string>
+    <string name="auto_correct_follow_active_languages_title">Podążaj za językami wprowadzania i podpowiedzi</string>
+    <string name="auto_correct_follow_active_languages_description">Automatycznie używa wbudowanych reguł dla aktywnych języków. Wyłącz tę opcję lub przełącz język poniżej, aby na stałe wybrać zestawy reguł.</string>
     <string name="auto_correct_system_language">Język systemowy</string>
     <string name="auto_correct_ricette_plektra_description">Personalizacje ważne dla wszystkich podstawień</string>
     <string name="auto_correct_other_languages">Inne Podstawienia</string>
@@ -100,7 +102,7 @@
     <string name="auto_correct_suggestions_toggle_title">Sugestie podczas pisania</string>
     <string name="auto_correct_accent_matching_title">Akcenty i znaki pisowni</string>
     <string name="auto_correct_auto_replace_title">Automatyczna korekta</string>
-    <string name="auto_correct_auto_replace_description">Używa sugestii słownika do poprawiania prawdopodobnych literówek po spacji lub Enter.</string>
+    <string name="auto_correct_auto_replace_description">Używa sugestii słownika do poprawiania prawdopodobnych literówek po spacji lub Enter. Gdy jest wyłączona, sugestie pisowni pozostają bez poprawek ze słownika. Zamiany tekstu i wielkie litery mają własne ustawienia.</string>
     <string name="auto_correct_max_distance_title">Maksymalna odległość korekty</string>
     <string name="auto_correct_max_distance_off">Wyłączone</string>
     <string name="auto_correct_max_distance_description">Maksymalna liczba różnic znaków dozwolonych dla auto-korekty. 0 = wyłączone, 1-3 = rosnąca tolerancja.</string>
@@ -110,6 +112,14 @@
     <string name="user_dict_add_hint">Dodaj słowo</string>
     <string name="user_dict_add_button">Zapisz słowo</string>
     <string name="user_dict_empty_state">Nie zapisano jeszcze żadnych słów użytkownika.</string>
+    <string name="auto_correct_auto_learn_title">Automatycznie ucz się nieznanych słów</string>
+    <string name="auto_correct_auto_learn_description">Dodaje słowo do słownika użytkownika, gdy kilka razy je wpiszesz i pozostawisz bez zmian. Wymaga spersonalizowanych sugestii.</string>
+    <string name="auto_correct_auto_learn_info">Użycie się liczy, gdy zakończysz słowo spacją lub znakiem interpunkcyjnym, pozostawisz je bez zmian i zaczniesz kolejne słowo. Usunięcie, poprawienie lub cofnięcie słowa się nie liczy, podobnie jak pola haseł i pola prywatne, adresy internetowe i e-mail, słowa z cyframi, słowa krótsze niż trzy litery oraz słowa, które słownik już zna. Użycia są liczone osobno dla każdego języka i pozostają na tym urządzeniu. Nauczone słowo usunięte ze słownika użytkownika nie jest już uczone automatycznie. Wybranie opcji Wyłączone lub wyłączenie spersonalizowanych sugestii usuwa te liczniki; nauczone słowa pozostają.</string>
+    <string name="auto_correct_auto_learn_off">Wyłączone</string>
+    <string name="auto_correct_auto_learn_after">Po %1$d×</string>
+    <string name="user_dict_auto_learned_label">Nauczone automatycznie</string>
+    <string name="user_dict_auto_learn_link_description">Tu trafiają słowa, które często wpisujesz. Usuń słowo, aby nie było uczone ponownie.</string>
+    <string name="kw_auto_correction_auto_learn">automatyczna nauka, uczenie słów, nieznane słowa, nowe słowa, dodawaj automatycznie, dodaj do słownika, słownik osobisty, słownik użytkownika, wpisane słowa, próg</string>
     <string name="user_dict_edit_title">Edytuj słowo</string>
     <string name="user_dict_frequency_label">Użycia: %1$d</string>
     <string name="auto_correct_keyboard_proximity_title">Ranking Proximity Klawiatury</string>
@@ -117,6 +127,7 @@
     <string name="auto_correct_edit_type_ranking_title">Ranking Typu Edycji</string>
     <string name="auto_correct_edit_type_ranking_description">Sortuj sugestie według typu edycji (wstaw &gt; zamień &gt; usuń)</string>
     <string name="clear">Wyczyść</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Wymaga włączenia opcji Sugestie eksperymentalne powyżej.</string>
     <string name="experimental_suggestions_title">Sugestie eksperymentalne</string>
     <string name="experimental_suggestions_subtitle">Włącz nowy silnik słownika/sugestii (beta)</string>
     <string name="sym_customize_title">Dostosuj Klawiaturę SYM</string>
@@ -1068,4 +1079,13 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="key_correction_offsets_unvalidated">Przesunięcia klawiszy wyłączone: do sprawdzenia potrzeba co najmniej dwóch sesji.</string>
     <string name="key_correction_validation">Test (dotknięcia: %1$d): sam obszar klawisza %2$.1f %% · bez przesunięć %3$.1f %% · z przesunięciami %4$.1f %% błędów</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm w poziomie, %3$+.1f mm w pionie (dotknięcia: %4$d)</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Przypomnienia o aktualizacjach</string>
+    <string name="update_reminder_description">Jak często Plektra przypomina o nowej wersji, dopóki nie zostanie zainstalowana.</string>
+    <string name="update_reminder_once">Raz po wydaniu</string>
+    <string name="update_reminder_daily">Codziennie aż do instalacji</string>
+    <string name="update_reminder_every_3_days">Co 3 dni aż do instalacji</string>
+    <string name="update_reminder_weekly">Co tydzień aż do instalacji</string>
+    <string name="update_reminder_off">Wyłączone</string>
 </resources>

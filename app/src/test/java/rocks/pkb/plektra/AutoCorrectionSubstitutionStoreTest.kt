@@ -107,4 +107,25 @@ class AutoCorrectionSubstitutionStoreTest {
         assertEquals("totallynewsubstitution", correction?.second)
         assertTrue(SettingsManager.getAutoCorrectEnabledLanguages(context).contains("de"))
     }
+
+    @Test
+    fun addCustomSubstitution_withoutExplicitListDoesNotLockOutOtherActiveLanguages() {
+        val context = RuntimeEnvironment.getApplication()
+        assertFalse(SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context))
+
+        AutoCorrectionSubstitutionStore.addCustomSubstitution(
+            context = context,
+            languageCode = "de",
+            trigger = "mfg",
+            replacement = "Mit freundlichen Grüßen"
+        )
+
+        assertFalse(SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context))
+        val italianCorrection = AutoCorrector.processText(
+            textBeforeCursor = "perche ",
+            locale = "it",
+            context = context
+        )
+        assertEquals("perché", italianCorrection?.second)
+    }
 }

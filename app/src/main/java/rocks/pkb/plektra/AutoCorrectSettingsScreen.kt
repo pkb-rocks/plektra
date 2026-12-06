@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -30,39 +32,42 @@ import rocks.pkb.plektra.R
 import java.util.Locale
 import android.widget.Toast
 
+private fun getEnabledImeSubtypes(context: Context): List<android.view.inputmethod.InputMethodSubtype> {
+    return try {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            ?: return emptyList()
+
+        val imeInfo = imm.enabledInputMethodList.find {
+            it.packageName == ImeIdentity.packageName &&
+                it.serviceName == ImeIdentity.serviceClassName
+        } ?: return emptyList()
+
+        imm.getEnabledInputMethodSubtypeList(imeInfo, true)
+    } catch (e: Exception) {
+        Log.e("AutoCorrectSettings", "Error getting enabled IME subtypes", e)
+        emptyList()
+    }
+}
+
 /**
  * Gets language codes from all enabled IME subtypes.
  * Returns a set of language codes (e.g., "it", "en", "fr").
  */
 private fun getImeSubtypeLanguageCodes(context: Context): Set<String> {
-    return try {
-        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            ?: return emptySet()
-
-        val imeInfo = imm.enabledInputMethodList.find {
-            it.packageName == ImeIdentity.packageName &&
-                it.serviceName == ImeIdentity.serviceClassName
-        } ?: return emptySet()
-
-        val enabledSubtypes = imm.getEnabledInputMethodSubtypeList(imeInfo, true)
-        enabledSubtypes.mapNotNull { subtype ->
-            val localeString = subtype.localeString()
-            if (!localeString.isNullOrEmpty()) {
-                try {
-                    val locale = java.util.Locale.forLanguageTag(localeString.replace("_", "-"))
-                    locale.language.lowercase()
-                } catch (_: Exception) {
-                    // Fallback: first segment before underscore
-                    localeString.split("_").firstOrNull()?.lowercase()
-                }
-            } else {
-                null
+    return getEnabledImeSubtypes(context).mapNotNull { subtype ->
+        val localeString = subtype.localeString()
+        if (!localeString.isNullOrEmpty()) {
+            try {
+                val locale = java.util.Locale.forLanguageTag(localeString.replace("_", "-"))
+                locale.language.lowercase()
+            } catch (_: Exception) {
+                // Fallback: first segment before underscore
+                localeString.split("_").firstOrNull()?.lowercase()
             }
-        }.toSet()
-    } catch (e: Exception) {
-        Log.e("AutoCorrectSettings", "Error getting IME subtype language codes", e)
-        emptySet()
-    }
+        } else {
+            null
+        }
+    }.toSet()
 }
 
 @Composable
@@ -133,7 +138,8 @@ private fun LanguageItem(
                 if (showToggle) {
                     Switch(
                         checked = isEnabled,
-                        onCheckedChange = onToggle
+                        onCheckedChange = onToggle,
+                        modifier = Modifier.semantics { contentDescription = languageName }
                     )
                 }
             }
@@ -178,6 +184,86 @@ private fun getLanguageDisplayName(context: Context, languageCode: String): Stri
     }
 }
 
+private fun isPlektraCurrentDefaultIme(context: Context): Boolean {
+    return try {
+        val defaultInputMethod = android.provider.Settings.Secure.getString(
+            context.contentResolver,
+            android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+        )
+        ImeIdentity.matchesImeId(defaultInputMethod)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/**
+ * Resolves the rule-set languages currently effective in automatic mode:
+ * active Plektra IME input and suggestion languages, Ricette Plektra ("x-plektra"),
+ * plus any language or custom rule set with user-defined custom entries.
+ * Never falls back to the Android system language or a foreign keyboard's active subtype.
+ */
+internal fun resolveEffectiveAutoCorrectLanguages(context: Context): Set<String> {
+    val available = AutoCorrector.getAllAvailableLanguages()
+    val effective = linkedSetOf<String>()
+
+    fun addLanguageIfSupported(localeTag: String?) {
+        val code = localeTag
+            ?.trim()
+            ?.replace('_', '-')
+            ?.substringBefore('-')
+            ?.lowercase(Locale.ROOT)
+            ?.takeIf { it.isNotBlank() }
+            ?: return
+        if (available.isEmpty() || code in available) {
+            effective.add(code)
+        }
+    }
+
+    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+    val currentPlektraSubtype = if (isPlektraCurrentDefaultIme(context)) {
+        try {
+            imm?.currentInputMethodSubtype
+        } catch (_: Exception) {
+            null
+        }
+    } else {
+        null
+    }
+
+    val subtypesToInspect = if (currentPlektraSubtype != null) {
+        listOf(currentPlektraSubtype)
+    } else {
+        getEnabledImeSubtypes(context)
+    }
+
+    subtypesToInspect.forEach { subtype ->
+        val subtypeLocale = subtype.localeString()
+        addLanguageIfSupported(subtypeLocale)
+        AutoCorrector.resolveActiveAdditionalSuggestionLocales(context, subtypeLocale)
+            .forEach { extraLocale -> addLanguageIfSupported(extraLocale.language) }
+    }
+
+    val customLanguageCandidates = buildSet {
+        addAll(available)
+        SettingsManager.getPreferences(context).all.keys.forEach { key ->
+            if (key.startsWith("auto_correct_custom_")) {
+                val lang = key.removePrefix("auto_correct_custom_").trim().lowercase(Locale.ROOT)
+                if (lang.isNotBlank()) add(lang)
+            }
+        }
+    }
+    customLanguageCandidates.forEach { lang ->
+        if (AutoCorrector.hasUserDefinedCustomCorrections(context, lang)) {
+            effective.add(lang)
+        }
+    }
+
+    if (available.isEmpty() || "x-plektra" in available) {
+        effective.add("x-plektra")
+    }
+    return effective
+}
+
 /**
  * Screen for managing auto-correction settings.
  * Allows enabling/disabling languages for auto-correction.
@@ -198,9 +284,37 @@ fun AutoCorrectSettingsScreen(
         context.applicationContext.resources.configuration.locales[0].language.lowercase()
     }
 
-    // Load enabled languages
+    // Load whether rule sets follow the active languages or use an explicit selection
+    var followActiveLanguages by remember {
+        mutableStateOf(!SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context))
+    }
     var enabledLanguages by remember {
-        mutableStateOf(SettingsManager.getAutoCorrectEnabledLanguages(context))
+        mutableStateOf(
+            if (SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) {
+                SettingsManager.getAutoCorrectEnabledLanguages(context)
+            } else {
+                emptySet()
+            }
+        )
+    }
+    var effectiveAutomaticLanguages by remember {
+        mutableStateOf(resolveEffectiveAutoCorrectLanguages(context))
+    }
+
+    DisposableEffect(context) {
+        val prefs = SettingsManager.getPreferences(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            val explicit = SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)
+            followActiveLanguages = !explicit
+            enabledLanguages = if (explicit) {
+                SettingsManager.getAutoCorrectEnabledLanguages(context)
+            } else {
+                emptySet()
+            }
+            effectiveAutomaticLanguages = resolveEffectiveAutoCorrectLanguages(context)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     // Load corrections when screen is opened to ensure languages are available
@@ -218,51 +332,47 @@ fun AutoCorrectSettingsScreen(
             // Combine, ensure x-plektra present if available, and sort
             val combined = (correctionLanguages + imeLanguages).toSet()
             allLanguages = combined.sorted()
+            effectiveAutomaticLanguages = resolveEffectiveAutoCorrectLanguages(context)
         } catch (e: Exception) {
             android.util.Log.e("AutoCorrectSettings", "Error loading corrections", e)
         }
     }
 
-    // Helper to determine if a language is enabled
+    // Helper to determine if a language is currently active (explicit or effective in auto mode)
     fun isLanguageEnabled(locale: String): Boolean {
-        // If set is empty, all languages are enabled (default)
-        return enabledLanguages.isEmpty() || enabledLanguages.contains(locale)
+        val activeSet = if (followActiveLanguages) effectiveAutomaticLanguages else enabledLanguages
+        return activeSet.contains(locale)
     }
 
-    // Helper to count how many languages are enabled (excluding x-plektra which is always enabled)
-    fun countEnabledLanguages(): Int {
-        return if (enabledLanguages.isEmpty()) {
-            allLanguages.size // All enabled
+    fun setFollowActiveLanguages(enabled: Boolean) {
+        if (enabled) {
+            followActiveLanguages = true
+            enabledLanguages = emptySet()
+            SettingsManager.setAutoCorrectEnabledLanguages(context, emptySet())
+            effectiveAutomaticLanguages = resolveEffectiveAutoCorrectLanguages(context)
         } else {
-            enabledLanguages.size
+            val initial = resolveEffectiveAutoCorrectLanguages(context)
+                .ifEmpty { setOf("x-plektra") }
+            followActiveLanguages = false
+            enabledLanguages = initial
+            SettingsManager.setAutoCorrectEnabledLanguages(context, initial)
         }
     }
 
     // Helper to handle language toggle
     fun toggleLanguage(locale: String, currentEnabled: Boolean) {
-        if (!currentEnabled) {
-            // Enable: add to list
-            val newSet = if (enabledLanguages.isEmpty()) {
-                // Was "all enabled", now enable only this one
-                setOf(locale)
-            } else {
-                enabledLanguages + locale
-            }
-
-            // If new set contains all languages, save as empty (all enabled)
-            val finalSet = if (newSet.size == allLanguages.size && newSet.containsAll(allLanguages)) {
-                emptySet<String>()
-            } else {
-                newSet
-            }
-
-            enabledLanguages = finalSet
-            SettingsManager.setAutoCorrectEnabledLanguages(context, finalSet)
+        val baseSet = if (followActiveLanguages) {
+            resolveEffectiveAutoCorrectLanguages(context)
         } else {
-            // Disable: verify it's not the last language
-            val enabledCount = countEnabledLanguages()
-            if (enabledCount <= 1) {
-                // This is the last enabled language, show toast and don't allow disabling
+            enabledLanguages
+        }
+        if (!currentEnabled) {
+            val newSet = baseSet + locale
+            followActiveLanguages = false
+            enabledLanguages = newSet
+            SettingsManager.setAutoCorrectEnabledLanguages(context, newSet)
+        } else {
+            if (baseSet.size <= 1) {
                 Toast.makeText(
                     context,
                     context.getString(R.string.auto_correct_at_least_one_language_required),
@@ -271,23 +381,10 @@ fun AutoCorrectSettingsScreen(
                 return
             }
 
-            val newSet = if (enabledLanguages.isEmpty()) {
-                // Was "all enabled", now disable this one
-                // So enable all others
-                allLanguages.filter { it != locale }.toSet()
-            } else {
-                enabledLanguages - locale
-            }
-
-            // If new set contains all languages, save as empty
-            val finalSet = if (newSet.size == allLanguages.size && newSet.containsAll(allLanguages)) {
-                emptySet<String>()
-            } else {
-                newSet
-            }
-
-            enabledLanguages = finalSet
-            SettingsManager.setAutoCorrectEnabledLanguages(context, finalSet)
+            val newSet = baseSet - locale
+            followActiveLanguages = false
+            enabledLanguages = newSet
+            SettingsManager.setAutoCorrectEnabledLanguages(context, newSet)
         }
     }
 
@@ -315,12 +412,12 @@ fun AutoCorrectSettingsScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
+                            .heightIn(min = 56.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Text(
@@ -330,6 +427,17 @@ fun AutoCorrectSettingsScreen(
                             )
                         }
                     }
+
+                    SettingsToggleRow(
+                        title = stringResource(R.string.auto_correct_follow_active_languages_title),
+                        description = stringResource(R.string.auto_correct_follow_active_languages_description),
+                        icon = Icons.Filled.Language,
+                        checked = followActiveLanguages,
+                        alwaysInlineDescription = true,
+                        onCheckedChange = { enabled ->
+                            setFollowActiveLanguages(enabled)
+                        }
+                    )
 
                     // System language (always at top)
                     if (allLanguages.contains(systemLocale)) {

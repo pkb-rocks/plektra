@@ -10,7 +10,12 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -109,6 +114,55 @@ class AutoCorrectionSuggestionSettingsUiTest {
         addWordButtonRow.assertIsNotEnabled()
         assertTrue(SettingsManager.getSuggestionsPersonalizationEnabled(context))
         assertFalse(SettingsManager.getSuggestionsAddWordButtonEnabled(context))
+    }
+
+    @Test
+    fun autoLearnChoiceStoresThresholdAndFollowsPersonalization() {
+        openAutoCorrectionSettings()
+        val title = context.getString(R.string.auto_correct_auto_learn_title)
+        val row = compose.onNode(hasText(title) and hasClickAction())
+
+        row.performScrollTo().assertIsEnabled()
+        compose.onNodeWithText(context.getString(R.string.auto_correct_auto_learn_after, 3)).assertExists()
+
+        row.performClick()
+        compose.onNodeWithText(context.getString(R.string.auto_correct_auto_learn_off)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.auto_correct_auto_learn_after, 5)).performClick()
+        compose.waitForIdle()
+        assertEquals(5, SettingsManager.getSuggestionsAutoLearnThreshold(context))
+
+        SettingsManager.setSuggestionsPersonalizationEnabled(context, false)
+        compose.waitForIdle()
+        // Disabled navigation rows drop their click action instead of reporting a disabled state.
+        compose.onNode(hasText(title)).assertHasNoClickAction()
+        assertEquals(5, SettingsManager.getSuggestionsAutoLearnThreshold(context))
+    }
+
+    @Test
+    fun userDictionaryMarksAutoLearnedWordsAndLinksToTheSetting() {
+        SettingsManager.getPreferences(context).edit()
+            .putString("user_dictionary_entries", """[{"w":"Zorblax","f":1,"u":2,"a":true},{"w":"ManualWord","f":5,"u":1}]""")
+            .commit()
+        val intent = Intent(context, SettingsActivity::class.java)
+            .putSettingsPage(SettingsPage(SettingsDestination.AutoCorrection))
+            .putExtra("settings.child.autocorrection", "UserDictionary")
+        scenario = ActivityScenario.launch(intent)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Zorblax").assertExists()
+        compose.onNodeWithText("ManualWord").assertExists()
+        compose.onAllNodesWithText(context.getString(R.string.user_dict_auto_learned_label)).assertCountEquals(1)
+        compose.onNodeWithText(context.getString(R.string.user_dict_auto_learn_link_description)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.auto_correct_auto_learn_title)).performClick()
+        compose.waitForIdle()
+
+        val next = org.robolectric.Shadows.shadowOf(
+            ApplicationProvider.getApplicationContext<android.app.Application>()
+        ).nextStartedActivity
+        assertEquals(
+            SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS,
+            next?.data?.let(SettingLinkRegistry::parseSettingLinkUri)
+        )
     }
 
     @Test

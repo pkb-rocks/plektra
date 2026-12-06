@@ -147,7 +147,9 @@
     <string name="auto_correct_languages_title">Gestisci sostituzioni testo</string>
     <string name="auto_correct_languages_description">Le regole salvate vengono applicate prima della correzione automatica.</string>
     <string name="auto_correct_settings_title">Sostituzioni testo</string>
-    <string name="auto_correct_settings_description">Scegli quali set di regole sono attivi. Queste regole esatte vengono applicate prima della correzione automatica basata sul dizionario.</string>
+    <string name="auto_correct_settings_description">Senza una selezione manuale, le regole predefinite seguono le lingue di inserimento e dei suggerimenti attive. I set selezionati si applicano sempre. Le regole predefinite non sostituiscono mai una parola esatta presente nel dizionario di un\'altra lingua attiva.</string>
+    <string name="auto_correct_follow_active_languages_title">Segui le lingue di inserimento e dei suggerimenti</string>
+    <string name="auto_correct_follow_active_languages_description">Usa automaticamente le regole predefinite per le lingue attive. Disattiva questa opzione o seleziona una lingua qui sotto per fissare i set di regole.</string>
     <string name="auto_correct_system_language">Lingua di sistema</string>
     <string name="auto_correct_ricette_plektra_description">Personalizzazioni valide per tutte le sostituzioni</string>
     <string name="auto_correct_other_languages">Altre Sostituzioni</string>
@@ -172,7 +174,7 @@
     <string name="auto_correct_suggestions_toggle_title">Suggerimenti durante la digitazione</string>
     <string name="auto_correct_accent_matching_title">Accenti e segni ortografici</string>
     <string name="auto_correct_auto_replace_title">Correzione automatica</string>
-    <string name="auto_correct_auto_replace_description">Usa i suggerimenti del dizionario per correggere probabili errori quando premi Spazio o Invio.</string>
+    <string name="auto_correct_auto_replace_description">Usa i suggerimenti del dizionario per correggere probabili errori quando premi Spazio o Invio. Se disattivata, restano i suggerimenti ortografici senza correzioni dal dizionario. Le sostituzioni testo e le maiuscole hanno impostazioni proprie.</string>
     <string name="auto_correct_max_distance_title">Distanza massima correzione</string>
     <string name="auto_correct_max_distance_off">Disattivato</string>
     <string name="auto_correct_max_distance_description">Numero massimo di differenze di caratteri consentite per l\'auto-correzione. 0 = disabilitato, 1-3 = tolleranza crescente.</string>
@@ -184,6 +186,14 @@
     <string name="user_dict_add_hint">Aggiungi una parola</string>
     <string name="user_dict_add_button">Salva parola</string>
     <string name="user_dict_empty_state">Nessuna parola utente salvata ancora.</string>
+    <string name="auto_correct_auto_learn_title">Impara automaticamente le parole sconosciute</string>
+    <string name="auto_correct_auto_learn_description">Aggiunge una parola al dizionario utente dopo che l\'hai digitata e lasciata invariata più volte. Richiede i suggerimenti personalizzati.</string>
+    <string name="auto_correct_auto_learn_info">Un utilizzo conta quando completi la parola con uno spazio o un segno di punteggiatura, la lasci com\'è e inizi la parola successiva. Cancellarla, correggerla o annullarla non conta, così come i campi password o privati, gli indirizzi web ed e-mail, le parole con cifre, le parole con meno di tre lettere o quelle che il dizionario conosce già. Gli utilizzi vengono contati per lingua e restano su questo dispositivo. Una parola appresa rimossa dal dizionario utente non viene più appresa automaticamente. Scegliere Disattivato o disattivare i suggerimenti personalizzati elimina questi conteggi; le parole apprese restano.</string>
+    <string name="auto_correct_auto_learn_off">Disattivato</string>
+    <string name="auto_correct_auto_learn_after">Dopo %1$d×</string>
+    <string name="user_dict_auto_learned_label">Appresa automaticamente</string>
+    <string name="user_dict_auto_learn_link_description">Qui arrivano le parole che digiti spesso. Rimuovine una perché non venga appresa di nuovo.</string>
+    <string name="kw_auto_correction_auto_learn">apprendimento automatico, imparare parole, parole sconosciute, parole nuove, aggiungere automaticamente, aggiungi al dizionario, dizionario personale, dizionario utente, parole digitate, soglia</string>
     <string name="user_dict_edit_title">Modifica parola</string>
     <string name="user_dict_frequency_label">Utilizzi: %1$d</string>
     
@@ -192,6 +202,7 @@
     <string name="auto_correct_edit_type_ranking_title">Classifica per tipo di modifica</string>
     <string name="auto_correct_edit_type_ranking_description">Ordina i suggerimenti per tipo di modifica (inserimento > sostituzione > eliminazione)</string>
     <string name="clear">Cancella</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Richiede che Suggerimenti sperimentali sopra sia attivo.</string>
     <string name="experimental_suggestions_title">Suggerimenti sperimentali</string>
     <string name="experimental_suggestions_subtitle">Abilita il nuovo motore di dizionario/suggerimenti (beta)</string>
     
@@ -1244,4 +1255,13 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="key_correction_offsets_unvalidated">Scostamenti dei tasti disattivati: per verificarli servono almeno due sessioni.</string>
     <string name="key_correction_validation">Verifica (tocchi: %1$d): solo area del tasto %2$.1f %% · senza scostamenti %3$.1f %% · con scostamenti %4$.1f %% di errori</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm in orizzontale, %3$+.1f mm in verticale (tocchi: %4$d)</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Promemoria aggiornamenti</string>
+    <string name="update_reminder_description">Quanto spesso Plektra ti ricorda una nuova versione finché non è installata.</string>
+    <string name="update_reminder_once">Una volta alla pubblicazione</string>
+    <string name="update_reminder_daily">Ogni giorno finché non è installata</string>
+    <string name="update_reminder_every_3_days">Ogni 3 giorni finché non è installata</string>
+    <string name="update_reminder_weekly">Ogni settimana finché non è installata</string>
+    <string name="update_reminder_off">Disattivati</string>
 </resources>

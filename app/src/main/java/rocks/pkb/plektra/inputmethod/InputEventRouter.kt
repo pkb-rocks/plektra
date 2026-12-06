@@ -10,7 +10,9 @@ import android.util.Log
 import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker
 import rocks.pkb.plektra.core.NavModeController
+import rocks.pkb.plektra.core.SmartModifierToggle
 import rocks.pkb.plektra.data.mappings.KeyMappingLoader
 import android.os.Handler
 import android.os.Looper
@@ -115,7 +117,8 @@ class InputEventRouter(
         ctrlLatchActive: Boolean,
         editorInfo: EditorInfo?,
         currentPackageName: String?,
-        powerShortcutsEnabled: Boolean
+        powerShortcutsEnabled: Boolean,
+        allowNavMode: Boolean = true
     ): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             // Commented out: Nav mode is now persistent and won't close on back button press
@@ -134,7 +137,7 @@ class InputEventRouter(
             return true // Consumiamo l'evento
         }
 
-        if (navModeController.isNavModeKey(keyCode)) {
+        if (allowNavMode && navModeController.isNavModeKey(keyCode)) {
             return navModeController.handleNavModeKey(
                 keyCode,
                 event,
@@ -194,13 +197,14 @@ class InputEventRouter(
         keyCode: Int,
         event: KeyEvent?,
         ctrlKeyMap: Map<Int, KeyMappingLoader.CtrlMapping>,
-        callbacks: NoEditableFieldCallbacks
+        callbacks: NoEditableFieldCallbacks,
+        allowNavMode: Boolean = true
     ): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             return callbacks.callSuper()
         }
 
-        if (navModeController.isNavModeKey(keyCode)) {
+        if (allowNavMode && navModeController.isNavModeKey(keyCode)) {
             return navModeController.handleNavModeKey(
                 keyCode,
                 event,
@@ -270,7 +274,8 @@ class InputEventRouter(
         val capsLockEnabled: Boolean,
         val cursorUpdateDelayMs: Long,
         val altMappingsOverride: Map<Int, String>? = null,
-        val shouldDisableSmartFeatures: Boolean = false
+        val shouldDisableSmartFeatures: Boolean = false,
+        val isPasswordField: Boolean = false
     )
 
     data class EditableFieldKeyDownControllers(
@@ -494,6 +499,22 @@ class InputEventRouter(
                 return EditableFieldRoutingResult.CallSuper
             }
 
+            // Smart toggle: a latched Alt and an opening quote or bracket mean words come next.
+            // Decided before the commit, so the text before the cursor is the text before it.
+            val smartAltOff = altLatchActive &&
+                SettingsManager.getSmartAltOffAfterOpening(context) &&
+                controllers.alternateCharacterManager.resolveAltText(keyCode, params.altMappingsOverride)
+                    ?.let { typed ->
+                        SmartModifierToggle.opensQuoteOrBracket(typed) {
+                            when {
+                                // The space deferred after punctuation lands right before it
+                                DeferredPunctuationSpaceTracker.spaceComesBefore(typed) -> " "
+                                // A password field's text is not read for this
+                                params.isPasswordField -> null
+                                else -> ic?.getTextBeforeCursor(1, 0)
+                            }
+                        }
+                    } == true
             if (
                 handleAltModifiedKey(
                     keyCode = keyCode,
@@ -505,6 +526,10 @@ class InputEventRouter(
                     callSuperWithKey = callbacks.callSuperWithKey
                 )
             ) {
+                if (smartAltOff) {
+                    controllers.modifierStateController.clearAltState()
+                    callbacks.updateStatusBar()
+                }
                 return EditableFieldRoutingResult.Consume
             }
         }
@@ -529,6 +554,22 @@ class InputEventRouter(
                     toggleMinimalUi = callbacks.toggleMinimalUi
                 )
             ) {
+                // Smart toggle: a tap-latched Ctrl is done after one shortcut (cursor moves keep it).
+                // On-screen keys carry the latched Ctrl in their meta state; only a physical
+                // chord means Ctrl is held. The mapping is the one the shortcut ran with.
+                val isSoftwareEvent = ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
+                val physicalCtrlChord = !isSoftwareEvent && event?.isCtrlPressed == true
+                val ctrlMapping = params.ctrlKeyMap[ctrlShortcutKeyCode(keyCode)]
+                if (
+                    params.ctrlLatchActive && !params.ctrlLatchFromNavMode &&
+                    !physicalCtrlChord && !params.ctrlPressed && !params.ctrlPhysicallyPressed &&
+                    !SmartModifierToggle.isNavigation(ctrlMapping?.type, ctrlMapping?.value) &&
+                    SettingsManager.getCtrlTapLatches(context) &&
+                    SettingsManager.getSmartCtrlOffAfterShortcut(context)
+                ) {
+                    controllers.modifierStateController.clearCtrlState()
+                    callbacks.updateStatusBar()
+                }
                 return EditableFieldRoutingResult.Consume
             }
         }
@@ -560,7 +601,7 @@ class InputEventRouter(
             callbacks.getCharacterFromLayout(keyCode, event, effectiveShiftForLongPress)
         }
         val hasLongPressSupport = when (longPressMode) {
-            "shift" -> !longPressSuppressed && event != null && event.unicodeChar != 0 && event.unicodeChar.toChar().isLetter()
+            "shift" -> !longPressSuppressed && AlternateCharacterManager.eventAllowsShiftLongPress(event)
             "variations" -> !longPressSuppressed && charForLongPress != null && controllers.variationStateController.hasVariationsFor(charForLongPress)
             "sym", "sym_symbols", "sym_emoji" -> !longPressSuppressed && controllers.alternateCharacterManager.hasSymLongPressMapping(
                 keyCode = keyCode,
@@ -909,9 +950,8 @@ class InputEventRouter(
         }
 
         // Try new dictionary-based auto-replace undo first (if experimental suggestions enabled)
-        if (keyCode == KeyEvent.KEYCODE_DEL && 
-            SettingsManager.isExperimentalSuggestionsEnabled(context) &&
-            SettingsManager.getAutoReplaceOnSpaceEnter(context)) {
+        if (keyCode == KeyEvent.KEYCODE_DEL &&
+            SettingsManager.isAutoReplaceOnSpaceEnterActive(context)) {
             
             val sc = suggestionController
             if (sc != null) {
@@ -1354,12 +1394,7 @@ class InputEventRouter(
         val isSoftwareEvent = ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
         val isPhysicalCtrlCombo = !isSoftwareEvent && (event?.isCtrlPressed == true || ctrlPhysicallyPressed)
         val useNavModeForHeldCtrl = SettingsManager.getNavModeCtrlHoldEnabled(context)
-        val useLayoutAwareCtrlShortcuts = SettingsManager.getLayoutAwareCtrlShortcutsEnabled(context)
-        val shortcutKeyCode = if (useLayoutAwareCtrlShortcuts) {
-            resolveLayoutShortcutKeyCode(keyCode)
-        } else {
-            keyCode
-        }
+        val shortcutKeyCode = ctrlShortcutKeyCode(keyCode)
         val usesPhysicalNavGrid = ctrlLatchFromNavMode ||
             (isPhysicalCtrlCombo && useNavModeForHeldCtrl)
         val mappingKeyCode = if (usesPhysicalNavGrid) keyCode else shortcutKeyCode
@@ -1739,6 +1774,14 @@ class InputEventRouter(
             this == KeyEvent.KEYCODE_PAGE_UP ||
             this == KeyEvent.KEYCODE_PAGE_DOWN
     }
+
+    /** The key whose Ctrl shortcut runs: with layout-aware shortcuts, the letter the key types. */
+    private fun ctrlShortcutKeyCode(keyCode: Int): Int =
+        if (SettingsManager.getLayoutAwareCtrlShortcutsEnabled(context)) {
+            resolveLayoutShortcutKeyCode(keyCode)
+        } else {
+            keyCode
+        }
 
     private fun resolveLayoutShortcutKeyCode(keyCode: Int): Int {
         val mappedChar = LayoutMappingRepository.getCharacter(keyCode, isShift = false)

@@ -45,6 +45,7 @@ class PlektraApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        rocks.pkb.plektra.inputmethod.QuickLauncherSession.register(this)
         // The bundled emoji font comes from the APK assets and is usable before unlock.
         rocks.pkb.plektra.data.emoji.EmojiRendering.ensureInitialized(this)
         // Before unlock only the device-protected keyboard snapshot is readable.

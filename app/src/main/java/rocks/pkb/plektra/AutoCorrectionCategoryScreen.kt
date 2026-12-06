@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.*
@@ -43,6 +44,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import rocks.pkb.plektra.R
+import rocks.pkb.plektra.core.initializeUserDefaultsFile
+import rocks.pkb.plektra.core.writeSettingsFileAtomically
+import rocks.pkb.plektra.inputmethod.DirectBootKeyboardConfig
 import android.content.Intent
 import android.content.Context
 import org.json.JSONArray
@@ -73,6 +77,9 @@ fun AutoCorrectionCategoryScreen(
     var suggestionsAddWordButtonEnabled by remember {
         mutableStateOf(SettingsManager.getSuggestionsAddWordButtonEnabled(context))
     }
+    var autoLearnThreshold by remember {
+        mutableStateOf(SettingsManager.getSuggestionsAutoLearnThreshold(context))
+    }
     var starterWordsEnabled by remember {
         mutableStateOf(SettingsManager.getSuggestionStarterWordsEnabled(context))
     }
@@ -102,6 +109,7 @@ fun AutoCorrectionCategoryScreen(
             suggestionsEnabled = SettingsManager.getSuggestionsEnabled(context)
             suggestionsPersonalizationEnabled = SettingsManager.getSuggestionsPersonalizationEnabled(context)
             suggestionsAddWordButtonEnabled = SettingsManager.getSuggestionsAddWordButtonEnabled(context)
+            autoLearnThreshold = SettingsManager.getSuggestionsAutoLearnThreshold(context)
             starterWordsEnabled = SettingsManager.getSuggestionStarterWordsEnabled(context)
             autoSpaceAfterSuggestion = SettingsManager.getAutoSpaceAfterSuggestion(context)
             accentMatchingEnabled = SettingsManager.getAccentMatchingEnabled(context)
@@ -165,75 +173,6 @@ fun AutoCorrectionCategoryScreen(
                                     navigateTo(AutoCorrectionDestination.Settings)
                                 }
                             )
-                        }
-
-                        // Automatic correction: dictionary/suggestion based guessing on boundaries.
-                        SettingsToggleRow(
-                            title = stringResource(R.string.auto_correct_auto_replace_title),
-                            description = stringResource(R.string.auto_correct_auto_replace_description),
-                            icon = Icons.Filled.TextFields,
-                            checked = autoReplaceOnSpaceEnter,
-                            enabled = experimentalSuggestionsEnabled,
-                            linkId = SettingLinkIds.AUTO_CORRECTION_AUTO_REPLACE,
-                            onCheckedChange = { enabled ->
-                                autoReplaceOnSpaceEnter = enabled
-                                SettingsManager.setAutoReplaceOnSpaceEnter(context, enabled)
-                            }
-                        )
-
-                        // Max auto-replace distance slider (only shown when automatic correction is enabled)
-                        if (autoReplaceOnSpaceEnter) {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                    .settingRow(SettingLinkIds.AUTO_CORRECTION_MAX_DISTANCE)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.auto_correct_max_distance_title),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        Text(
-                                            text = if (maxAutoReplaceDistance == 0) {
-                                                stringResource(R.string.auto_correct_max_distance_off)
-                                            } else {
-                                                maxAutoReplaceDistance.toString()
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                    Slider(
-                                        value = maxAutoReplaceDistance.toFloat(),
-                                        onValueChange = { value ->
-                                            val newValue = value.toInt().coerceIn(0, 3)
-                                            maxAutoReplaceDistance = newValue
-                                            SettingsManager.setMaxAutoReplaceDistance(context, newValue)
-                                        },
-                                        valueRange = 0f..3f,
-                                        steps = 2,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.auto_correct_max_distance_description),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
                         }
 
                         SettingsNavigationRow(
@@ -305,6 +244,82 @@ fun AutoCorrectionCategoryScreen(
                                 }
                             }
 
+                        // Automatic correction: dictionary/suggestion based guessing on boundaries.
+                        // Placed directly under Experimental suggestions so its dependency is explicit.
+                        AutoCorrectionSwitchRow(
+                            icon = Icons.Filled.TextFields,
+                            title = stringResource(R.string.auto_correct_auto_replace_title),
+                            description = stringResource(
+                                if (experimentalSuggestionsEnabled) {
+                                    R.string.auto_correct_auto_replace_description
+                                } else {
+                                    R.string.auto_correct_auto_replace_requires_suggestions
+                                }
+                            ),
+                            checked = autoReplaceOnSpaceEnter,
+                            enabled = experimentalSuggestionsEnabled,
+                            linkId = SettingLinkIds.AUTO_CORRECTION_AUTO_REPLACE,
+                            onCheckedChange = { enabled ->
+                                autoReplaceOnSpaceEnter = enabled
+                                SettingsManager.setAutoReplaceOnSpaceEnter(context, enabled)
+                            }
+                        )
+
+                        // Max auto-replace distance slider (only shown when both suggestions and automatic correction are enabled)
+                        if (experimentalSuggestionsEnabled && autoReplaceOnSpaceEnter) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    .settingRow(SettingLinkIds.AUTO_CORRECTION_MAX_DISTANCE)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.auto_correct_max_distance_title),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = if (maxAutoReplaceDistance == 0) {
+                                                stringResource(R.string.auto_correct_max_distance_off)
+                                            } else {
+                                                maxAutoReplaceDistance.toString()
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Slider(
+                                        value = maxAutoReplaceDistance.toFloat(),
+                                        onValueChange = { value ->
+                                            val newValue = value.toInt().coerceIn(0, 3)
+                                            maxAutoReplaceDistance = newValue
+                                            SettingsManager.setMaxAutoReplaceDistance(context, newValue)
+                                        },
+                                        valueRange = 0f..3f,
+                                        steps = 2,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.auto_correct_max_distance_description),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
                         AutoCorrectionSwitchRow(
                             icon = Icons.Filled.Lightbulb,
                             title = stringResource(R.string.auto_correct_starter_words_title),
@@ -328,6 +343,15 @@ fun AutoCorrectionCategoryScreen(
                             onCheckedChange = { enabled ->
                                 suggestionsPersonalizationEnabled = enabled
                                 SettingsManager.setSuggestionsPersonalizationEnabled(context, enabled)
+                            }
+                        )
+
+                        AutoLearnUnknownWordsRow(
+                            threshold = autoLearnThreshold,
+                            enabled = experimentalSuggestionsEnabled && suggestionsPersonalizationEnabled,
+                            onThresholdChange = { threshold ->
+                                autoLearnThreshold = threshold
+                                SettingsManager.setSuggestionsAutoLearnThreshold(context, threshold)
                             }
                         )
 
@@ -478,9 +502,38 @@ private fun AutoCorrectionLinkRow(
     SettingsNavigationRow(title = title, description = description, icon = icon, linkId = linkId, onClick = onClick)
 }
 
+@Composable
+private fun autoLearnThresholdLabel(threshold: Int): String =
+    if (threshold <= 0) {
+        stringResource(R.string.auto_correct_auto_learn_off)
+    } else {
+        stringResource(R.string.auto_correct_auto_learn_after, threshold)
+    }
+
+/** Off, after three or after five uses; learning depends on personalized suggestions. */
+@Composable
+private fun AutoLearnUnknownWordsRow(
+    threshold: Int,
+    enabled: Boolean,
+    onThresholdChange: (Int) -> Unit
+) {
+    SettingsChoiceRow(
+        title = stringResource(R.string.auto_correct_auto_learn_title),
+        selected = threshold,
+        options = SettingsManager.SUGGESTIONS_AUTO_LEARN_THRESHOLDS,
+        label = { autoLearnThresholdLabel(it) },
+        onSelected = onThresholdChange,
+        description = stringResource(R.string.auto_correct_auto_learn_description),
+        info = stringResource(R.string.auto_correct_auto_learn_info),
+        icon = Icons.Filled.Spellcheck,
+        enabled = enabled,
+        linkId = SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS
+    )
+}
+
 private enum class UserDictSource { DEFAULT, USER }
 
-private data class UserDictItem(val word: String, val source: UserDictSource)
+private data class UserDictItem(val word: String, val source: UserDictSource, val autoLearned: Boolean = false)
 
 @Composable
 private fun UserDictionaryScreen(
@@ -511,7 +564,7 @@ private fun UserDictionaryScreen(
         // Ensure cache is populated from persistent storage before snapshots/removals.
         userStore.loadUserEntries(context)
         val defaults = defaultStore.loadEntries().map { UserDictItem(it.word, UserDictSource.DEFAULT) }
-        val users = userStore.getSnapshot().map { it.word }.map { UserDictItem(it, UserDictSource.USER) }
+        val users = userStore.getSnapshot().map { UserDictItem(it.word, UserDictSource.USER, it.autoLearned) }
         entries = (defaults + users).sortedBy { it.word.lowercase() }
     }
 
@@ -618,6 +671,9 @@ private fun UserDictionaryScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                AutoLearnSettingLinkRow()
+            }
             if (filteredEntries.isEmpty()) {
                 item {
                     Text(
@@ -641,11 +697,19 @@ private fun UserDictionaryScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = entry.word,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.word,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                if (entry.autoLearned) {
+                                    Text(
+                                        text = stringResource(R.string.user_dict_auto_learned_label),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             IconButton(onClick = {
                                 editingEntry = entry
                                 dialogWord = entry.word
@@ -706,6 +770,39 @@ private fun UserDictionaryScreen(
     }
 }
 
+/**
+ * Leads from the learned words to the setting that adds them through its setting link. The
+ * dictionary is a child page of the same settings page, so the link opens that page anew
+ * instead of highlighting in place.
+ */
+@Composable
+private fun AutoLearnSettingLinkRow() {
+    val context = LocalContext.current
+    var threshold by remember { mutableStateOf(SettingsManager.getSuggestionsAutoLearnThreshold(context)) }
+    var personalizationEnabled by remember {
+        mutableStateOf(SettingsManager.getSuggestionsPersonalizationEnabled(context))
+    }
+    DisposableEffect(context) {
+        val preferences = SettingsManager.getPreferences(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            threshold = SettingsManager.getSuggestionsAutoLearnThreshold(context)
+            personalizationEnabled = SettingsManager.getSuggestionsPersonalizationEnabled(context)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    SettingsNavigationRow(
+        title = stringResource(R.string.auto_correct_auto_learn_title),
+        value = autoLearnThresholdLabel(if (personalizationEnabled) threshold else 0),
+        description = stringResource(R.string.user_dict_auto_learn_link_description),
+        icon = Icons.Filled.Spellcheck,
+        onClick = {
+            val entry = SettingLinkRegistry.byId(SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS) ?: return@SettingsNavigationRow
+            openSettingEntryByLink(context, entry)
+        }
+    )
+}
+
 @Composable
 private fun UserDictWordDialog(
     title: String,
@@ -754,89 +851,81 @@ private fun UserDictWordDialog(
 
 
 
-private data class DefaultUserWord(val word: String, val frequency: Int)
+internal data class DefaultUserWord(val word: String, val frequency: Int)
 
 /**
  * Handles editable default user dictionary stored in app-private storage.
  * Uses JSON format aligned with assets/common/dictionaries/user_defaults.json.
  */
-private class DefaultUserDefaultsStore(private val context: Context) {
+internal class DefaultUserDefaultsStore(private val context: Context) {
     private val fileName = "user_defaults.json"
     private val assetPath = "common/dictionaries/$fileName"
 
-    private fun ensureLocalFile(): java.io.File {
-        val file = context.getFileStreamPath(fileName)
-        if (!file.exists()) {
-            try {
-                context.assets.open(assetPath).use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
-                }
-            } catch (_: Exception) {
-                // Asset missing; create empty file
-                file.parentFile?.mkdirs()
-                file.writeText("[]")
-            }
-        }
-        return file
+    private val file get() = context.getFileStreamPath(fileName)
+
+    private fun ensureLocalFile() {
+        initializeUserDefaultsFile(file, useEmptyFallback = true) { context.assets.open(assetPath) }
     }
 
-    fun loadEntries(): List<DefaultUserWord> {
-        val file = ensureLocalFile()
-        return try {
-            val jsonString = file.readText()
-            val jsonArray = JSONArray(jsonString)
-            buildList {
-                for (i in 0 until jsonArray.length()) {
-                    val obj = jsonArray.getJSONObject(i)
-                    val word = obj.getString("w")
-                    val freq = obj.optInt("f", 1)
-                    add(DefaultUserWord(word, freq))
-                }
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
+    fun loadEntries(): List<DefaultUserWord> = try {
+        ensureLocalFile()
+        readEntries()
+    } catch (_: Exception) {
+        emptyList()
     }
 
-    fun addOrBump(word: String, baseFrequency: Int = 10) {
-        val file = ensureLocalFile()
-        val entries = loadEntries().toMutableList()
-        val existingIndex = entries.indexOfFirst { it.word.equals(word, ignoreCase = true) }
+    private fun readEntries(): List<DefaultUserWord> = try {
+        val jsonArray = JSONArray(file.readText())
+        buildList {
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                val word = obj.getString("w")
+                val freq = obj.optInt("f", 1)
+                add(DefaultUserWord(word, freq))
+            }
+        }
+    } catch (_: org.json.JSONException) {
+        emptyList()
+    }
+
+    fun addOrBump(word: String, baseFrequency: Int = 10) = editEntries { entries ->
+        val updated = entries.toMutableList()
+        val existingIndex = updated.indexOfFirst { it.word.equals(word, ignoreCase = true) }
         if (existingIndex >= 0) {
-            val existing = entries[existingIndex]
-            entries[existingIndex] = existing.copy(frequency = existing.frequency + 1)
+            val existing = updated[existingIndex]
+            updated[existingIndex] = existing.copy(frequency = existing.frequency + 1)
         } else {
-            entries.add(DefaultUserWord(word, baseFrequency))
+            updated.add(DefaultUserWord(word, baseFrequency))
         }
-        persist(entries, file)
+        updated
     }
 
-    fun remove(word: String) {
-        val file = ensureLocalFile()
-        val entries = loadEntries().filterNot { it.word.equals(word, ignoreCase = true) }
-        persist(entries, file)
+    fun remove(word: String) = editEntries { entries ->
+        entries.filterNot { it.word.equals(word, ignoreCase = true) }
     }
 
-    fun update(oldWord: String, newWord: String) {
-        val file = ensureLocalFile()
-        val entries = loadEntries().map {
+    fun update(oldWord: String, newWord: String) = editEntries { entries ->
+        entries.map {
             if (it.word.equals(oldWord, ignoreCase = true)) it.copy(word = newWord) else it
         }
-        persist(entries, file)
     }
 
-    private fun persist(entries: List<DefaultUserWord>, file: java.io.File) {
+    private fun editEntries(update: (List<DefaultUserWord>) -> List<DefaultUserWord>) {
         try {
-            val array = JSONArray()
-            entries.forEach { entry ->
-                val obj = JSONObject()
-                obj.put("w", entry.word)
-                obj.put("f", entry.frequency)
-                array.put(obj)
+            // Serialize the read/modify/write with first-run copies and restore.
+            synchronized(DirectBootKeyboardConfig.SOURCE_LOCK) {
+                ensureLocalFile()
+                val array = JSONArray()
+                update(readEntries()).forEach { entry ->
+                    val obj = JSONObject()
+                    obj.put("w", entry.word)
+                    obj.put("f", entry.frequency)
+                    array.put(obj)
+                }
+                file.writeSettingsFileAtomically(array.toString())
             }
-            file.writeText(array.toString())
         } catch (_: Exception) {
-            // Ignore persistence errors; UI will just not reflect changes
+            // Ignore persistence errors; UI will just not reflect changes.
         }
     }
 }

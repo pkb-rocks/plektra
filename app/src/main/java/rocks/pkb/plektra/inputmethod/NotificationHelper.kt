@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.update.normalizeGitHubReleaseUrl
 import rocks.pkb.plektra.update.plektraReleasesPage
 
 /**
@@ -257,6 +258,8 @@ object NotificationHelper {
     /**
      * Shows a notification when a new app update is available.
      * Respects notification permissions on Android 13+.
+     *
+     * @return whether the notification was posted.
      */
     fun showUpdateAvailableNotification(
         context: Context,
@@ -264,10 +267,10 @@ object NotificationHelper {
         releasePageUrl: String?,
         isNightlyUpdate: Boolean = false,
         isPlektraStableUpdate: Boolean = false
-    ) {
+    ): Boolean {
         if (!hasNotificationPermission(context)) {
             android.util.Log.w("NotificationHelper", "Notification permission not granted")
-            return
+            return false
         }
         
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -281,7 +284,7 @@ object NotificationHelper {
         } else {
             plektraReleasesPage()
         }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalizeGitHubReleaseUrl(targetUrl))).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
         
@@ -335,6 +338,7 @@ object NotificationHelper {
             else -> UPDATE_NOTIFICATION_ID
         }
         notificationManager.notify(notificationId, notification)
+        return true
     }
     
     /**

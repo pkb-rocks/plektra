@@ -266,22 +266,30 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
-    fun bundledAutoSubstitutionOverridesKnownWordGuard() {
+    fun explicitBundledSubstitutionsApplyAcrossLanguagesButRespectKnownWordGuard() {
         val context = RuntimeEnvironment.getApplication()
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("en", "fr"))
         AutoCorrector.loadCorrections(context.assets, context)
+
+        val germanKnownWords: (String) -> Boolean = { it.equals("im", ignoreCase = true) }
 
         val dontCorrection = AutoCorrector.processText(
             textBeforeCursor = "Dont ",
             locale = "de",
             context = context,
-            isKnownWord = { true }
+            isKnownWord = germanKnownWords
         )
         val caCorrection = AutoCorrector.processText(
             textBeforeCursor = "ca ",
             locale = "de",
             context = context,
-            isKnownWord = { true }
+            isKnownWord = germanKnownWords
+        )
+        val imCorrection = AutoCorrector.processText(
+            textBeforeCursor = "im ",
+            locale = "de",
+            context = context,
+            isKnownWord = germanKnownWords
         )
 
         assertNotNull(dontCorrection)
@@ -290,6 +298,7 @@ class AutoReplaceControllerLogicTest {
         assertNotNull(caCorrection)
         assertEquals("ca", caCorrection!!.first)
         assertEquals("ça", caCorrection.second)
+        assertNull("Exact known German word 'im' must not be replaced", imCorrection)
     }
 
     @Test
@@ -856,6 +865,44 @@ class AutoReplaceControllerLogicTest {
 
         assertEquals(false, result.replaced)
         assertEquals("und ", inputConnection.text)
+    }
+
+    @Test
+    fun suggestionsOnlyMode_leavesLowercaseNamesAbbreviationsAndTyposUnchanged() {
+        val context = RuntimeEnvironment.getApplication()
+        val repository = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("John", frequency = 200, source = SuggestionSource.MAIN)
+            addTestEntry("BC", frequency = 180, source = SuggestionSource.MAIN)
+            addTestEntry("BlackBerry", frequency = 160, source = SuggestionSource.MAIN)
+            addTestEntry("the", frequency = 250, source = SuggestionSource.MAIN)
+        }
+        val controller = AutoReplaceController(
+            repository = repository,
+            suggestionEngine = SuggestionEngine(repository),
+            settingsProvider = {
+                SuggestionSettings(
+                    suggestionsEnabled = true,
+                    textReplacementsEnabled = false,
+                    autoReplaceOnSpaceEnter = false,
+                    maxAutoReplaceDistance = 1
+                )
+            }
+        )
+
+        for (typed in listOf("john", "bc", "gdf", "blackberry", "teh")) {
+            val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
+            tracker.setWord(typed)
+            val inputConnection = FakeInputConnection(context, typed)
+            val result = controller.handleBoundary(
+                keyCode = KeyEvent.KEYCODE_SPACE,
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE),
+                tracker = tracker,
+                inputConnection = inputConnection
+            )
+            assertFalse("Expected no replacement for '$typed'", result.replaced)
+            assertEquals("$typed ", inputConnection.text)
+        }
     }
 
     private class FakeInputConnection(

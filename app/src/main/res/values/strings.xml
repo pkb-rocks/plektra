@@ -230,7 +230,9 @@
     <string name="auto_correct_languages_title">Manage text replacements</string>
     <string name="auto_correct_languages_description">Saved replacement rules run before automatic correction.</string>
     <string name="auto_correct_settings_title">Text Replacements</string>
-    <string name="auto_correct_settings_description">Choose which replacement rule sets are active. These exact rules run before dictionary-based automatic correction.</string>
+    <string name="auto_correct_settings_description">Without a manual selection, built-in rules follow the active input and suggestion languages. Selected rule sets always apply. Built-in rules never replace an exact word known to another active language\'s dictionary.</string>
+    <string name="auto_correct_follow_active_languages_title">Follow input and suggestion languages</string>
+    <string name="auto_correct_follow_active_languages_description">Automatically use built-in rules for the active languages. Turn this off or toggle a language below to pin rule sets.</string>
     <string name="auto_correct_system_language">System language</string>
     <string name="auto_correct_ricette_plektra_description">Customizations valid for all substitutions</string>
     <string name="auto_correct_other_languages">Other Substitutions</string>
@@ -269,9 +271,15 @@
     <string name="auto_correct_suggestions_personalization_description">Learn from your typing for next-word and empty-field suggestions. Turning this off keeps saved words and uses dictionary suggestions only.</string>
     <string name="auto_correct_add_word_button_title">Show \"Add word\" (+) button</string>
     <string name="auto_correct_add_word_button_description">Show the + button in the suggestions bar for unknown words. Turning this off uses that slot for a third suggestion.</string>
+    <string name="auto_correct_auto_learn_title">Learn unknown words automatically</string>
+    <string name="auto_correct_auto_learn_description">Add a word to your personal dictionary once you have typed and kept it several times. Needs personalized suggestions.</string>
+    <string name="auto_correct_auto_learn_info">A use counts when you finish the word with a space or punctuation, leave it as typed and start the next word. Deleting, correcting or undoing it does not count, and neither do password or private fields, web and email addresses, words with digits, words shorter than three letters or words the dictionary already knows. Uses are counted per language and stay on this device. Removing a learned word from the personal dictionary keeps it from being learned again. Choosing Off or turning off personalized suggestions deletes these counts; learned words stay.</string>
+    <string name="auto_correct_auto_learn_off">Off</string>
+    <string name="auto_correct_auto_learn_after">After %1$d×</string>
     <string name="auto_correct_accent_matching_title">Accent &amp; spelling marks</string>
     <string name="auto_correct_auto_replace_title">Automatic correction</string>
-    <string name="auto_correct_auto_replace_description">Use dictionary suggestions to fix likely typos when pressing Space or Enter.</string>
+    <string name="auto_correct_auto_replace_description">Use dictionary suggestions to fix likely typos when pressing Space or Enter. Leave this off to keep spelling suggestions without dictionary corrections. Text replacements and capitalization have their own settings.</string>
+    <string name="auto_correct_auto_replace_requires_suggestions">Requires Experimental suggestions above to be turned on.</string>
     <string name="auto_correct_max_distance_title">Maximum correction distance</string>
     <string name="auto_correct_max_distance_off">Off</string>
     <string name="auto_correct_max_distance_description">Allowed character differences (0 = off, 1–3 = more tolerant)</string>
@@ -290,6 +298,8 @@
     <string name="user_dict_add_hint">Add a word</string>
     <string name="user_dict_add_button">Save word</string>
     <string name="user_dict_empty_state">No user words saved yet.</string>
+    <string name="user_dict_auto_learned_label">Learned automatically</string>
+    <string name="user_dict_auto_learn_link_description">Words you keep typing are added here. Remove one to keep it from being learned again.</string>
     <string name="user_dict_edit_title">Edit word</string>
     <string name="user_dict_frequency_label">Uses: %1$d</string>
     
@@ -1870,6 +1880,7 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="kw_auto_correction_suggestions">suggestions, candidates, prediction</string>
     <string name="kw_auto_correction_suggestions_personalization">personalize, personalized, personalization, learning, usage, history, next word, empty field, predictions, privacy, dictionary only</string>
     <string name="kw_auto_correction_add_word_button">plus, yellow plus, add word, third suggestion, 3rd suggestion, suggestion bar, slot, hide plus</string>
+    <string name="kw_auto_correction_auto_learn">auto learn, learn words, unknown words, new words, add automatically, add to dictionary, personal dictionary, user dictionary, typed words, threshold</string>
     <string name="kw_auto_correction_accent_matching">accents, diacritics, matching</string>
     <string name="kw_accessibility_suggestions_delay">delay, suggestions, accessibility, timeout</string>
     <string name="kw_keyboard_timing_long_press">long press, delay, timing, threshold</string>
@@ -2228,4 +2239,13 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="key_correction_offsets_unvalidated">Key offsets off: at least two sessions are needed to check them.</string>
     <string name="key_correction_validation">Check on %1$d taps: hit test %2$.1f %% · without offsets %3$.1f %% · with offsets %4$.1f %% wrong</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm horizontal, %3$+.1f mm vertical (%4$d taps)</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Update reminders</string>
+    <string name="update_reminder_description">How often Plektra reminds you of a new version until it is installed.</string>
+    <string name="update_reminder_once">Once when released</string>
+    <string name="update_reminder_daily">Daily until installed</string>
+    <string name="update_reminder_every_3_days">Every 3 days until installed</string>
+    <string name="update_reminder_weekly">Weekly until installed</string>
+    <string name="update_reminder_off">Off</string>
 </resources>

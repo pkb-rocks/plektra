@@ -34,6 +34,7 @@ object AutoCorrectionSubstitutionStore {
     private fun enableSubstitutionLanguage(context: Context, languageCode: String) {
         val normalizedLanguage = languageCode.trim().lowercase(Locale.ROOT)
         if (normalizedLanguage.isBlank()) return
+        if (!SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) return
 
         val enabled = SettingsManager.getAutoCorrectEnabledLanguages(context)
         if (enabled.contains(normalizedLanguage)) return

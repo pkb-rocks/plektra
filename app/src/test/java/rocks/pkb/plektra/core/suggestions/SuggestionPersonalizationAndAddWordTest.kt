@@ -1,6 +1,7 @@
 package rocks.pkb.plektra.core.suggestions
 
 import android.content.Context
+import android.os.Binder
 import android.os.Looper
 import android.text.InputType
 import android.view.KeyCharacterMap
@@ -9,13 +10,18 @@ import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,7 +37,13 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.core.InputContextState
+import rocks.pkb.plektra.inputmethod.AlternateCharacterManager
+import rocks.pkb.plektra.inputmethod.CandidatesBarController
+import rocks.pkb.plektra.inputmethod.DeviceSpecific
+import rocks.pkb.plektra.inputmethod.KeyboardVisibilityController
 import rocks.pkb.plektra.inputmethod.PhysicalKeyboardInputMethodService
+import rocks.pkb.plektra.inputmethod.StatusBarController
+import rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBar
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -1266,6 +1278,280 @@ class SuggestionPersonalizationAndAddWordTest {
         restrictedController.flushNextWordLearningForTests()
 
         assertTrue(store.predict("de-DE", "__sentence_start__", limit = 5).isEmpty())
+    }
+
+    @Test
+    fun pendingAddWordStaysUpdatedDuringCursorMoveDebounceGap() {
+        val controller = newController()
+        val input = RecordingInputConnection(context, "ausd")
+
+        typeWord(controller, "ausd")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("ausd", controller.pendingAddWord())
+
+        // Simulate hardware-keyboard Alt-mode keystroke: editor commits "h" and fires onUpdateSelection
+        // without immediate word-tracker update, so onCursorMoved (120 ms debounced) runs before
+        // clearPendingAddWordIfCursorOutside.
+        input.commitText("h", 1)
+        controller.onCursorMoved(input)
+        controller.clearPendingAddWordIfCursorOutside(input)
+
+        // Intermediate state before the 120 ms debounce expires must carry the new word, not null or the old word.
+        assertEquals("ausdh", controller.pendingAddWord())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60))
+        assertEquals("ausdh", controller.pendingAddWord())
+
+        // A second rapid keystroke inside the debounce window keeps updating immediately.
+        input.commitText("f", 1)
+        controller.onCursorMoved(input)
+        controller.clearPendingAddWordIfCursorOutside(input)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60))
+        assertEquals("ausdhf", controller.pendingAddWord())
+
+        // End state after debounce settles.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("ausdhf", controller.pendingAddWord())
+
+        // Moving outside any word still clears immediately.
+        input.commitText(" ", 1)
+        controller.onCursorMoved(input)
+        controller.clearPendingAddWordIfCursorOutside(input)
+        assertNull(controller.pendingAddWord())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60))
+        assertNull(controller.pendingAddWord())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertNull(controller.pendingAddWord())
+
+        // Changing to a known dictionary word clears immediately instead of offering "+" for it.
+        val knownInput = RecordingInputConnection(context, "hello")
+        typeWord(controller, "helx")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("helx", controller.pendingAddWord())
+        controller.onCursorMoved(knownInput)
+        controller.clearPendingAddWordIfCursorOutside(knownInput)
+        assertNull(controller.pendingAddWord())
+    }
+
+    @Test
+    fun pendingAddWordIsNotRevertedByInFlightSuggestionLookupAfterCursorMoves() {
+        val lookupForAusdhCompleted = CountDownLatch(1)
+        val instrumentedRepo = object : DictionaryRepository by fakeRepository {
+            override fun symSpellLookup(
+                term: String,
+                maxSuggestions: Int,
+                usePersonalization: Boolean
+            ): List<SymSpell.SuggestItem> {
+                val result = fakeRepository.symSpellLookup(term, maxSuggestions, usePersonalization)
+                if (term == "ausdh") {
+                    lookupForAusdhCompleted.countDown()
+                }
+                return result
+            }
+        }
+        val controller = SuggestionController(
+            context = context,
+            assets = context.assets,
+            settingsProvider = {
+                SuggestionSettings(
+                    suggestionsEnabled = true,
+                    personalizationEnabled = true,
+                    showAddWordButton = true,
+                    maxSuggestions = 3
+                )
+            },
+            onSuggestionsUpdated = { snapshots.add(it) },
+            currentLocale = Locale.GERMANY,
+            dictionaryRepositoryFactory = { _, _, _, _, _ -> instrumentedRepo },
+            nextWordPredictorOverride = NextWordPredictor(store)
+        ).also { controllers.add(it) }
+
+        val input = RecordingInputConnection(context, "ausd")
+        typeWord(controller, "ausd")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("ausd", controller.pendingAddWord())
+
+        // Trigger debounced cursor lookup for "ausdh" and wait until its background coroutine posts to Main.
+        input.commitText("h", 1)
+        controller.onCursorMoved(input)
+        controller.clearPendingAddWordIfCursorOutside(input)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120))
+        assertTrue(
+            "Expected background lookup for ausdh to finish",
+            lookupForAusdhCompleted.await(3, TimeUnit.SECONDS)
+        )
+        Thread.sleep(30)
+
+        // Before Main drains the posted "ausdh" publish, the next character arrives in the editor.
+        input.commitText("f", 1)
+        controller.onCursorMoved(input)
+        controller.clearPendingAddWordIfCursorOutside(input)
+        assertEquals("ausdhf", controller.pendingAddWord())
+
+        // Draining the queued post must not overwrite "ausdhf" back to stale "ausdh".
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60))
+        assertEquals("ausdhf", controller.pendingAddWord())
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("ausdhf", controller.pendingAddWord())
+    }
+
+    @Test
+    fun hardwareAltLongPressTypingKeepsAddWordSuggestionRowVisibleAcrossDebounceWindow() {
+        DeviceSpecific.clearTestOverrides()
+        SettingsManager.setExperimentalSuggestionsEnabled(context, true)
+        SettingsManager.setSuggestionsEnabled(context, true)
+        SettingsManager.setSuggestionsAddWordButtonEnabled(context, true)
+        SettingsManager.setLongPressModifier(context, "alt")
+        SettingsManager.setSoftwareKeyboardMode(context, SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE)
+        SettingsManager.setSlimModeActive(context, false)
+
+        val service = Robolectric.buildService(PhysicalKeyboardInputMethodService::class.java).create().get()
+        try {
+            val connection = RecordingInputConnection(context, "ausd")
+            val editorInfo = EditorInfo().apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_NORMAL
+                packageName = "rocks.pkb.plektra.test"
+            }
+            setServiceField(service, "mInputConnection", connection)
+            setServiceField(service, "mStartedInputConnection", connection)
+            setServiceField(service, "mInputEditorInfo", editorInfo)
+            setServiceField(service, "isInputViewActive", true)
+            setServiceField(service, "inputContextState", InputContextState.fromEditorInfo(editorInfo))
+            service.window.window!!.attributes = service.window.window!!.attributes.apply { token = Binder() }
+
+            val serviceSuggestionController = getServiceField<SuggestionController>(service, "suggestionController")
+            getField<Job?>(serviceSuggestionController, "currentLoadJob")?.cancel()
+            setField(serviceSuggestionController, "dictionaryRepository", fakeRepository)
+            setField(
+                serviceSuggestionController,
+                "suggestionEngine",
+                SuggestionEngine(fakeRepository, locale = Locale.GERMANY)
+            )
+
+            // Create and attach the input view (stable hardware bar backend) and mark the window as shown,
+            // since headless Robolectric has no WindowManager to report isInputViewActuallyRendered().
+            service.setInputView(service.onCreateInputView())
+            service.onStartInput(editorInfo, false)
+            service.onStartInputView(editorInfo, false)
+            setServiceField(service, "isInputViewActive", true)
+            setServiceField(service, "inputContextState", InputContextState.fromEditorInfo(editorInfo))
+            val visibilityController = getServiceField<KeyboardVisibilityController>(service, "keyboardVisibilityController")
+            setField(visibilityController, "windowShown", true)
+            setField(visibilityController, "isInputViewShown", { true })
+            setField(
+                visibilityController,
+                "renderedSurface",
+                { KeyboardVisibilityController.RenderedSurface.FULL_INPUT_VIEW }
+            )
+
+            val candidatesBarController = getServiceField<CandidatesBarController>(service, "candidatesBarController")
+            val inputStatusBar = getField<StatusBarController>(candidatesBarController, "inputStatusBar")
+            val fullSuggestionsBar = getField<FullSuggestionsBar>(inputStatusBar, "fullSuggestionsBar")
+
+            // Prime the bar with unknown word "ausd" settled as the "+" tile.
+            serviceSuggestionController.readInitialContext(connection)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+            assertAddWordTileVisible(fullSuggestionsBar, "ausd", "prime")
+
+            // Confirm the key takes the Alt long-press path (default hardware-keyboard mode).
+            val altManager = getServiceField<AlternateCharacterManager>(service, "alternateCharacterManager")
+            assertTrue(
+                "Expected KEYCODE_H to have an Alt mapping",
+                altManager.hasAltMapping(KeyEvent.KEYCODE_H)
+            )
+            assertTrue(
+                "Expected KEYCODE_F to have an Alt mapping",
+                altManager.hasAltMapping(KeyEvent.KEYCODE_F)
+            )
+
+            fun typeAltMappedKeyAndVerifyNoGap(keyCode: Int, expectedWord: String) {
+                val oldCursor = connection.text.length
+                val down = KeyEvent(1000L, 1000L, KeyEvent.ACTION_DOWN, keyCode, 0, 0)
+                val up = KeyEvent(1000L, 1020L, KeyEvent.ACTION_UP, keyCode, 0, 0)
+                assertTrue(service.onKeyDown(keyCode, down))
+                assertTrue(service.onKeyUp(keyCode, up))
+                assertEquals(expectedWord, connection.text)
+
+                val newCursor = connection.text.length
+                service.onUpdateSelection(oldCursor, oldCursor, newCursor, newCursor, -1, -1)
+
+                // Check at 60 ms (inside 120 ms debounce, after 50 ms status-bar update), 130 ms, and 200 ms.
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60))
+                assertAddWordTileVisible(fullSuggestionsBar, expectedWord, "t=60ms")
+
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(70))
+                assertAddWordTileVisible(fullSuggestionsBar, expectedWord, "t=130ms")
+
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(70))
+                assertAddWordTileVisible(fullSuggestionsBar, expectedWord, "t=200ms")
+            }
+
+            typeAltMappedKeyAndVerifyNoGap(KeyEvent.KEYCODE_H, "ausdh")
+            typeAltMappedKeyAndVerifyNoGap(KeyEvent.KEYCODE_F, "ausdhf")
+        } finally {
+            service.onDestroy()
+            DeviceSpecific.clearTestOverrides()
+        }
+    }
+
+    private fun assertAddWordTileVisible(
+        bar: FullSuggestionsBar,
+        expectedWord: String,
+        phase: String
+    ) {
+        val frame = getField<FrameLayout>(bar, "frameContainer")
+        val container = getField<LinearLayout>(bar, "container")
+        assertEquals(
+            "Suggestions row frame must stay visible for '$expectedWord' ($phase)",
+            View.VISIBLE,
+            frame.visibility
+        )
+        assertEquals(
+            "Suggestions tile container must stay visible for '$expectedWord' ($phase)",
+            View.VISIBLE,
+            container.visibility
+        )
+        assertTrue(
+            "Expected at least 1 suggestion tile for '$expectedWord' ($phase), got ${container.childCount}",
+            container.childCount >= 1
+        )
+        val firstTile = container.getChildAt(0) as TextView
+        assertEquals("Unexpected tile text ($phase)", expectedWord, firstTile.text.toString())
+    }
+
+    private fun setServiceField(target: Any, name: String, value: Any?) {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null) {
+            try {
+                cls.getDeclaredField(name).apply { isAccessible = true }.set(target, value)
+                return
+            } catch (_: NoSuchFieldException) {
+                cls = cls.superclass
+            }
+        }
+        error("Field $name not found on ${target.javaClass.name}")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> getServiceField(target: Any, name: String): T {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null) {
+            try {
+                return cls.getDeclaredField(name).apply { isAccessible = true }.get(target) as T
+            } catch (_: NoSuchFieldException) {
+                cls = cls.superclass
+            }
+        }
+        error("Field $name not found on ${target.javaClass.name}")
+    }
+
+    private fun setField(target: Any, name: String, value: Any?) {
+        target.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(target, value)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> getField(target: Any, name: String): T {
+        return target.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(target) as T
     }
 
     private fun newController(

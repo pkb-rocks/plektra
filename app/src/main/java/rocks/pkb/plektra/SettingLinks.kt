@@ -55,6 +55,7 @@ object SettingLinkIds {
     const val TEXT_INPUT_CLEAR_ALT_ON_SPACE = "text_input.clear_alt_on_space"
     const val TEXT_INPUT_AUTO_SHOW_KEYBOARD = "text_input.auto_show_keyboard"
     const val TEXT_INPUT_AUTO_SHOW_RESPECT_APP_VISIBILITY = "text_input.auto_show_respect_app_visibility"
+    const val TEXT_INPUT_SEARCH_BAR_WAITS = "text_input.search_bar_waits"
     const val TEXT_INPUT_EXPERIMENTAL_SMOOTH_CARET = "text_input.experimental_smooth_caret"
     const val TEXT_INPUT_ALT_CTRL_SPEECH_SHORTCUT = "text_input.alt_ctrl_speech_shortcut"
     const val TEXT_INPUT_SHIFT_BACKSPACE_DELETE = "text_input.shift_backspace_delete"
@@ -506,6 +507,14 @@ object SettingLinkRegistry {
             id = SettingLinkIds.TEXT_INPUT_AUTO_SHOW_RESPECT_APP_VISIBILITY,
             titleRes = R.string.auto_show_respect_app_visibility_title,
             summaryRes = R.string.auto_show_respect_app_visibility_description,
+            route = SettingRoute(destination = SettingsDestination.TextInput),
+            unavailableFallbackId = SettingLinkIds.TEXT_INPUT_AUTO_SHOW_KEYBOARD,
+            availabilityCheck = { SettingsManager.getAutoShowKeyboard(it) }
+        ),
+        SettingEntry(
+            id = SettingLinkIds.TEXT_INPUT_SEARCH_BAR_WAITS,
+            titleRes = R.string.search_bar_waits_title,
+            summaryRes = R.string.search_bar_waits_description,
             route = SettingRoute(destination = SettingsDestination.TextInput),
             unavailableFallbackId = SettingLinkIds.TEXT_INPUT_AUTO_SHOW_KEYBOARD,
             availabilityCheck = { SettingsManager.getAutoShowKeyboard(it) }

@@ -8,6 +8,12 @@ data class SuggestionSettings(
     val starterWordsEnabled: Boolean = true,
     val showAddWordButton: Boolean = true,
     /**
+     * Confirmed uses after which an unknown word joins the user dictionary on its own; 0 is off.
+     * Off here so that controllers built without the app setting never learn; the app setting
+     * itself defaults to 3.
+     */
+    val autoLearnThreshold: Int = 0,
+    /**
      * Accent-only fixes of unknown words ("tres" → "très"): auto-correction commits them and the
      * suggestions rank them first. Matching itself always ignores accents ("eco" finds "école").
      */

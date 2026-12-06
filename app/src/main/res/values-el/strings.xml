@@ -265,6 +265,14 @@
     <string name="user_dict_add_hint">Προσθήκη λέξης</string>
     <string name="user_dict_add_button">Αποθήκευση λέξης</string>
     <string name="user_dict_empty_state">Δεν έχουν αποθηκευτεί ακόμη λέξεις χρήστη.</string>
+    <string name="auto_correct_auto_learn_title">Αυτόματη εκμάθηση άγνωστων λέξεων</string>
+    <string name="auto_correct_auto_learn_description">Προσθέτει μια λέξη στο λεξικό χρήστη όταν την έχετε πληκτρολογήσει και αφήσει ως έχει αρκετές φορές. Απαιτεί εξατομικευμένες προτάσεις.</string>
+    <string name="auto_correct_auto_learn_info">Μια χρήση μετράει όταν ολοκληρώνετε τη λέξη με κενό ή σημείο στίξης, την αφήνετε όπως είναι και ξεκινάτε την επόμενη λέξη. Η διαγραφή, η διόρθωση ή η αναίρεση δεν μετράνε, ούτε τα πεδία κωδικών και τα ιδιωτικά πεδία, οι διευθύνσεις ιστού και email, οι λέξεις με ψηφία, οι λέξεις με λιγότερα από τρία γράμματα ή όσες γνωρίζει ήδη το λεξικό. Οι χρήσεις μετρώνται ανά γλώσσα και μένουν σε αυτή τη συσκευή. Μια λέξη που αφαιρείτε από το λεξικό χρήστη δεν μαθαίνεται ξανά αυτόματα. Η επιλογή «Ανενεργό» ή η απενεργοποίηση των εξατομικευμένων προτάσεων διαγράφει αυτές τις μετρήσεις· οι λέξεις που μαθεύτηκαν παραμένουν.</string>
+    <string name="auto_correct_auto_learn_off">Ανενεργό</string>
+    <string name="auto_correct_auto_learn_after">Μετά από %1$d×</string>
+    <string name="user_dict_auto_learned_label">Μαθεύτηκε αυτόματα</string>
+    <string name="user_dict_auto_learn_link_description">Εδώ έρχονται οι λέξεις που πληκτρολογείτε συχνά. Αφαιρέστε μια για να μη μαθευτεί ξανά.</string>
+    <string name="kw_auto_correction_auto_learn">αυτόματη εκμάθηση, εκμάθηση λέξεων, άγνωστες λέξεις, νέες λέξεις, αυτόματη προσθήκη, προσθήκη στο λεξικό, προσωπικό λεξικό, λεξικό χρήστη, πληκτρολογημένες λέξεις, όριο</string>
     <string name="user_dict_edit_title">Επεξεργασία λέξης</string>
     <string name="user_dict_frequency_label">Χρήσεις: %1$d</string>
 

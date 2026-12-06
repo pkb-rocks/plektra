@@ -269,6 +269,11 @@
     <string name="auto_correct_suggestions_personalization_description">Learn from your typing for next-word and empty-field suggestions. Turning this off keeps saved words and uses dictionary suggestions only.</string>
     <string name="auto_correct_add_word_button_title">Show \"Add word\" (+) button</string>
     <string name="auto_correct_add_word_button_description">Show the + button in the suggestions bar for unknown words. Turning this off uses that slot for a third suggestion.</string>
+    <string name="auto_correct_auto_learn_title">Learn unknown words automatically</string>
+    <string name="auto_correct_auto_learn_description">Add a word to your personal dictionary once you have typed and kept it several times. Needs personalized suggestions.</string>
+    <string name="auto_correct_auto_learn_info">A use counts when you finish the word with a space or punctuation, leave it as typed and start the next word. Deleting, correcting or undoing it does not count, and neither do password or private fields, web and email addresses, words with digits, words shorter than three letters or words the dictionary already knows. Uses are counted per language and stay on this device. Removing a learned word from the personal dictionary keeps it from being learned again. Choosing Off or turning off personalized suggestions deletes these counts; learned words stay.</string>
+    <string name="auto_correct_auto_learn_off">Off</string>
+    <string name="auto_correct_auto_learn_after">After %1$d×</string>
     <string name="auto_correct_accent_matching_title">Accent &amp; spelling marks</string>
     <string name="auto_correct_auto_replace_title">Automatic correction</string>
     <string name="auto_correct_auto_replace_description">Use dictionary suggestions to fix likely typos when pressing Space or Enter. Leave this off to keep spelling suggestions without dictionary corrections. Text replacements and capitalization have their own settings.</string>
@@ -291,6 +296,8 @@
     <string name="user_dict_add_hint">Add a word</string>
     <string name="user_dict_add_button">Save word</string>
     <string name="user_dict_empty_state">No user words saved yet.</string>
+    <string name="user_dict_auto_learned_label">Learned automatically</string>
+    <string name="user_dict_auto_learn_link_description">Words you keep typing are added here. Remove one to keep it from being learned again.</string>
     <string name="user_dict_edit_title">Edit word</string>
     <string name="user_dict_frequency_label">Uses: %1$d</string>
     
@@ -1871,6 +1878,7 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="kw_auto_correction_suggestions">suggestions, candidates, prediction</string>
     <string name="kw_auto_correction_suggestions_personalization">personalize, personalized, personalization, learning, usage, history, next word, empty field, predictions, privacy, dictionary only</string>
     <string name="kw_auto_correction_add_word_button">plus, yellow plus, add word, third suggestion, 3rd suggestion, suggestion bar, slot, hide plus</string>
+    <string name="kw_auto_correction_auto_learn">auto learn, learn words, unknown words, new words, add automatically, add to dictionary, personal dictionary, user dictionary, typed words, threshold</string>
     <string name="kw_auto_correction_accent_matching">accents, diacritics, matching</string>
     <string name="kw_accessibility_suggestions_delay">delay, suggestions, accessibility, timeout</string>
     <string name="kw_keyboard_timing_long_press">long press, delay, timing, threshold</string>

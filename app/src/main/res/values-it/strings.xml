@@ -184,6 +184,14 @@
     <string name="user_dict_add_hint">Aggiungi una parola</string>
     <string name="user_dict_add_button">Salva parola</string>
     <string name="user_dict_empty_state">Nessuna parola utente salvata ancora.</string>
+    <string name="auto_correct_auto_learn_title">Impara automaticamente le parole sconosciute</string>
+    <string name="auto_correct_auto_learn_description">Aggiunge una parola al dizionario utente dopo che l\'hai digitata e lasciata invariata più volte. Richiede i suggerimenti personalizzati.</string>
+    <string name="auto_correct_auto_learn_info">Un utilizzo conta quando completi la parola con uno spazio o un segno di punteggiatura, la lasci com\'è e inizi la parola successiva. Cancellarla, correggerla o annullarla non conta, così come i campi password o privati, gli indirizzi web ed e-mail, le parole con cifre, le parole con meno di tre lettere o quelle che il dizionario conosce già. Gli utilizzi vengono contati per lingua e restano su questo dispositivo. Una parola appresa rimossa dal dizionario utente non viene più appresa automaticamente. Scegliere Disattivato o disattivare i suggerimenti personalizzati elimina questi conteggi; le parole apprese restano.</string>
+    <string name="auto_correct_auto_learn_off">Disattivato</string>
+    <string name="auto_correct_auto_learn_after">Dopo %1$d×</string>
+    <string name="user_dict_auto_learned_label">Appresa automaticamente</string>
+    <string name="user_dict_auto_learn_link_description">Qui arrivano le parole che digiti spesso. Rimuovine una perché non venga appresa di nuovo.</string>
+    <string name="kw_auto_correction_auto_learn">apprendimento automatico, imparare parole, parole sconosciute, parole nuove, aggiungere automaticamente, aggiungi al dizionario, dizionario personale, dizionario utente, parole digitate, soglia</string>
     <string name="user_dict_edit_title">Modifica parola</string>
     <string name="user_dict_frequency_label">Utilizzi: %1$d</string>
     

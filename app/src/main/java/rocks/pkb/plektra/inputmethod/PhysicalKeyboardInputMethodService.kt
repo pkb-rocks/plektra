@@ -1070,6 +1070,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 !inputContextState.shouldDisablePersonalizedLearning,
             starterWordsEnabled = SettingsManager.getSuggestionStarterWordsEnabled(this),
             showAddWordButton = SettingsManager.getSuggestionsAddWordButtonEnabled(this),
+            autoLearnThreshold = SettingsManager.getSuggestionsAutoLearnThreshold(this),
             accentMatching = SettingsManager.getAccentMatchingEnabled(this),
             autoReplaceOnSpaceEnter = SettingsManager.isAutoReplaceOnSpaceEnterActive(this),
             maxAutoReplaceDistance = SettingsManager.getMaxAutoReplaceDistance(this),
@@ -2082,6 +2083,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             isStorageAvailable = { !directBootLocked }
         )
         inputEventRouter.suggestionController = suggestionController
+        if (!lockedAtCreate) rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(this)
         
         // Preload dictionary in background so it's ready when user focuses a field
         if (!lockedAtCreate) suggestionController.preloadDictionary()
@@ -4244,6 +4246,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         initializeInputContext(restarting)
+        suggestionController.onInputFinished()
         suggestionController.onContextReset()
 
         // Always reset shift one-shot when entering a field (both restarting and new field)
@@ -4285,6 +4288,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         isInputViewActive = inputContextState.isEditable
         traceImeVisibility("onStartInputView restarting=$restarting")
         initializeInputContext(restarting)
+        suggestionController.onInputFinished()
         suggestionController.onContextReset()
         
         // Read word at cursor immediately when entering a populated text field
@@ -4361,6 +4365,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         softwareKeypadSession.onFieldFinished()
         accidentalKeyPressFilter.reset()
         isInputViewActive = false
+        if (::suggestionController.isInitialized) suggestionController.onInputFinished()
         if (::candidatesBarController.isInitialized) {
             candidatesBarController.resetSuggestionActionMode()
         }

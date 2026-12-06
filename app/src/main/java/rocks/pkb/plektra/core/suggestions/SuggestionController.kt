@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import rocks.pkb.plektra.core.Punctuation
 import rocks.pkb.plektra.inputmethod.AutoCorrector
 import rocks.pkb.plektra.inputmethod.NotificationHelper
 
@@ -40,7 +41,8 @@ class SuggestionController(
     nextWordPredictorOverride: NextWordPredictor? = null,
     private val activeSuggestionLocalesProvider: (() -> List<Locale>)? = null,
     // False before the user unlocks: dictionaries, learned words and n-grams live in credential storage.
-    private val isStorageAvailable: () -> Boolean = { true }
+    private val isStorageAvailable: () -> Boolean = { true },
+    unknownWordStatsOverride: UnknownWordStatsRepository? = null
 ) {
 
     private val appContext = context.applicationContext
@@ -64,6 +66,12 @@ class SuggestionController(
     )
     private var autoReplaceController = createAutoReplaceController()
     private val nextWordPredictor = nextWordPredictorOverride ?: NextWordPredictor(UserNGramStore(appContext))
+    private val unknownWordLearner = UnknownWordLearner(
+        store = { unknownWordStatsOverride ?: UnknownWordStore.shared(appContext) },
+        executor = UnknownWordLearningStorage.executor,
+        postToMain = { task -> cursorHandler.post(task) },
+        onThresholdReached = { spelling -> learnUnknownWord(spelling) }
+    )
     private val extraSuggestionEngines = mutableMapOf<String, SuggestionLanguageEngine>()
 
     private data class SuggestionLanguageEngine(
@@ -135,6 +143,7 @@ class SuggestionController(
         pendingPrimaryRefreshAfterLoad = false
         pendingExtraRefreshAfterLoad = false
         
+        if (newLocale != currentLocale) unknownWordLearner.discard()
         currentLocale = newLocale
         dictionaryRepository = createDictionaryRepository(currentLocale)
         suggestionEngine = SuggestionEngine(dictionaryRepository, locale = currentLocale, debugLogging = debugLogging).apply {
@@ -449,6 +458,7 @@ class SuggestionController(
         
         // Clear rejected words when user types a new letter (allows re-correction)
         if (normalizedText.isNotEmpty() && normalizedText.any { it.isLetterOrDigit() }) {
+            confirmPendingUnknownWord(inputConnection)
             autoReplaceController.clearRejectedWords()
             pendingAddUserWord = null
             neutralSentenceStart = false
@@ -459,6 +469,7 @@ class SuggestionController(
 
     fun refreshFromInputConnection(inputConnection: InputConnection?) {
         if (!isEnabled()) return
+        reviewPendingUnknownWordOnDelete(inputConnection)
         tracker.onBackspace()
     }
 
@@ -489,6 +500,10 @@ class SuggestionController(
             }
         }
 
+        // A word completed here may follow a held unknown word. With fast hardware typing no
+        // cursor update got through the debounce in between, so decide the held word first.
+        confirmPendingUnknownWord(inputConnection)
+
         val boundaryChar = boundaryCharOverride ?: boundaryCharFor(keyCode, event)
         val wordBeforeBoundary = tracker.currentWord.takeIf { it.isNotBlank() }
         val result = autoReplaceController.handleBoundary(
@@ -502,8 +517,11 @@ class SuggestionController(
         if (result.replaced) {
             pendingAddUserWord = addWordCandidateFor(result.replacement)
             NotificationHelper.triggerHapticFeedback(appContext)
+            // The replacement is a known word and the typed original is gone: nothing to count.
+            unknownWordLearner.discard()
         } else {
             pendingAddUserWord = null
+            if (wordBeforeBoundary != null) holdUnknownWordCandidate(wordBeforeBoundary, inputConnection)
         }
         handleCompletedWordBoundary(completedWord, boundaryChar, inputConnection)
         return result
@@ -562,6 +580,9 @@ class SuggestionController(
             }
             val word = extractWordAtCursor(inputConnection)
             if (!word.isNullOrBlank()) {
+                // Hardware keys commit letters without onCharacterCommitted; the cursor update
+                // is where their next word shows up.
+                confirmPendingUnknownWord(inputConnection)
                 tracker.setWord(word)
             } else {
                 tracker.reset()
@@ -600,11 +621,11 @@ class SuggestionController(
         neutralSentenceStart = false
     }
 
-    fun addUserWord(word: String) {
+    fun addUserWord(word: String, autoLearned: Boolean = false) {
         if (!isEnabled()) return
         dictionaryRepositoryCache.values
             .ifEmpty { listOf(dictionaryRepository) }
-            .forEach { repository -> repository.addUserEntryQuick(word) }
+            .forEach { repository -> repository.addUserEntryQuick(word, autoLearned) }
     }
 
     fun removeUserWord(word: String) {
@@ -760,6 +781,8 @@ class SuggestionController(
         if (!isEnabled()) return false
         val undone = autoReplaceController.handleBackspaceUndo(keyCode, inputConnection)
         if (undone) {
+            // The restored original counts once its next boundary completes it again.
+            unknownWordLearner.discard()
             val original = autoReplaceController.consumeLastUndoOriginalWord()
             pendingAddUserWord = if (settingsProvider().showAddWordButton) original else null
         }
@@ -819,7 +842,102 @@ class SuggestionController(
 
     internal fun clearLearnedNextWordsForTests() {
         nextWordPredictor.clearAll()
+        unknownWordLearner.clearCounts()
         previousCompletedWord = null
+    }
+
+    /** Leaving or switching the field ends a use that has not been confirmed yet. */
+    fun onInputFinished() {
+        unknownWordLearner.discard()
+    }
+
+    internal val pendingUnknownWordForTests: String? get() = unknownWordLearner.pendingWord
+
+    /**
+     * Remembers [word], just completed by a boundary and left as typed, as a possible use of an
+     * unknown word. It is counted only when the next word starts, see [UnknownWordLearner].
+     * Nothing is held where learning is off: suggestions off for the field (password fields
+     * included), personalization off or disallowed by the editor, auto-learning off, or the
+     * dictionary not ready to tell known words apart.
+     */
+    private fun holdUnknownWordCandidate(word: String, inputConnection: InputConnection?) {
+        unknownWordLearner.discard()
+        if (inputConnection == null || !unknownWordLearningAllowed()) return
+        val candidate = word.trim()
+        if (!UnknownWordPolicy.isCountable(candidate)) return
+        if (!dictionaryRepository.isReady || isKnownWordInActiveDictionaries(candidate)) return
+        unknownWordLearner.hold(currentLocale.toLanguageTag(), candidate, sentenceStart = sentenceStartPending)
+    }
+
+    /**
+     * Decides a held use once a word has begun before the cursor, whether a typed character
+     * or a cursor update reports it. Without a word in front of the cursor nothing is decided.
+     */
+    private fun confirmPendingUnknownWord(inputConnection: InputConnection?) {
+        val before = textBeforePendingUnknownWordCheck(inputConnection) ?: return
+        val nextWordStart = before.trimEnd(::isWordCharacter)
+        if (nextWordStart.length == before.length) return
+        unknownWordLearner.confirm(nextWordStart, settingsProvider().autoLearnThreshold)
+    }
+
+    /**
+     * Backspace inside the next word still confirms the held one; backspace that reaches into
+     * the held word drops it. Depending on the path the editor may not have deleted yet, so a
+     * word that still stands stays held and the check at the next word decides.
+     */
+    private fun reviewPendingUnknownWordOnDelete(inputConnection: InputConnection?) {
+        val pendingWord = unknownWordLearner.pendingWord ?: return
+        val before = textBeforePendingUnknownWordCheck(inputConnection) ?: return
+        if (before.lastOrNull()?.let(::isWordCharacter) == true) {
+            confirmPendingUnknownWord(inputConnection)
+        } else if (!UnknownWordPolicy.standsAsFinishedWord(before, pendingWord)) {
+            unknownWordLearner.discard()
+        }
+    }
+
+    /** Editor text for checking the held word; null, with the word dropped, where it cannot count. */
+    private fun textBeforePendingUnknownWordCheck(inputConnection: InputConnection?): String? {
+        val pendingWord = unknownWordLearner.pendingWord ?: return null
+        val before = if (inputConnection != null && unknownWordLearningAllowed()) {
+            try {
+                inputConnection.getTextBeforeCursor(
+                    pendingWord.length + UNKNOWN_WORD_CONTEXT_CHARS + UnknownWordPolicy.MAX_LENGTH,
+                    0
+                )?.toString()
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        if (before == null) unknownWordLearner.discard()
+        return before
+    }
+
+    private fun isWordCharacter(char: Char): Boolean =
+        char.isLetterOrDigit() || Punctuation.normalizeApostrophe(char) == '\''
+
+    private fun unknownWordLearningAllowed(): Boolean {
+        val settings = settingsProvider()
+        return isEnabled() &&
+            isStorageAvailable() &&
+            settings.suggestionsEnabled &&
+            settings.personalizationEnabled &&
+            settings.autoLearnThreshold > 0
+    }
+
+    /** Adds a word that reached the threshold through the same path as "+". */
+    private fun learnUnknownWord(spelling: String): Boolean {
+        if (!unknownWordLearningAllowed()) return false
+        // A dictionary still loading cannot tell yet whether the word is known.
+        if (!dictionaryRepository.isReady || activeExtraSuggestionEngines().any { !it.repository.isReady }) {
+            return false
+        }
+        // Known by now, e.g. added by hand: the counts are no longer needed.
+        if (isKnownWordInActiveDictionaries(spelling)) return true
+        addUserWord(spelling, autoLearned = true)
+        if (pendingAddUserWord?.equals(spelling, ignoreCase = true) == true) pendingAddUserWord = null
+        return true
     }
 
     internal fun flushNextWordLearningForTests() {
@@ -1280,6 +1398,8 @@ class SuggestionController(
         private const val CURSOR_WORD_CONTEXT_CHARS = 128
         private const val PRIMARY_SUGGESTION_BOOST = 0.35
         private const val SENTENCE_CONTEXT_CHARS = 64
+        /** Room for punctuation, spaces and the preceding character around a held word. */
+        private const val UNKNOWN_WORD_CONTEXT_CHARS = 16
         private val SENTENCE_ENDS = setOf('.', '!', '?', '…', '\n')
     }
 }

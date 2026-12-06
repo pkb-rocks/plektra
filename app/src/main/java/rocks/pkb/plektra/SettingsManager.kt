@@ -83,6 +83,7 @@ object SettingsManager {
     const val KEY_SUGGESTIONS_PERSONALIZATION_ENABLED = "suggestions_personalization_enabled"
     const val KEY_SUGGESTION_STARTER_WORDS_ENABLED = "suggestion_starter_words_enabled"
     const val KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED = "suggestions_add_word_button_enabled"
+    const val KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD = "suggestions_auto_learn_threshold"
     private const val KEY_SNIPPETS_ENABLED = "snippets_enabled"
     private const val KEY_SNIPPETS_PREFIX = "snippets_prefix"
     private const val KEY_SNIPPETS = "snippets_v1"
@@ -437,6 +438,9 @@ object SettingsManager {
     private const val DEFAULT_USE_EDIT_TYPE_RANKING = false
     private const val DEFAULT_SUGGESTIONS_PERSONALIZATION_ENABLED = true
     private const val DEFAULT_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED = true
+    /** Off, after three or after five confirmed uses; anything else stored reads as the default. */
+    val SUGGESTIONS_AUTO_LEARN_THRESHOLDS = listOf(0, 3, 5)
+    const val DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD = 3
     private const val DEFAULT_IME_OVERLAY_DEBUG_LOGGING = false
     private const val DEFAULT_CLIPBOARD_HISTORY_ENABLED = true
     private const val DEFAULT_CLIPBOARD_RETENTION_TIME = 0L // Keep normal entries until deleted
@@ -3496,7 +3500,8 @@ object SettingsManager {
     }
 
     /**
-     * Enables or disables usage-based suggestion personalization without deleting stored data.
+     * Enables or disables usage-based suggestion personalization. Learned words and next-word data
+     * stay; counts of unknown words not learned yet are deleted when it is turned off.
      */
     fun setSuggestionsPersonalizationEnabled(context: Context, enabled: Boolean) {
         val editor = getPreferences(context).edit()
@@ -3505,6 +3510,7 @@ object SettingsManager {
             editor.putBoolean(KEY_SUGGESTION_STARTER_WORDS_ENABLED, getSuggestionsPersonalizationEnabled(context))
         }
         editor.putBoolean(KEY_SUGGESTIONS_PERSONALIZATION_ENABLED, enabled).apply()
+        rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
     /**
@@ -3536,6 +3542,26 @@ object SettingsManager {
         getPreferences(context).edit()
             .putBoolean(KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED, enabled)
             .apply()
+    }
+
+    /**
+     * How many confirmed uses add an unknown word to the user dictionary on its own; 0 is off.
+     * Counting additionally needs personalization, see [getSuggestionsPersonalizationEnabled].
+     */
+    fun getSuggestionsAutoLearnThreshold(context: Context): Int {
+        val stored = getPreferences(context).getInt(
+            KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD,
+            DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD
+        )
+        return stored.takeIf { it in SUGGESTIONS_AUTO_LEARN_THRESHOLDS } ?: DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD
+    }
+
+    fun setSuggestionsAutoLearnThreshold(context: Context, threshold: Int) {
+        require(threshold in SUGGESTIONS_AUTO_LEARN_THRESHOLDS) { "Unsupported auto-learn threshold $threshold" }
+        getPreferences(context).edit()
+            .putInt(KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD, threshold)
+            .apply()
+        rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
     /**

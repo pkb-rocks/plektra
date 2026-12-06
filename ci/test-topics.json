@@ -77,7 +77,8 @@
       "rocks.pkb.plektra.training.TypingTrainingRecorderTest",
       "rocks.pkb.plektra.training.TypingTrainingSessionSchemaTest",
       "rocks.pkb.plektra.training.TypingTrainingUploaderTest",
-      "rocks.pkb.plektra.training.TypingTrainingWithoutUploadServerTest"
+      "rocks.pkb.plektra.training.TypingTrainingWithoutUploadServerTest",
+      "rocks.pkb.plektra.training.TypingTrainingConsentTest"
     ],
     "ui-settings": [
       "rocks.pkb.plektra.AccessibilitySettingsLauncherTest",

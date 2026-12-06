@@ -95,7 +95,6 @@ import kotlinx.serialization.json.Json
 import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.LocalizedComponentActivity
 import rocks.pkb.plektra.R
-import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.core.InputContextState
 import rocks.pkb.plektra.inputmethod.aospkeyboard.KeyboardGeometrySnapshot
 import rocks.pkb.plektra.inputmethod.aospkeyboard.TouchTraceHub
@@ -368,7 +367,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(
                 onClick = {
-                    if (SettingsManager.getPreferences(this@TypingTrainingActivity).getBoolean(SHARE_CONSENT_KEY, false)) {
+                    if (TypingTrainingConsent.isGiven(this@TypingTrainingActivity)) {
                         shareAll()
                     } else {
                         showShareConsent = true
@@ -397,8 +396,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
                 confirmButton = {
                     TextButton(onClick = {
                         showShareConsent = false
-                        SettingsManager.getPreferences(this@TypingTrainingActivity).edit()
-                            .putBoolean(SHARE_CONSENT_KEY, true).apply()
+                        TypingTrainingConsent.give(this@TypingTrainingActivity)
                         shareAll()
                     }) { Text(stringResource(R.string.typing_training_share_consent_confirm)) }
                 },
@@ -945,8 +943,6 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
         const val WORD_GOAL = 50
         const val TIME_LIMIT_MS = 60_000L
         const val EXPORT_FOLDER = "Plektra typing training"
-        // v2: the consent text now lists the full technical context.
-        const val SHARE_CONSENT_KEY = "typing_training_share_consent_v2"
         val json = Json { encodeDefaults = true }
     }
 }

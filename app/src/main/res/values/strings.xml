@@ -2143,4 +2143,13 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="quick_launcher_choose_color">Entry color</string>
     <string name="quick_launcher_entry_appearance_title">Entry appearance</string>
     <string name="settings_style_label">Style</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Update reminders</string>
+    <string name="update_reminder_description">How often Plektra reminds you of a new version until it is installed.</string>
+    <string name="update_reminder_once">Once when released</string>
+    <string name="update_reminder_daily">Daily until installed</string>
+    <string name="update_reminder_every_3_days">Every 3 days until installed</string>
+    <string name="update_reminder_weekly">Weekly until installed</string>
+    <string name="update_reminder_off">Off</string>
 </resources>

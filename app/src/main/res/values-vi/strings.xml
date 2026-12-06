@@ -978,4 +978,13 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="keyboard_backlight_outcome_record_failed">Không thể cập nhật thời gian đã lưu.</string>
     <string name="keyboard_backlight_outcome_write_failed">Thiết bị không chấp nhận thay đổi.</string>
     <string name="keyboard_backlight_outcome_uncertain">Không thể xác nhận thay đổi và nó vẫn có thể có hiệu lực. Thời gian trước đó vẫn được lưu. Hãy khởi động lại điện thoại trước khi thay đổi tiếp.</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Lời nhắc cập nhật</string>
+    <string name="update_reminder_description">Tần suất Plektra nhắc bạn về phiên bản mới cho đến khi được cài đặt.</string>
+    <string name="update_reminder_once">Một lần khi phát hành</string>
+    <string name="update_reminder_daily">Hằng ngày cho đến khi cài đặt</string>
+    <string name="update_reminder_every_3_days">3 ngày một lần cho đến khi cài đặt</string>
+    <string name="update_reminder_weekly">Hằng tuần cho đến khi cài đặt</string>
+    <string name="update_reminder_off">Tắt</string>
 </resources>

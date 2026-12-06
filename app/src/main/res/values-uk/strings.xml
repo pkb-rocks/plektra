@@ -981,4 +981,13 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="keyboard_backlight_outcome_record_failed">Не вдалося оновити збережений час.</string>
     <string name="keyboard_backlight_outcome_write_failed">Пристрій не прийняв зміну.</string>
     <string name="keyboard_backlight_outcome_uncertain">Не вдалося підтвердити зміну, і вона ще може набути чинності. Попередній час збережено. Перезапустіть телефон перед наступною зміною.</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Нагадування про оновлення</string>
+    <string name="update_reminder_description">Як часто Plektra нагадує про нову версію, доки її не встановлено.</string>
+    <string name="update_reminder_once">Один раз після виходу</string>
+    <string name="update_reminder_daily">Щодня до встановлення</string>
+    <string name="update_reminder_every_3_days">Кожні 3 дні до встановлення</string>
+    <string name="update_reminder_weekly">Щотижня до встановлення</string>
+    <string name="update_reminder_off">Вимкнено</string>
 </resources>

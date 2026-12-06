@@ -980,4 +980,13 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="keyboard_backlight_outcome_record_failed">Le délai enregistré n’a pas pu être mis à jour.</string>
     <string name="keyboard_backlight_outcome_write_failed">L’appareil n’a pas accepté la modification.</string>
     <string name="keyboard_backlight_outcome_uncertain">La modification n’a pas pu être confirmée et peut encore prendre effet. Le délai précédent reste enregistré. Redémarrez le téléphone avant une autre modification.</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Rappels de mise à jour</string>
+    <string name="update_reminder_description">Fréquence à laquelle Plektra vous rappelle une nouvelle version jusqu’à son installation.</string>
+    <string name="update_reminder_once">Une fois à la publication</string>
+    <string name="update_reminder_daily">Chaque jour jusqu’à l’installation</string>
+    <string name="update_reminder_every_3_days">Tous les 3 jours jusqu’à l’installation</string>
+    <string name="update_reminder_weekly">Chaque semaine jusqu’à l’installation</string>
+    <string name="update_reminder_off">Désactivés</string>
 </resources>

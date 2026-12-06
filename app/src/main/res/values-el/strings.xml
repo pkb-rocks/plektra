@@ -1822,4 +1822,13 @@ QWERTZ σε φυσικό QWERTY
     <string name="keyboard_backlight_outcome_record_failed">Δεν ήταν δυνατή η ενημέρωση του αποθηκευμένου χρόνου.</string>
     <string name="keyboard_backlight_outcome_write_failed">Η συσκευή δεν δέχτηκε την αλλαγή.</string>
     <string name="keyboard_backlight_outcome_uncertain">Δεν ήταν δυνατή η επιβεβαίωση της αλλαγής, η οποία μπορεί ακόμη να εφαρμοστεί. Ο προηγούμενος χρόνος παραμένει αποθηκευμένος. Επανεκκινήστε το τηλέφωνο πριν από άλλη αλλαγή.</string>
+
+    <!-- Update reminders -->
+    <string name="update_reminder_title">Υπενθυμίσεις ενημερώσεων</string>
+    <string name="update_reminder_description">Πόσο συχνά σας υπενθυμίζει το Plektra μια νέα έκδοση μέχρι να εγκατασταθεί.</string>
+    <string name="update_reminder_once">Μία φορά κατά την κυκλοφορία</string>
+    <string name="update_reminder_daily">Καθημερινά μέχρι την εγκατάσταση</string>
+    <string name="update_reminder_every_3_days">Κάθε 3 ημέρες μέχρι την εγκατάσταση</string>
+    <string name="update_reminder_weekly">Εβδομαδιαία μέχρι την εγκατάσταση</string>
+    <string name="update_reminder_off">Ανενεργές</string>
 </resources>

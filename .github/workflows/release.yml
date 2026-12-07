@@ -22,6 +22,10 @@ on:
         default: true
         type: boolean
 
+permissions:
+  contents: read
+
+# Canonical stable releases are currently built and PIV-signed locally (see docs/releasing.md).
 jobs:
   build-release:
     runs-on: ubuntu-latest
@@ -31,10 +35,24 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate dispatch inputs
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]{2}\.(0[1-9]|1[0-2])(\.[1-9][0-9]*)?$ ]]; then
+            echo "version_name must use CalVer YY.MM or YY.MM.N" >&2
+            exit 1
+          fi
+          if [[ ! "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo "version_code must be a positive integer" >&2
+            exit 1
+          fi
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
@@ -64,72 +82,98 @@ jobs:
           EOF
 
       - name: Run stable unit tests
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           python3 scripts/ci-tests.py run --variant StableDebug \
-            --gradle-arg=-PPLEKTRA_VERSION_CODE=${{ inputs.version_code }} \
-            --gradle-arg=-PPLEKTRA_VERSION_NAME=${{ inputs.version_name }}
+            "--gradle-arg=-PPLEKTRA_VERSION_CODE=$VERSION_CODE" \
+            "--gradle-arg=-PPLEKTRA_VERSION_NAME=$VERSION_NAME"
 
       - name: Check F-Droid generated contracts
         if: ${{ inputs.build_fdroid_artifact }}
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           python3 scripts/ci-variants.py --fdroid \
-            --gradle-arg=-PPLEKTRA_VERSION_CODE=${{ inputs.version_code }} \
-            --gradle-arg=-PPLEKTRA_VERSION_NAME=${{ inputs.version_name }}
+            "--gradle-arg=-PPLEKTRA_VERSION_CODE=$VERSION_CODE" \
+            "--gradle-arg=-PPLEKTRA_VERSION_NAME=$VERSION_NAME"
 
       - name: Check generated variant contracts
         run: python3 scripts/ci-variants.py
 
       - name: Build release APK
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           ./gradlew :app:assembleStableRelease \
-            -PPLEKTRA_VERSION_CODE=${{ inputs.version_code }} \
-            -PPLEKTRA_VERSION_NAME=${{ inputs.version_name }}
+            "-PPLEKTRA_VERSION_CODE=$VERSION_CODE" \
+            "-PPLEKTRA_VERSION_NAME=$VERSION_NAME"
 
       - name: Verify built stable package
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           python3 scripts/ci-artifact.py app/build/outputs/apk/stable/release/app-stable-release.apk \
-            --package rocks.pkb.plektra --version-name '${{ inputs.version_name }}' \
-            --version-code '${{ inputs.version_code }}'
+            --package rocks.pkb.plektra --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE"
 
       - name: Archive signed release outputs
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           mkdir -p /tmp/plektra-release-artifacts
-          cp app/build/outputs/apk/stable/release/app-stable-release.apk /tmp/plektra-release-artifacts/plektra-${{ inputs.version_name }}-release-signed.apk
+          cp app/build/outputs/apk/stable/release/app-stable-release.apk "/tmp/plektra-release-artifacts/plektra-${VERSION_NAME}-release-signed.apk"
 
       - name: Verify APK signing
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
-          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs /tmp/plektra-release-artifacts/plektra-${{ inputs.version_name }}-release-signed.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "/tmp/plektra-release-artifacts/plektra-${VERSION_NAME}-release-signed.apk"
 
       - name: Compute checksums
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
-          sha256sum /tmp/plektra-release-artifacts/plektra-${{ inputs.version_name }}-release-signed.apk \
-            | tee /tmp/plektra-release-artifacts/plektra-${{ inputs.version_name }}-release-signed.apk.sha256
+          sha256sum "/tmp/plektra-release-artifacts/plektra-${VERSION_NAME}-release-signed.apk" \
+            | tee "/tmp/plektra-release-artifacts/plektra-${VERSION_NAME}-release-signed.apk.sha256"
 
       - name: Build unsigned F-Droid APK
         if: ${{ inputs.build_fdroid_artifact }}
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           ./gradlew :app:assembleStableRelease \
-            -PPLEKTRA_VERSION_CODE=${{ inputs.version_code }} \
-            -PPLEKTRA_VERSION_NAME=${{ inputs.version_name }} \
+            "-PPLEKTRA_VERSION_CODE=$VERSION_CODE" \
+            "-PPLEKTRA_VERSION_NAME=$VERSION_NAME" \
             -PPLEKTRA_FDROID_BUILD=true
 
       - name: Verify built F-Droid package
         if: ${{ inputs.build_fdroid_artifact }}
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           python3 scripts/ci-artifact.py app/build/outputs/apk/stable/release/app-stable-release-unsigned.apk \
-            --package rocks.pkb.plektra --version-name '${{ inputs.version_name }}' \
-            --version-code '${{ inputs.version_code }}'
+            --package rocks.pkb.plektra --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE"
 
       - name: Archive unsigned F-Droid outputs
         if: ${{ inputs.build_fdroid_artifact }}
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
-          cp app/build/outputs/apk/stable/release/app-stable-release-unsigned.apk /tmp/plektra-release-artifacts/plektra-${{ inputs.version_name }}-fdroid-unsigned.apk
-          sha256sum /tmp/plektra-release-artifacts/plektra-${{ inputs.version_name }}-fdroid-unsigned.apk \
-            | tee /tmp/plektra-release-artifacts/plektra-${{ inputs.version_name }}-fdroid-unsigned.apk.sha256
+          cp app/build/outputs/apk/stable/release/app-stable-release-unsigned.apk "/tmp/plektra-release-artifacts/plektra-${VERSION_NAME}-fdroid-unsigned.apk"
+          sha256sum "/tmp/plektra-release-artifacts/plektra-${VERSION_NAME}-fdroid-unsigned.apk" \
+            | tee "/tmp/plektra-release-artifacts/plektra-${VERSION_NAME}-fdroid-unsigned.apk.sha256"
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plektra-${{ inputs.version_name }}-release
           path: |
@@ -138,7 +182,7 @@ jobs:
 
       - name: Upload F-Droid APK artifact
         if: ${{ inputs.build_fdroid_artifact }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plektra-${{ inputs.version_name }}-fdroid
           path: |
@@ -147,7 +191,7 @@ jobs:
 
       - name: Create GitHub release
         if: ${{ inputs.create_github_release }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: v${{ inputs.version_name }}
           name: Plektra v${{ inputs.version_name }}

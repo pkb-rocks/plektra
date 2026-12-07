@@ -9,6 +9,8 @@ body:
 
         The first part is for users. Fill in only what is useful. The maintainer triage section at the bottom can be left empty.
 
+        > **Security note:** Do **not** submit exploitable security vulnerabilities here. Follow [SECURITY.md](https://github.com/pkb-rocks/plektra/blob/main/SECURITY.md) and email `pzauner@pastiera.eu` instead.
+
   - type: dropdown
     id: issue_type
     attributes:
@@ -19,7 +21,7 @@ body:
         - Device support
         - Feature request
         - Polish / UX
-        - Security / privacy
+        - Security / privacy (non-vulnerability hardening; see SECURITY.md for exploits)
         - Research / idea
         - Public TODO / maintainer note
     validations:

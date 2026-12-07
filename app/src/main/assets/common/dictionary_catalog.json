@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-08T21:19:56.109045Z",
-  "releaseTag": "v1",
+  "generatedAt": "2026-12-05T17:45:00.000000Z",
+  "releaseTag": "v2",
   "items": [
     {
       "id": "cs_base",
@@ -28,10 +28,10 @@
     {
       "id": "de_base",
       "filename": "de_base.dict",
-      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v1/de_base.dict",
-      "bytes": 14819232,
-      "sha256": "8c1463df544915197822d41ff2ec3ca498d9ac43c25dddfe81d6a16540166307",
-      "updatedAt": "2026-10-08T21:19:50.584710Z",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v2/de_base.dict",
+      "bytes": 14888877,
+      "sha256": "6aa18f190f03434a79f5542ec68e0631408704435338453f1998287b3b98d1cf",
+      "updatedAt": "2026-12-05T17:45:00.000000Z",
       "name": "German (Basic)",
       "shortDescription": "Common words • lightweight",
       "languageTag": "de-DE"

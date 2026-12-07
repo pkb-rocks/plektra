@@ -1,14 +1,10 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.content.Context
-import android.view.RoundedCorner
-import android.view.WindowInsets
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +60,72 @@ class ImeChromeInsetsTest {
     }
 
     @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun connectedExternalHardwareKeyboardReachesTheDisplayEdgeBelowAHiddenCaption() {
+        try {
+            ShadowConnectedInputDevices.devices = mapOf(61 to ShadowConnectedInputDevices.externalKeyboard(61))
+            assertEquals("no reserve below a hidden caption with an active hardware keyboard", 0, chrome(captionVisible = false).paddingBottom)
+            assertEquals("a visible caption keeps the stable area", 96, chrome(captionVisible = true).paddingBottom)
+            assertEquals("three-button navigation stays protected", 120, chrome(captionVisible = false, navigationBottom = 120).paddingBottom)
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    fun softwareKeyboardModeOnHardwareKeyboardDevicesKeepsHalfOfTheGestureZone() {
+        titan2Elite()
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+        val controller = controller()
+        val chrome = controller.getOrCreateLayout() as ImeChromeLayout
+        controller.update(snapshot())
+        assertEquals("software keyboard mode keeps half of the mandatory gesture zone free", 32,
+            dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+        assertEquals("a visible caption still keeps the stable area", 96, dispatchImeInsets(chrome, captionVisible = true).paddingBottom)
+    }
+
+    @Test
+    fun theSoftwareKeyboardReserveStaysWhileTheClipboardCoversTheKeys() {
+        titan2Elite()
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+        val controller = controller()
+        val chrome = controller.getOrCreateLayout() as ImeChromeLayout
+        controller.update(snapshot())
+        assertEquals(32, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+
+        controller.update(snapshot(clipboardOverlay = true))
+        assertEquals("opening the clipboard keeps the reserve", 32, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+        controller.update(snapshot())
+        assertEquals(32, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+    }
+
+    @Test
+    fun switchingTheSoftwareKeyboardModeRequestsFreshInsetsAndMovesTheReserve() {
+        titan2Elite()
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE)
+        val controller = controller()
+        val chrome = controller.getOrCreateLayout() as ImeChromeLayout
+        val parent = InsetsRequestRecorder(activity).apply { addView(chrome) }
+        controller.update(snapshot())
+        assertEquals("hardware typing reaches the display edge", 0, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+
+        parent.requests = 0
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+        controller.update(snapshot())
+        assertTrue("the mode switch asks for fresh insets", parent.requests > 0)
+        assertEquals(32, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+
+        parent.requests = 0
+        controller.update(snapshot(clipboardOverlay = true))
+        assertEquals("a surface inside the same mode asks for nothing", 0, parent.requests)
+
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE)
+        controller.update(snapshot())
+        assertTrue(parent.requests > 0)
+        assertEquals(0, dispatchImeInsets(chrome, captionVisible = false).paddingBottom)
+    }
+
+    @Test
     fun aBarHiddenByOthersKeepsTheStableAreaAfterOptOut() {
         SettingsManager.setHideImeCaptionBar(activity, false)
         assertEquals(96, chrome(captionVisible = false).paddingBottom)
@@ -99,26 +161,17 @@ class ImeChromeInsetsTest {
         assertNull(chrome(captionVisible = false, radius = 60).bottomCornerRadiiPx)
     }
 
-    private fun chrome(captionVisible: Boolean, radius: Int = 0): ImeChromeLayout {
-        val controller = StatusBarController(activity, clipboardHistoryManager = ClipboardHistoryManager(activity))
-        val chrome = controller.getOrCreateLayout() as ImeChromeLayout
-        val platform = WindowInsets.Builder()
-            .setInsetsIgnoringVisibility(WindowInsets.Type.systemGestures(), android.graphics.Insets.of(0, 0, 0, 96))
-            .setInsets(WindowInsets.Type.mandatorySystemGestures(), android.graphics.Insets.of(0, 0, 0, 64))
-            .setInsets(WindowInsets.Type.captionBar(), android.graphics.Insets.of(0, 0, 0, if (captionVisible) 96 else 0))
-            .setVisible(WindowInsets.Type.captionBar(), captionVisible)
-            // The builder writes into a shared empty corner set; set both corners every time.
-            .setRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT, corner(RoundedCorner.POSITION_BOTTOM_LEFT, radius, radius))
-            .setRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT, corner(RoundedCorner.POSITION_BOTTOM_RIGHT, radius, 1080 - radius))
-            .build()
-        // The display reports the same corners as the window, as on a device.
-        TestDisplayCorners.setBottomRadius(android.view.Display.DEFAULT_DISPLAY, radius)
-        ViewCompat.dispatchApplyWindowInsets(chrome, WindowInsetsCompat.toWindowInsetsCompat(platform, chrome))
-        return chrome
-    }
+    private fun controller() = StatusBarController(activity, clipboardHistoryManager = ClipboardHistoryManager(activity))
 
-    private fun corner(position: Int, radius: Int, centerX: Int) =
-        RoundedCorner(position, radius, centerX, 1200 - radius)
+    private fun chrome(captionVisible: Boolean, radius: Int = 0, navigationBottom: Int = 0): ImeChromeLayout =
+        dispatchImeInsets(controller().getOrCreateLayout() as ImeChromeLayout, captionVisible, radius, navigationBottom)
+
+    private fun snapshot(clipboardOverlay: Boolean = false) = StatusBarController.StatusSnapshot(
+        capsLockEnabled = false, shiftPhysicallyPressed = false, shiftOneShot = false,
+        ctrlLatchActive = false, ctrlPhysicallyPressed = false, ctrlOneShot = false,
+        ctrlLatchFromNavMode = false, altLatchActive = false, altPhysicallyPressed = false,
+        altOneShot = false, symPage = 0, clipboardOverlay = clipboardOverlay
+    )
 
     private fun titan2Elite() = DeviceSpecific.setBuildFingerprintForTests(
         brand = "unihertz", manufacturer = "unihertz", model = "Titan 2 Elite",

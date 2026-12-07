@@ -16,6 +16,8 @@
     <exclude domain="sharedpref" path="speech_credentials.xml"/>
     <!-- Share folder grants belong to this installation. -->
     <exclude domain="sharedpref" path="share_local.xml"/>
+    <!-- Consent to share typing-training sessions is given per device. -->
+    <exclude domain="sharedpref" path="typing_training_local.xml"/>
     
     <!-- Include custom keyboard layouts directory -->
     <include domain="file" path="keyboard_layouts/"/>
@@ -31,4 +33,7 @@
 
     <!-- Theme photos referenced by keyboard themes in the shared preferences -->
     <include domain="file" path="theme-images/"/>
+
+    <!-- No database domain: unknown_word_counts.db holds counts of unknown words that are
+         not learned yet and must stay on this device. -->
 </full-backup-content>

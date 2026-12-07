@@ -94,6 +94,43 @@ class NotesAndDictionaryBackupTest {
         assertEquals(listOf("en"), DictionaryPackageBackup.missing(context, root))
     }
 
+    @Test fun bundledDictionarySatisfiesOlderBackupHashForSameIdAndFilename() {
+        val root = File(context.cacheDir, "older-bundled-backup").apply { deleteRecursively(); mkdirs() }
+        val v1GermanHash = "8c1463df544915197822d41ff2ec3ca498d9ac43c25dddfe81d6a16540166307"
+        File(root, DictionaryPackageBackup.MANIFEST).writeText(
+            JSONObject()
+                .put("schemaVersion", 1)
+                .put(
+                    "packs",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("id", "de_base")
+                            .put("filename", "de_base.dict")
+                            .put("sha256", v1GermanHash)
+                    )
+                )
+                .toString()
+        )
+        DictionaryPackageBackup.validate(root)
+        assertTrue(DictionaryPackageBackup.missing(context, root).isEmpty())
+
+        File(root, DictionaryPackageBackup.MANIFEST).writeText(
+            JSONObject()
+                .put("schemaVersion", 1)
+                .put(
+                    "packs",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("id", "de_other")
+                            .put("filename", "de_base.dict")
+                            .put("sha256", v1GermanHash)
+                    )
+                )
+                .toString()
+        )
+        assertEquals(listOf("de"), DictionaryPackageBackup.missing(context, root))
+    }
+
     @Test fun malformedNotesAreRejectedBeforeRestore() {
         val note = JSONObject().put("id", "n").put("title", "Title").put("body", 15).put("cursor", 0)
         val entries = mapOf("collection" to PreferenceValue(PreferenceValueType.STRING, JSONArray().put(note).toString()),

@@ -16,6 +16,9 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      # AgeEncryptorTest fails instead of skipping when the reference age CLI is missing.
+      PLEKTRA_REQUIRE_AGE_CLI: "true"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +43,18 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+      - name: Install reference age CLI
+        if: steps.paths.outputs.android == 'true'
+        env:
+          AGE_VERSION: v1.3.2
+          AGE_SHA256: cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
+        run: |
+          archive="$RUNNER_TEMP/age.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+          echo "$AGE_SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          sudo install -m 0755 "$RUNNER_TEMP/age/age" "$RUNNER_TEMP/age/age-keygen" /usr/local/bin/
+          age --version
       - name: Check generated variant contracts
         if: steps.paths.outputs.android == 'true'
         run: python3 scripts/ci-variants.py

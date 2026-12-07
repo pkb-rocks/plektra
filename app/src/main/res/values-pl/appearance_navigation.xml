@@ -35,8 +35,13 @@
     <string name="hardware_only_mode_no_keyboard_title">Nie wykryto fizycznej klawiatury</string>
     <string name="hardware_only_mode_title">Tylko fizyczna klawiatura</string>
     <string name="keyboard_bar_geometry_unavailable">Regulacja narożników jest dostępna na ekranach z zaokrąglonymi narożnikami.</string>
-    <string name="keyboard_bar_hide_ime_caption_bar">Ukryj pasek nawigacji pod Plektrą</string>
-    <string name="keyboard_bar_hide_ime_caption_bar_description">Gdy Plektra jest otwarta, ukrywa wskaźnik nawigacji Androida oraz przyciski Wstecz i zmiany klawiatury pod nią. Nawigacja w innych aplikacjach się nie zmienia.</string>
+    <string name="keyboard_bar_hide_ime_caption_bar">Pasek nawigacji pod Plektrą</string>
+    <string name="keyboard_bar_hide_ime_caption_bar_description">Gdy Plektra jest otwarta, Android pokazuje pod nią wskaźnik nawigacji oraz przyciski Wstecz i zmiany klawiatury. Wybierz, czy Plektra ma je ukrywać. Nawigacja w innych aplikacjach się nie zmienia.</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_description">Ukryty na urządzeniach z wbudowaną klawiaturą i podczas pisania na podłączonej klawiaturze fizycznej</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_hidden">Automatycznie: ukryty</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_shown">Automatycznie: widoczny</string>
+    <string name="keyboard_bar_ime_caption_bar_hide">Zawsze ukrywaj</string>
+    <string name="keyboard_bar_ime_caption_bar_show">Zawsze pokazuj</string>
     <string name="keyboard_bar_ime_switcher_in_bar">Przycisk zmiany klawiatury na pasku</string>
     <string name="keyboard_bar_ime_switcher_in_bar_description">W przeciwnym razie jest w menu ☰. Gdy Plektra ukrywa pasek nawigacji, Android wymaga tego przycisku i pozostaje on na pasku.</string>
     <string name="kw_app_appearance_dark_surface">Ciemne powierzchnie, Szary, Czerń OLED, dark surface, oled, amoled, pure black, true black, pitch black, gray, grey, surface</string>

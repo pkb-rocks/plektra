@@ -214,6 +214,7 @@ class MainActivity : LocalizedComponentActivity() {
         if (shouldUseGithubUpdateChecks(this)) {
             UpdateCheckWorker.schedule(applicationContext)
         }
+        rocks.pkb.plektra.training.TypingTrainingReminderWorker.schedule(applicationContext)
 
         enableEdgeToEdge()
         setContent {

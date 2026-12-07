@@ -35,8 +35,13 @@
     <string name="hardware_only_mode_no_keyboard_title">Aucun clavier physique détecté</string>
     <string name="hardware_only_mode_title">Clavier physique uniquement</string>
     <string name="keyboard_bar_geometry_unavailable">Le réglage des coins est disponible sur les écrans aux coins arrondis.</string>
-    <string name="keyboard_bar_hide_ime_caption_bar">Masquer la barre de navigation sous Plektra</string>
-    <string name="keyboard_bar_hide_ime_caption_bar_description">Lorsque Plektra est ouvert, masque la poignée de navigation Android et les boutons Retour et de changement de clavier en dessous. La navigation des autres applications reste inchangée.</string>
+    <string name="keyboard_bar_hide_ime_caption_bar">Barre de navigation sous Plektra</string>
+    <string name="keyboard_bar_hide_ime_caption_bar_description">Lorsque Plektra est ouvert, Android affiche en dessous la poignée de navigation et les boutons Retour et de changement de clavier. Choisissez si Plektra les masque. La navigation des autres applications reste inchangée.</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_description">Masquée sur les appareils à clavier intégré et pendant la saisie sur un clavier physique connecté</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_hidden">Automatique : masquée</string>
+    <string name="keyboard_bar_ime_caption_bar_automatic_shown">Automatique : affichée</string>
+    <string name="keyboard_bar_ime_caption_bar_hide">Toujours masquer</string>
+    <string name="keyboard_bar_ime_caption_bar_show">Toujours afficher</string>
     <string name="keyboard_bar_ime_switcher_in_bar">Bouton de changement de clavier dans la barre</string>
     <string name="keyboard_bar_ime_switcher_in_bar_description">Sinon, il se trouve dans le menu ☰. Lorsque Plektra masque la barre de navigation, Android demande ce bouton et il reste dans la barre.</string>
     <string name="kw_app_appearance_dark_surface">Surfaces sombres, Gris, Noir OLED, dark surface, oled, amoled, pure black, true black, pitch black, gray, grey, surface</string>

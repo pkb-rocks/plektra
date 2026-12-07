@@ -138,6 +138,7 @@ object RestoreManager {
             }
             val postRestoreActions = collectTriggeredPostRestoreActions(prefsSummary, fileSummary)
             notifyPostRestoreEffects(context, postRestoreActions)
+            rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
             if (fileSummary.restoredFiles.any { it.startsWith("dictionaries_serialized/") }) {
                 rocks.pkb.plektra.dictionaries.DictionaryRepositoryManager.notifyDictionariesChanged(context)
             }

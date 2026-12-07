@@ -83,6 +83,7 @@ object SettingsManager {
     const val KEY_SUGGESTIONS_PERSONALIZATION_ENABLED = "suggestions_personalization_enabled"
     const val KEY_SUGGESTION_STARTER_WORDS_ENABLED = "suggestion_starter_words_enabled"
     const val KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED = "suggestions_add_word_button_enabled"
+    const val KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD = "suggestions_auto_learn_threshold"
     private const val KEY_SNIPPETS_ENABLED = "snippets_enabled"
     private const val KEY_SNIPPETS_PREFIX = "snippets_prefix"
     private const val KEY_SNIPPETS = "snippets_v1"
@@ -195,6 +196,11 @@ object SettingsManager {
     const val KEY_HARDWARE_KEYPAD_AUTO_OPEN = "hardware_keypad_auto_open"
     private const val KEY_FIELD_SCOPED_VIRTUAL_PREVIOUS_OVERRIDE = "field_scoped_virtual_previous_override"
     private const val KEY_SOFTWARE_KEYBOARD_NEAREST_KEY_TOUCH_ENABLED = "software_keyboard_nearest_key_touch_enabled"
+    private const val KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_ENABLED = "software_keyboard_key_correction_enabled"
+    private const val KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_PROFILES = "software_keyboard_key_correction_profiles"
+    private const val KEY_TYPING_TRAINING_REMINDER_ENABLED = "typing_training_reminder_enabled"
+    private const val KEY_TYPING_TRAINING_REMINDER_LAST_AT = "typing_training_reminder_last_at"
+    private const val KEY_TYPING_TRAINING_WHATS_NEW_SHOWN = "typing_training_whats_new_shown"
     private const val KEY_UPDATE_REMINDER_INTERVAL = "update_reminder_interval"
     private const val KEY_UPDATE_REMINDER_LAST_TAG = "update_reminder_last_tag"
     private const val KEY_UPDATE_REMINDER_LAST_AT = "update_reminder_last_at"
@@ -437,6 +443,9 @@ object SettingsManager {
     private const val DEFAULT_USE_EDIT_TYPE_RANKING = false
     private const val DEFAULT_SUGGESTIONS_PERSONALIZATION_ENABLED = true
     private const val DEFAULT_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED = true
+    /** Off, after three or after five confirmed uses; anything else stored reads as the default. */
+    val SUGGESTIONS_AUTO_LEARN_THRESHOLDS = listOf(0, 3, 5)
+    const val DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD = 3
     private const val DEFAULT_IME_OVERLAY_DEBUG_LOGGING = false
     private const val DEFAULT_CLIPBOARD_HISTORY_ENABLED = true
     private const val DEFAULT_CLIPBOARD_RETENTION_TIME = 0L // Keep normal entries until deleted
@@ -862,6 +871,48 @@ object SettingsManager {
     fun setSoftwareKeyboardNearestKeyTouchEnabled(context: Context, enabled: Boolean) {
         getPreferences(context).edit()
             .putBoolean(KEY_SOFTWARE_KEYBOARD_NEAREST_KEY_TOUCH_ENABLED, enabled)
+            .apply()
+    }
+
+    /** Weekly reminder to practise and share typing-training sessions; nightly builds only. */
+    fun getTypingTrainingReminderEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_TYPING_TRAINING_REMINDER_ENABLED, true)
+
+    fun setTypingTrainingReminderEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_TYPING_TRAINING_REMINDER_ENABLED, enabled).apply()
+    }
+
+    fun getTypingTrainingReminderLastAt(context: Context): Long =
+        getPreferences(context).getLong(KEY_TYPING_TRAINING_REMINDER_LAST_AT, 0L)
+
+    fun setTypingTrainingReminderLastAt(context: Context, atMs: Long) {
+        getPreferences(context).edit().putLong(KEY_TYPING_TRAINING_REMINDER_LAST_AT, atMs).apply()
+    }
+
+    /** Whether a What's new page already invited to typing training; the card appears once. */
+    fun getTypingTrainingWhatsNewShown(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_TYPING_TRAINING_WHATS_NEW_SHOWN, false)
+
+    fun setTypingTrainingWhatsNewShown(context: Context) {
+        getPreferences(context).edit().putBoolean(KEY_TYPING_TRAINING_WHATS_NEW_SHOWN, true).apply()
+    }
+
+    fun getSoftwareKeyboardKeyCorrectionEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_ENABLED, false)
+
+    fun setSoftwareKeyboardKeyCorrectionEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit()
+            .putBoolean(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_ENABLED, enabled)
+            .apply()
+    }
+
+    /** Calibrated touch models per device posture and layout, as JSON (see KeyCorrectionProfile). */
+    fun getSoftwareKeyboardKeyCorrectionProfiles(context: Context): String? =
+        getPreferences(context).getString(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_PROFILES, null)
+
+    fun setSoftwareKeyboardKeyCorrectionProfiles(context: Context, json: String) {
+        getPreferences(context).edit()
+            .putString(KEY_SOFTWARE_KEYBOARD_KEY_CORRECTION_PROFILES, json)
             .apply()
     }
 
@@ -2498,19 +2549,50 @@ object SettingsManager {
     const val KEY_HIDE_IME_CAPTION_BAR = "hide_ime_caption_bar"
 
     /**
-     * Whether Plektra hides Android's IME caption bar (navigation handle, back and keyboard
-     * switch below the keyboard) on API 34+. A stored choice always wins; without one, the
-     * device default of [rocks.pkb.plektra.inputmethod.ImeCaptionBarDefaults] applies and is
-     * never persisted.
+     * The user's choice for Android's IME caption bar (navigation handle, back and keyboard
+     * switch below the keyboard) on API 34+. It is stored as [KEY_HIDE_IME_CAPTION_BAR]:
+     * `true` hides, `false` shows, and no stored value follows the device default.
      */
-    fun getHideImeCaptionBar(context: Context): Boolean {
+    enum class ImeCaptionBarChoice { AUTOMATIC, HIDE, SHOW }
+
+    fun getImeCaptionBarChoice(context: Context): ImeCaptionBarChoice {
         val prefs = getPreferences(context)
-        return if (prefs.contains(KEY_HIDE_IME_CAPTION_BAR)) prefs.getBoolean(KEY_HIDE_IME_CAPTION_BAR, false)
-        else rocks.pkb.plektra.inputmethod.ImeCaptionBarDefaults.hideByDefault()
+        return when {
+            !prefs.contains(KEY_HIDE_IME_CAPTION_BAR) -> ImeCaptionBarChoice.AUTOMATIC
+            prefs.getBoolean(KEY_HIDE_IME_CAPTION_BAR, false) -> ImeCaptionBarChoice.HIDE
+            else -> ImeCaptionBarChoice.SHOW
+        }
+    }
+
+    fun setImeCaptionBarChoice(context: Context, choice: ImeCaptionBarChoice) {
+        val editor = getPreferences(context).edit()
+        when (choice) {
+            ImeCaptionBarChoice.AUTOMATIC -> editor.remove(KEY_HIDE_IME_CAPTION_BAR)
+            ImeCaptionBarChoice.HIDE -> editor.putBoolean(KEY_HIDE_IME_CAPTION_BAR, true)
+            ImeCaptionBarChoice.SHOW -> editor.putBoolean(KEY_HIDE_IME_CAPTION_BAR, false)
+        }
+        editor.apply()
+    }
+
+    /**
+     * Whether the automatic choice hides the caption bar right now: it follows the built-in or
+     * connected hardware keyboard and the effective software keyboard mode, see
+     * [rocks.pkb.plektra.inputmethod.ImeCaptionBarDefaults]. It is never persisted.
+     */
+    fun hidesImeCaptionBarAutomatically(context: Context): Boolean =
+        rocks.pkb.plektra.inputmethod.ImeCaptionBarDefaults.hideByDefault(
+            fullSoftwareKeyboardMode = resolveEffectiveSoftwareKeyboardMode(context) == SoftwareKeyboardMode.FORCE_VIRTUAL
+        )
+
+    /** Whether Plektra hides the IME caption bar: a stored choice, else the automatic default. */
+    fun getHideImeCaptionBar(context: Context): Boolean = when (getImeCaptionBarChoice(context)) {
+        ImeCaptionBarChoice.AUTOMATIC -> hidesImeCaptionBarAutomatically(context)
+        ImeCaptionBarChoice.HIDE -> true
+        ImeCaptionBarChoice.SHOW -> false
     }
 
     fun setHideImeCaptionBar(context: Context, hide: Boolean) {
-        getPreferences(context).edit().putBoolean(KEY_HIDE_IME_CAPTION_BAR, hide).apply()
+        setImeCaptionBarChoice(context, if (hide) ImeCaptionBarChoice.HIDE else ImeCaptionBarChoice.SHOW)
     }
 
     const val KEY_IME_SWITCHER_IN_BAR = "ime_switcher_in_bar"
@@ -3496,7 +3578,8 @@ object SettingsManager {
     }
 
     /**
-     * Enables or disables usage-based suggestion personalization without deleting stored data.
+     * Enables or disables usage-based suggestion personalization. Learned words and next-word data
+     * stay; counts of unknown words not learned yet are deleted when it is turned off.
      */
     fun setSuggestionsPersonalizationEnabled(context: Context, enabled: Boolean) {
         val editor = getPreferences(context).edit()
@@ -3505,6 +3588,7 @@ object SettingsManager {
             editor.putBoolean(KEY_SUGGESTION_STARTER_WORDS_ENABLED, getSuggestionsPersonalizationEnabled(context))
         }
         editor.putBoolean(KEY_SUGGESTIONS_PERSONALIZATION_ENABLED, enabled).apply()
+        rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
     /**
@@ -3536,6 +3620,26 @@ object SettingsManager {
         getPreferences(context).edit()
             .putBoolean(KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED, enabled)
             .apply()
+    }
+
+    /**
+     * How many confirmed uses add an unknown word to the user dictionary on its own; 0 is off.
+     * Counting additionally needs personalization, see [getSuggestionsPersonalizationEnabled].
+     */
+    fun getSuggestionsAutoLearnThreshold(context: Context): Int {
+        val stored = getPreferences(context).getInt(
+            KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD,
+            DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD
+        )
+        return stored.takeIf { it in SUGGESTIONS_AUTO_LEARN_THRESHOLDS } ?: DEFAULT_SUGGESTIONS_AUTO_LEARN_THRESHOLD
+    }
+
+    fun setSuggestionsAutoLearnThreshold(context: Context, threshold: Int) {
+        require(threshold in SUGGESTIONS_AUTO_LEARN_THRESHOLDS) { "Unsupported auto-learn threshold $threshold" }
+        getPreferences(context).edit()
+            .putInt(KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD, threshold)
+            .apply()
+        rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
     /**
@@ -3679,6 +3783,14 @@ object SettingsManager {
         getPreferences(context).edit()
             .putBoolean(KEY_USE_EDIT_TYPE_RANKING, enabled)
             .apply()
+    }
+
+    /**
+     * Returns true when the user or a preset explicitly persisted enabled replacement languages.
+     */
+    fun hasExplicitAutoCorrectEnabledLanguages(context: Context): Boolean {
+        val languagesString = getPreferences(context).getString(KEY_AUTO_CORRECT_ENABLED_LANGUAGES, null)
+        return !languagesString.isNullOrBlank()
     }
 
     /**

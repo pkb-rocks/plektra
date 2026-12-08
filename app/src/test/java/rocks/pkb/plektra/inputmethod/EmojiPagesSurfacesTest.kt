@@ -596,6 +596,40 @@ class EmojiPagesSurfacesTest {
         assertEquals(null, field(picker, "searchCategoryFilter"))
     }
 
+    @Test
+    fun firstRecentPickedWhileScrolledInSearchAddsRecentsTabWithoutMovingSearchGrid() {
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+        showKeyboard(StatusBarController.Mode.INPUT_VIEW)
+        val picker = openPicker()
+        search(picker, "face")
+        val grid = field(picker, "recyclerView") as androidx.recyclerview.widget.RecyclerView
+        val lm = grid.layoutManager as androidx.recyclerview.widget.GridLayoutManager
+        val columns = lm.spanCount
+        assertTrue("enough results to scroll past row 0", results(picker).size > columns * 2)
+
+        // Scroll past row 0 so browse-mode isNearTop() would be false
+        lm.scrollToPositionWithOffset(columns, 0)
+        layOutAgain()
+        val scrollBefore = lm.findFirstVisibleItemPosition()
+        assertTrue("scrolled past row 0 (got $scrollBefore)", scrollBefore > 0)
+
+        // Pick a visible result: recents tab must appear and search scroll position must stay put
+        cells(picker).first().performClick()
+        assertEquals(1, commits.size)
+
+        idleUntil("the recents tab to appear while scrolled in search") {
+            commits.single() in rocks.pkb.plektra.data.emoji.RecentEmojiManager.getRecentEmojis(activity) &&
+                rocks.pkb.plektra.data.emoji.EmojiRepository.RECENTS_CATEGORY_ID in
+                (field(picker, "tabCategoryIds") as List<*>)
+        }
+        val sectionAdapter = field(picker, "sectionAdapter") as androidx.recyclerview.widget.ListAdapter<*, *>
+        idleUntil("sectionAdapter to include the recents section") {
+            sectionAdapter.currentList.size == (field(picker, "sectionItems") as List<*>).size
+        }
+        layOutAgain()
+        assertEquals(scrollBefore, lm.findFirstVisibleItemPosition())
+    }
+
     /** Whether the picker's cells draw their emoji with the bundled font. */
     private fun drawnWithBundledFont(picker: EmojiPickerView): Boolean {
         val spans = cells(picker).map { cell ->

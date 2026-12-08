@@ -1100,6 +1100,7 @@ class EmojiPickerView(
         if (enabled) {
             recyclerView.adapter = searchAdapter
             lm.spanSizeLookup = searchAdapter.spanSizeLookup
+            maybeApplyPendingRecentsRefresh()
         } else {
             recyclerView.adapter = sectionAdapter
             lm.spanSizeLookup = sectionAdapter.spanSizeLookup
@@ -1740,6 +1741,7 @@ class EmojiPickerView(
     }
 
     private fun captureScrollAnchor(): ScrollAnchor? {
+        if (isSearchMode || recyclerView.adapter !== sectionAdapter) return null
         val lm = recyclerView.layoutManager as? GridLayoutManager ?: return null
         val firstVisible = lm.findFirstVisibleItemPosition()
         if (firstVisible == RecyclerView.NO_POSITION) return null
@@ -1749,6 +1751,7 @@ class EmojiPickerView(
     }
 
     private fun restoreScrollAnchor(anchor: ScrollAnchor, positionDelta: Int) {
+        if (isSearchMode || recyclerView.adapter !== sectionAdapter) return
         val lm = recyclerView.layoutManager as? GridLayoutManager ?: return
         val targetPosition = (anchor.position + positionDelta).coerceAtLeast(0)
         if (targetPosition >= sectionAdapter.itemCount) return
@@ -1768,18 +1771,22 @@ class EmojiPickerView(
 
     private fun maybeApplyPendingRecentsRefresh() {
         if (!pendingRecentsRefresh) return
-        if (scrollState != RecyclerView.SCROLL_STATE_IDLE) return
-        val requiresNotRecents = pendingRecentsRefreshRequiresNotRecents
-        val requiresTop = pendingRecentsRefreshRequiresTop && !requiresNotRecents
-        if (requiresTop && !isNearTop()) return
-        if (requiresNotRecents &&
-            selectedCategoryId == EmojiRepository.RECENTS_CATEGORY_ID) {
-            return
+        // While searching, recyclerView displays searchAdapter, so updating sectionAdapter
+        // and the category tab row cannot shift the visible grid; bypass browse scroll guards.
+        if (!isSearchMode) {
+            if (scrollState != RecyclerView.SCROLL_STATE_IDLE) return
+            val requiresNotRecents = pendingRecentsRefreshRequiresNotRecents
+            val requiresTop = pendingRecentsRefreshRequiresTop && !requiresNotRecents
+            if (requiresTop && !isNearTop()) return
+            if (requiresNotRecents &&
+                selectedCategoryId == EmojiRepository.RECENTS_CATEGORY_ID) {
+                return
+            }
         }
         pendingRecentsRefresh = false
         pendingRecentsRefreshRequiresTop = false
         pendingRecentsRefreshRequiresNotRecents = false
-        refreshRecentsFromStorage(allowInsertOrRemove = isNearTop())
+        refreshRecentsFromStorage(allowInsertOrRemove = isSearchMode || isNearTop())
     }
 
     private fun isNearTop(): Boolean {

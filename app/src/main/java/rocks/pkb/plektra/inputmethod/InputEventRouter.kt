@@ -30,6 +30,9 @@ import rocks.pkb.plektra.commands.CommandSurface
 import rocks.pkb.plektra.data.layout.LayoutMapping
 import rocks.pkb.plektra.data.layout.LayoutMappingRepository
 import rocks.pkb.plektra.data.layout.isRealMultiTap
+import rocks.pkb.plektra.engine.EditExecutionResult
+import rocks.pkb.plektra.engine.EditorKeyAction
+import rocks.pkb.plektra.engine.EditorSession
 
 /**
  * Routes IME key events to the appropriate handlers so that the service can
@@ -43,6 +46,8 @@ class InputEventRouter(
     private val restrictedFieldBasicCtrlActions = setOf("select_all", "copy", "cut", "paste")
 
     var suggestionController: rocks.pkb.plektra.core.suggestions.SuggestionController? = null
+    var editorSession: EditorSession? = null
+    var isPrimaryEditorConnection: ((InputConnection) -> Boolean)? = null
     var onCommitText: (() -> Unit)? = null
 
     private fun isSuggestionDebugLoggingEnabled(): Boolean =
@@ -79,12 +84,46 @@ class InputEventRouter(
         }
     }
 
+    private fun commitToEditor(ic: InputConnection?, text: String): Boolean {
+        if (ic == null) return false
+        val session = editorSession
+        if (session != null && isPrimaryEditorConnection?.invoke(ic) == true) {
+            return session.commitText(text) == EditExecutionResult.Executed
+        }
+        return ic.commitText(text, 1)
+    }
+
+    private fun deleteSurroundingInEditor(ic: InputConnection?, beforeLength: Int, afterLength: Int): Boolean {
+        if (ic == null) return false
+        val session = editorSession
+        if (session != null && isPrimaryEditorConnection?.invoke(ic) == true) {
+            return session.deleteSurrounding(beforeLength, afterLength) == EditExecutionResult.Executed
+        }
+        return ic.deleteSurroundingText(beforeLength, afterLength)
+    }
+
+    private fun performContextActionInEditor(ic: InputConnection, actionId: Int): Boolean {
+        val session = editorSession
+        val editorAction = when (actionId) {
+            android.R.id.copy -> EditorKeyAction.COPY
+            android.R.id.paste -> EditorKeyAction.PASTE
+            android.R.id.cut -> EditorKeyAction.CUT
+            android.R.id.undo -> EditorKeyAction.UNDO
+            android.R.id.selectAll -> EditorKeyAction.SELECT_ALL
+            else -> null
+        }
+        if (session != null && editorAction != null && isPrimaryEditorConnection?.invoke(ic) == true) {
+            return session.performAction(editorAction) == EditExecutionResult.Executed
+        }
+        return ic.performContextMenuAction(actionId)
+    }
+
     private fun commitTextWithTracking(ic: InputConnection?, text: CharSequence, trackWord: Boolean = true) {
         if (isSuggestionDebugLoggingEnabled()) {
             Log.d("PlektraIME", "commitTextWithTracking enter: '$text', trackWord=$trackWord")
         }
         onCommitText?.invoke()
-        ic?.commitText(text, 1)
+        commitToEditor(ic, text.toString())
         if (trackWord) {
             if (isSuggestionDebugLoggingEnabled()) {
                 Log.d("PlektraIME", "commitTextWithTracking notify SC: '$text'")
@@ -487,6 +526,48 @@ class InputEventRouter(
             return EditableFieldRoutingResult.Consume
         }
 
+        // Ctrl shortcuts take precedence over Alt one-shot/latch so Ctrl+A/C/V/X/Z never insert
+        // Alt characters (fixes plektra#265).
+        if (event?.isCtrlPressed == true || params.ctrlLatchActive || params.ctrlOneShot || (params.isNumericField && effectiveCtrlActive)) {
+            if (
+                handleCtrlModifiedKey(
+                    keyCode = keyCode,
+                    event = event,
+                    inputConnection = ic,
+                    ctrlKeyMap = params.ctrlKeyMap,
+                    ctrlLatchFromNavMode = params.ctrlLatchFromNavMode,
+                    ctrlOneShot = params.ctrlOneShot,
+                    ctrlPhysicallyPressed = params.ctrlPressed || params.ctrlPhysicallyPressed,
+                    selectionShiftActive = params.shiftPressed || event?.isShiftPressed == true,
+                    forceBasicContextMenuActions = params.isNumericField,
+                    clearCtrlOneShot = {
+                        callbacks.clearCtrlOneShot()
+                    },
+                    updateStatusBar = callbacks.updateStatusBar,
+                    callSuper = callbacks.callSuper,
+                    toggleMinimalUi = callbacks.toggleMinimalUi
+                )
+            ) {
+                // Smart toggle: a tap-latched Ctrl is done after one shortcut (cursor moves keep it).
+                // On-screen keys carry the latched Ctrl in their meta state; only a physical
+                // chord means Ctrl is held. The mapping is the one the shortcut ran with.
+                val isSoftwareEvent = ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
+                val physicalCtrlChord = !isSoftwareEvent && event?.isCtrlPressed == true
+                val ctrlMapping = params.ctrlKeyMap[ctrlShortcutKeyCode(keyCode)]
+                if (
+                    params.ctrlLatchActive && !params.ctrlLatchFromNavMode &&
+                    !physicalCtrlChord && !params.ctrlPressed && !params.ctrlPhysicallyPressed &&
+                    !SmartModifierToggle.isNavigation(ctrlMapping?.type, ctrlMapping?.value) &&
+                    SettingsManager.getCtrlTapLatches(context) &&
+                    SettingsManager.getSmartCtrlOffAfterShortcut(context)
+                ) {
+                    controllers.modifierStateController.clearCtrlState()
+                    callbacks.updateStatusBar()
+                }
+                return EditableFieldRoutingResult.Consume
+            }
+        }
+
         if (!passThroughAltBoundary && (event?.isAltPressed == true || altLatchActive || altOneShotActive)) {
             controllers.alternateCharacterManager.cancelPendingLongPress(keyCode)
             if (altOneShotActive) {
@@ -528,46 +609,6 @@ class InputEventRouter(
             ) {
                 if (smartAltOff) {
                     controllers.modifierStateController.clearAltState()
-                    callbacks.updateStatusBar()
-                }
-                return EditableFieldRoutingResult.Consume
-            }
-        }
-
-        if (event?.isCtrlPressed == true || params.ctrlLatchActive || params.ctrlOneShot || (params.isNumericField && effectiveCtrlActive)) {
-            if (
-                handleCtrlModifiedKey(
-                    keyCode = keyCode,
-                    event = event,
-                    inputConnection = ic,
-                    ctrlKeyMap = params.ctrlKeyMap,
-                    ctrlLatchFromNavMode = params.ctrlLatchFromNavMode,
-                    ctrlOneShot = params.ctrlOneShot,
-                    ctrlPhysicallyPressed = params.ctrlPressed || params.ctrlPhysicallyPressed,
-                    selectionShiftActive = params.shiftPressed || event?.isShiftPressed == true,
-                    forceBasicContextMenuActions = params.isNumericField,
-                    clearCtrlOneShot = {
-                        callbacks.clearCtrlOneShot()
-                    },
-                    updateStatusBar = callbacks.updateStatusBar,
-                    callSuper = callbacks.callSuper,
-                    toggleMinimalUi = callbacks.toggleMinimalUi
-                )
-            ) {
-                // Smart toggle: a tap-latched Ctrl is done after one shortcut (cursor moves keep it).
-                // On-screen keys carry the latched Ctrl in their meta state; only a physical
-                // chord means Ctrl is held. The mapping is the one the shortcut ran with.
-                val isSoftwareEvent = ((event?.flags ?: 0) and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
-                val physicalCtrlChord = !isSoftwareEvent && event?.isCtrlPressed == true
-                val ctrlMapping = params.ctrlKeyMap[ctrlShortcutKeyCode(keyCode)]
-                if (
-                    params.ctrlLatchActive && !params.ctrlLatchFromNavMode &&
-                    !physicalCtrlChord && !params.ctrlPressed && !params.ctrlPhysicallyPressed &&
-                    !SmartModifierToggle.isNavigation(ctrlMapping?.type, ctrlMapping?.value) &&
-                    SettingsManager.getCtrlTapLatches(context) &&
-                    SettingsManager.getSmartCtrlOffAfterShortcut(context)
-                ) {
-                    controllers.modifierStateController.clearCtrlState()
                     callbacks.updateStatusBar()
                 }
                 return EditableFieldRoutingResult.Consume
@@ -871,7 +912,7 @@ class InputEventRouter(
             altActive
 
         if (shiftTrigger || altTrigger) {
-            inputConnection.deleteSurroundingText(0, 1)
+            deleteSurroundingInEditor(inputConnection, 0, 1)
             return true
         }
 
@@ -882,7 +923,7 @@ class InputEventRouter(
         ) {
             val textBefore = inputConnection.getTextBeforeCursor(1, 0)
             if (textBefore?.isEmpty() == true) {
-                inputConnection.deleteSurroundingText(0, 1)
+                deleteSurroundingInEditor(inputConnection, 0, 1)
                 return true
             }
         }
@@ -1279,7 +1320,7 @@ class InputEventRouter(
                     if (dpadKeyCode != null) {
                         sendModifiedKeyEvent(ic, dpadKeyCode, ctrl = false, shift = false)
                     } else {
-                        ic.commitText(altChar, 1)
+                        commitToEditor(ic, altChar)
                     }
                     Handler(Looper.getMainLooper()).postDelayed({
                         updateStatusBar()
@@ -1340,7 +1381,7 @@ class InputEventRouter(
 
         // Consume Alt+Space to avoid Android's symbol picker and just insert a space.
         if (keyCode == KeyEvent.KEYCODE_SPACE) {
-            ic.commitText(" ", 1)
+            commitToEditor(ic, " ")
             updateStatusBar()
             return true
         }
@@ -1614,7 +1655,7 @@ class InputEventRouter(
                                     outputKeyCode = null,
                                     outputKeyCodeName = ctrlMapping.value
                                 )
-                                ic.performContextMenuAction(actionId)
+                                performContextActionInEditor(ic, actionId)
                                 return true
                             }
                             // Unknown action: let the target app handle the original Ctrl combo.

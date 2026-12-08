@@ -158,6 +158,7 @@
       "rocks.pkb.plektra.inputmethod.VariationButtonHandlerTest",
       "rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardViewTest",
       "rocks.pkb.plektra.inputmethod.aospkeyboard.SoftwareKeyboardActionLabelsTest",
+      "rocks.pkb.plektra.inputmethod.statusbar.button.ClipboardBadgeColorsTest",
       "rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBarAppearanceTest",
       "rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBarMenuButtonsTest",
       "rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBarRowHeightTest",

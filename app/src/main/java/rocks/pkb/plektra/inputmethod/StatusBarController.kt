@@ -1,70 +1,61 @@
 package rocks.pkb.plektra.inputmethod
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
-import android.inputmethodservice.InputMethodService
+import android.content.res.AssetManager
 import android.graphics.Color
-import android.graphics.Canvas
-import android.graphics.Paint
-import androidx.core.content.ContextCompat
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
+import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.util.Log
+import android.util.TypedValue
 import android.view.Gravity
-import android.view.MotionEvent
+import android.view.KeyEvent
 import android.view.RoundedCorner
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.widget.ImageView
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.PopupWindow
 import android.widget.TextView
-import android.util.Log
-import android.util.TypedValue
-import rocks.pkb.plektra.R
-import rocks.pkb.plektra.MainActivity
-import rocks.pkb.plektra.SymCustomizationActivity
-import rocks.pkb.plektra.SettingsManager
-import rocks.pkb.plektra.renderable
-import rocks.pkb.plektra.surfaceColour
-import rocks.pkb.plektra.SymPagesConfig
-import rocks.pkb.plektra.data.layout.LayoutFileStore
-import rocks.pkb.plektra.data.mappings.KeyMappingLoader
-import rocks.pkb.plektra.data.mappings.AltModifierMappingResolver
-import rocks.pkb.plektra.data.variation.VariationRepository
-import kotlin.math.max
-import android.view.KeyEvent
-import android.view.inputmethod.InputMethodManager
-import rocks.pkb.plektra.inputmethod.ui.ClipboardHistoryView
-import rocks.pkb.plektra.inputmethod.ui.EmojiPickerView
-import rocks.pkb.plektra.inputmethod.ui.HamburgerMenuView
-import rocks.pkb.plektra.inputmethod.ui.LedStatusView
-import rocks.pkb.plektra.inputmethod.ui.ModifierLedLayouts
-import rocks.pkb.plektra.inputmethod.ui.VariationBarView
-import rocks.pkb.plektra.inputmethod.ui.KeyboardThemeColors
-import rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBar
-import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonRegistry
-import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonPosition
-import rocks.pkb.plektra.inputmethod.statusbar.StatusBarCallbacks
-import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
-import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.languageCode
-import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.localeString
-import rocks.pkb.plektra.inputmethod.NotificationHelper
-import rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardView
-import rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrectionProfiles
-import rocks.pkb.plektra.inputmethod.aospkeyboard.SoftwareKeyboardLayoutTemplates
-import rocks.pkb.plektra.inputmethod.aospkeyboard.SoftwareKeyboardSymLabels
-import android.content.res.AssetManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsActivity
+import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.engine.ActiveLayer
+import rocks.pkb.plektra.engine.EngineState
+import rocks.pkb.plektra.engine.FieldCapabilities
+import rocks.pkb.plektra.engine.HardwareDeviceCapabilities
+import rocks.pkb.plektra.engine.HardwareDeviceProfile
+import rocks.pkb.plektra.engine.ModifierState
+import rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardView
+import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonRegistry
+import rocks.pkb.plektra.inputmethod.statusbar.StatusBarCallbacks
+import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
+import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.localeString
+import rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBar
+import rocks.pkb.plektra.inputmethod.ui.ClipboardHistoryView
+import rocks.pkb.plektra.inputmethod.ui.EmojiPickerView
+import rocks.pkb.plektra.inputmethod.ui.HamburgerMenuView
+import rocks.pkb.plektra.inputmethod.ui.KeyboardThemeColors
+import rocks.pkb.plektra.inputmethod.ui.LedStatusView
+import rocks.pkb.plektra.inputmethod.ui.ModifierLedLayouts
+import rocks.pkb.plektra.inputmethod.ui.VariationBarView
+import rocks.pkb.plektra.renderable
+import rocks.pkb.plektra.ui.surface.BarDensity
+import rocks.pkb.plektra.ui.surface.BarGeometryStrategy
+import rocks.pkb.plektra.ui.surface.ContentPanel
+import rocks.pkb.plektra.ui.surface.GeometryEnvironment
+import rocks.pkb.plektra.ui.surface.ImePresentationReducer
+import rocks.pkb.plektra.ui.surface.ImePresentationState
+import rocks.pkb.plektra.ui.surface.ImeSurfaceHost
+import rocks.pkb.plektra.ui.surface.SurfaceSettingsSnapshot
+import rocks.pkb.plektra.ui.surface.SurfaceVisibility
 
 @Suppress("DEPRECATION")
 internal fun legacyEmojiSearchSafeTop(view: View?): Int {
@@ -85,7 +76,7 @@ class StatusBarController(
     private val clipboardHistoryManager: rocks.pkb.plektra.clipboard.ClipboardHistoryManager? = null,
     private val assets: AssetManager? = null,
     private val imeServiceClass: Class<*>? = null
-) {
+) : ImeSurfaceHost {
     enum class Mode {
         INPUT_VIEW,
         CANDIDATES_ONLY
@@ -369,7 +360,6 @@ class StatusBarController(
      * overlay replaces the keyboard bar's rows; that surface then shows it itself.
      */
     private var surfaceSwitcherRequested = false
-    private var lastSymSwitcherRendered = false
     private val surfaceCloseSlotTag = "plektra.surface_close_slot"
     private var emojiKeyboardContainer: LinearLayout? = null
     private var clipboardHistoryView: ClipboardHistoryView? = null
@@ -403,14 +393,8 @@ class StatusBarController(
     private var swappingKeyboardContainerChildren: Boolean = false
     private var emojiKeyButtons: MutableList<View> = mutableListOf()
     private var lastSymPageRendered: Int = 0
-    private var lastSymMappingsRendered: Map<Int, String>? = null
-    private var lastHardwareSymThemeRendered: KeyboardThemeColors? = null
-    private var lastInputConnectionUsed: android.view.inputmethod.InputConnection? = null
     private var wasSymActive: Boolean = false
     private var isTitan2Layout: Boolean = false
-
-    // Trackpad debug
-    private var trackpadDebugLaunched = false
     private var symShown: Boolean = false
     private var lastSymHeight: Int = 0
     private val defaultSymHeightPx: Int
@@ -433,7 +417,7 @@ class StatusBarController(
     private var baseLeftPadding: Int = 0
     private var baseRightPadding: Int = 0
     private var baseBottomPadding: Int = 0
-    private var lastHamburgerInputConnection: android.view.inputmethod.InputConnection? = null
+    private var lastHamburgerInputConnection: InputConnection? = null
     private var lastInsetsLogSignature: String? = null
     private var lastHitBoundsLogSignature: String? = null
     private var lastMandatoryGesturesBottom: Int = 0
@@ -444,9 +428,109 @@ class StatusBarController(
     private var fullSoftwareKeyboardModeForInsets: Boolean = false
     private var softwareKeyboardShown: Boolean = false
     private var lastSoftwareKeyboardHeight: Int = 0
-    private var lastSoftwareKeyboardSymPageRendered: Int = 0
-    private var lastSoftwareKeyboardSymLayoutRendered: String? = null
-    private var lastSoftwareKeyboardSymStyleRendered: AospKeyboardView.SoftwareLayoutStyle? = null
+    private var lastStatusSnapshot: StatusSnapshot? = null
+    private var lastPresentationState: ImePresentationState? = null
+    private var lastGeometryEnvironment: GeometryEnvironment? = null
+    internal val currentPresentationState: ImePresentationState?
+        get() = lastPresentationState
+
+    private val symAndSoftRenderer = SymAndSoftKeyboardSurfaceRenderer(
+        context = context,
+        host = object : SymAndSoftKeyboardSurfaceRenderer.Host {
+            override val emojiKeyboardContainer: LinearLayout?
+                get() = this@StatusBarController.emojiKeyboardContainer
+            override val emojiKeyButtons: MutableList<View>
+                get() = this@StatusBarController.emojiKeyButtons
+            override var softwareKeyboardView: AospKeyboardView?
+                get() = this@StatusBarController.softwareKeyboardView
+                set(value) { this@StatusBarController.softwareKeyboardView = value }
+            override val emojiPickerView: EmojiPickerView?
+                get() = this@StatusBarController.emojiPickerView
+            override val symSurfaceCloseButton: View?
+                get() = this@StatusBarController.symSurfaceCloseButton
+            override val symSurfaceSwitcherButton: View?
+                get() = this@StatusBarController.symSurfaceSwitcherButton
+            override val surfaceCloseSlotTag: String
+                get() = this@StatusBarController.surfaceCloseSlotTag
+
+            override val isSwappingKeyboardContainerChildren: Boolean
+                get() = this@StatusBarController.swappingKeyboardContainerChildren
+            override fun <T> withKeyboardContainerSwap(block: () -> T): T =
+                this@StatusBarController.withKeyboardContainerSwap(block)
+
+            override var lastSymPageRendered: Int
+                get() = this@StatusBarController.lastSymPageRendered
+                set(value) { this@StatusBarController.lastSymPageRendered = value }
+            override var softwareKeyboardShown: Boolean
+                get() = this@StatusBarController.softwareKeyboardShown
+                set(value) { this@StatusBarController.softwareKeyboardShown = value }
+            override var isTitan2Layout: Boolean
+                get() = this@StatusBarController.isTitan2Layout
+                set(value) { this@StatusBarController.isTitan2Layout = value }
+            override val surfaceSwitcherRequested: Boolean
+                get() = this@StatusBarController.surfaceSwitcherRequested
+            override val lastSoftwareKeyboardHeight: Int
+                get() = this@StatusBarController.lastSoftwareKeyboardHeight
+
+            override fun activeThemeColors(isFullSoftwareKeyboardMode: Boolean?): KeyboardThemeColors =
+                if (isFullSoftwareKeyboardMode == null) {
+                    this@StatusBarController.activeThemeColors()
+                } else {
+                    this@StatusBarController.activeThemeColors(isFullSoftwareKeyboardMode)
+                }
+            override fun hardwareTheme(): SettingsManager.KeyboardThemeSettings =
+                this@StatusBarController.hardwareTheme()
+            override fun softwareTheme(): SettingsManager.KeyboardThemeSettings =
+                this@StatusBarController.softwareTheme()
+            override fun hardwareSymKeyHeightPx(theme: KeyboardThemeColors?): Int =
+                if (theme == null) {
+                    this@StatusBarController.hardwareSymKeyHeightPx()
+                } else {
+                    this@StatusBarController.hardwareSymKeyHeightPx(theme)
+                }
+            override fun createSurfaceCloseSlot(): FrameLayout =
+                this@StatusBarController.createSurfaceCloseSlot()
+            override fun fillSurfaceCloseSlot(close: View) =
+                this@StatusBarController.fillSurfaceCloseSlot(close)
+
+            override val onSymTextCommitted: (() -> Unit)?
+                get() = this@StatusBarController.onSymTextCommitted
+            override val onSymPageKeyTapped: ((Int) -> Boolean)?
+                get() = this@StatusBarController.onSymPageKeyTapped
+            override val onSymPageKeyLongPressed: ((Int) -> Boolean)?
+                get() = this@StatusBarController.onSymPageKeyLongPressed
+            override val onCursorMovedListener: (() -> Unit)?
+                get() = this@StatusBarController.onCursorMovedListener
+            override val onLanguageSwitchRequested: (() -> Unit)?
+                get() = this@StatusBarController.onLanguageSwitchRequested
+            override val onEmojiPageRequested: (() -> Unit)?
+                get() = this@StatusBarController.onEmojiPageRequested
+            override val onSymbolsPageRequested: (() -> Unit)?
+                get() = this@StatusBarController.onSymbolsPageRequested
+            override val onSoftwareKeyboardSymToggleRequested: (() -> Unit)?
+                get() = this@StatusBarController.onSoftwareKeyboardSymToggleRequested
+            override val onSymCloseRequested: (() -> Unit)?
+                get() = this@StatusBarController.onSymCloseRequested
+            override val onSoftwareKeyboardKeyPressed: ((Int) -> Unit)?
+                get() = this@StatusBarController.onSoftwareKeyboardKeyPressed
+            override val onSoftwareKeyboardModifierKeyDown: ((Int) -> Boolean)?
+                get() = this@StatusBarController.onSoftwareKeyboardModifierKeyDown
+            override val onSoftwareKeyboardModifierKeyUp: ((Int) -> Boolean)?
+                get() = this@StatusBarController.onSoftwareKeyboardModifierKeyUp
+            override val onSoftwareKeyboardKeyStroke: ((Int, String) -> Boolean)?
+                get() = this@StatusBarController.onSoftwareKeyboardKeyStroke
+            override val onSoftwareKeyboardShiftTapped: (() -> Unit)?
+                get() = this@StatusBarController.onSoftwareKeyboardShiftTapped
+            override val onSoftwareKeyboardNonShiftInteraction: (() -> Unit)?
+                get() = this@StatusBarController.onSoftwareKeyboardNonShiftInteraction
+            override val onSoftwareKeyboardTextInput: ((String, InputConnection?, StatusSnapshot) -> Boolean)?
+                get() = this@StatusBarController.onSoftwareKeyboardTextInput
+            override val onSoftwareKeyboardBoundaryTextInput: ((String, InputConnection?) -> Boolean)?
+                get() = this@StatusBarController.onSoftwareKeyboardBoundaryTextInput
+            override val onSoftwareKeyboardPageChoice: ((String) -> Unit)?
+                get() = this@StatusBarController.onSoftwareKeyboardPageChoice
+        }
+    )
     
     init {
         onHamburgerMenuRequested = { toggleHamburgerMenu() }
@@ -529,22 +613,21 @@ class StatusBarController(
         )
     }
 
+    private fun isFullSoftwareKeyboardMode(): Boolean =
+        mode == Mode.INPUT_VIEW &&
+            SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
+
     private fun activeThemeSettings(
-        isFullSoftwareKeyboardMode: Boolean =
-            mode == Mode.INPUT_VIEW &&
-                SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
+        isFullSoftwareKeyboardMode: Boolean = isFullSoftwareKeyboardMode()
     ): SettingsManager.KeyboardThemeSettings =
         if (isFullSoftwareKeyboardMode) softwareTheme() else hardwareTheme()
-
     fun modifierIndicatorColors(): Pair<Int, Int> {
         val theme = activeThemeSettings()
         return theme.ledActive to theme.ledLocked
     }
 
     private fun activeThemeColors(
-        isFullSoftwareKeyboardMode: Boolean =
-            mode == Mode.INPUT_VIEW &&
-                SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
+        isFullSoftwareKeyboardMode: Boolean = isFullSoftwareKeyboardMode()
     ): KeyboardThemeColors =
         activeThemeSettings(isFullSoftwareKeyboardMode).toKeyboardThemeColors()
 
@@ -575,7 +658,7 @@ class StatusBarController(
         hamburgerMenuView?.themeOverride = activeColors
         clipboardHistoryView?.themeOverride = activeColors
         emojiPickerView?.themeOverride = activeColors
-        applySurfaceCloseButtonTheme(activeColors)
+        symAndSoftRenderer.applySurfaceCloseButtonTheme(activeColors)
     }
 
     private fun modifierLedLayout() = ModifierLedLayouts.resolve(
@@ -643,36 +726,6 @@ class StatusBarController(
         children.forEach { layout.addView(it) }
     }
 
-    private fun SettingsManager.KeyboardThemeSettings.toAospThemeOverride(): AospKeyboardView.ThemeOverride =
-        textures.renderable().let { shown ->
-            AospKeyboardView.ThemeOverride(
-                background = background,
-                divider = divider,
-                normalKey = shown.surfaceColour(normalKey),
-                specialKey = shown.surfaceColour(specialKey),
-                textAndIcons = textAndIcons,
-                ledInactive = ledInactive,
-                ledActive = ledActive,
-                ledLocked = ledLocked,
-                accent = accent,
-                keyPopup = keyPopup,
-                keyPopupSelected = keyPopupSelected,
-                keyPopupStyle = keyPopupStyle,
-                keyPopupAttached = keyPopupAttached,
-                keyPopupTailEnabled = keyPopupTailEnabled,
-                keyPreviewAfterLongPress = keyPreviewAfterLongPress,
-                keyAlternatesPopupEnabled = keyAlternatesPopupEnabled,
-                keyCornerRadiusRatio = keyCornerRadiusRatio,
-                keyHeightScale = keyHeightScale,
-                numberRowHeightScale = numberRowHeightScale,
-                keyWidthScale = keyWidthScale,
-                rowGapScale = rowGapScale,
-                distributeHorizontalSpacing = distributeHorizontalSpacing,
-                ortholinear = ortholinear,
-                textures = shown
-            )
-        }
-
     fun setSlimModeActive(active: Boolean) {
         if (slimModeActive == active) {
             return
@@ -706,6 +759,134 @@ class StatusBarController(
     fun onInputDevicesChanged() {
         (statusBarLayout as? ImeChromeLayout)?.onPanelIdentityChanged()
         ledStatusView.invalidateGeometry()
+    }
+
+    /**
+     * Renders the immutable [ImePresentationState] projected by [ImePresentationReducer]
+     * onto the established view tree without rebuilding or reordering child views.
+     */
+    override fun render(state: ImePresentationState, geometry: GeometryEnvironment) {
+        lastPresentationState = state
+        lastGeometryEnvironment = geometry
+        buttonRegistry.imeSwitcherShown = state.showGlobeButton
+        if (state.visibility == SurfaceVisibility.HIDDEN_HARDWARE_ONLY) {
+            collapseLayout()
+            return
+        }
+        val isSlim = state.density == BarDensity.SLIM
+        hamburgerMenuView?.setMinimalUiActive(isSlim)
+        fullSuggestionsBar?.setMinimalUiActive(isSlim)
+        (statusBarLayout as? ImeChromeLayout)?.compactNestedRow = isSlim
+    }
+
+    private fun StatusSnapshot.toEngineState(): EngineState {
+        val shiftState = when {
+            capsLockEnabled -> ModifierState.LATCHED
+            shiftPhysicallyPressed -> ModifierState.HELD
+            shiftOneShot -> ModifierState.ONE_SHOT
+            else -> ModifierState.OFF
+        }
+        val altState = when {
+            altLatchActive -> ModifierState.LATCHED
+            altPhysicallyPressed -> ModifierState.HELD
+            altOneShot -> ModifierState.ONE_SHOT
+            else -> ModifierState.OFF
+        }
+        val ctrlState = when {
+            ctrlLatchActive -> ModifierState.LATCHED
+            ctrlPhysicallyPressed -> ModifierState.HELD
+            ctrlOneShot -> ModifierState.ONE_SHOT
+            else -> ModifierState.OFF
+        }
+        val activeLayer = when {
+            clipboardOverlay || symPage == 3 -> ActiveLayer.CLIPBOARD
+            symPage == 4 -> ActiveLayer.EMOJI_PAGES
+            symPage == 5 -> ActiveLayer.DEVICE_SYM
+            symPage > 0 -> ActiveLayer.SYMBOL_PAGES
+            else -> ActiveLayer.BASE
+        }
+        return EngineState(
+            fieldCapabilities = FieldCapabilities(
+                supportsSuggestions = !shouldDisableSuggestions,
+                supportsAutoCorrect = !shouldDisableAutoCorrect,
+                supportsAutoCap = !shouldDisableAutoCapitalize,
+                supportsVariations = !shouldDisableVariations
+            ),
+            shift = shiftState,
+            alt = altState,
+            ctrl = ctrlState,
+            activeLayer = activeLayer,
+            navModeLatched = navModeActive
+        )
+    }
+
+    private fun resolveDeviceCapabilities(cornerRadii: Pair<Int, Int>?): HardwareDeviceCapabilities {
+        val hasCornerRadii = (cornerRadii?.first ?: 0) > 0 || (cornerRadii?.second ?: 0) > 0
+        return when (modifierLedLayout()) {
+            ModifierLedLayouts.TITAN_2_ELITE -> HardwareDeviceCapabilities(
+                profile = HardwareDeviceProfile.UNIHERTZ_TITAN2_ELITE,
+                hasPhysicalKeyboard = true,
+                hasRoundedBottomCorners = true,
+                supportsTwoRowLeds = true
+            )
+            else -> HardwareDeviceCapabilities(
+                profile = HardwareDeviceProfile.GENERIC,
+                hasPhysicalKeyboard = true,
+                hasRoundedBottomCorners = hasCornerRadii
+            )
+        }
+    }
+
+    private fun currentCornerRadii(): Pair<Int, Int>? =
+        (statusBarLayout as? ImeChromeLayout)?.bottomCornerRadiiPx
+
+    private fun currentGeometryEnvironment(
+        cornerRadii: Pair<Int, Int>? = currentCornerRadii()
+    ): GeometryEnvironment {
+        val metrics = context.resources.displayMetrics
+        return GeometryEnvironment(
+            screenWidthPx = metrics.widthPixels,
+            screenHeightPx = metrics.heightPixels,
+            bottomLeftCornerRadiusPx = cornerRadii?.first ?: 0,
+            bottomRightCornerRadiusPx = cornerRadii?.second ?: 0,
+            imeCaptionBarInsetPx = lastMandatoryGesturesBottom
+        )
+    }
+
+    private fun projectPresentation(
+        snapshot: StatusSnapshot?,
+        isFullSoftwareKeyboardMode: Boolean = isFullSoftwareKeyboardMode(),
+        cornerRadii: Pair<Int, Int>? = currentCornerRadii(),
+        showLedRail: Boolean = true,
+        suggestionsEnabled: Boolean = SettingsManager.getSuggestionsEnabled(context)
+    ): Pair<ImePresentationState, GeometryEnvironment> {
+        val geometry = currentGeometryEnvironment(cornerRadii)
+        val settings = SurfaceSettingsSnapshot(
+            hardwareOnlyMode = SettingsManager.getHardwareOnlyMode(context),
+            hideImeCaptionBar = SettingsManager.getHideImeCaptionBar(context),
+            slimMode = slimModeActive,
+            sharedRowVariationsFirst = SettingsManager.getSharedRowVariationsFirst(context),
+            suggestionsEnabled = suggestionsEnabled,
+            showGlobeButton = snapshot?.imeSwitcherShown ?: buttonRegistry.imeSwitcherShown,
+            showLedRail = showLedRail,
+            showCaretBadge = SettingsManager.getCaretModifierBadgeEnabled(context)
+        )
+        val speechPreview = snapshot?.takeIf { it.speechPreviewActive }
+            ?.suggestions
+            ?.takeIf { it.isNotEmpty() }
+            ?.joinToString(" ")
+        val state = ImePresentationReducer.project(
+            engineState = snapshot?.toEngineState() ?: EngineState(),
+            settings = settings,
+            device = resolveDeviceCapabilities(cornerRadii),
+            geometry = geometry,
+            suggestions = snapshot?.suggestions.orEmpty(),
+            variations = snapshot?.variations.orEmpty(),
+            expansionMatches = expansionSuggestions,
+            speechPreview = speechPreview,
+            softwareKeyboardVisible = isFullSoftwareKeyboardMode
+        )
+        return state to geometry
     }
 
     fun collapseLayout() {
@@ -890,8 +1071,8 @@ class StatusBarController(
                 addView(emojiKeyboardContainer)
                 addView(ledStrip)
             }
-            symSurfaceCloseButton = createSurfaceCloseButton()
-            symSurfaceSwitcherButton = createKeyboardSelectionButton(0, 0).apply {
+            symSurfaceCloseButton = symAndSoftRenderer.createSurfaceCloseButton()
+            symSurfaceSwitcherButton = symAndSoftRenderer.createKeyboardSelectionButton(0, 0).apply {
                 visibility = View.GONE
                 layoutParams = FrameLayout.LayoutParams(0, 0, Gravity.BOTTOM or Gravity.END)
             }
@@ -998,9 +1179,8 @@ class StatusBarController(
     }
 
     private fun updateSlimModeState() {
-        hamburgerMenuView?.setMinimalUiActive(slimModeActive)
-        fullSuggestionsBar?.setMinimalUiActive(slimModeActive)
-        (statusBarLayout as? ImeChromeLayout)?.compactNestedRow = slimModeActive
+        val (presentation, geometry) = projectPresentation(snapshot = lastStatusSnapshot)
+        render(presentation, geometry)
     }
 
     private fun handleMinimalUiToggleFromMenu() {
@@ -1055,102 +1235,12 @@ class StatusBarController(
         }
     }
 
-    private fun launchTrackpadDebug() {
-        if (!trackpadDebugLaunched) {
-            trackpadDebugLaunched = true
-            val intent = Intent(context, rocks.pkb.plektra.TrackpadDebugActivity::class.java)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-        }
-    }
-
     /**
      * Ensures the layout is created before updating.
      * This is important for candidates view which may not have been created yet.
      */
     private fun ensureLayoutCreated(emojiMapText: String = ""): LinearLayout? {
         return statusBarLayout ?: getOrCreateLayout(emojiMapText)
-    }
-    
-    /**
-     * Recursively finds a clickable view at the given coordinates in the view hierarchy.
-     * Coordinates are relative to the parent view.
-     */
-    private fun findClickableViewAt(parent: View, x: Float, y: Float): View? {
-        if (parent !is ViewGroup) {
-            // Single view: check if it's clickable and contains the point
-            if (x >= 0 && x < parent.width &&
-                y >= 0 && y < parent.height &&
-                parent.isClickable) {
-                return parent
-            }
-            return null
-        }
-        
-        // For ViewGroup, check children first (they are on top)
-        // Iterate in reverse to check topmost views first
-        for (i in parent.childCount - 1 downTo 0) {
-            val child = parent.getChildAt(i)
-            if (child.visibility == View.VISIBLE) {
-                val childLeft = child.left.toFloat()
-                val childTop = child.top.toFloat()
-                val childRight = child.right.toFloat()
-                val childBottom = child.bottom.toFloat()
-                
-                if (x >= childLeft && x < childRight &&
-                    y >= childTop && y < childBottom) {
-                    // Point is inside this child, recurse with relative coordinates
-                    val childX = x - childLeft
-                    val childY = y - childTop
-                    val found = findClickableViewAt(child, childX, childY)
-                    if (found != null) {
-                        return found
-                    }
-                    
-                    // If child itself is clickable, return it
-                    if (child.isClickable) {
-                        return child
-                    }
-                }
-            }
-        }
-        
-        // If no child was found and parent is clickable, return parent
-        if (parent.isClickable) {
-            return parent
-        }
-        
-        return null
-    }
-    
-    /**
-     * Crea un indicatore per un modificatore (deprecato, mantenuto per compatibilità).
-     */
-    private fun createModifierIndicator(text: String, isActive: Boolean): TextView {
-        val dp8 = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, 
-            8f, 
-            context.resources.displayMetrics
-        ).toInt()
-        val dp6 = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, 
-            6f, 
-            context.resources.displayMetrics
-        ).toInt()
-        
-        return TextView(context).apply {
-            this.text = text
-            textSize = 12f
-            setTextColor(if (isActive) Color.WHITE else Color.argb(180, 255, 255, 255))
-            gravity = Gravity.CENTER
-            setPadding(dp6, dp8, dp6, dp8)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginEnd = dp8 // Margine a destra tra gli indicatori
-            }
-        }
     }
 
     private fun updateMenuBarModifierIndicators(
@@ -1279,10 +1369,7 @@ class StatusBarController(
         val view = clipboardHistoryView ?: ClipboardHistoryView(context, manager) {
             onSymCloseRequested?.invoke()
         }.also { clipboardHistoryView = it }
-        view.themeOverride = (if (
-            mode == Mode.INPUT_VIEW &&
-                SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
-        ) softwareTheme() else hardwareTheme()).toKeyboardThemeColors()
+        view.themeOverride = activeThemeColors()
         if (view.parent !== container && !swappingKeyboardContainerChildren) {
             withKeyboardContainerSwap {
                 container.removeAllViews()
@@ -1302,7 +1389,7 @@ class StatusBarController(
             lastClipboardCountRendered = count
             lastClipboardAccessibleRendered = accessible
         }
-        leaveEmojiPickerBrowseStateIfNeeded(nextPage = 3)
+        symAndSoftRenderer.leaveEmojiPickerBrowseStateIfNeeded(nextPage = 3)
         lastSymPageRendered = 3
     }
 
@@ -1328,10 +1415,7 @@ class StatusBarController(
         view.onCommittingText = { text, commit ->
             onEmojiPickerCommittingText?.invoke(text, commit) ?: commit()
         }
-        view.themeOverride = (if (
-            mode == Mode.INPUT_VIEW &&
-                SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
-        ) softwareTheme() else hardwareTheme()).toKeyboardThemeColors()
+        view.themeOverride = activeThemeColors()
         val wasDetachedFromHost = view.parent == null
         val needsContainerAttachment = view.parent !== container
         val pickerShownAboveSoftwareKeyboard =
@@ -1409,7 +1493,7 @@ class StatusBarController(
         softwareKeyboardHeight: Int
     ): Boolean {
         val layout = statusBarLayout ?: return false
-        val keyboardView = ensureSoftwareKeyboardViewInstance(container)
+        val keyboardView = symAndSoftRenderer.ensureSoftwareKeyboardViewInstance(container)
         // Without a known keyboard height the picker stays inline.
         softwareKeyboardHeight.takeIf { it > 0 }
             ?: measureSoftwareKeyboardDesiredHeight(keyboardView, layout).takeIf { it > 0 }
@@ -1539,232 +1623,6 @@ class StatusBarController(
         }
     }
 
-    /**
-     * Aggiorna la griglia emoji/caratteri con le mappature SYM.
-     * @param symMappings Le mappature da visualizzare
-     * @param page La pagina attiva (1=emoji, 2=caratteri)
-     * @param inputConnection L'input connection per inserire caratteri quando si clicca sui pulsanti
-     */
-    private fun updateEmojiKeyboard(symMappings: Map<Int, String>, page: Int, inputConnection: android.view.inputmethod.InputConnection? = null) {
-        val container = emojiKeyboardContainer ?: return
-        // Restore default padding for emoji/symbols pages.
-        val roundedCorners = SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
-        container.setPadding(0, 0, 0, 0)
-        val inputConnectionChanged = lastInputConnectionUsed != inputConnection
-        val inputConnectionBecameAvailable = lastInputConnectionUsed == null && inputConnection != null
-        val theme = activeThemeColors()
-        if (lastSymPageRendered == page && lastSymMappingsRendered == symMappings &&
-            lastHardwareSymThemeRendered == theme && !inputConnectionChanged && !inputConnectionBecameAvailable &&
-            lastSymSwitcherRendered == surfaceSwitcherRequested) {
-            return
-        }
-        
-        // Rimuovi tutti i tasti esistenti
-        container.removeAllViews()
-        emojiKeyButtons.clear()
-        
-        // Definizione delle righe della tastiera
-        val defaultKeyboardRows = listOf(
-            listOf(android.view.KeyEvent.KEYCODE_Q, android.view.KeyEvent.KEYCODE_W, android.view.KeyEvent.KEYCODE_E, 
-                   android.view.KeyEvent.KEYCODE_R, android.view.KeyEvent.KEYCODE_T, android.view.KeyEvent.KEYCODE_Y, 
-                   android.view.KeyEvent.KEYCODE_U, android.view.KeyEvent.KEYCODE_I, android.view.KeyEvent.KEYCODE_O, 
-                   android.view.KeyEvent.KEYCODE_P),
-            listOf(android.view.KeyEvent.KEYCODE_A, android.view.KeyEvent.KEYCODE_S, android.view.KeyEvent.KEYCODE_D, 
-                   android.view.KeyEvent.KEYCODE_F, android.view.KeyEvent.KEYCODE_G, android.view.KeyEvent.KEYCODE_H, 
-                   android.view.KeyEvent.KEYCODE_J, android.view.KeyEvent.KEYCODE_K, android.view.KeyEvent.KEYCODE_L),
-            listOf(android.view.KeyEvent.KEYCODE_Z, android.view.KeyEvent.KEYCODE_X, android.view.KeyEvent.KEYCODE_C, 
-                   android.view.KeyEvent.KEYCODE_V, android.view.KeyEvent.KEYCODE_B, android.view.KeyEvent.KEYCODE_N, 
-                   android.view.KeyEvent.KEYCODE_M)
-        )
-        
-        // Adapted from Mircea Horea IONICĂ (mionica), pastiera 09b1f51ac9.
-        val isBlackberry = DeviceSpecific.hasBlackberryKeyboard(SettingsManager.getPhysicalKeyboardProfileOverride(context))
-        val keyboardRows = if (isBlackberry) defaultKeyboardRows.dropLast(1) + listOf(listOf(
-            KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C,
-            KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_M,
-            KeyEvent.KEYCODE_GRAVE
-        )) else defaultKeyboardRows
-
-        val keyLabels = mapOf(
-            android.view.KeyEvent.KEYCODE_Q to "Q", android.view.KeyEvent.KEYCODE_W to "W", android.view.KeyEvent.KEYCODE_E to "E",
-            android.view.KeyEvent.KEYCODE_R to "R", android.view.KeyEvent.KEYCODE_T to "T", android.view.KeyEvent.KEYCODE_Y to "Y",
-            android.view.KeyEvent.KEYCODE_U to "U", android.view.KeyEvent.KEYCODE_I to "I", android.view.KeyEvent.KEYCODE_O to "O",
-            android.view.KeyEvent.KEYCODE_P to "P", android.view.KeyEvent.KEYCODE_A to "A", android.view.KeyEvent.KEYCODE_S to "S",
-            android.view.KeyEvent.KEYCODE_D to "D", android.view.KeyEvent.KEYCODE_F to "F", android.view.KeyEvent.KEYCODE_G to "G",
-            android.view.KeyEvent.KEYCODE_H to "H", android.view.KeyEvent.KEYCODE_J to "J", android.view.KeyEvent.KEYCODE_K to "K",
-            android.view.KeyEvent.KEYCODE_L to "L", android.view.KeyEvent.KEYCODE_Z to "Z", android.view.KeyEvent.KEYCODE_X to "X",
-            android.view.KeyEvent.KEYCODE_C to "C", android.view.KeyEvent.KEYCODE_V to "V", android.view.KeyEvent.KEYCODE_B to "B",
-            android.view.KeyEvent.KEYCODE_N to "N", android.view.KeyEvent.KEYCODE_M to "M", KeyEvent.KEYCODE_0 to "0", KeyEvent.KEYCODE_GRAVE to "$"
-        )
-        
-        val keySpacing = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            4f,
-            context.resources.displayMetrics
-        ).toInt()
-        
-        // Calcola la larghezza fissa dei tasti basata sulla prima riga (10 caselle)
-        val maxKeysInRow = 10 // Prima riga ha 10 caselle
-        val screenWidth = context.resources.displayMetrics.widthPixels
-        val horizontalPadding = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            0f,
-            context.resources.displayMetrics
-        ).toInt()
-        val availableWidth = screenWidth - horizontalPadding
-        val totalSpacing = keySpacing * (maxKeysInRow - 1)
-        val fixedKeyWidth = (availableWidth - totalSpacing) / maxKeysInRow
-        
-        val keyHeight = hardwareSymKeyHeightPx()
-        
-        // Crea ogni riga della tastiera
-        for ((rowIndex, row) in keyboardRows.withIndex()) {
-            val rowLayout = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = if (isTitan2Layout) Gravity.START else Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    if (rowIndex < keyboardRows.size - 1) {
-                        bottomMargin = keySpacing
-                    }
-                }
-            }
-            
-            if (isBlackberry) {
-                rowLayout.gravity = Gravity.START
-                row.forEachIndexed { index, code ->
-                    addKeyToRow(rowLayout, code, symMappings, fixedKeyWidth, keyHeight, keySpacing, page,
-                        inputConnection, rowIndex == 0 && index == row.lastIndex)
-                }
-                if (rowIndex == 1) {
-                    val picker = createKeyboardSelectionButton(keyHeight, fixedKeyWidth)
-                    picker.setOnLongClickListener { openSymCustomization(page, null, false); true }
-                    rowLayout.addView(picker)
-                } else if (rowIndex == 2) {
-                    rowLayout.addView(createSurfaceCloseSlot(), LinearLayout.LayoutParams(fixedKeyWidth, keyHeight))
-                }
-                container.addView(rowLayout)
-                continue
-            }
-
-            if (isTitan2Layout) {
-                // Ortholinear layout for Titan 2
-                when (rowIndex) {
-                    0 -> { // Row 1: Q W E R T Y U I O P (10 keys)
-                        for ((index, keyCode) in row.withIndex()) {
-                            addKeyToRow(rowLayout, keyCode, symMappings, fixedKeyWidth, keyHeight, keySpacing, page, inputConnection, index == row.size - 1)
-                        }
-                    }
-                    1 -> { // Row 2: A S D F G H J K L (9 keys) -> Add placeholder at the end to make it 10
-                        for ((index, keyCode) in row.withIndex()) {
-                            addKeyToRow(rowLayout, keyCode, symMappings, fixedKeyWidth, keyHeight, keySpacing, page, inputConnection, false)
-                        }
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(fixedKeyWidth, keyHeight))
-                    }
-                    2 -> { // Row 3: Z X C V [Editor] [Globe] B N M [Close]
-                        // Z X C V (4 keys)
-                        for (i in 0..3) {
-                            addKeyToRow(rowLayout, row[i], symMappings, fixedKeyWidth, keyHeight, keySpacing, page, inputConnection, false)
-                        }
-                        
-                        // Editor button (left part of spacebar area)
-                        val editorButton = createSymEditorButton(keyHeight, fixedKeyWidth, page)
-                        rowLayout.addView(editorButton)
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(keySpacing, keyHeight))
-                        
-                        // Globe Button (right part of spacebar area)
-                        val selectionButton = createKeyboardSelectionButton(keyHeight, fixedKeyWidth)
-                        rowLayout.addView(selectionButton)
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(keySpacing, keyHeight))
-                        
-                        // B N M (3 keys)
-                        for (i in 4..6) {
-                            addKeyToRow(rowLayout, row[i], symMappings, fixedKeyWidth, keyHeight, keySpacing, page, inputConnection, false)
-                        }
-
-                        rowLayout.addView(createSurfaceCloseSlot(), LinearLayout.LayoutParams(fixedKeyWidth, keyHeight))
-                    }
-                }
-                container.addView(rowLayout)
-                continue
-            }
-            
-            // Default non-Titan 2 layout logic...
-            // (The rest of the loop for non-Titan 2 remains the same)
-            
-            // Per la terza riga, aggiungi placeholder con emoji picker button a sinistra
-            if (rowIndex == 2) {
-                val leftPlaceholder = createPlaceholderWithEmojiPickerButton(keyHeight, page)
-                rowLayout.addView(leftPlaceholder, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply {
-                    marginEnd = keySpacing
-                })
-            }
-            
-            for ((index, keyCode) in row.withIndex()) {
-                val label = keyLabels[keyCode] ?: ""
-                val content = symMappings[keyCode] ?: ""
-                
-                val keyButton = createEmojiKeyButton(label, content, keyHeight, page, rocks.pkb.plektra.core.SymLayoutController.shownPagedKind)
-                emojiKeyButtons.add(keyButton)
-                keyButton.isLongClickable = true
-                keyButton.setOnLongClickListener {
-                    if (onSymPageKeyLongPressed?.invoke(keyCode) != true) {
-                        openSymCustomization(page = page, keyCode = keyCode, openPicker = true)
-                    }
-                    true
-                }
-                
-                // Aggiungi click listener per rendere il pulsante touchabile
-                if (content.isNotEmpty() && inputConnection != null) {
-                    keyButton.isClickable = true
-                    keyButton.isFocusable = true
-                    keyButton.setOnClickListener {
-                        if (onSymPageKeyTapped?.invoke(keyCode) == true) return@setOnClickListener
-                        commitTouchSymbolAfterCloseIfNeeded(keyButton, inputConnection, content)
-                    }
-                }
-                
-                // Usa larghezza fissa invece di weight
-                rowLayout.addView(keyButton, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply {
-                    // Aggiungi margine solo se non è l'ultimo tasto della riga
-                    if (index < row.size - 1) {
-                        marginEnd = keySpacing
-                    }
-                })
-            }
-            
-            // The requested IME switcher takes the free trailing cell of the second row, where the
-            // BlackBerry layout keeps its picker; Titan 2 and BlackBerry layouts always show one.
-            if (rowIndex == 1 && surfaceSwitcherRequested) {
-                rowLayout.addView(createKeyboardSelectionButton(keyHeight, fixedKeyWidth),
-                    LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginStart = keySpacing })
-            }
-
-            // Per la terza riga, aggiungi placeholder con icona matita a destra
-            if (rowIndex == 2) {
-                val rightPlaceholder = createPlaceholderWithPencilButton(keyHeight, page)
-                rowLayout.addView(rightPlaceholder, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply {
-                    marginStart = keySpacing
-                })
-                rowLayout.addView(createSurfaceCloseSlot(), LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply {
-                    marginStart = keySpacing
-                })
-            }
-            
-            container.addView(rowLayout)
-        }
-
-        // Cache the effective colours too: an asynchronous photo failure changes them.
-        lastHardwareSymThemeRendered = theme
-        lastSymSwitcherRendered = surfaceSwitcherRequested
-        leaveEmojiPickerBrowseStateIfNeeded(nextPage = page)
-        lastSymPageRendered = page
-        lastSymMappingsRendered = HashMap(symMappings)
-        lastInputConnectionUsed = inputConnection
-    }
-
     private inline fun <T> withKeyboardContainerSwap(block: () -> T): T {
         swappingKeyboardContainerChildren = true
         try {
@@ -1774,1586 +1632,51 @@ class StatusBarController(
         }
     }
 
-    private fun updateSoftwareKeyboard(
-        snapshot: StatusSnapshot,
-        inputConnection: android.view.inputmethod.InputConnection? = null,
-        symMappings: Map<Int, String>? = null
-    ) {
-        val container = emojiKeyboardContainer ?: return
-        container.setPadding(0, 0, 0, 0)
-        val keyboardView = obtainSoftwareKeyboardView(container)
-        configureSoftwareKeyboard(keyboardView, snapshot, inputConnection, symMappings)
-        (keyboardView.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
-            if (
-                params.width != ViewGroup.LayoutParams.MATCH_PARENT ||
-                params.height != 0 ||
-                params.weight != 1f ||
-                params.topMargin != 0
-            ) {
-                params.width = ViewGroup.LayoutParams.MATCH_PARENT
-                params.height = 0
-                params.weight = 1f
-                // Rows lent to the emoji search popup return to the keyboard.
-                params.topMargin = 0
-                keyboardView.layoutParams = params
-            }
-        }
-        softwareKeyboardShown = true
-        leaveEmojiPickerBrowseStateIfNeeded(nextPage = 0)
-        lastSymPageRendered = 0
-        lastInputConnectionUsed = inputConnection
-    }
-
-    /**
-     * Returns the cached software keyboard view, placing it as the container's only child
-     * (weight-based) so it fills the whole surface. Used by the plain software keyboard page.
-     */
-    private fun obtainSoftwareKeyboardView(container: ViewGroup): AospKeyboardView {
-        val view = ensureSoftwareKeyboardViewInstance(container)
-        if (swappingKeyboardContainerChildren || (container.childCount == 1 && container.getChildAt(0) === view)) {
-            view.visibility = View.VISIBLE
-            return view
-        }
-        withKeyboardContainerSwap {
-            container.removeAllViews()
-            emojiKeyButtons.clear()
-            container.addView(
-                view,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    0,
-                    1f
-                )
-            )
-        }
-        view.visibility = View.VISIBLE
-        return view
-    }
-
-    private fun ensureSoftwareKeyboardViewInstance(container: ViewGroup): AospKeyboardView {
-        return softwareKeyboardView ?: AospKeyboardView(context).also { view ->
-            var parent: ViewGroup? = container
-            while (parent != null) {
-                parent.clipChildren = false
-                parent.clipToPadding = false
-                parent = parent.parent as? ViewGroup
-            }
-            softwareKeyboardView = view
-        }
-    }
-
-    private fun softwareKeyboardSearchTarget(snapshot: StatusSnapshot): EmojiPickerView? {
-        if (snapshot.symPage != 4) return null
-        val picker = emojiPickerView ?: return null
-        if (!picker.isSearchInputActive()) return null
-        return picker
-    }
-
     private fun configureSoftwareKeyboard(
         keyboardView: AospKeyboardView,
         snapshot: StatusSnapshot,
-        inputConnection: android.view.inputmethod.InputConnection?,
+        inputConnection: InputConnection?,
         symMappings: Map<Int, String>?
-    ) {
-        val uppercase = snapshot.capsLockEnabled || snapshot.shiftPhysicallyPressed || snapshot.shiftOneShot
-        val layoutName = resolveSoftwareKeyboardLayoutName(snapshot)
-        keyboardView.visibility = View.VISIBLE
-        keyboardView.listener = object : AospKeyboardView.Listener {
-            override fun onText(text: String) {
-                onSoftwareKeyboardNonShiftInteraction?.invoke()
-                val searchTarget = softwareKeyboardSearchTarget(snapshot)
-                if (searchTarget != null && searchTarget.handleSearchTextInput(text)) {
-                    return
-                }
-                val handled = onSoftwareKeyboardTextInput?.invoke(text, inputConnection, snapshot) == true
-                if (!handled) {
-                    inputConnection?.commitText(text, 1)
-                }
-            }
-
-            override fun onBackspace() {
-                onSoftwareKeyboardNonShiftInteraction?.invoke()
-                val searchTarget = softwareKeyboardSearchTarget(snapshot)
-                if (searchTarget != null && searchTarget.handleSearchBackspace()) {
-                    return
-                }
-                inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-                inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
-            }
-
-            override fun onEnter() {
-                onSoftwareKeyboardNonShiftInteraction?.invoke()
-                val searchTarget = softwareKeyboardSearchTarget(snapshot)
-                if (searchTarget != null) {
-                    searchTarget.commitTopSearchResultAndClose()
-                    return
-                }
-                inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-                inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-            }
-
-            override fun onShift() {
-                onSoftwareKeyboardShiftTapped?.invoke()
-            }
-
-            override fun onSymbols() {
-                onSoftwareKeyboardNonShiftInteraction?.invoke()
-                prepareSoftwareKeyboardForSymbolTransition()
-                onSoftwareKeyboardSymToggleRequested?.invoke()
-            }
-
-            override fun onCtrl() {
-                onSoftwareKeyboardNonShiftInteraction?.invoke()
-                inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT))
-                inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT))
-            }
-
-            override fun onLanguageSwitch() {
-                onSoftwareKeyboardNonShiftInteraction?.invoke()
-                onLanguageSwitchRequested?.invoke()
-            }
-
-            override fun onCursorMove(delta: Int) {
-                onSoftwareKeyboardNonShiftInteraction?.invoke()
-                val connection = inputConnection ?: return
-                val moved = if (delta < 0) {
-                    TextSelectionHelper.moveCursorLeft(connection)
-                } else {
-                    TextSelectionHelper.moveCursorRight(connection)
-                }
-                if (moved) {
-                    onCursorMovedListener?.invoke()
-                }
-            }
-
-            override fun onKeyPressSound(keyCode: Int) {
-                onSoftwareKeyboardKeyPressed?.invoke(keyCode)
-            }
-
-            override fun onModifierKeyDown(keyCode: Int): Boolean {
-                return onSoftwareKeyboardModifierKeyDown?.invoke(keyCode) == true
-            }
-
-            override fun onModifierKeyUp(keyCode: Int): Boolean {
-                return onSoftwareKeyboardModifierKeyUp?.invoke(keyCode) == true
-            }
-
-            override fun onKeyStroke(keyCode: Int, text: String): Boolean {
-                return onSoftwareKeyboardKeyStroke?.invoke(keyCode, text) == true
-            }
-
-            override fun onSymbolText(text: String): Boolean {
-                val connection = inputConnection ?: return false
-                commitTouchSymbolAfterCloseIfNeeded(keyboardView, connection, text)
-                return true
-            }
-
-            override fun onPageChoice(id: String) {
-                onSoftwareKeyboardNonShiftInteraction?.invoke()
-                val page = SoftwareKeyboardPageChoices.pageFromId(id)
-                if (page in 3..4 || (page == null && snapshot.symPage in 3..4)) {
-                    prepareSoftwareKeyboardForSymbolTransition()
-                }
-                onSoftwareKeyboardPageChoice?.invoke(id)
-            }
-
-            override fun onSymbolKey(keyCode: Int): Boolean =
-                onSymPageKeyTapped?.invoke(keyCode) == true
-
-            override fun onSymbolKeyLongPress(keyCode: Int): Boolean =
-                onSymPageKeyLongPressed?.invoke(keyCode) == true
-
-            override fun onSymbolLongPress(keyCode: Int): Boolean {
-                val page = snapshot.symPage
-                if (page !in 1..2) {
-                    return false
-                }
-                openSymCustomization(page = page, keyCode = keyCode, openPicker = true)
-                return true
-            }
-        }
-        keyboardView.layoutName = layoutName
-        keyboardView.keypad = if (snapshot.symPage == 0) snapshot.softwareKeypad else SoftwareKeypad.FULL
-        keyboardView.layoutKeyLabel = context.getString(R.string.software_keyboard_choice_letters)
-        keyboardView.pageChoices = SoftwareKeyboardPageChoices.build(
-            SettingsManager.getOnScreenSymPageCycleConfig(context),
-            softwareKeyboardPageChoiceLabels()
-        )
-        keyboardView.layoutStyle = softwareKeyboardLayoutStyle()
-        keyboardView.includeNumberRow = SettingsManager.getSoftwareKeyboardNumberRowEnabled(context)
-        keyboardView.nearestKeyTouchEnabled =
-            SettingsManager.getSoftwareKeyboardNearestKeyTouchEnabled(context)
-        keyboardView.keyCorrectionEnabled = SettingsManager.getSoftwareKeyboardKeyCorrectionEnabled(context)
-        keyboardView.keyCorrectionProfile = KeyCorrectionProfiles.forView(context, layoutName, softwareKeyboardLayoutStyle().name)
-        keyboardView.shifted = uppercase
-        keyboardView.shiftLocked = snapshot.capsLockEnabled
-        keyboardView.ctrlOneShot = snapshot.ctrlOneShot
-        keyboardView.ctrlLocked = snapshot.ctrlLatchActive || snapshot.ctrlLatchFromNavMode
-        keyboardView.ctrlPressed = snapshot.ctrlPhysicallyPressed
-        keyboardView.ctrlPreviewActive = snapshot.softwareCtrlPreviewActive
-        keyboardView.altOneShot = snapshot.altOneShot
-        keyboardView.altLocked = snapshot.altLatchActive
-        keyboardView.altPressed = snapshot.altPhysicallyPressed
-        keyboardView.altPreviewActive = snapshot.softwareAltPreviewActive
-        keyboardView.symPageActive = snapshot.symPage in listOf(1, 2, 5)
-        val activeSymProjection = if (snapshot.symPage in listOf(1, 2, 5) && symMappings != null) {
-            SoftwareKeyboardSymLabels.project(
-                page = snapshot.symPage,
-                rows = SoftwareKeyboardLayoutTemplates.rowTemplateFor(layoutName, softwareKeyboardLayoutStyle()),
-                symMappings = symMappings,
-                layoutName = layoutName
-            )
-        } else {
-            SoftwareKeyboardSymLabels.Projection(emptyMap(), emptyMap())
-        }
-        keyboardView.symPageLabels = activeSymProjection.contentByKeyCode
-        keyboardView.symPageTextLabels = activeSymProjection.contentByBaseText
-        keyboardView.symPageFreeKeyCodes =
-            if (keyboardView.symPageActive) rocks.pkb.plektra.core.SymLayoutController.shownFreeKeys else emptySet()
-        keyboardView.symPreviewLabels = snapshot.softwareSymPreviewLabels
-        keyboardView.symPreviewTextLabels = snapshot.softwareSymPreviewTextLabels
-        keyboardView.ctrlPreviewLabels = snapshot.softwareCtrlPreviewLabels
-        keyboardView.ctrlPreviewIconRes = snapshot.softwareCtrlPreviewIconRes
-        keyboardView.ctrlShortcutDisplay = SettingsManager.getSoftwareCtrlShortcutDisplay(context)
-        keyboardView.altPreviewLabels = snapshot.softwareAltPreviewLabels
-        val symKeySpec = nextSoftwareSymKeySpec(snapshot.symPage, snapshot.softwareKeypad)
-        keyboardView.symbolsLabel = symKeySpec.label
-        keyboardView.symbolsIconRes = symKeySpec.iconRes
-        keyboardView.spacebarLabel = buildSoftwareKeyboardSpacebarLabel(snapshot)
-        keyboardView.longPressTimeoutMs = SettingsManager.getLongPressThreshold(context)
-        keyboardView.longPressAlternatesProvider = { output ->
-            resolveSoftwareKeyboardLongPressAlternates(output, snapshot, keyboardView.profileMappingForText(output))
-        }
-        keyboardView.longPressHintProvider = { output ->
-            resolveSoftwareKeyboardAltLongPressHint(output, snapshot)
-        }
-        keyboardView.showKeyHints = SettingsManager.getSoftwareKeyboardKeyHintsEnabled(context)
-        keyboardView.longPressLayerAlternatesProvider = { output ->
-            resolveSoftwareKeyboardLongPressLayerAlternates(output, snapshot)
-        }
-        keyboardView.longPressLayerPopupBelowKey =
-            SettingsManager.getSoftwareKeyboardLongPressLayerPopupBelowKey(context)
-        keyboardView.themeOverride = softwareTheme().toAospThemeOverride()
-    }
-
-    private fun softwareKeyboardLayoutStyle(): AospKeyboardView.SoftwareLayoutStyle =
-        when (SettingsManager.getSoftwareKeyboardLayoutStyle(context)) {
-            SettingsManager.SoftwareKeyboardLayoutStyle.COMPACT -> AospKeyboardView.SoftwareLayoutStyle.COMPACT
-            SettingsManager.SoftwareKeyboardLayoutStyle.EXTENDED_ISO -> AospKeyboardView.SoftwareLayoutStyle.EXTENDED_ISO
-            SettingsManager.SoftwareKeyboardLayoutStyle.FULL_ANSI -> AospKeyboardView.SoftwareLayoutStyle.FULL_ANSI
-            SettingsManager.SoftwareKeyboardLayoutStyle.FULL_ISO -> AospKeyboardView.SoftwareLayoutStyle.FULL_ISO
-        }
-
-    private fun prepareSoftwareKeyboardForSymbolTransition() {
-        val activeColors = softwareTheme()
-        emojiKeyboardContainer?.apply {
-            rocks.pkb.plektra.ThemeTextureBackground.set(this, activeColors.background, activeColors.textures["background"])
-        }
-        // Also covers the stacked layout where the keyboard is not the first container child.
-        (softwareKeyboardView ?: emojiKeyboardContainer?.getChildAt(0) as? AospKeyboardView)
-            ?.visibility = View.INVISIBLE
-    }
-
-    private data class SoftwareSymKeySpec(
-        val label: String,
-        val iconRes: Int? = null
-    )
-
-    private fun softwareKeyboardPageChoiceLabels() = SoftwareKeyboardPageChoices.Labels(
-        letters = context.getString(R.string.software_keyboard_choice_letters),
-        number = context.getString(R.string.software_keyboard_choice_number),
-        phone = context.getString(R.string.software_keyboard_choice_phone),
-        emojiLayer = "☺",
-        symbols = context.getString(R.string.software_keyboard_choice_symbols),
-        device = context.getString(R.string.software_keyboard_choice_device),
-        clipboard = "📋",
-        emojiPicker = "😀"
-    )
-
-    private fun nextSoftwareSymKeySpec(currentPage: Int, keypad: SoftwareKeypad = SoftwareKeypad.FULL): SoftwareSymKeySpec {
-        val pageValues = SettingsManager.getOnScreenSymPageCycleConfig(context).enabledOrderedPages().mapNotNull { page ->
-            when (page) {
-                rocks.pkb.plektra.SymPagesConfig.PAGE_EMOJI -> 1
-                rocks.pkb.plektra.SymPagesConfig.PAGE_SYMBOLS -> 2
-                rocks.pkb.plektra.SymPagesConfig.PAGE_CLIPBOARD -> 3
-                rocks.pkb.plektra.SymPagesConfig.PAGE_EMOJI_PICKER -> 4
-                rocks.pkb.plektra.SymPagesConfig.PAGE_DEVICE -> 5
-                else -> null
-            }
-        }
-        if (pageValues.isEmpty()) {
-            return SoftwareSymKeySpec("SYM")
-        }
-        val nextPage = if (currentPage == 0) {
-            pageValues.firstOrNull()
-        } else {
-            val currentIndex = pageValues.indexOf(currentPage)
-            when {
-                currentIndex < 0 -> pageValues.firstOrNull()
-                currentIndex == pageValues.lastIndex -> 0
-                else -> pageValues[currentIndex + 1]
-            }
-        }
-        return when (nextPage) {
-            1 -> SoftwareSymKeySpec("", R.drawable.ic_emoji_emotions_24)
-            2 -> SoftwareSymKeySpec("", R.drawable.ic_emoji_symbols_24)
-            3 -> SoftwareSymKeySpec("", R.drawable.ic_content_paste_24)
-            4 -> SoftwareSymKeySpec("", R.drawable.ic_emoji_emotions_24)
-            // Returning from a SYM page lands on the field's keypad when one is active.
-            else -> SoftwareSymKeySpec(
-                context.getString(
-                    if (keypad == SoftwareKeypad.FULL) R.string.software_keyboard_choice_letters
-                    else R.string.software_keyboard_choice_number
-                )
-            )
-        }
-    }
-
-    private fun resolveSoftwareKeyboardLongPressAlternates(output: String, snapshot: StatusSnapshot, profileMapping: rocks.pkb.plektra.data.layout.LayoutMapping?): List<String> {
-        if (output.isEmpty()) return emptyList()
-        val baseChar = output.first()
-        val keyCode = SoftwareKeyboardSymLabels.keyCodeForChar(
-            baseChar,
-            resolveSoftwareKeyboardLayoutName(snapshot)
-        ) ?: return emptyList()
-        return when (SettingsManager.getLongPressModifier(context)) {
-            "alt" -> AltModifierMappingResolver.resolve(context.assets, context)[keyCode]?.let(::listOf).orEmpty()
-            "shift" -> listOf(profileMapping?.uppercase ?: output.uppercase()).filter { it != (profileMapping?.lowercase ?: output) }
-            "sym", "sym_symbols", "sym_emoji" -> {
-                val map = softwareKeyboardLongPressSymMappings(SettingsManager.resolveLongPressSymPage(context))
-                map[keyCode]?.let(::listOf).orEmpty()
-            }
-            "variations" -> {
-                val variations = VariationRepository.loadVariations(
-                    assets = context.assets,
-                    context = context,
-                    activeLayoutName = resolveSoftwareKeyboardLayoutName(snapshot)
-                )
-                val profileChar = profileMapping?.lowercase?.firstOrNull() ?: baseChar
-                variations[profileChar] ?: variations[profileChar.lowercaseChar()] ?: emptyList()
-            }
-            else -> emptyList()
-        }
-    }
-
-    private fun resolveSoftwareKeyboardAltLongPressHint(output: String, snapshot: StatusSnapshot): String? {
-        if (output.isEmpty()) return null
-        val keyCode = SoftwareKeyboardSymLabels.keyCodeForChar(
-            output.first(),
-            resolveSoftwareKeyboardLayoutName(snapshot)
-        ) ?: return null
-        return AltModifierMappingResolver.resolve(context.assets, context)[keyCode]
-    }
-
-    private fun resolveSoftwareKeyboardLongPressLayerAlternates(
-        output: String,
-        snapshot: StatusSnapshot
-    ): List<AospKeyboardView.LongPressLayerAlternative> {
-        if (!SettingsManager.getSoftwareKeyboardLongPressLayerPopupEnabled(context) || output.isEmpty()) {
-            return emptyList()
-        }
-        val keyCode = SoftwareKeyboardSymLabels.keyCodeForChar(
-            output.first(),
-            resolveSoftwareKeyboardLayoutName(snapshot)
-        ) ?: return emptyList()
-        val alternatives = mutableListOf<AospKeyboardView.LongPressLayerAlternative>()
-        AltModifierMappingResolver.resolve(context.assets, context)[keyCode]?.takeIf { it.isNotBlank() }?.let { alt ->
-            alternatives += AospKeyboardView.LongPressLayerAlternative(label = alt, output = alt)
-        }
-        SettingsManager.getSymPagesConfig(context)
-            .normalizedOrder()
-            .filter { it == SymPagesConfig.PAGE_EMOJI || it == SymPagesConfig.PAGE_SYMBOLS }
-            .forEach { page ->
-                val mapping = when (page) {
-                    SymPagesConfig.PAGE_EMOJI -> softwareKeyboardLongPressSymMappings(1)
-                    SymPagesConfig.PAGE_SYMBOLS -> softwareKeyboardLongPressSymMappings(2)
-                    else -> emptyMap()
-                }
-                mapping[keyCode]?.takeIf { it.isNotBlank() }?.let { value ->
-                    alternatives += AospKeyboardView.LongPressLayerAlternative(label = value, output = value)
-                }
-            }
-        return alternatives.distinctBy { it.output }
-    }
-
-    private fun softwareKeyboardLongPressSymMappings(page: Int): Map<Int, String> {
-        return when (page) {
-            1 -> SettingsManager.getSymMappings(context).takeIf { it.isNotEmpty() }
-                ?: KeyMappingLoader.loadSymKeyMappings(context.assets)
-            2 -> SettingsManager.getSymMappingsPage2(context).takeIf { it.isNotEmpty() }
-                ?: KeyMappingLoader.loadSymKeyMappingsPage2(context.assets)
-            else -> emptyMap()
-        }
-    }
-
-    private fun updateSoftwareSymbolKeyboard(
-        symMappings: Map<Int, String>,
-        snapshot: StatusSnapshot,
-        inputConnection: android.view.inputmethod.InputConnection? = null
-    ) {
-        val page = snapshot.symPage
-        val container = emojiKeyboardContainer ?: return
-        container.setPadding(0, 0, 0, 0)
-        val inputConnectionChanged = lastInputConnectionUsed != inputConnection
-        val layoutName = resolveSoftwareKeyboardLayoutName(snapshot)
-        val layoutStyle = softwareKeyboardLayoutStyle()
-        if (
-            lastSymPageRendered == page &&
-            lastSoftwareKeyboardSymPageRendered == page &&
-            lastSoftwareKeyboardSymLayoutRendered == layoutName &&
-            lastSoftwareKeyboardSymStyleRendered == layoutStyle &&
-            lastSymMappingsRendered == symMappings &&
-            !inputConnectionChanged
-        ) {
-            return
-        }
-
-        container.removeAllViews()
-        emojiKeyButtons.clear()
-
-        val rows = SoftwareKeyboardLayoutTemplates.rowTemplateFor(layoutName, layoutStyle)
-        val softwareSymContentByChar = SoftwareKeyboardSymLabels.buildContentByChar(
-            page = page,
-            rows = rows,
-            symMappings = symMappings,
-            layoutName = layoutName
-        )
-        val keySpacing = dpToPx(2f)
-        val keyHeight = (lastSoftwareKeyboardHeight.takeIf { it > 0 } ?: dpToPx(200f)) / 4
-        val screenWidth = context.resources.displayMetrics.widthPixels
-        val columns = maxOf(10, rows.maxOf { it.length }, rows.getOrNull(2)?.length?.plus(2) ?: 0)
-        val fixedKeyWidth = ((screenWidth - keySpacing * (columns - 1)) / columns).coerceAtLeast(1)
-
-        rows.forEachIndexed { rowIndex, row ->
-            val rowLayout = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    keyHeight
-                )
-            }
-            if (rowIndex == 2) {
-                rowLayout.addView(createSoftwareSymbolControl("", keyHeight, fixedKeyWidth, iconRes = R.drawable.shift_24) {
-                    // Keep page stable; shifted symbol layers can be added later without touching PKB SYM.
-                }, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginEnd = keySpacing })
-            }
-            row.forEachIndexed { index, labelChar ->
-                val label = labelChar.toString().uppercase()
-                val content = softwareSymContentByChar[labelChar] ?: softwareSymbolFallback(labelChar)
-                val keyButton = createEmojiKeyButton(label, content, keyHeight, page, rocks.pkb.plektra.core.SymLayoutController.shownPagedKind)
-                val letterKeyCode = SoftwareKeyboardSymLabels.keyCodeForChar(labelChar, layoutName)
-                if (content.isNotEmpty() && inputConnection != null) {
-                    keyButton.isClickable = true
-                    keyButton.isFocusable = true
-                    keyButton.setOnClickListener {
-                        if (letterKeyCode != null && onSymPageKeyTapped?.invoke(letterKeyCode) == true) return@setOnClickListener
-                        commitTouchSymbolAfterCloseIfNeeded(keyButton, inputConnection, content)
-                    }
-                    if (letterKeyCode != null) {
-                        keyButton.setOnLongClickListener { onSymPageKeyLongPressed?.invoke(letterKeyCode) == true }
-                    }
-                }
-                rowLayout.addView(keyButton, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply {
-                    if (index < row.length - 1) marginEnd = keySpacing
-                })
-            }
-            if (rowIndex == 2) {
-                rowLayout.addView(createSoftwareSymbolControl("", keyHeight, fixedKeyWidth, iconRes = R.drawable.backspace_24) {
-                    inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-                    inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
-                }, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginStart = keySpacing })
-            }
-            container.addView(rowLayout)
-        }
-
-        val row4 = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, keyHeight)
-        }
-        val symKeySpec = nextSoftwareSymKeySpec(page)
-        row4.addView(createSoftwareSymbolControl(symKeySpec.label, keyHeight, fixedKeyWidth, iconRes = symKeySpec.iconRes) {
-            onSoftwareKeyboardSymToggleRequested?.invoke()
-        }, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginEnd = keySpacing })
-        row4.addView(createSoftwareSymbolControl("", keyHeight, fixedKeyWidth, iconRes = R.drawable.keyboard_control_key_24) {
-            sendSoftwareCtrlTap(inputConnection)
-        }, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginEnd = keySpacing })
-        row4.addView(createSoftwareSymbolControl(",", keyHeight, fixedKeyWidth) {
-            inputConnection?.commitText(",", 1)
-        }, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginEnd = keySpacing })
-        row4.addView(createSoftwareSymbolSpaceControl(buildSoftwareKeyboardSpacebarLabel(snapshot), keyHeight, inputConnection), LinearLayout.LayoutParams(fixedKeyWidth * 4, keyHeight).apply { marginEnd = keySpacing })
-        row4.addView(createSoftwareSymbolControl(".", keyHeight, fixedKeyWidth) {
-            inputConnection?.commitText(".", 1)
-        }, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginEnd = keySpacing })
-        row4.addView(createSoftwareSymbolControl("", keyHeight, fixedKeyWidth, iconRes = R.drawable.keyboard_control_key_24) {
-            sendSoftwareCtrlTap(inputConnection)
-        }, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginEnd = keySpacing })
-        row4.addView(createSoftwareSymbolControl("", keyHeight, fixedKeyWidth, iconRes = R.drawable.keyboard_return_24) {
-            inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-            inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-        }, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight))
-        container.addView(row4)
-
-        leaveEmojiPickerBrowseStateIfNeeded(nextPage = page)
-        lastSymPageRendered = page
-        lastSoftwareKeyboardSymPageRendered = page
-        lastSoftwareKeyboardSymLayoutRendered = layoutName
-        lastSoftwareKeyboardSymStyleRendered = layoutStyle
-        lastSymMappingsRendered = HashMap(symMappings)
-        lastInputConnectionUsed = inputConnection
-    }
-
-    /**
-     * Leaving the emoji picker page (or closing SYM) must clear search so the next open
-     * starts from the default category grid. Do not call this when staying on page 4.
-     */
-    private fun leaveEmojiPickerBrowseStateIfNeeded(nextPage: Int) {
-        if (lastSymPageRendered == 4 && nextPage != 4) {
-            emojiPickerView?.resetBrowseState()
-        }
-    }
-
-    private fun softwareSymbolFallback(char: Char): String =
-        when {
-            char.isLetterOrDigit() -> ""
-            else -> char.toString()
-        }
-
-    private fun createSoftwareSymbolControl(
-        label: String,
-        height: Int,
-        width: Int,
-        iconRes: Int? = null,
-        onClick: () -> Unit
-    ): TextView {
-        val theme = activeThemeColors(isFullSoftwareKeyboardMode = true)
-        return TextView(context).apply {
-            text = label
-            setTextColor(theme.textAndIcons)
-            textSize = if (label.length <= 1) 22f else 15f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            iconRes?.let { resId ->
-                val icon = ContextCompat.getDrawable(context, resId)?.mutate()
-                icon?.setTint(theme.textAndIcons)
-                val iconSize = (height * 0.46f).toInt().coerceAtLeast(dpToPx(18f))
-                icon?.setBounds(0, 0, iconSize, iconSize)
-                setCompoundDrawables(null, icon, null, null)
-            }
-            background = GradientDrawable().apply {
-                setColor(theme.statusBarButton)
-                setStroke(dpToPx(1f), theme.divider)
-                cornerRadius = dpToPx(6f).toFloat()
-            }
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
-            layoutParams = LinearLayout.LayoutParams(width, height)
-        }
-    }
-
-    private fun createSoftwareSymbolSpaceControl(
-        label: String,
-        height: Int,
-        inputConnection: android.view.inputmethod.InputConnection?
-    ): TextView {
-        val view = createSoftwareSymbolControl(label, height, 0, onClick = {
-            inputConnection?.commitText(" ", 1)
-        })
-        var downX = 0f
-        var lastX = 0f
-        var moved = false
-        val step = dpToPx(18f).toFloat()
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        var longPressTriggered = false
-        val longPressRunnable = Runnable {
-            longPressTriggered = true
-            onLanguageSwitchRequested?.invoke()
-        }
-        view.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    downX = event.x
-                    lastX = event.x
-                    moved = false
-                    longPressTriggered = false
-                    handler.postDelayed(longPressRunnable, SettingsManager.getLongPressThreshold(context))
-                    true
-                }
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    val delta = event.x - lastX
-                    if (kotlin.math.abs(delta) >= step) {
-                        handler.removeCallbacks(longPressRunnable)
-                        moved = true
-                        val steps = (delta / step).toInt()
-                        repeat(kotlin.math.abs(steps).coerceAtMost(4)) {
-                            val connection = inputConnection ?: return@repeat
-                            val didMove = if (steps > 0) {
-                                TextSelectionHelper.moveCursorRight(connection)
-                            } else {
-                                TextSelectionHelper.moveCursorLeft(connection)
-                            }
-                            if (didMove) {
-                                onCursorMovedListener?.invoke()
-                            }
-                        }
-                        lastX += steps * step
-                    }
-                    true
-                }
-                android.view.MotionEvent.ACTION_UP -> {
-                    handler.removeCallbacks(longPressRunnable)
-                    if (!moved && !longPressTriggered && kotlin.math.abs(event.x - downX) < step) {
-                        inputConnection?.commitText(" ", 1)
-                    }
-                    true
-                }
-                android.view.MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(longPressRunnable)
-                    true
-                }
-                else -> false
-            }
-        }
-        return view
-    }
-
-    private fun sendSoftwareCtrlTap(inputConnection: android.view.inputmethod.InputConnection?) {
-        inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT))
-        inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT))
-    }
-
-    private fun buildSoftwareKeyboardSpacebarLabel(snapshot: StatusSnapshot): String {
-        val language = try {
-            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.currentInputMethodSubtype?.languageCode()
-                ?.uppercase()
-                ?.takeIf { it.isNotBlank() }
-        } catch (e: Exception) {
-            null
-        } ?: "??"
-        val layoutName = resolveSoftwareKeyboardLayoutName(snapshot)
-        val layout = when (layoutName) {
-            "german_multitap_qwertz" -> "QWERTZ DE"
-            "qwertz" -> "QWERTZ"
-            "azerty" -> "AZERTY"
-            "qwerty", "vietnamese_telex_qwerty" -> "QWERTY"
-            else -> LayoutFileStore.getLayoutMetadata(context, layoutName)?.name
-                ?: LayoutFileStore.getLayoutMetadataFromAssets(context.assets, layoutName)?.name
-                ?: layoutName
-        }
-        return "$language · $layout"
-    }
-
-    private fun resolveSoftwareKeyboardLayoutName(snapshot: StatusSnapshot): String {
-        return try {
-            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            val subtype = imm?.currentInputMethodSubtype
-            AdditionalSubtypeUtils.resolveActiveLayout(context.assets, context, subtype)
-        } catch (e: Exception) {
-            snapshot.activeKeyboardLayoutName
-        }
-    }
-
-    /**
-     * Crea un placeholder trasparente per allineare le righe.
-     */
-    private fun createPlaceholderButton(height: Int): View {
-        return FrameLayout(context).apply {
-            background = null // Trasparente
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                height
-            )
-            isClickable = false
-            isFocusable = false
-        }
-    }
-    
-    /**
-     * Crea un placeholder con icona emoji per aprire l'emoji picker (symPage 4).
-     */
-    private fun createPlaceholderWithEmojiPickerButton(height: Int, page: Int): View {
-        val theme = activeThemeColors()
-        val placeholder = FrameLayout(context).apply {
-            setPadding(0, 0, 0, 0)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                height
-            )
-        }
-        
-        placeholder.background = null
-        
-        val iconSize = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            28f,
-            context.resources.displayMetrics
-        ).toInt()
-        
-        val button = ImageView(context).apply {
-            background = null
-            setImageResource(if (page == 1) R.drawable.ic_emoji_symbols_24 else R.drawable.ic_sentiment_satisfied_24)
-            setColorFilter(theme.textAndIcons)
-            contentDescription = context.getString(R.string.status_bar_button_emoji_description)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            maxWidth = iconSize
-            maxHeight = iconSize
-            layoutParams = FrameLayout.LayoutParams(
-                iconSize,
-                iconSize
-            ).apply {
-                gravity = Gravity.CENTER
-            }
-            isClickable = true
-            isFocusable = true
-        }
-        
-        button.setOnClickListener {
-            if (page == 1) {
-                onSymbolsPageRequested?.invoke()
-            } else {
-                onEmojiPageRequested?.invoke()
-            }
-        }
-        
-        placeholder.addView(button)
-        return placeholder
-    }
-    
-    /**
-     * Crea un placeholder con icona matita per aprire la schermata di personalizzazione SYM.
-     */
-    private fun createPlaceholderWithPencilButton(height: Int, page: Int): View {
-        val theme = activeThemeColors()
-        val placeholder = FrameLayout(context).apply {
-            setPadding(0, 0, 0, 0)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                height
-            )
-        }
-        
-        // Background trasparente
-        placeholder.background = null
-        
-        // Dimensione icona più grande
-        val iconSize = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            28f, // Aumentata per maggiore visibilità
-            context.resources.displayMetrics
-        ).toInt()
-        
-        val button = ImageView(context).apply {
-            background = null
-            setImageResource(R.drawable.ic_edit_24)
-            setColorFilter(theme.textAndIcons)
-            contentDescription = context.getString(R.string.sym_customization_button)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            maxWidth = iconSize
-            maxHeight = iconSize
-            layoutParams = FrameLayout.LayoutParams(
-                iconSize,
-                iconSize
-            ).apply {
-                gravity = Gravity.CENTER
-            }
-            isClickable = true
-            isFocusable = true
-        }
-        
-        button.setOnClickListener {
-            openSymCustomization(page = page, keyCode = null, openPicker = false)
-        }
-        
-        placeholder.addView(button)
-        return placeholder
-    }
-
-    private fun createSymEditorButton(height: Int, width: Int, page: Int): View {
-        val theme = activeThemeColors()
-        val button = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(width, height)
-            isClickable = true
-            isFocusable = true
-            contentDescription = context.getString(R.string.sym_customization_button)
-        }
-        val icon = ImageView(context).apply {
-            setImageResource(R.drawable.ic_edit_24)
-            setColorFilter(theme.textAndIcons)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            val padding = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                12f,
-                context.resources.displayMetrics
-            ).toInt()
-            setPadding(padding, padding, padding, padding)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-        button.addView(icon)
-        button.setOnClickListener {
-            openSymCustomization(page = page, keyCode = null, openPicker = false)
-        }
-        return button
-    }
+    ) = symAndSoftRenderer.configureSoftwareKeyboard(keyboardView, snapshot, inputConnection, symMappings)
 
     /** Opens the customization of [keyCode] on SYM [page] with its picker, as holding the key does. */
-    fun openSymKeyCustomization(page: Int, keyCode: Int) {
-        openSymCustomization(page = page, keyCode = keyCode, openPicker = true)
-    }
+    fun openSymKeyCustomization(page: Int, keyCode: Int) =
+        symAndSoftRenderer.openSymKeyCustomization(page, keyCode)
 
-    private fun openSymCustomization(page: Int, keyCode: Int?, openPicker: Boolean) {
-        val prefs = context.getSharedPreferences("plektra_prefs", Context.MODE_PRIVATE)
-        val currentSymPage = prefs.getInt("current_sym_page", 0)
-        if (currentSymPage > 0) {
-            SettingsManager.setPendingRestoreSymPage(context, currentSymPage)
-        }
-
-        val intent = if (page == 5) {
-            Intent(context, SettingsActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(
-                    SettingsActivity.EXTRA_DESTINATION,
-                    SettingsActivity.DESTINATION_DEVICE_SYM_LAYER_EDITOR
-                )
-            }
-        } else Intent(context, SymCustomizationActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(SymCustomizationActivity.EXTRA_INITIAL_PAGE, page)
-            keyCode?.let { putExtra(SymCustomizationActivity.EXTRA_INITIAL_KEY_CODE, it) }
-            putExtra(SymCustomizationActivity.EXTRA_OPEN_PICKER, openPicker)
-            putExtra(SymCustomizationActivity.EXTRA_RETURN_AFTER_PICKER, openPicker && keyCode != null)
-        }
-        try {
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            Log.e(TAG, "Errore nell'apertura della schermata di personalizzazione SYM", e)
-        }
-    }
-    
-    /**
-     * Crea un tasto della griglia emoji/caratteri.
-     * @param label La lettera del tasto
-     * @param content L'emoji o carattere da mostrare
-     * @param height L'altezza del tasto
-     * @param page La pagina attiva (1=emoji, 2=caratteri)
-     */
-    private fun createEmojiKeyButton(
-        label: String,
-        content: String,
-        height: Int,
-        page: Int,
-        pagedKind: rocks.pkb.plektra.core.SymPagedLayer.Kind? = null
-    ): View {
-        val theme = activeThemeColors()
-        val keyLayout = FrameLayout(context).apply {
-            setPadding(0, 0, 0, 0) // Nessun padding per permettere all'emoji di occupare tutto lo spazio
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                height
-            )
-            contentDescription = buildSymKeyContentDescription(label, content)
-        }
-        
-        // Background del tasto con angoli leggermente arrotondati
-        val cornerRadius = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            6f, // Angoli leggermente arrotondati
-            context.resources.displayMetrics
-        )
-        val drawable = GradientDrawable().apply {
-            setColor(theme.normalKey)
-            setCornerRadius(cornerRadius)
-            setStroke(dpToPx(1f), theme.divider)
-        }
-        
-        // Emoji/carattere deve occupare tutto il tasto, centrata
-        // Calcola textSize in base all'altezza disponibile (convertendo da pixel a sp)
-        val heightInDp = height / context.resources.displayMetrics.density
-        val roundedCorners = SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
-        val contentTextSize = if (page == 2 || roundedCorners) {
-            // Per caratteri unicode, usa una dimensione più piccola
-            (heightInDp * 0.5f)
-        } else {
-            // Per emoji, usa la dimensione normale
-            (heightInDp * 0.75f)
-        }
-        
-        val textLike = pagedKind == rocks.pkb.plektra.core.SymPagedLayer.Kind.KAOMOJI ||
-            content.codePointCount(0, content.length) > 3 && !content.any { Character.isSurrogate(it) }
-        val contentText = TextView(context).apply {
-            text = rocks.pkb.plektra.data.emoji.EmojiRendering.forDisplay(context, content)
-            textSize = contentTextSize // textSize è in sp
-            gravity = Gravity.CENTER
-            if (textLike) {
-                // Kaomoji and other long text: one line, shrunk to fit the key
-                maxLines = 1
-                setPadding(dpToPx(2f), 0, dpToPx(2f), dpToPx(8f))
-                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                    this, 6, contentTextSize.toInt().coerceAtLeast(7), 1, TypedValue.COMPLEX_UNIT_SP
-                )
-                setTextColor(theme.textAndIcons)
-            }
-            if (roundedCorners) setTextColor(theme.textAndIcons)
-            // Per pagina 2 (caratteri), rendi bianco e in grassetto
-            if (page == 2) {
-                setTextColor(theme.textAndIcons)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            }
-            // Larghezza e altezza per occupare tutto lo spazio disponibile
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ).apply {
-                gravity = Gravity.CENTER
-            }
-        }
-        
-        // Label (lettera) - posizionato in basso a destra, davanti all'emoji
-        val labelPadding = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            2f, // Pochissimo margine
-            context.resources.displayMetrics
-        ).toInt()
-        
-        val labelText = TextView(context).apply {
-            text = label
-            textSize = 12f
-            setTextColor(theme.textAndIcons)
-            gravity = Gravity.END or Gravity.BOTTOM
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.BOTTOM or Gravity.END
-                rightMargin = labelPadding
-                bottomMargin = labelPadding
-            }
-        }
-        
-        // Aggiungi prima il contenuto (dietro) poi il testo (davanti)
-        val contentGroup = FrameLayout(context).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            addView(contentText)
-            addView(labelText)
-        }
-        keyLayout.addView(contentGroup)
-        rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.setStyle(keyLayout,
-            rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.Style(
-                theme.normalKey, theme.accent, cornerRadius, theme.divider, dpToPx(1f), drawable),
-            content = contentGroup)
-        
-        return keyLayout
-    }
-
-    /**
-     * A key of the customization grid that the layer's pages use to turn ([arrow]): the arrow
-     * in its corner, its own mapping dimmed but still shown and editable, as it types again
-     * without the pages and with SYM held.
-     */
-    private fun markNavigationKey(keyButton: View, label: String, content: String, arrow: String) {
-        val key = keyButton as? FrameLayout ?: return
-        key.getChildAt(0)?.let { contentGroup ->
-            (contentGroup as? ViewGroup)?.getChildAt(0)?.alpha = 0.4f
-        }
-        key.addView(TextView(context).apply {
-            text = arrow
-            textSize = 16f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(activeThemeColors().accent)
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                leftMargin = dpToPx(4f)
-            }
-        })
-        key.contentDescription = context.getString(
-            R.string.sym_navigation_key_content_description,
-            label,
-            arrow,
-            content.ifBlank { "—" }
-        )
-    }
-
-    private fun buildSymKeyContentDescription(label: String, content: String): String {
-        if (content.isBlank()) {
-            return label
-        }
-        return context.getString(R.string.sym_key_content_description, label, content)
-    }
-
-    private fun createHideKeyboardButton(height: Int, width: Int): View {
-        val button = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(width, height)
-            isClickable = true
-            isFocusable = true
-            contentDescription = context.getString(R.string.close)
-        }
-        val icon = ImageView(context).apply {
-            setImageResource(R.drawable.ic_close_24)
-            setColorFilter(hardwareTheme().textAndIcons)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            background = createCloseButtonBackground(hardwareTheme().toKeyboardThemeColors())
-            val padding = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                4f,
-                context.resources.displayMetrics
-            ).toInt()
-            setPadding(padding, padding, padding, padding)
-            layoutParams = FrameLayout.LayoutParams(
-                TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_DIP,
-                    36f,
-                    context.resources.displayMetrics
-                ).toInt(),
-                TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_DIP,
-                    32f,
-                    context.resources.displayMetrics
-                ).toInt(),
-                Gravity.BOTTOM or Gravity.END
-            )
-        }
-        button.addView(icon)
-        button.setOnClickListener {
-            if (onSymCloseRequested != null) {
-                onSymCloseRequested?.invoke()
-            } else {
-                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.hideSoftInputFromWindow(button.windowToken, 0)
-            }
-        }
-        return button
-    }
-
-    private fun createSurfaceCloseButton(): View {
-        val buttonSize = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            36f,
-            context.resources.displayMetrics
-        ).toInt()
-        val buttonHeight = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            32f,
-            context.resources.displayMetrics
-        ).toInt()
-        val padding = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            4f,
-            context.resources.displayMetrics
-        ).toInt()
-        return ImageView(context).apply {
-            setImageResource(R.drawable.ic_close_24)
-            setColorFilter(Color.WHITE)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            background = createCloseButtonBackground()
-            contentDescription = context.getString(R.string.close)
-            setPadding(padding, padding, padding, padding)
-            isClickable = true
-            isFocusable = true
-            visibility = View.GONE
-            layoutParams = FrameLayout.LayoutParams(
-                buttonSize,
-                buttonHeight,
-                Gravity.BOTTOM or Gravity.END
-            )
-            setOnClickListener {
-                onSymCloseRequested?.invoke()
-            }
-        }
-    }
-
-    private fun createKeyboardSelectionButton(height: Int, width: Int): View {
-        val theme = activeThemeColors()
-        val button = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(width, height)
-            isClickable = true
-            isFocusable = true
-            contentDescription = context.getString(R.string.change_keyboard_button)
-        }
-        val icon = ImageView(context).apply {
-            setImageResource(ImeSwitcherPolicy.ICON)
-            setColorFilter(theme.textAndIcons)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        }
-        button.addView(icon)
-        button.setOnClickListener { ImeSwitcher.open(context) }
-        return button
-    }
-
-    private fun createCloseButtonBackground(theme: KeyboardThemeColors? = null): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(theme?.statusBarButton ?: Color.argb(95, 220, 38, 38))
-            if (theme != null) {
-                setStroke(dpToPx(1f), theme.divider)
-            }
-            cornerRadius = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                6f,
-                context.resources.displayMetrics
-            )
-        }
-    }
-
-    private fun applySurfaceCloseButtonTheme(theme: KeyboardThemeColors) {
-        symSurfaceSwitcherButton?.let { switcher ->
-            (switcher as? ViewGroup)?.let { (it.getChildAt(0) as? ImageView)?.setColorFilter(theme.textAndIcons) }
-            rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.style(switcher,
-                theme.statusBarButton, theme.accent, hardwareSymKeyHeightPx(theme) * theme.chromeCornerRadiusRatio,
-                theme.divider, dpToPx(1f))
-        }
-        (symSurfaceCloseButton as? ImageView)?.apply {
-            setColorFilter(theme.textAndIcons)
-            if ((parent as? View)?.tag == surfaceCloseSlotTag) {
-                fillSurfaceCloseSlot(this)
-            } else {
-                rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.placeTrailingControl(this, hardwareSymKeyHeightPx(theme))
-            }
-            rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.style(this,
-                theme.statusBarButton, theme.accent, hardwareSymKeyHeightPx(theme) * theme.chromeCornerRadiusRatio,
-                theme.divider, dpToPx(1f), right = true)
-        }
-    }
-
-    private fun closeSymAfterTouchKeyIfNeeded(): Boolean {
-        val shouldClose = SettingsManager.symAutoClosesAfterCommit(context, touch = true)
-        if (shouldClose) {
-            onSymCloseRequested?.invoke()
-        }
-        return shouldClose
-    }
-
-    private fun commitTouchSymbolAfterCloseIfNeeded(
-        anchor: View,
-        inputConnection: android.view.inputmethod.InputConnection,
-        content: String
-    ) {
-        val commit = {
-            if (onSoftwareKeyboardBoundaryTextInput?.invoke(content, inputConnection) == true ||
-                inputConnection.commitText(content, 1)) {
-                onSymTextCommitted?.invoke()
-            }
-        }
-        if (closeSymAfterTouchKeyIfNeeded()) {
-            anchor.post(commit)
-        } else {
-            commit()
-        }
-    }
-
-    private fun addKeyToRow(
-        rowLayout: LinearLayout,
-        keyCode: Int,
-        symMappings: Map<Int, String>,
-        width: Int,
-        height: Int,
-        spacing: Int,
-        page: Int,
-        inputConnection: android.view.inputmethod.InputConnection?,
-        isLast: Boolean
-    ) {
-        val keyLabels = mapOf(
-            android.view.KeyEvent.KEYCODE_Q to "Q", android.view.KeyEvent.KEYCODE_W to "W", android.view.KeyEvent.KEYCODE_E to "E",
-            android.view.KeyEvent.KEYCODE_R to "R", android.view.KeyEvent.KEYCODE_T to "T", android.view.KeyEvent.KEYCODE_Y to "Y",
-            android.view.KeyEvent.KEYCODE_U to "U", android.view.KeyEvent.KEYCODE_I to "I", android.view.KeyEvent.KEYCODE_O to "O",
-            android.view.KeyEvent.KEYCODE_P to "P", android.view.KeyEvent.KEYCODE_A to "A", android.view.KeyEvent.KEYCODE_S to "S",
-            android.view.KeyEvent.KEYCODE_D to "D", android.view.KeyEvent.KEYCODE_F to "F", android.view.KeyEvent.KEYCODE_G to "G",
-            android.view.KeyEvent.KEYCODE_H to "H", android.view.KeyEvent.KEYCODE_J to "J", android.view.KeyEvent.KEYCODE_K to "K",
-            android.view.KeyEvent.KEYCODE_L to "L", android.view.KeyEvent.KEYCODE_Z to "Z", android.view.KeyEvent.KEYCODE_X to "X",
-            android.view.KeyEvent.KEYCODE_C to "C", android.view.KeyEvent.KEYCODE_V to "V", android.view.KeyEvent.KEYCODE_B to "B",
-            android.view.KeyEvent.KEYCODE_N to "N", android.view.KeyEvent.KEYCODE_M to "M", KeyEvent.KEYCODE_0 to "0", KeyEvent.KEYCODE_GRAVE to "$"
-        )
-        val label = keyLabels[keyCode] ?: ""
-        val content = symMappings[keyCode] ?: ""
-        val keyButton = createEmojiKeyButton(label, content, height, page, rocks.pkb.plektra.core.SymLayoutController.shownPagedKind)
-        keyButton.isLongClickable = true
-        keyButton.setOnLongClickListener {
-            if (onSymPageKeyLongPressed?.invoke(keyCode) != true) {
-                openSymCustomization(page = page, keyCode = keyCode, openPicker = true)
-            }
-            true
-        }
-        
-        if (content.isNotEmpty() && inputConnection != null) {
-            keyButton.isClickable = true
-            keyButton.isFocusable = true
-            keyButton.setOnClickListener {
-                if (onSymPageKeyTapped?.invoke(keyCode) == true) return@setOnClickListener
-                commitTouchSymbolAfterCloseIfNeeded(keyButton, inputConnection, content)
-            }
-        }
-        
-        rowLayout.addView(keyButton, LinearLayout.LayoutParams(width, height))
-        if (!isLast) {
-            rowLayout.addView(View(context), LinearLayout.LayoutParams(spacing, height))
-        }
-    }
-    
     /**
      * Crea una griglia emoji personalizzabile (per la schermata di personalizzazione).
      * Restituisce una View che può essere incorporata in Compose tramite AndroidView.
-     * 
-     * @param symMappings Le mappature emoji da visualizzare
-     * @param onKeyClick Callback chiamato quando un tasto viene cliccato (keyCode, emoji)
      */
     fun createCustomizableEmojiKeyboard(
         symMappings: Map<Int, String>,
         onKeyClick: (Int, String) -> Unit,
-        page: Int = 1, // Default a pagina 1 (emoji)
+        page: Int = 1,
         navigationKeys: Map<Int, String> = emptyMap()
-    ): View {
-        isTitan2Layout = SettingsManager.isTitan2LayoutEnabled(context)
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            val bottomPadding = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                12f,
-                context.resources.displayMetrics
-            ).toInt()
-            setPadding(0, 0, 0, bottomPadding) // Nessun padding orizzontale, solo in basso
-            // Aggiungi sfondo nero per migliorare la visibilità dei caratteri con tema chiaro
-            setBackgroundColor(Color.BLACK)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        
-        // Definizione delle righe della tastiera (stessa struttura della tastiera reale)
-        val keyboardRows = listOf(
-            listOf(android.view.KeyEvent.KEYCODE_Q, android.view.KeyEvent.KEYCODE_W, android.view.KeyEvent.KEYCODE_E, 
-                   android.view.KeyEvent.KEYCODE_R, android.view.KeyEvent.KEYCODE_T, android.view.KeyEvent.KEYCODE_Y, 
-                   android.view.KeyEvent.KEYCODE_U, android.view.KeyEvent.KEYCODE_I, android.view.KeyEvent.KEYCODE_O, 
-                   android.view.KeyEvent.KEYCODE_P),
-            listOf(android.view.KeyEvent.KEYCODE_A, android.view.KeyEvent.KEYCODE_S, android.view.KeyEvent.KEYCODE_D, 
-                   android.view.KeyEvent.KEYCODE_F, android.view.KeyEvent.KEYCODE_G, android.view.KeyEvent.KEYCODE_H, 
-                   android.view.KeyEvent.KEYCODE_J, android.view.KeyEvent.KEYCODE_K, android.view.KeyEvent.KEYCODE_L),
-            listOf(android.view.KeyEvent.KEYCODE_Z, android.view.KeyEvent.KEYCODE_X, android.view.KeyEvent.KEYCODE_C, 
-                   android.view.KeyEvent.KEYCODE_V, android.view.KeyEvent.KEYCODE_B, android.view.KeyEvent.KEYCODE_N, 
-                   android.view.KeyEvent.KEYCODE_M)
-        )
-        
-        val keyLabels = mapOf(
-            android.view.KeyEvent.KEYCODE_Q to "Q", android.view.KeyEvent.KEYCODE_W to "W", android.view.KeyEvent.KEYCODE_E to "E",
-            android.view.KeyEvent.KEYCODE_R to "R", android.view.KeyEvent.KEYCODE_T to "T", android.view.KeyEvent.KEYCODE_Y to "Y",
-            android.view.KeyEvent.KEYCODE_U to "U", android.view.KeyEvent.KEYCODE_I to "I", android.view.KeyEvent.KEYCODE_O to "O",
-            android.view.KeyEvent.KEYCODE_P to "P", android.view.KeyEvent.KEYCODE_A to "A", android.view.KeyEvent.KEYCODE_S to "S",
-            android.view.KeyEvent.KEYCODE_D to "D", android.view.KeyEvent.KEYCODE_F to "F", android.view.KeyEvent.KEYCODE_G to "G",
-            android.view.KeyEvent.KEYCODE_H to "H", android.view.KeyEvent.KEYCODE_J to "J", android.view.KeyEvent.KEYCODE_K to "K",
-            android.view.KeyEvent.KEYCODE_L to "L", android.view.KeyEvent.KEYCODE_Z to "Z", android.view.KeyEvent.KEYCODE_X to "X",
-            android.view.KeyEvent.KEYCODE_C to "C", android.view.KeyEvent.KEYCODE_V to "V", android.view.KeyEvent.KEYCODE_B to "B",
-            android.view.KeyEvent.KEYCODE_N to "N", android.view.KeyEvent.KEYCODE_M to "M", KeyEvent.KEYCODE_0 to "0", KeyEvent.KEYCODE_GRAVE to "$"
-        )
-        
-        val keySpacing = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            4f,
-            context.resources.displayMetrics
-        ).toInt()
-        
-        // Calcola la larghezza fissa dei tasti basata sulla prima riga (10 caselle)
-        // Usa ViewTreeObserver per ottenere la larghezza effettiva del container dopo il layout
-        val maxKeysInRow = 10 // Prima riga ha 10 caselle
-        
-        // Inizializza con una larghezza temporanea, verrà aggiornata dopo il layout
-        var fixedKeyWidth = 0
-        
-        container.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            override fun onGlobalLayout() {
-                val containerWidth = container.width
-                if (containerWidth > 0) {
-                    val totalSpacing = keySpacing * (maxKeysInRow - 1)
-                    fixedKeyWidth = (containerWidth - totalSpacing) / maxKeysInRow
-                    
-                    // Aggiorna tutti i tasti con la larghezza corretta
-                    for (i in 0 until container.childCount) {
-                        val rowLayout = container.getChildAt(i) as? LinearLayout
-                        rowLayout?.let { row ->
-                            for (j in 0 until row.childCount) {
-                                val child = row.getChildAt(j)
-                                val layoutParams = child.layoutParams as? LinearLayout.LayoutParams
-                                layoutParams?.let {
-                                    if (it.width != keySpacing) {
-                                        // Update width for keys and placeholders, but NOT for spacing views
-                                        it.width = fixedKeyWidth
-                                        child.layoutParams = it
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    
-                    // Rimuovi il listener dopo il primo layout
-                    container.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                }
-            }
-        })
-        
-        // Valore iniziale basato sulla larghezza dello schermo (verrà aggiornato dal listener)
-        val screenWidth = context.resources.displayMetrics.widthPixels
-        val totalSpacing = keySpacing * (maxKeysInRow - 1)
-        fixedKeyWidth = (screenWidth - totalSpacing) / maxKeysInRow
-        
-        val keyHeight = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            56f,
-            context.resources.displayMetrics
-        ).toInt()
-        
-        // Crea ogni riga della tastiera (stessa struttura della tastiera reale)
-        for ((rowIndex, row) in keyboardRows.withIndex()) {
-            val rowLayout = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = if (isTitan2Layout) Gravity.START else Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    if (rowIndex < keyboardRows.size - 1) {
-                        bottomMargin = keySpacing
-                    }
-                }
-            }
-            
-            if (isTitan2Layout) {
-                // Ortholinear layout for Titan 2 (Customization Preview)
-                when (rowIndex) {
-                    0 -> { // Row 1: Q W E R T Y U I O P (10 keys)
-                        for ((index, keyCode) in row.withIndex()) {
-                            addKeyToPreviewRow(rowLayout, keyCode, symMappings, fixedKeyWidth, keyHeight, keySpacing, page, onKeyClick, navigationKeys, index == row.size - 1)
-                        }
-                    }
-                    1 -> { // Row 2: A S D F G H J K L (9 keys) -> Add placeholder at the end to make it 10
-                        for ((index, keyCode) in row.withIndex()) {
-                            addKeyToPreviewRow(rowLayout, keyCode, symMappings, fixedKeyWidth, keyHeight, keySpacing, page, onKeyClick, navigationKeys, false)
-                        }
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(fixedKeyWidth, keyHeight))
-                    }
-                    2 -> { // Row 3: Z X C V [Close Placeholder] [Globe Placeholder] B N M [Gap]
-                        // Z X C V (4 keys)
-                        for (i in 0..3) {
-                            addKeyToPreviewRow(rowLayout, row[i], symMappings, fixedKeyWidth, keyHeight, keySpacing, page, onKeyClick, navigationKeys, false)
-                        }
-                        
-                        // Close Button Placeholder (no icon in customization preview)
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(fixedKeyWidth, keyHeight))
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(keySpacing, keyHeight))
-                        
-                        // Globe Button Placeholder (no icon in customization preview)
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(fixedKeyWidth, keyHeight))
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(keySpacing, keyHeight))
-                        
-                        // B N M (3 keys)
-                        for (i in 4..6) {
-                            addKeyToPreviewRow(rowLayout, row[i], symMappings, fixedKeyWidth, keyHeight, keySpacing, page, onKeyClick, navigationKeys, false)
-                        }
-
-                        // Right Gap (placeholder for the physical cutout/space at the end of row 3)
-                        rowLayout.addView(View(context), LinearLayout.LayoutParams(fixedKeyWidth, keyHeight))
-                    }
-                }
-                container.addView(rowLayout)
-                continue
-            }
-            
-            // Per la terza riga, aggiungi placeholder trasparente a sinistra
-            if (rowIndex == 2) {
-                val leftPlaceholder = createPlaceholderButton(keyHeight)
-                rowLayout.addView(leftPlaceholder, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply {
-                    marginEnd = keySpacing
-                })
-            }
-            
-            for ((index, keyCode) in row.withIndex()) {
-                val label = keyLabels[keyCode] ?: ""
-                val emoji = symMappings[keyCode] ?: ""
-                
-                // Usa la stessa funzione createEmojiKeyButton della tastiera reale
-                val keyButton = createEmojiKeyButton(label, emoji, keyHeight, page)
-                navigationKeys[keyCode]?.let { markNavigationKey(keyButton, label, emoji, it) }
-                
-                // Aggiungi click listener
-                keyButton.setOnClickListener {
-                    onKeyClick(keyCode, emoji)
-                }
-                
-                // Usa larghezza fissa invece di weight (stesso layout della tastiera reale)
-                rowLayout.addView(keyButton, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply {
-                    if (index < row.size - 1) {
-                        marginEnd = keySpacing
-                    }
-                })
-            }
-            
-            // Per la terza riga nella schermata di personalizzazione, aggiungi placeholder trasparente a destra
-            // per mantenere l'allineamento (senza matita e senza click listener)
-            if (rowIndex == 2) {
-                val rightPlaceholder = createPlaceholderButton(keyHeight)
-                rowLayout.addView(rightPlaceholder, LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply {
-                    marginStart = keySpacing
-                })
-            }
-            
-            container.addView(rowLayout)
-        }
-        
-        return container
-    }
-
-    private fun addKeyToPreviewRow(
-        rowLayout: LinearLayout,
-        keyCode: Int,
-        symMappings: Map<Int, String>,
-        width: Int,
-        height: Int,
-        spacing: Int,
-        page: Int,
-        onKeyClick: (Int, String) -> Unit,
-        navigationKeys: Map<Int, String>,
-        isLast: Boolean
-    ) {
-        val keyLabels = mapOf(
-            android.view.KeyEvent.KEYCODE_Q to "Q", android.view.KeyEvent.KEYCODE_W to "W", android.view.KeyEvent.KEYCODE_E to "E",
-            android.view.KeyEvent.KEYCODE_R to "R", android.view.KeyEvent.KEYCODE_T to "T", android.view.KeyEvent.KEYCODE_Y to "Y",
-            android.view.KeyEvent.KEYCODE_U to "U", android.view.KeyEvent.KEYCODE_I to "I", android.view.KeyEvent.KEYCODE_O to "O",
-            android.view.KeyEvent.KEYCODE_P to "P", android.view.KeyEvent.KEYCODE_A to "A", android.view.KeyEvent.KEYCODE_S to "S",
-            android.view.KeyEvent.KEYCODE_D to "D", android.view.KeyEvent.KEYCODE_F to "F", android.view.KeyEvent.KEYCODE_G to "G",
-            android.view.KeyEvent.KEYCODE_H to "H", android.view.KeyEvent.KEYCODE_J to "J", android.view.KeyEvent.KEYCODE_K to "K",
-            android.view.KeyEvent.KEYCODE_L to "L", android.view.KeyEvent.KEYCODE_Z to "Z", android.view.KeyEvent.KEYCODE_X to "X",
-            android.view.KeyEvent.KEYCODE_C to "C", android.view.KeyEvent.KEYCODE_V to "V", android.view.KeyEvent.KEYCODE_B to "B",
-            android.view.KeyEvent.KEYCODE_N to "N", android.view.KeyEvent.KEYCODE_M to "M", KeyEvent.KEYCODE_0 to "0", KeyEvent.KEYCODE_GRAVE to "$"
-        )
-        val label = keyLabels[keyCode] ?: ""
-        val emoji = symMappings[keyCode] ?: ""
-        val keyButton = createEmojiKeyButton(label, emoji, height, page)
-        navigationKeys[keyCode]?.let { markNavigationKey(keyButton, label, emoji, it) }
-        keyButton.setOnClickListener {
-            onKeyClick(keyCode, emoji)
-        }
-        rowLayout.addView(keyButton, LinearLayout.LayoutParams(width, height))
-        if (!isLast) {
-            rowLayout.addView(View(context), LinearLayout.LayoutParams(spacing, height))
-        }
-    }
-    
-    /**
-     * Anima l'apparizione della griglia emoji solo con slide up (nessun fade).
-     * @param backgroundView Il view dello sfondo da impostare a opaco immediatamente
-     */
-    private fun animateEmojiKeyboardIn(view: View, backgroundView: View? = null) {
-        if (SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)) {
-            view.alpha = 1f
-            view.translationY = 0f
-            view.visibility = View.VISIBLE
-            activeThemeColors().let { rocks.pkb.plektra.ThemeTextureBackground.set(backgroundView, it.background, it.textures["background"]) }
-            return
-        }
-        val height = view.height
-        if (height == 0) {
-            view.measure(
-                View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
-        }
-        val measuredHeight = view.measuredHeight
-
-        view.alpha = 1f
-        view.translationY = measuredHeight.toFloat()
-        view.visibility = View.VISIBLE
-
-        // Restore the theme background, including its transparency, without animation.
-        backgroundView?.let { bgView ->
-            activeThemeColors().let { rocks.pkb.plektra.ThemeTextureBackground.set(bgView, it.background, it.textures["background"]) }
-        }
-
-        val animator = ValueAnimator.ofFloat(measuredHeight.toFloat(), 0f).apply {
-            duration = 125
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener { animation ->
-                val value = animation.animatedValue as Float
-                view.translationY = value
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    view.translationY = 0f
-                    view.alpha = 1f
-                }
-            })
-        }
-        animator.start()
-    }
-    
-    /**
-     * Anima la scomparsa della griglia emoji (slide down + fade out).
-     * @param backgroundView Il view dello sfondo (non animato, rimane opaco)
-     * @param onAnimationEnd Callback chiamato quando l'animazione è completata
-     */
-    private fun animateEmojiKeyboardOut(view: View, backgroundView: View? = null, onAnimationEnd: (() -> Unit)? = null) {
-        if (SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)) {
-            view.visibility = View.GONE
-            view.translationY = 0f
-            view.alpha = 1f
-            onAnimationEnd?.invoke()
-            return
-        }
-        val height = view.height
-        if (height == 0) {
-            view.visibility = View.GONE
-            onAnimationEnd?.invoke()
-            return
-        }
-
-        // Background remains opaque, no animation
-
-        val animator = ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = 100
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener { animation ->
-                val progress = animation.animatedValue as Float
-                view.alpha = progress
-                view.translationY = height * (1f - progress)
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    view.visibility = View.GONE
-                    view.translationY = 0f
-                    view.alpha = 1f
-                    onAnimationEnd?.invoke()
-                }
-            })
-        }
-        animator.start()
-    }
-
-    
-    
+    ): View = symAndSoftRenderer.createCustomizableEmojiKeyboard(symMappings, onKeyClick, page, navigationKeys)
 
     fun update(snapshot: StatusSnapshot, emojiMapText: String = "", inputConnection: android.view.inputmethod.InputConnection? = null, symMappings: Map<Int, String>? = null) {
+        lastStatusSnapshot = snapshot
         isTitan2Layout = SettingsManager.isTitan2LayoutEnabled(context)
         buttonRegistry.keypadAccessAvailable = snapshot.keypadAccessAvailable
-        buttonRegistry.imeSwitcherShown = snapshot.imeSwitcherShown
-        val isFullSoftwareKeyboardMode =
-            mode == Mode.INPUT_VIEW &&
-                SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
+        val isFullSoftwareKeyboardMode = isFullSoftwareKeyboardMode()
+        val barConfig = rocks.pkb.plektra.KeyboardBarConfiguration.read(context)
+        val configuredBarPresentation = barConfig.presentation(slimModeActive)
+        val (presentation, geometry) = projectPresentation(
+            snapshot = snapshot,
+            isFullSoftwareKeyboardMode = isFullSoftwareKeyboardMode,
+            showLedRail = configuredBarPresentation.bottomIndicators,
+            suggestionsEnabled = configuredBarPresentation.suggestions
+        )
+        buttonRegistry.imeSwitcherShown = presentation.showGlobeButton
+        val isSlimDensity = presentation.density == BarDensity.SLIM
+        val barPresentation = barConfig.presentation(isSlimDensity)
         val isSoftwareKeyboardClipboardPage = isFullSoftwareKeyboardMode && snapshot.symPage == 3
         val isSoftwareKeyboardEmojiPage = isFullSoftwareKeyboardMode && snapshot.symPage == 4
         val isSoftwareKeyboardSymbolPage = isFullSoftwareKeyboardMode && snapshot.symPage in listOf(1, 2, 5)
         val isSoftwareKeyboardOverlayPage =
             isSoftwareKeyboardSymbolPage || isSoftwareKeyboardClipboardPage || isSoftwareKeyboardEmojiPage
-        hasTransientSurface = isFullSoftwareKeyboardMode || snapshot.symPage > 0 || snapshot.clipboardOverlay
+        hasTransientSurface = presentation.visibility != SurfaceVisibility.HIDDEN_HARDWARE_ONLY &&
+            presentation.contentPanel != ContentPanel.NONE
         if (!isSoftwareKeyboardEmojiPage) {
             dismissEmojiPickerPopup()
         }
@@ -3363,20 +1686,18 @@ class StatusBarController(
         variationBarView?.onVariationSelectedListener = onVariationSelectedListener
         variationBarView?.onCursorMovedListener = onCursorMovedListener
         variationBarView?.updateInputConnection(inputConnection)
-        val barPresentation = rocks.pkb.plektra.KeyboardBarConfiguration.read(context).presentation(slimModeActive)
         val sharedRow = barPresentation.arrangement == rocks.pkb.plektra.KeyboardBarArrangement.SHARED &&
-            !isFullSoftwareKeyboardMode && snapshot.symPage == 0 && !snapshot.clipboardOverlay
-        val showSlimMenuButtons = hasConfiguredMenuButtons && !isFullSoftwareKeyboardMode &&
-            snapshot.symPage == 0 && !snapshot.clipboardOverlay
+            presentation.visibility == SurfaceVisibility.BAR_ONLY
+        val showSlimMenuButtons = hasConfiguredMenuButtons && presentation.visibility == SurfaceVisibility.BAR_ONLY
         // The button row of the slim or expanded bar (also above the software keyboard) carries
         // the shown IME switcher; without one, the suggestions row shows it alone. Hardware
         // SYM pages and the clipboard overlay replace both rows until they close.
         val barSymMode = (snapshot.symPage > 0 && !isSoftwareKeyboardOverlayPage) || snapshot.clipboardOverlay
         val buttonRowCarriesSwitcher = showSlimMenuButtons || barPresentation.actions
-        val imeSwitcherOnly = snapshot.imeSwitcherShown && !buttonRowCarriesSwitcher && !barSymMode
+        val imeSwitcherOnly = presentation.showGlobeButton && !buttonRowCarriesSwitcher && !barSymMode
         // Those surfaces show it themselves: the standard SYM grid in its second row, the emoji
         // picker in its tab row and the clipboard beside its close control.
-        surfaceSwitcherRequested = snapshot.imeSwitcherShown && barSymMode
+        surfaceSwitcherRequested = presentation.showGlobeButton && barSymMode
         val expansionActive = expansionSuggestions.isNotEmpty()
         val effectiveAddWordCandidate = if (SettingsManager.getSuggestionsAddWordButtonEnabled(context)) {
             snapshot.addWordCandidate
@@ -3389,12 +1710,11 @@ class StatusBarController(
         val hasSuggestionRow = expansionActive || suggestionsAvailable
         fullSuggestionsBar?.onCursorMovedListener = onCursorMovedListener
         variationBarView?.forceVariationAreaVisible = barPresentation.actions
-        variationBarView?.setSymModeActive((snapshot.symPage > 0 && !isSoftwareKeyboardOverlayPage) || snapshot.clipboardOverlay)
+        variationBarView?.setSymModeActive(barSymMode)
         variationBarView?.updateLanguageButtonText()
         updateClipboardCount(snapshot.clipboardCount)
         hamburgerMenuView?.refreshLanguageText()
         fullSuggestionsBar?.refreshLanguageText()
-        updateSlimModeState()
         if (inputConnection !== lastHamburgerInputConnection) {
             hideHamburgerMenu()
             lastHamburgerInputConnection = inputConnection
@@ -3402,10 +1722,14 @@ class StatusBarController(
         if ((snapshot.symPage > 0 && !isFullSoftwareKeyboardMode) || snapshot.clipboardOverlay) {
             hideHamburgerMenu()
         }
-        
+
         val layout = ensureLayoutCreated(emojiMapText) ?: return
-        if ((!hasSuggestionRow && !showSlimMenuButtons && !imeSwitcherOnly && !barPresentation.actions && !barPresentation.bottomIndicators && !isFullSoftwareKeyboardMode &&
-                snapshot.symPage == 0 && !snapshot.clipboardOverlay && expansionSuggestions.isEmpty()) || snapshot.navModeActive) {
+        render(presentation, geometry)
+        if (presentation.visibility == SurfaceVisibility.HIDDEN_HARDWARE_ONLY) {
+            return
+        }
+        if (!hasSuggestionRow && !showSlimMenuButtons && !imeSwitcherOnly && !barPresentation.actions && !barPresentation.bottomIndicators &&
+            presentation.visibility == SurfaceVisibility.BAR_ONLY && expansionSuggestions.isEmpty()) {
             collapseLayout()
             return
         }
@@ -3420,18 +1744,12 @@ class StatusBarController(
         val symSurfaceView = symSurfaceContainer ?: return
         val symSurfaceStackView = symSurfaceStack ?: return
         emojiView.visibility = View.GONE
-        
-        if (snapshot.navModeActive) {
-            layout.visibility = View.GONE
-            return
-        }
         layout.visibility = View.VISIBLE
         applyAccessibilityLiveRegionPreference(layout)
         
         rocks.pkb.plektra.ThemeTextureBackground.set(layout, activeColors.background, activeColors.textures["background"])
         
         modifiersContainerView.visibility = View.GONE
-        val showHardwareBottomIndicators = barPresentation.bottomIndicators
         val showHardwareStatusBarIndicators = barPresentation.inlineIndicators
         fullSuggestionsBar?.setModifierMenuIndicatorsEnabled(
             showHardwareStatusBarIndicators
@@ -3446,8 +1764,7 @@ class StatusBarController(
 
         val activeLedLayout = modifierLedLayout()
         ledStatusView.layout = activeLedLayout
-        val ledStripEnabled = showHardwareBottomIndicators
-        val showLedStrip = ledStripEnabled
+        val showLedStrip = presentation.indicators.showLedRail
         ledStatusView.getView()?.visibility = if (showLedStrip) View.VISIBLE else View.GONE
         if (showLedStrip) {
             ledStatusView.update(snapshot)
@@ -3592,7 +1909,7 @@ class StatusBarController(
             if (!symShown && !wasSymActive) {
                 emojiKeyboardView.alpha = 1f
                 emojiKeyboardView.translationY = surfaceHeight.toFloat()
-                animateEmojiKeyboardIn(emojiKeyboardView, layout)
+                symAndSoftRenderer.animateEmojiKeyboardIn(emojiKeyboardView, layout)
                 symShown = true
                 wasSymActive = true
             } else {
@@ -3604,7 +1921,7 @@ class StatusBarController(
         }
 
         if (shouldShowSoftwareKeyboard && (snapshot.symPage == 0 || isSoftwareKeyboardSymbolPage)) {
-            updateSoftwareKeyboard(snapshot, inputConnection, symMappings)
+            symAndSoftRenderer.updateSoftwareKeyboard(snapshot, inputConnection, symMappings)
             if (showSecondRow) {
                 variationsWrapperView?.apply {
                     visibility = View.VISIBLE
@@ -3659,9 +1976,9 @@ class StatusBarController(
                     softwareKeyboardHeight = lastSoftwareKeyboardHeight.takeIf { isFullSoftwareKeyboardMode && it > 0 }
                 )
             } else if (isSoftwareKeyboardSymbolPage && symMappings != null) {
-                updateSoftwareSymbolKeyboard(symMappings, snapshot, inputConnection)
+                symAndSoftRenderer.updateSoftwareSymbolKeyboard(symMappings, snapshot, inputConnection)
             } else if (symMappings != null) {
-                updateEmojiKeyboard(symMappings, snapshot.symPage, inputConnection)
+                symAndSoftRenderer.updateEmojiKeyboard(symMappings, snapshot.symPage, inputConnection)
             }
             variationsBar?.resetVariationsState()
 
@@ -3709,7 +2026,7 @@ class StatusBarController(
             if (!symShown && !wasSymActive) {
                 emojiKeyboardView.alpha = 1f // keep black visible immediately
                 emojiKeyboardView.translationY = surfaceHeight.toFloat()
-                animateEmojiKeyboardIn(emojiKeyboardView, layout)
+                symAndSoftRenderer.animateEmojiKeyboardIn(emojiKeyboardView, layout)
                 symShown = true
                 wasSymActive = true
             } else {
@@ -3722,7 +2039,7 @@ class StatusBarController(
         
         if (emojiKeyboardView.visibility == View.VISIBLE) {
             emojiPickerView?.resetBrowseState()
-            animateEmojiKeyboardOut(emojiKeyboardView, layout) {
+            symAndSoftRenderer.animateEmojiKeyboardOut(emojiKeyboardView, layout) {
                 variationsWrapperView?.apply {
                     visibility = View.VISIBLE
                     isEnabled = true
@@ -3760,14 +2077,6 @@ class StatusBarController(
             variationsWrapper?.visibility != View.VISIBLE && !showLedStrip) collapseLayout()
     }
 
-    private fun updateAccessibilityStateDescription(view: View) {
-        val newStateDescription = buildLayoutAccessibilityStateDescription()
-        if (ViewCompat.getStateDescription(view)?.toString() == newStateDescription) {
-            return
-        }
-        ViewCompat.setStateDescription(view, newStateDescription)
-    }
-
     private fun isAccessibilityLiveAnnouncementsEnabled(): Boolean {
         return SettingsManager.getAccessibilityLiveAnnouncementsEnabled(context)
     }
@@ -3798,44 +2107,6 @@ class StatusBarController(
             if (container.importantForAccessibility != importance) {
                 container.importantForAccessibility = importance
             }
-        }
-    }
-
-    private fun buildLayoutAccessibilityStateDescription(): String {
-        return try {
-            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            val subtype = imm?.currentInputMethodSubtype
-            val languageLabel = if (subtype != null) {
-                val appInfo = context.packageManager.getApplicationInfo(context.packageName, 0)
-                subtype.getDisplayName(context, context.packageName, appInfo)?.toString()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: subtype.localeString().ifBlank { "Unknown" }
-            } else {
-                "Unknown"
-            }
-
-            val layoutName = subtype
-                ?.let { AdditionalSubtypeUtils.getKeyboardLayoutFromSubtype(it) }
-                ?.takeIf { it.isNotBlank() }
-                ?: "qwerty"
-            val layoutLabel = LayoutFileStore.getLayoutMetadataFromAssets(context.assets, layoutName)?.name
-                ?.takeIf { it.isNotBlank() }
-                ?: LayoutFileStore.getLayoutMetadata(context, layoutName)?.name
-                ?.takeIf { it.isNotBlank() }
-                ?: layoutName
-
-            context.getString(
-                R.string.status_bar_button_language_state_description,
-                languageLabel,
-                layoutLabel
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to update accessibility state description", e)
-            context.getString(
-                R.string.status_bar_button_language_state_description,
-                "Unknown",
-                "qwerty"
-            )
         }
     }
 

@@ -129,6 +129,14 @@ class EmojiPickerView(
      * causes from the user moving the caret. `commit` returns whether the editor took the text.
      */
     var onCommittingText: ((text: CharSequence, commit: () -> Boolean) -> Unit)? = null
+    /**
+     * Whether newly picked emoji, symbols and kaomoji may be recorded in recents.
+     * Evaluated synchronously on the main thread when an item is chosen so switching
+     * away from a private or restricted field before background IO runs cannot leak it.
+     */
+    var shouldRecordRecents: () -> Boolean = {
+        SettingsManager.getSuggestionsPersonalizationEnabled(context)
+    }
     var themeOverride: KeyboardThemeColors? = null
         set(value) {
             if (field == value) {
@@ -1172,23 +1180,26 @@ class EmojiPickerView(
 
     private fun onEmojiSelected(emoji: String, categoryId: String, closeAfterCommit: Boolean? = null) {
         val inputConnection = currentInputConnection
+        val recordRecents = shouldRecordRecents()
         // Recents persistence must survive the SYM auto-close: closing the picker evicts this
         // view from its container, which cancels coroutineScope; ATOMIC guarantees the write
         // still runs even when cancellation lands before the coroutine body starts.
-        if (categoryId == EmojiRepository.SYMBOLS_CATEGORY_ID || categoryId == EmojiRepository.KAOMOJI_CATEGORY_ID) {
-            coroutineScope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
-                PickerExtras.recordChosen(context, emoji, categoryId)
-            }
-        } else coroutineScope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
-            val changed = RecentEmojiManager.addRecentEmoji(
-                context,
-                emoji,
-                moveToTopWhenExists = true
-            )
-            if (changed) {
-                val requiresNotRecents = categoryId == EmojiRepository.RECENTS_CATEGORY_ID
-                withContext(Dispatchers.Main) {
-                    requestRecentsRefresh(requireTop = !requiresNotRecents, requireNotRecents = requiresNotRecents)
+        if (recordRecents) {
+            if (categoryId == EmojiRepository.SYMBOLS_CATEGORY_ID || categoryId == EmojiRepository.KAOMOJI_CATEGORY_ID) {
+                coroutineScope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
+                    PickerExtras.recordChosen(context, emoji, categoryId)
+                }
+            } else coroutineScope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
+                val changed = RecentEmojiManager.addRecentEmoji(
+                    context,
+                    emoji,
+                    moveToTopWhenExists = true
+                )
+                if (changed) {
+                    val requiresNotRecents = categoryId == EmojiRepository.RECENTS_CATEGORY_ID
+                    withContext(Dispatchers.Main) {
+                        requestRecentsRefresh(requireTop = !requiresNotRecents, requireNotRecents = requiresNotRecents)
+                    }
                 }
             }
         }

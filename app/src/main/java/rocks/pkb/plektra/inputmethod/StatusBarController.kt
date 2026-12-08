@@ -179,6 +179,13 @@ class StatusBarController(
      */
     var onEmojiPickerSearchPanelToggled: ((Boolean) -> Unit)? = null
     var onEmojiPickerCommittingText: ((CharSequence, () -> Boolean) -> Unit)? = null
+    var shouldRecordEmojiPickerRecents: (() -> Boolean)? = null
+        set(value) {
+            field = value
+            emojiPickerView?.shouldRecordRecents = value ?: {
+                SettingsManager.getSuggestionsPersonalizationEnabled(context)
+            }
+        }
 
     var onUndoRequested: (() -> Unit)? = null
         set(value) {
@@ -1327,6 +1334,9 @@ class StatusBarController(
         }
         view.onCommittingText = { text, commit ->
             onEmojiPickerCommittingText?.invoke(text, commit) ?: commit()
+        }
+        view.shouldRecordRecents = shouldRecordEmojiPickerRecents ?: {
+            SettingsManager.getSuggestionsPersonalizationEnabled(context)
         }
         view.themeOverride = (if (
             mode == Mode.INPUT_VIEW &&

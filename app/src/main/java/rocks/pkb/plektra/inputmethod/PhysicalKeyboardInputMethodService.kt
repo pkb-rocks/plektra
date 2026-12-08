@@ -1070,6 +1070,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
     }
 
+    private fun canRecordRecents(): Boolean =
+        SettingsManager.getSuggestionsPersonalizationEnabled(this) &&
+            !inputContextState.shouldDisablePersonalizedLearning
+
     private fun getSuggestionSettings(): SuggestionSettings {
         val suggestionsEnabled = rocks.pkb.plektra.KeyboardBarConfiguration.read(this)
             .presentation(SettingsManager.getSlimModeActive(this)).suggestions
@@ -2335,6 +2339,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 updateStatusBarText()
             }
         }
+        candidatesBarController.shouldRecordEmojiPickerRecents = { canRecordRecents() }
         candidatesBarController.onEmojiPickerCommittingText = { text, commit ->
             // A pick while the picker stays open moves the app's caret; that is not the user leaving
             // the search, so the next keys still type into it. Picks faster than the app reports its
@@ -2484,6 +2489,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         symLayoutController = SymLayoutController(this, prefs, alternateCharacterManager) {
             !plektraSurfacesBlocked
+        }.apply {
+            canRecordRecents = { this@PhysicalKeyboardInputMethodService.canRecordRecents() }
         }
         // The emoji pages read the emoji categories synchronously: load them ahead.
         expansionAssetScope.launch {

@@ -596,6 +596,32 @@ class EmojiPagesSurfacesTest {
         assertEquals(null, field(picker, "searchCategoryFilter"))
     }
 
+    @Test
+    fun pickerDoesNotRecordRecentsWhenPersonalizationDisabledOrFieldForbidsLearning() {
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+        showKeyboard(StatusBarController.Mode.INPUT_VIEW)
+        var allowRecents = false
+        bar.shouldRecordEmojiPickerRecents = { allowRecents }
+
+        val picker = openPicker()
+        search(picker, "cat")
+        val picked = cells(picker).first()
+        picked.performClick()
+        // Flip immediately after click: synchronous main-thread capture must still prevent recording
+        allowRecents = true
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+        assertEquals(1, commits.size)
+        assertTrue(rocks.pkb.plektra.data.emoji.RecentEmojiManager.getRecentEmojis(activity).isEmpty())
+
+        // Default predicate respects #217 personalization OFF
+        bar.shouldRecordEmojiPickerRecents = null
+        SettingsManager.setSuggestionsPersonalizationEnabled(activity, false)
+        picked.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+        assertEquals(2, commits.size)
+        assertTrue(rocks.pkb.plektra.data.emoji.RecentEmojiManager.getRecentEmojis(activity).isEmpty())
+    }
+
     /** Whether the picker's cells draw their emoji with the bundled font. */
     private fun drawnWithBundledFont(picker: EmojiPickerView): Boolean {
         val spans = cells(picker).map { cell ->

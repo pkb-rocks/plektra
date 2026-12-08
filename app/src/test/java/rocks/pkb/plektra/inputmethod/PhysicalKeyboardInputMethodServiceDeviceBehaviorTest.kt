@@ -1799,6 +1799,46 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun incognitoAndPasswordFieldsSuppressRecentEmojiRecordingThroughService() {
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setSymAutoClose(context, false)
+        SettingsManager.setSuggestionsPersonalizationEnabled(context, true)
+        openPeopleEmojiPage()
+
+        // Incognito field (IME_FLAG_NO_PERSONALIZED_LEARNING) commits without recording
+        val incognitoInfo = EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            packageName = "rocks.pkb.plektra.test"
+        }
+        setField(service, "mInputEditorInfo", incognitoInfo)
+        setField(service, "inputContextState", InputContextState.fromEditorInfo(incognitoInfo))
+        service.onKeyDown(KeyEvent.KEYCODE_W, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W, 6_000L, 6_000L))
+        service.onKeyUp(KeyEvent.KEYCODE_W, keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_W, 6_000L, 6_040L))
+        assertEquals(listOf("👋"), recorder.committedTexts)
+        assertTrue(rocks.pkb.plektra.data.emoji.RecentEmojiManager.getRecentEmojis(context).isEmpty())
+
+        // Password field commits without recording
+        val passwordInfo = EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            packageName = "rocks.pkb.plektra.test"
+        }
+        setField(service, "mInputEditorInfo", passwordInfo)
+        setField(service, "inputContextState", InputContextState.fromEditorInfo(passwordInfo))
+        service.onKeyDown(KeyEvent.KEYCODE_W, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W, 6_200L, 6_200L))
+        service.onKeyUp(KeyEvent.KEYCODE_W, keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_W, 6_200L, 6_240L))
+        assertEquals(listOf("👋", "👋"), recorder.committedTexts)
+        assertTrue(rocks.pkb.plektra.data.emoji.RecentEmojiManager.getRecentEmojis(context).isEmpty())
+
+        // Normal field with personalization ON records normally
+        setField(service, "mInputEditorInfo", editorInfo)
+        setField(service, "inputContextState", InputContextState.fromEditorInfo(editorInfo))
+        service.onKeyDown(KeyEvent.KEYCODE_W, keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W, 6_400L, 6_400L))
+        service.onKeyUp(KeyEvent.KEYCODE_W, keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_W, 6_400L, 6_440L))
+        assertEquals(listOf("👋"), rocks.pkb.plektra.data.emoji.RecentEmojiManager.getRecentEmojis(context))
+    }
+
+    @Test
     fun heldSymTypesTheOwnMappingOfQAndPThatThePagesTurnWith() {
         val context = RuntimeEnvironment.getApplication()
         SettingsManager.setSymAutoClose(context, false)

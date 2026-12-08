@@ -542,6 +542,8 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="static_variation_base_layer_description">Schaltet die obere statische Reihe zwischen Standardsymbolen und einem alternativen Klammer-/Sonderzeichensatz um. Shift- und Geräte-SYM-Layer bleiben unabhängig.</string>
     <string name="static_variation_layer_sticky_title">Einrastendes Layer</string>
     <string name="static_variation_layer_sticky_description">Wenn der Shift- oder Geräte-SYM-Layer per Doppeltipp eingerastet ist, bleibt er nach Auswahl eines Symbols aktiv.</string>
+    <string name="variation_email_shortcuts_title">E-Mail-Kurzbefehle in der Variationsleiste</string>
+    <string name="variation_email_shortcuts_description">In E-Mail-Feldern schnelle E-Mail-Domains und @ statt der statischen Variationszeichen anzeigen.</string>
     <string name="sym_tab_emoji">Emoji</string>
     <string name="sym_tab_characters">Zeichen</string>
     <string name="titan2_layout_title">Titan 2 Layout-Ausrichtung</string>

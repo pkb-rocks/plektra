@@ -155,6 +155,7 @@
       "rocks.pkb.plektra.inputmethod.StatusBarControllerEmojiSearchStackTest",
       "rocks.pkb.plektra.inputmethod.StatusBarControllerHardwareSymGeometryTest",
       "rocks.pkb.plektra.inputmethod.StatusBarControllerSoftwareSymTest",
+      "rocks.pkb.plektra.inputmethod.VariationBarEmailShortcutsTest",
       "rocks.pkb.plektra.inputmethod.VariationButtonHandlerTest",
       "rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardViewTest",
       "rocks.pkb.plektra.inputmethod.aospkeyboard.SoftwareKeyboardActionLabelsTest",

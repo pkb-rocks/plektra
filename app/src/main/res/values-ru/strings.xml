@@ -300,6 +300,8 @@
     <string name="static_variation_base_layer_description">Включает предустановленные символы для верхнего базового ряда. Слои Shift и Alt остаются доступны независимо.</string>
     <string name="static_variation_layer_sticky_title">Залипающий слой</string>
     <string name="static_variation_layer_sticky_description">Если слой Shift/Alt зафиксирован двойным нажатием, он остается активным после выбора символа из этого слоя.</string>
+    <string name="variation_email_shortcuts_title">Ярлыки эл. почты в панели вариантов</string>
+    <string name="variation_email_shortcuts_description">Показывать домены эл. почты и @ в полях эл. почты вместо статических символов вариантов.</string>
     <string name="titan2_layout_title">Выравнивание раскладки Titan 2</string>
     <string name="titan2_layout_description">Выровнять экранную клавиатуру с физическими клавишами Titan 2</string>
     <string name="app_picker_title">Выбрать приложение</string>

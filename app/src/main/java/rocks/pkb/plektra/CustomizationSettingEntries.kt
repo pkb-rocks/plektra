@@ -406,6 +406,15 @@ internal fun customizationSettingEntries(): List<SettingEntry> = listOf(
         )
     ),
     SettingEntry(
+        id = "variations.email_shortcuts",
+        titleRes = R.string.variation_email_shortcuts_title,
+        summaryRes = R.string.variation_email_shortcuts_description,
+        route = SettingRoute(
+            destination = SettingsDestination.Customization,
+            customizationDestination = "variations"
+        )
+    ),
+    SettingEntry(
         id = "variations.layout_override",
         titleRes = R.string.variation_global_layout_override_title,
         route = SettingRoute(

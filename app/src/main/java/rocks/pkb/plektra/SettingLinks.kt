@@ -135,6 +135,7 @@ object SettingLinkIds {
     const val MODIFIERS_SYM_SHORTCUTS = "modifiers.sym_shortcuts"
     const val MODIFIERS_ALT_BINDING = "modifiers.alt_binding"
     const val MODIFIERS_ALT_KEY_SHORTCUTS = "modifiers.alt_key_shortcuts"
+    const val MODIFIERS_MP01_MIC_BUTTON = "modifiers.mp01_mic_button"
     const val MODIFIERS_CONTROL_NAV_MODE = "modifiers.control_nav_mode"
     const val MODIFIERS_SHIFT_TAP_LATCHES = "modifiers.shift_tap_latches"
     const val MODIFIERS_ALT_TAP_LATCHES = "modifiers.alt_tap_latches"
@@ -891,6 +892,12 @@ object SettingLinkRegistry {
             SettingLinkIds.MODIFIERS_ALT_BINDING,
             R.string.alt_binding_title,
             R.string.alt_binding_description,
+            destination = SettingsDestination.Modifiers
+        ),
+        entry(
+            SettingLinkIds.MODIFIERS_MP01_MIC_BUTTON,
+            R.string.mp01_mic_button_title,
+            R.string.mp01_mic_button_description,
             destination = SettingsDestination.Modifiers
         ),
         entry(

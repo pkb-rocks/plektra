@@ -129,6 +129,35 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun mp01MicKey_actsAsShiftWhenRebound() {
+        setField(service, "physicalKeyboardProfileOverride", "mp01")
+        setField(service, "mp01MicButtonMode", SettingsManager.Mp01MicButtonMode.SHIFT)
+
+        service.onKeyDown(667, keyEvent(KeyEvent.ACTION_DOWN, 667, 6_200L, 6_200L))
+        service.onKeyUp(667, keyEvent(KeyEvent.ACTION_UP, 667, 6_200L, 6_260L))
+
+        assertTrue(modifierController().shiftOneShot)
+    }
+
+    @Test
+    fun mp01MicKey_reboundModeIsIgnoredWhenMp01IsNotActive() {
+        DeviceSpecific.setBuildFingerprintForTests(
+            brand = "unihertz",
+            manufacturer = "unihertz",
+            model = "Titan 2",
+            device = "titan2",
+            product = "titan2"
+        )
+        setField(service, "physicalKeyboardProfileOverride", "auto")
+        setField(service, "mp01MicButtonMode", SettingsManager.Mp01MicButtonMode.SHIFT)
+
+        service.onKeyDown(667, keyEvent(KeyEvent.ACTION_DOWN, 667, 6_300L, 6_300L))
+        service.onKeyUp(667, keyEvent(KeyEvent.ACTION_UP, 667, 6_300L, 6_360L))
+
+        assertFalse(modifierController().shiftOneShot)
+    }
+
+    @Test
     fun ctrlHoldShortcutRelease_doesNotLeaveCtrlActive() {
         val t0 = 1_000L
 

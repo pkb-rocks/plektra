@@ -245,6 +245,7 @@ internal class DirectBootKeyboardConfig(private val context: Context) {
                 "clicks_meta_button_mode" to clicksButtonModes,
                 "clicks_alt_button_mode" to clicksButtonModes,
                 "clicks_microphone_button_mode" to clicksButtonModes,
+                "mp01_mic_button_mode" to oneOf(SettingsManager.Mp01MicButtonMode.entries.map { it.persistedValue }),
                 "software_keyboard_mode" to oneOf(softwareKeyboardModes),
                 SettingsManager.KEY_SOFTWARE_KEYBOARD_MODE_RUNTIME_OVERRIDE to oneOf(softwareKeyboardOverrides),
                 // Empty when no override was active before the field-scoped keypad.
@@ -280,6 +281,7 @@ internal class DirectBootKeyboardConfig(private val context: Context) {
                 "clicks_overlapping_keys_enabled", "clicks_overlapping_keys_mode", "clicks_number_row_input_mode",
                 "clicks_number_row_repeat_enabled", "clicks_close_input_on_disconnect", "clicks_show_keyboard_only_with_text_focus",
                 "clicks_button_mode", "clicks_meta_button_mode", "clicks_alt_button_mode", "clicks_microphone_button_mode",
+                "mp01_mic_button_mode",
                 "software_keyboard_mode", SettingsManager.KEY_SOFTWARE_KEYBOARD_MODE_RUNTIME_OVERRIDE,
                 "field_scoped_virtual_previous_override", "software_keyboard_mode_toggle_toasts",
                 "software_keyboard_layout_style", "software_keyboard_number_row_enabled", "software_keyboard_key_hints_enabled",

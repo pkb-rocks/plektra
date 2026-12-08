@@ -213,6 +213,14 @@
     <string name="modifiers_section_sym">SYM</string>
     <string name="modifiers_section_long_press">Langer Druck</string>
     <string name="modifiers_section_alt_modifier">Alt-Taste</string>
+    <string name="modifiers_section_mp01_mic_button">Mikrofontaste</string>
+    <string name="mp01_mic_button_title">Funktion der Mikrofontaste</string>
+    <string name="mp01_mic_button_description">Startet das Diktieren oder dient stattdessen als Modifikatortaste</string>
+    <string name="mp01_mic_button_mode_speech">Spracheingabe</string>
+    <string name="mp01_mic_button_mode_shift">Shift</string>
+    <string name="mp01_mic_button_mode_ctrl">Ctrl</string>
+    <string name="mp01_mic_button_mode_alt">Alt</string>
+    <string name="mp01_mic_button_mode_sym">SYM</string>
     <string name="modifiers_section_indicators">Modifier-Anzeigen</string>
     <string name="sym_modifiers_deeplink_description">Wählen Sie in den Modifier-Einstellungen, welchen SYM-Layer Alt verwendet.</string>
     <string name="sym_behavior_section_title">SYM-Verhalten und Anzeige</string>

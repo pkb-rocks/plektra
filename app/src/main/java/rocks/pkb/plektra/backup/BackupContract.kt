@@ -449,6 +449,7 @@ internal object BackupPreferenceContract {
             "clicks_meta_button_mode" to PreferenceValueType.STRING,
             "clicks_alt_button_mode" to PreferenceValueType.STRING,
             "clicks_microphone_button_mode" to PreferenceValueType.STRING,
+            "mp01_mic_button_mode" to PreferenceValueType.STRING,
             "clicks_red_button_binding_choice" to PreferenceValueType.STRING,
             "clicks_red_button_binding_output" to PreferenceValueType.STRING,
             "clicks_keyboard_button_binding_choice" to PreferenceValueType.STRING,

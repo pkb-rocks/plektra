@@ -134,6 +134,7 @@ object SettingsManager {
     private const val KEY_CLICKS_META_BUTTON_MODE = "clicks_meta_button_mode"
     private const val KEY_CLICKS_ALT_BUTTON_MODE = "clicks_alt_button_mode"
     private const val KEY_CLICKS_MICROPHONE_BUTTON_MODE = "clicks_microphone_button_mode"
+    const val KEY_MP01_MIC_BUTTON_MODE = "mp01_mic_button_mode"
     private const val KEY_CLICKS_RED_BUTTON_BINDING_CHOICE = "clicks_red_button_binding_choice"
     private const val KEY_CLICKS_RED_BUTTON_BINDING_OUTPUT = "clicks_red_button_binding_output"
     private const val KEY_CLICKS_KEYBOARD_BUTTON_BINDING_CHOICE = "clicks_keyboard_button_binding_choice"
@@ -2753,6 +2754,28 @@ object SettingsManager {
         getPreferences(context).edit()
             .putString(KEY_CLICKS_MICROPHONE_BUTTON_MODE, mode.persistedValue)
             .apply()
+    }
+
+    enum class Mp01MicButtonMode(val persistedValue: String) {
+        SPEECH("speech"),
+        SHIFT("shift"),
+        CTRL("ctrl"),
+        ALT("alt"),
+        SYM("sym");
+
+        companion object {
+            fun fromPersistedValue(value: String?): Mp01MicButtonMode =
+                entries.firstOrNull { it.persistedValue == value } ?: SPEECH
+        }
+    }
+
+    fun getMp01MicButtonMode(context: Context): Mp01MicButtonMode =
+        Mp01MicButtonMode.fromPersistedValue(
+            getPreferences(context).getString(KEY_MP01_MIC_BUTTON_MODE, null)
+        )
+
+    fun setMp01MicButtonMode(context: Context, mode: Mp01MicButtonMode) {
+        getPreferences(context).edit().putString(KEY_MP01_MIC_BUTTON_MODE, mode.persistedValue).apply()
     }
 
     internal fun getClicksDesiredButtonBinding(

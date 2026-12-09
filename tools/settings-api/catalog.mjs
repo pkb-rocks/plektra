@@ -317,6 +317,112 @@ export const SETTINGS_SPECS = [
     keywords: ["personalize", "privacy", "learn", "suggestions", "ngram"]
   },
   {
+    id: "suggestions.compound_suggestions",
+    storageKey: "suggestions_compound_enabled",
+    domain: "suggestions",
+    type: "boolean",
+    defaultValue: true,
+    syncScope: "shared",
+    backupPolicy: "include",
+    directBoot: false,
+    writeAccess: "user_and_api",
+    deepLinkId: "auto_correction.suggestions",
+    title: "Compound word suggestions",
+    summary: "Splits and repairs long German compounds and subwords in the suggestion bar without silent replacement.",
+    keywords: ["compound", "komposita", "subword", "suggestions", "german"],
+    effectivenessRule: (stored, ctx) => {
+      if (!stored) return { effectiveValue: false, isEffective: true, reason: null };
+      if (ctx?.isPasswordOrRestrictedField) {
+        return { effectiveValue: false, isEffective: false, reason: "Suppressed in password or restricted text fields" };
+      }
+      if (ctx?.isRawModeApp) {
+        return { effectiveValue: false, isEffective: false, reason: "Suppressed because the active app is configured for raw typing mode" };
+      }
+      if (ctx?.isHardwareOnlyMode) {
+        return { effectiveValue: false, isEffective: false, reason: "Hidden while hardware-only mode is enabled" };
+      }
+      return { effectiveValue: true, isEffective: true, reason: null };
+    }
+  },
+  {
+    id: "suggestions.compound_autocorrect",
+    storageKey: "suggestions_compound_autocorrect_enabled",
+    domain: "suggestions",
+    type: "boolean",
+    defaultValue: false,
+    syncScope: "shared",
+    backupPolicy: "include",
+    directBoot: false,
+    writeAccess: "user_and_api",
+    deepLinkId: "auto_correction.languages",
+    title: "Compound auto-replace",
+    summary: "Automatically replaces high-confidence typos inside German compound words while protecting novel compounds.",
+    keywords: ["compound", "komposita", "autocorrect", "replace", "subword"],
+    effectivenessRule: (stored, ctx) => {
+      if (!stored) return { effectiveValue: false, isEffective: true, reason: null };
+      if (ctx?.isPasswordOrRestrictedField) {
+        return { effectiveValue: false, isEffective: false, reason: "Disabled in password or restricted text fields" };
+      }
+      if (ctx?.isRawModeApp) {
+        return { effectiveValue: false, isEffective: false, reason: "Disabled in raw typing mode apps" };
+      }
+      return { effectiveValue: true, isEffective: true, reason: null };
+    }
+  },
+  {
+    id: "suggestions.neural_lm_rerank",
+    storageKey: "suggestions_neural_lm_rerank_enabled",
+    domain: "suggestions",
+    type: "boolean",
+    defaultValue: false,
+    syncScope: "device_override",
+    backupPolicy: "exclude",
+    directBoot: false,
+    writeAccess: "user_and_api",
+    deepLinkId: "auto_correction.suggestions",
+    title: "On-device neural reranking (experimental)",
+    summary: "Uses a sideloaded local ONNX KV-cache language model under the 65 ms deadline to rerank candidates and predict next words.",
+    keywords: ["neural", "onnx", "lm", "rerank", "ai", "experimental"],
+    effectivenessRule: (stored, ctx) => {
+      if (!stored) return { effectiveValue: false, isEffective: true, reason: null };
+      if (ctx?.isPasswordOrRestrictedField) {
+        return { effectiveValue: false, isEffective: false, reason: "Disabled in password or restricted text fields" };
+      }
+      if (ctx?.isRawModeApp) {
+        return { effectiveValue: false, isEffective: false, reason: "Disabled in raw typing mode apps" };
+      }
+      return { effectiveValue: true, isEffective: true, reason: null };
+    }
+  },
+  {
+    id: "suggestions.multi_word_slot2",
+    storageKey: "suggestions_multi_word_slot2_enabled",
+    domain: "suggestions",
+    type: "boolean",
+    defaultValue: false,
+    syncScope: "shared",
+    backupPolicy: "include",
+    directBoot: false,
+    writeAccess: "user_and_api",
+    deepLinkId: "auto_correction.suggestions",
+    title: "Multi-word phrase in Slot 2",
+    summary: "Offers a confidence-gated 2- to 3-word phrase (up to 22 characters) in the third suggestion slot without diluting Slots 1 and 2.",
+    keywords: ["phrase", "multiword", "slot", "prediction", "sequence"],
+    effectivenessRule: (stored, ctx) => {
+      if (!stored) return { effectiveValue: false, isEffective: true, reason: null };
+      if (ctx?.isPasswordOrRestrictedField) {
+        return { effectiveValue: false, isEffective: false, reason: "Suppressed in password or restricted text fields" };
+      }
+      if (ctx?.isRawModeApp) {
+        return { effectiveValue: false, isEffective: false, reason: "Suppressed because the active app is configured for raw typing mode" };
+      }
+      if (ctx?.isHardwareOnlyMode) {
+        return { effectiveValue: false, isEffective: false, reason: "Hidden while hardware-only mode is enabled" };
+      }
+      return { effectiveValue: true, isEffective: true, reason: null };
+    }
+  },
+  {
     id: "typing.double_space_to_period",
     storageKey: "double_space_to_period",
     domain: "typing",

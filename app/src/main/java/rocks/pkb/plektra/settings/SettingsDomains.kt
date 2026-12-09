@@ -373,6 +373,130 @@ object PlektraSettingsCatalog {
         }
     )
 
+    val compoundSuggestionsEnabled = SettingSpec(
+        id = "suggestions.compound_suggestions",
+        storageKey = "suggestions_compound_enabled",
+        domain = SettingDomain.SUGGESTIONS,
+        codec = SettingCodec.BooleanCodec,
+        defaultResolver = { true },
+        title = "Compound word suggestions",
+        summary = "Splits and repairs long German compounds and subwords in the suggestion bar without silent replacement.",
+        deepLinkId = SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS,
+        searchKeywords = listOf("compound", "komposita", "subword", "suggestions", "german"),
+        syncScope = SyncScope.SHARED,
+        backupPolicy = BackupPolicy.INCLUDE,
+        directBootPolicy = DirectBootPolicy.EXCLUDE,
+        effectivenessResolver = { stored, ctx ->
+            when {
+                !stored -> EffectiveResolution("suggestions.compound_suggestions", false, false, true)
+                ctx.isPasswordOrRestrictedField -> EffectiveResolution(
+                    "suggestions.compound_suggestions", true, false, false,
+                    "Suppressed in password or restricted text fields"
+                )
+                ctx.isRawModeApp -> EffectiveResolution(
+                    "suggestions.compound_suggestions", true, false, false,
+                    "Suppressed because the active app is configured for raw typing mode"
+                )
+                ctx.isHardwareOnlyMode -> EffectiveResolution(
+                    "suggestions.compound_suggestions", true, false, false,
+                    "Hidden while hardware-only mode is enabled"
+                )
+                else -> EffectiveResolution("suggestions.compound_suggestions", true, true, true)
+            }
+        }
+    )
+
+    val compoundAutocorrectEnabled = SettingSpec(
+        id = "suggestions.compound_autocorrect",
+        storageKey = "suggestions_compound_autocorrect_enabled",
+        domain = SettingDomain.SUGGESTIONS,
+        codec = SettingCodec.BooleanCodec,
+        defaultResolver = { false },
+        title = "Compound auto-replace",
+        summary = "Automatically replaces high-confidence typos inside German compound words while protecting novel compounds.",
+        deepLinkId = SettingLinkIds.AUTO_CORRECTION_LANGUAGES,
+        searchKeywords = listOf("compound", "komposita", "autocorrect", "replace", "subword"),
+        syncScope = SyncScope.SHARED,
+        backupPolicy = BackupPolicy.INCLUDE,
+        directBootPolicy = DirectBootPolicy.EXCLUDE,
+        effectivenessResolver = { stored, ctx ->
+            when {
+                !stored -> EffectiveResolution("suggestions.compound_autocorrect", false, false, true)
+                ctx.isPasswordOrRestrictedField -> EffectiveResolution(
+                    "suggestions.compound_autocorrect", true, false, false,
+                    "Disabled in password or restricted text fields"
+                )
+                ctx.isRawModeApp -> EffectiveResolution(
+                    "suggestions.compound_autocorrect", true, false, false,
+                    "Disabled in raw typing mode apps"
+                )
+                else -> EffectiveResolution("suggestions.compound_autocorrect", true, true, true)
+            }
+        }
+    )
+
+    val neuralLmRerankEnabled = SettingSpec(
+        id = "suggestions.neural_lm_rerank",
+        storageKey = "suggestions_neural_lm_rerank_enabled",
+        domain = SettingDomain.SUGGESTIONS,
+        codec = SettingCodec.BooleanCodec,
+        defaultResolver = { false },
+        title = "On-device neural reranking (experimental)",
+        summary = "Uses a sideloaded local ONNX KV-cache language model under the 65 ms deadline to rerank candidates and predict next words.",
+        deepLinkId = SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS,
+        searchKeywords = listOf("neural", "onnx", "lm", "rerank", "ai", "experimental"),
+        syncScope = SyncScope.DEVICE_OVERRIDE,
+        backupPolicy = BackupPolicy.EXCLUDE,
+        directBootPolicy = DirectBootPolicy.EXCLUDE,
+        effectivenessResolver = { stored, ctx ->
+            when {
+                !stored -> EffectiveResolution("suggestions.neural_lm_rerank", false, false, true)
+                ctx.isPasswordOrRestrictedField -> EffectiveResolution(
+                    "suggestions.neural_lm_rerank", true, false, false,
+                    "Disabled in password or restricted text fields"
+                )
+                ctx.isRawModeApp -> EffectiveResolution(
+                    "suggestions.neural_lm_rerank", true, false, false,
+                    "Disabled in raw typing mode apps"
+                )
+                else -> EffectiveResolution("suggestions.neural_lm_rerank", true, true, true)
+            }
+        }
+    )
+
+    val multiWordSlot2Enabled = SettingSpec(
+        id = "suggestions.multi_word_slot2",
+        storageKey = "suggestions_multi_word_slot2_enabled",
+        domain = SettingDomain.SUGGESTIONS,
+        codec = SettingCodec.BooleanCodec,
+        defaultResolver = { false },
+        title = "Multi-word phrase in Slot 2",
+        summary = "Offers a confidence-gated 2- to 3-word phrase (up to 22 characters) in the third suggestion slot without diluting Slots 1 and 2.",
+        deepLinkId = SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS,
+        searchKeywords = listOf("phrase", "multiword", "slot", "prediction", "sequence"),
+        syncScope = SyncScope.SHARED,
+        backupPolicy = BackupPolicy.INCLUDE,
+        directBootPolicy = DirectBootPolicy.EXCLUDE,
+        effectivenessResolver = { stored, ctx ->
+            when {
+                !stored -> EffectiveResolution("suggestions.multi_word_slot2", false, false, true)
+                ctx.isPasswordOrRestrictedField -> EffectiveResolution(
+                    "suggestions.multi_word_slot2", true, false, false,
+                    "Suppressed in password or restricted text fields"
+                )
+                ctx.isRawModeApp -> EffectiveResolution(
+                    "suggestions.multi_word_slot2", true, false, false,
+                    "Suppressed because the active app is configured for raw typing mode"
+                )
+                ctx.isHardwareOnlyMode -> EffectiveResolution(
+                    "suggestions.multi_word_slot2", true, false, false,
+                    "Hidden while hardware-only mode is enabled"
+                )
+                else -> EffectiveResolution("suggestions.multi_word_slot2", true, true, true)
+            }
+        }
+    )
+
     val doubleSpaceToPeriod = SettingSpec(
         id = "typing.double_space_to_period",
         storageKey = "double_space_to_period",
@@ -634,6 +758,10 @@ object PlektraSettingsCatalog {
         keyboardBarTextScale,
         suggestionsEnabled,
         autoCorrectEnabled,
+        compoundSuggestionsEnabled,
+        compoundAutocorrectEnabled,
+        neuralLmRerankEnabled,
+        multiWordSlot2Enabled,
         doubleSpaceToPeriod,
         autoCapitalizeAfterPeriod,
         autoCapitalizeFirstLetter,

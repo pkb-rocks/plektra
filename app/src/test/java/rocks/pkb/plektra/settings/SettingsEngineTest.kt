@@ -191,6 +191,53 @@ class SettingsEngineTest {
         assertFalse(engine2.get(PlektraSettingsCatalog.hardwareOnlyMode))
     }
 
+    @Test
+    fun `compound, neural LM, and Slot-2 phrase specs enforce safe defaults and effectiveness rules`() {
+        val defaultEngine = newEngine()
+
+        // Safe defaults: compound suggestions on; silent compound autocorrect, neural LM & Slot-2 phrase off
+        assertTrue(defaultEngine.get(PlektraSettingsCatalog.compoundSuggestionsEnabled))
+        assertFalse(defaultEngine.get(PlektraSettingsCatalog.compoundAutocorrectEnabled))
+        assertFalse(defaultEngine.get(PlektraSettingsCatalog.neuralLmRerankEnabled))
+        assertFalse(defaultEngine.get(PlektraSettingsCatalog.multiWordSlot2Enabled))
+
+        // Enable all 4 and verify password/restricted suppression
+        val allOnEngine = newEngine(
+            mapOf(
+                PlektraSettingsCatalog.compoundSuggestionsEnabled.storageKey to true,
+                PlektraSettingsCatalog.compoundAutocorrectEnabled.storageKey to true,
+                PlektraSettingsCatalog.neuralLmRerankEnabled.storageKey to true,
+                PlektraSettingsCatalog.multiWordSlot2Enabled.storageKey to true
+            )
+        )
+        val ids = listOf(
+            PlektraSettingsCatalog.compoundSuggestionsEnabled.id,
+            PlektraSettingsCatalog.compoundAutocorrectEnabled.id,
+            PlektraSettingsCatalog.neuralLmRerankEnabled.id,
+            PlektraSettingsCatalog.multiWordSlot2Enabled.id
+        )
+        val inPassword = allOnEngine.explainEffective(ids, EffectiveContext(isPasswordOrRestrictedField = true))
+        for (id in ids) {
+            assertEquals(false, inPassword[id]!!.effectiveValue)
+            assertFalse(inPassword[id]!!.isEffective)
+        }
+
+        // Hardware-only mode hides suggestion strip features
+        val inHwOnly = allOnEngine.explainEffective(
+            listOf(PlektraSettingsCatalog.compoundSuggestionsEnabled.id, PlektraSettingsCatalog.multiWordSlot2Enabled.id),
+            EffectiveContext(isHardwareOnlyMode = true)
+        )
+        assertEquals(false, inHwOnly[PlektraSettingsCatalog.compoundSuggestionsEnabled.id]!!.effectiveValue)
+        assertEquals(false, inHwOnly[PlektraSettingsCatalog.multiWordSlot2Enabled.id]!!.effectiveValue)
+
+        // None of the 4 experimental/suggestion keys should mirror into DirectBoot
+        val mirrored = PlektraSettingsCatalog.directBootMirroredStorageKeys()
+        assertFalse(mirrored.contains(PlektraSettingsCatalog.compoundSuggestionsEnabled.storageKey))
+        assertFalse(mirrored.contains(PlektraSettingsCatalog.compoundAutocorrectEnabled.storageKey))
+        assertFalse(mirrored.contains(PlektraSettingsCatalog.neuralLmRerankEnabled.storageKey))
+        assertFalse(mirrored.contains(PlektraSettingsCatalog.multiWordSlot2Enabled.storageKey))
+    }
+
     private class TrackingSharedPreferences(
         val values: MutableMap<String, Any?> = mutableMapOf()
     ) : SharedPreferences {

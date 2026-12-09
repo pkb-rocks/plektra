@@ -100,6 +100,10 @@ object SettingsManager {
     const val KEY_SUGGESTION_STARTER_WORDS_ENABLED = "suggestion_starter_words_enabled"
     const val KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED = "suggestions_add_word_button_enabled"
     const val KEY_SUGGESTIONS_AUTO_LEARN_THRESHOLD = "suggestions_auto_learn_threshold"
+    const val KEY_SUGGESTIONS_COMPOUND_ENABLED = "suggestions_compound_enabled"
+    const val KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED = "suggestions_compound_autocorrect_enabled"
+    const val KEY_SUGGESTIONS_NEURAL_LM_RERANK_ENABLED = "suggestions_neural_lm_rerank_enabled"
+    const val KEY_SUGGESTIONS_MULTI_WORD_SLOT2_ENABLED = "suggestions_multi_word_slot2_enabled"
     private const val KEY_SNIPPETS_ENABLED = "snippets_enabled"
     private const val KEY_SNIPPETS_PREFIX = "snippets_prefix"
     private const val KEY_SNIPPETS = "snippets_v1"
@@ -2876,6 +2880,34 @@ object SettingsManager {
         getPreferences(context).edit()
             .putBoolean(KEY_USE_EDIT_TYPE_RANKING, enabled)
             .apply()
+    }
+
+    fun getCompoundSuggestionsEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_SUGGESTIONS_COMPOUND_ENABLED, true)
+
+    fun setCompoundSuggestionsEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_SUGGESTIONS_COMPOUND_ENABLED, enabled).apply()
+    }
+
+    fun getCompoundAutocorrectEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED, false)
+
+    fun setCompoundAutocorrectEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED, enabled).apply()
+    }
+
+    fun getNeuralLmRerankEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_SUGGESTIONS_NEURAL_LM_RERANK_ENABLED, false)
+
+    fun setNeuralLmRerankEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_SUGGESTIONS_NEURAL_LM_RERANK_ENABLED, enabled).apply()
+    }
+
+    fun getMultiWordSlot2Enabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_SUGGESTIONS_MULTI_WORD_SLOT2_ENABLED, false)
+
+    fun setMultiWordSlot2Enabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_SUGGESTIONS_MULTI_WORD_SLOT2_ENABLED, enabled).apply()
     }
 
     /**

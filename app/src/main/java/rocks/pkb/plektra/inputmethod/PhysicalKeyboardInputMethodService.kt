@@ -118,6 +118,15 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val directBootLocked: Boolean get() = DirectBootStorage.isLocked(this)
     private val directBootUnlockListener: () -> Unit = { completeDirectBootHandoff() }
     private var clipboardHistoryStarted = false
+    private var sideloadedOnnxReranker: rocks.pkb.plektra.core.suggestions.OnnxLmReranker? = null
+
+    private fun ensureNeuralRerankerLoadedIfEnabled() {
+        val reranker = sideloadedOnnxReranker ?: return
+        if (directBootLocked || reranker.isReady || !getSuggestionSettings().neuralLmRerankEnabled) return
+        expansionAssetScope.launch(Dispatchers.IO) {
+            reranker.load()
+        }
+    }
     // The keyboard surface in use before unlock; the handoff switches it if the credential settings differ.
     private var directBootSurfaceMode: SettingsManager.SoftwareKeyboardMode? = null
     private var prefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -1020,7 +1029,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             useEditTypeRanking = SettingsManager.getUseEditTypeRanking(this),
             frenchPunctuationSpacing = SettingsManager.shouldApplyFrenchPunctuationSpacing(this),
             commaSpace = SettingsManager.getCommaSpace(this),
-            autoSpacePunctuation = SettingsManager.getAutoSpacePunctuation(this)
+            autoSpacePunctuation = SettingsManager.getAutoSpacePunctuation(this),
+            compoundSuggestionsEnabled = SettingsManager.getCompoundSuggestionsEnabled(this),
+            compoundAutocorrectEnabled = SettingsManager.getCompoundAutocorrectEnabled(this),
+            neuralLmRerankEnabled = SettingsManager.getNeuralLmRerankEnabled(this),
+            multiWordSlotPolicy = rocks.pkb.plektra.core.suggestions.MultiWordSlotPolicy(
+                enabled = SettingsManager.getMultiWordSlot2Enabled(this)
+            )
         )
     }
 
@@ -2012,6 +2027,15 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Get locale from current IME subtype
         val initialLocale = imeSubtypeRegistry.getLocaleFromSubtype()
         
+        // Optional sideloaded ONNX KV-Cache LM reranker (zero weights bundled; feature-flagged off by default).
+        // Lifecycle is owned by suggestionController.destroy() in onDestroy().
+        val onnxReranker = rocks.pkb.plektra.core.suggestions.OnnxLmReranker(
+            config = rocks.pkb.plektra.core.suggestions.OnnxLmConfig(
+                modelDir = java.io.File(filesDir, "models/plektra_lm")
+            )
+        )
+        sideloadedOnnxReranker = onnxReranker
+
         suggestionController = SuggestionController(
             context = this,
             assets = assets,
@@ -2022,8 +2046,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             currentLocale = initialLocale,
             keyboardLayoutProvider = { SettingsManager.getKeyboardLayout(this) },
             activeSuggestionLocalesProvider = { imeSubtypeRegistry.getAdditionalSuggestionLocalesForActiveInputStyle() },
-            isStorageAvailable = { !directBootLocked }
+            isStorageAvailable = { !directBootLocked },
+            contextLmReranker = onnxReranker,
+            editorSessionGenerationProvider = { editorSession.activeGeneration }
         )
+        if (!lockedAtCreate) {
+            ensureNeuralRerankerLoadedIfEnabled()
+        }
         inputEventRouter.suggestionController = suggestionController
         rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.charContext =
             rocks.pkb.plektra.inputmethod.aospkeyboard.CharContext { prefix -> suggestionController.nextCharWeights(prefix) }
@@ -2520,6 +2549,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (!lockedAtCreate) {
             // Load auto-correction rules
             AutoCorrector.loadCorrections(assets, this)
+        ensureNeuralRerankerLoadedIfEnabled()
             // Register additional subtypes (custom input styles); the system keeps them before unlock.
             imeSubtypeRegistry.registerAdditionalSubtypes()
         }
@@ -2601,6 +2631,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 Log.d(TAG, "Auto-correction rules changed, reloading...")
                 // Reload auto-corrections (including new custom languages)
                 AutoCorrector.loadCorrections(assets, this)
+        ensureNeuralRerankerLoadedIfEnabled()
             } else if (key == "variations_updated") {
                 Log.d(TAG, "Variations file changed, reloading...")
                 // Reload variations from file
@@ -2693,8 +2724,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 key == null ||
                 key == SettingsManager.KEY_SUGGESTIONS_PERSONALIZATION_ENABLED ||
                 key == SettingsManager.KEY_SUGGESTION_STARTER_WORDS_ENABLED ||
-                key == SettingsManager.KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED
+                key == SettingsManager.KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED ||
+                key == SettingsManager.KEY_SUGGESTIONS_COMPOUND_ENABLED ||
+                key == SettingsManager.KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED ||
+                key == SettingsManager.KEY_SUGGESTIONS_NEURAL_LM_RERANK_ENABLED ||
+                key == SettingsManager.KEY_SUGGESTIONS_MULTI_WORD_SLOT2_ENABLED
             ) {
+                ensureNeuralRerankerLoadedIfEnabled()
                 val applySuggestionSettingsChange = {
                     if (::suggestionController.isInitialized) {
                         suggestionController.onSettingsChanged(currentInputConnection)
@@ -3183,6 +3219,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         alternateCharacterManager.reloadLongPressThreshold()
         reloadNavModeMappings()
         AutoCorrector.loadCorrections(assets, this)
+        ensureNeuralRerankerLoadedIfEnabled()
         loadKeyboardLayout()
         switchToLayout(activeKeyboardLayoutName, showToast = false)
         // The bar caches static and email variations read from the snapshot; as on variations_updated.

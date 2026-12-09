@@ -42,7 +42,10 @@ class SuggestionController(
     private val activeSuggestionLocalesProvider: (() -> List<Locale>)? = null,
     // False before the user unlocks: dictionaries, learned words and n-grams live in credential storage.
     private val isStorageAvailable: () -> Boolean = { true },
-    unknownWordStatsOverride: UnknownWordStatsRepository? = null
+    unknownWordStatsOverride: UnknownWordStatsRepository? = null,
+    private val contextLmReranker: ContextLanguageModelReranker = NoOpContextLanguageModelReranker,
+    val priorityArbiter: AnalysisPriorityArbiter = AnalysisPriorityArbiter.SHARED,
+    private val editorSessionGenerationProvider: () -> Long = { 0L }
 ) {
 
     private val appContext = context.applicationContext
@@ -80,6 +83,15 @@ class SuggestionController(
             publishEmptySuggestions()
         },
         autoSpacePunctuationProvider = { settingsProvider().autoSpacePunctuation }
+    )
+    val epochCoordinator: SuggestionEpochCoordinator = SuggestionEpochCoordinator()
+    val wordAnalyzer: WordAnalyzer = GermanCompoundAnalyzer(
+        primaryRepositoryProvider = { dictionaryRepository },
+        extraRepositoriesProvider = { activeExtraSuggestionEngines().map { it.repository } },
+        lmRerankerProvider = {
+            if (settingsProvider().neuralLmRerankEnabled) contextLmReranker else NoOpContextLanguageModelReranker
+        },
+        priorityArbiter = priorityArbiter
     )
     private var autoReplaceController = createAutoReplaceController()
     private val nextWordPredictor = nextWordPredictorOverride ?: NextWordPredictor(UserNGramStore(appContext))
@@ -127,6 +139,13 @@ class SuggestionController(
             accentPromotionAllowed = { word, personalized ->
                 (listOf(dictionaryRepository) + activeExtraSuggestionEngines().map { it.repository })
                     .allowsAccentPromotion(word, personalized)
+            },
+            wordAnalyzer = wordAnalyzer,
+            localeProvider = { currentLocale },
+            keyboardLayoutProvider = keyboardLayoutProvider,
+            contextSnapshotProvider = { currentBoundedContextSnapshot("") },
+            cachedCompoundAnalysisProvider = { word ->
+                lastWorkerCompoundAnalysis?.takeIf { it.first == word }?.second
             },
             exactReplacementProvider = { word, boundaryChar ->
                 val boundary = boundaryChar ?: ' '
@@ -221,7 +240,31 @@ class SuggestionController(
     private var cursorRunnable: Runnable? = null
     private val cursorDebounceMs = 120L
     private var pendingAddUserWord: String? = null
+    @Volatile private var lastWorkerCompoundAnalysis: Pair<String, WordAnalysisResult>? = null
+    private val inputSessionCounter = java.util.concurrent.atomic.AtomicLong(1L)
+    private val recentContextLock = Any()
+    private val recentContextWords = ArrayDeque<String>(8)
     private var previousCompletedWord: String? = null
+        set(value) {
+            field = value
+            synchronized(recentContextLock) {
+                if (value == null) {
+                    recentContextWords.clear()
+                    inputSessionCounter.incrementAndGet()
+                } else if (recentContextWords.lastOrNull() != value) {
+                    if (recentContextWords.size >= 8) recentContextWords.removeFirst()
+                    recentContextWords.addLast(value)
+                }
+            }
+        }
+
+    private fun currentBoundedContextSnapshot(fallbackWord: String): Pair<String, String> {
+        val sessionId = "ime-ed-${editorSessionGenerationProvider()}-s-${inputSessionCounter.get()}"
+        val contextText = synchronized(recentContextLock) {
+            if (recentContextWords.isEmpty()) fallbackWord else recentContextWords.joinToString(" ")
+        }.takeLast(128)
+        return sessionId to contextText
+    }
     private var pendingInitialContextConnection: InputConnection? = null
     @Volatile private var pendingPrimaryRefreshAfterLoad: Boolean = false
     @Volatile private var pendingExtraRefreshAfterLoad: Boolean = false
@@ -236,8 +279,10 @@ class SuggestionController(
     )
 
     private fun cancelPendingWordSuggestions() {
+        lastWorkerCompoundAnalysis = null
         val jobToCancel = synchronized(publishLock) {
             suggestionGeneration.incrementAndGet()
+            epochCoordinator.nextEpoch()
             suggestionJob.getAndSet(null)
         }
         jobToCancel?.cancel()
@@ -337,6 +382,7 @@ class SuggestionController(
         val initialPendingCandidate = addWordCandidateFor(wordSnapshot, primaryRepository, settings)
 
         var generation = 0
+        var epoch = 0L
         var activeSettings = settings
         var shouldLaunch = false
         var previousJob: Job? = null
@@ -344,6 +390,7 @@ class SuggestionController(
             val currentSettings = settingsProvider()
             previousJob = suggestionJob.getAndSet(null)
             generation = suggestionGeneration.incrementAndGet()
+            epoch = epochCoordinator.nextEpoch()
             if (!isEnabled() || !currentSettings.suggestionsEnabled) {
                 pendingAddUserWord = null
                 latestSuggestionsPersonalized = false
@@ -414,12 +461,79 @@ class SuggestionController(
             }
 
             coroutineContext.ensureActive()
-            if (generation != suggestionGeneration.get()) return@launch
+            if (generation != suggestionGeneration.get() || !epochCoordinator.isEpochCurrent(epoch)) return@launch
             if (personalizedSnapshot && !settingsProvider().personalizationEnabled) return@launch
-            val next = if (extraSuggestions.isEmpty()) {
+            val merged = if (extraSuggestions.isEmpty()) {
                 primary.take(activeSettings.maxSuggestions)
             } else {
                 mergeSuggestionResults(primary, extraSuggestions, activeSettings.maxSuggestions, localeSnapshot)
+            }
+            val extraRepoSnapshots = extraRepositories.map { it.second }
+            val extraLocaleSnapshots = extraRepositories.map { it.first }
+            val isExactKnownPrimary = primaryRepository.isReady &&
+                primaryRepository.getExactWordFrequency(wordSnapshot, personalizedSnapshot) > 0
+
+            val next = if (
+                activeSettings.compoundSuggestionsEnabled &&
+                localeSnapshot.language.equals("de", ignoreCase = true) &&
+                wordSnapshot.length >= 7 &&
+                primaryRepository.isReady &&
+                !isExactKnownPrimary
+            ) {
+                val (sessionIdSnapshot, boundedContextSnapshot) = currentBoundedContextSnapshot("")
+                val refined = kotlinx.coroutines.withTimeoutOrNull(epochCoordinator.computeDeadlineMs) {
+                    priorityArbiter.runImeInteractive {
+                        val analysis = wordAnalyzer.analyzeWordWithSnapshots(
+                            word = wordSnapshot,
+                            session = AnalysisSessionContext(
+                                sessionId = sessionIdSnapshot,
+                                locale = localeSnapshot,
+                                extraLocales = extraLocaleSnapshots,
+                                precedingText = boundedContextSnapshot,
+                                priority = AnalysisPriority.IME_INTERACTIVE,
+                                usePersonalization = personalizedSnapshot,
+                                keyboardLayout = layoutSnapshot
+                            ),
+                            primaryRepository = primaryRepository,
+                            extraRepositories = extraRepoSnapshots,
+                            maxCandidates = activeSettings.maxSuggestions
+                        )
+                        if (generation == suggestionGeneration.get() && epochCoordinator.isEpochCurrent(epoch)) {
+                            lastWorkerCompoundAnalysis = wordSnapshot to analysis
+                        }
+                        val eligibleCompound = analysis.candidates
+                            .filter { it.confidence >= ConsumerDecisionThresholds.DEFAULT.suggestMinConfidence }
+                            .map { cand ->
+                                SuggestionResult(
+                                    candidate = cand.word,
+                                    distance = cand.distance,
+                                    score = cand.score,
+                                    source = SuggestionSource.MAIN,
+                                    kind = SuggestionKind.CURRENT_WORD
+                                )
+                            }
+                        if (eligibleCompound.isEmpty()) {
+                            merged
+                        } else {
+                            // Explicit dedup union without mixing incompatible raw score scales:
+                            // if legacy fastpath has no exact/distance-1 hit, prioritize compound repair in Slot 0.
+                            val combined = LinkedHashMap<String, SuggestionResult>()
+                            val compoundFirst = merged.none { it.distance <= 1 }
+                            val ordered = if (compoundFirst) eligibleCompound + merged else merged + eligibleCompound
+                            for (item in ordered) {
+                                val key = item.candidate.lowercase(localeSnapshot)
+                                if (!combined.containsKey(key)) {
+                                    combined[key] = item
+                                    if (combined.size >= activeSettings.maxSuggestions) break
+                                }
+                            }
+                            combined.values.toList()
+                        }
+                    }
+                }
+                refined ?: merged
+            } else {
+                merged
             }
 
             cursorHandler.post {
@@ -428,6 +542,7 @@ class SuggestionController(
                     !isEnabled() ||
                     !preCheckSettings.suggestionsEnabled ||
                     generation != suggestionGeneration.get() ||
+                    !epochCoordinator.isEpochCurrent(epoch) ||
                     tracker.currentWord != wordSnapshot ||
                     (personalizedSnapshot && !preCheckSettings.personalizationEnabled)
                 ) {
@@ -442,15 +557,21 @@ class SuggestionController(
                         !isEnabled() ||
                         !currentSettings.suggestionsEnabled ||
                         generation != suggestionGeneration.get() ||
+                        !epochCoordinator.isEpochCurrent(epoch) ||
                         tracker.currentWord != wordSnapshot ||
                         (personalizedSnapshot && !currentSettings.personalizationEnabled)
                     ) {
                         return@post
                     }
-                    pendingAddUserWord = if (currentSettings.showAddWordButton) pendingCandidate else null
-                    latestSuggestionsPersonalized = personalizedSnapshot && next.isNotEmpty()
-                    latestSuggestions.set(next)
-                    suggestionsListener?.invoke(next)
+                    val committed = epochCoordinator.commitOnce(
+                        SuggestionSnapshot(inputEpoch = epoch, slots = next)
+                    ) { snapshot ->
+                        pendingAddUserWord = if (currentSettings.showAddWordButton) pendingCandidate else null
+                        latestSuggestionsPersonalized = personalizedSnapshot && snapshot.slots.isNotEmpty()
+                        latestSuggestions.set(snapshot.slots)
+                        suggestionsListener?.invoke(snapshot.slots)
+                    }
+                    if (!committed) return@post
                 }
             }
         }
@@ -1051,6 +1172,7 @@ class SuggestionController(
         suggestionJob.getAndSet(null)?.cancel()
         cursorRunnable?.let { cursorHandler.removeCallbacks(it) }
         nextWordPredictor.destroy()
+        (contextLmReranker as? AutoCloseable)?.let { runCatching { it.close() } }
     }
 
     private fun handleCompletedWordBoundary(
@@ -1111,8 +1233,15 @@ class SuggestionController(
         }
     }
 
-    private fun publishNextWordPredictions(previousWord: String) {
-        val generation = suggestionGeneration.get()
+    internal fun publishNextWordPredictions(previousWord: String) {
+        val (generation, epoch, previousJob) = synchronized(publishLock) {
+            val gen = suggestionGeneration.incrementAndGet()
+            val ep = epochCoordinator.nextEpoch()
+            val prev = suggestionJob.getAndSet(null)
+            Triple(gen, ep, prev)
+        }
+        previousJob?.cancel()
+
         val settings = settingsProvider()
         if (!settings.suggestionsEnabled || !settings.personalizationEnabled) {
             publishEmptySuggestions()
@@ -1127,11 +1256,80 @@ class SuggestionController(
             nextWordPredictor.predict(locale, previousWord, settings.maxSuggestions)
         }
         val predictions = mergeSuggestionResults(primary, extras, settings.maxSuggestions)
-        val suggestions = fillWithStarterSuggestions(predictions, settings)
-        if (suggestions.isNotEmpty()) {
-            publishPersonalizedSuggestions(suggestions, generation)
+        val baseSuggestions = fillWithStarterSuggestions(predictions, settings)
+        val localComposed = if (settings.multiWordSlotPolicy.enabled && baseSuggestions.size >= 2) {
+            val localPhrase = MultiWordSlotComposer.buildLocalPhraseCandidate(
+                locale = currentLocale,
+                firstWord = baseSuggestions.first().candidate,
+                predictor = nextWordPredictor,
+                policy = settings.multiWordSlotPolicy
+            )
+            MultiWordSlotComposer.composeNextWordSlots(
+                oneWordCandidates = baseSuggestions,
+                phraseCandidate = localPhrase,
+                policy = settings.multiWordSlotPolicy,
+                maxSuggestions = settings.maxSuggestions,
+                locale = currentLocale
+            )
         } else {
-            publishStarterSuggestions(generation)
+            baseSuggestions
+        }
+
+        if (settings.neuralLmRerankEnabled && contextLmReranker.isReady) {
+            // Never block the IME main thread: run KV-cached neural prediction on a worker under
+            // the captured input epoch and compute deadline, committing AT MOST ONCE per epoch!
+            val (sessionId, boundedContext) = currentBoundedContextSnapshot(previousWord)
+            val localeSnapshot = currentLocale
+            val extraLocalesSnapshot = activeExtraLocales()
+            val layoutSnapshot = keyboardLayoutProvider()
+            val deadlineMs = epochCoordinator.computeDeadlineMs
+
+            val job = suggestionScope.launch {
+                val neuralSlots = kotlinx.coroutines.withTimeoutOrNull(deadlineMs) {
+                    priorityArbiter.runImeInteractive {
+                        contextLmReranker.predictNextWords(
+                            session = AnalysisSessionContext(
+                                sessionId = sessionId,
+                                locale = localeSnapshot,
+                                extraLocales = extraLocalesSnapshot,
+                                precedingText = boundedContext,
+                                priority = AnalysisPriority.IME_INTERACTIVE,
+                                usePersonalization = settings.personalizationEnabled,
+                                keyboardLayout = layoutSnapshot
+                            ),
+                            maxSuggestions = settings.maxSuggestions,
+                            multiWordPolicy = settings.multiWordSlotPolicy,
+                            deadlineMs = deadlineMs
+                        )
+                    }
+                }
+                if (generation != suggestionGeneration.get() || !epochCoordinator.isEpochCurrent(epoch)) {
+                    return@launch
+                }
+                val finalSuggestions = if (!neuralSlots.isNullOrEmpty()) neuralSlots else localComposed
+                cursorHandler.post {
+                    if (generation != suggestionGeneration.get() || !epochCoordinator.isEpochCurrent(epoch)) {
+                        return@post
+                    }
+                    epochCoordinator.commitOnce(SuggestionSnapshot(inputEpoch = epoch, slots = finalSuggestions)) { snapshot ->
+                        if (snapshot.slots.isNotEmpty()) {
+                            publishPersonalizedSuggestions(snapshot.slots, generation)
+                        } else {
+                            publishStarterSuggestions(generation)
+                        }
+                    }
+                }
+            }
+            suggestionJob.set(job)
+            return
+        }
+
+        epochCoordinator.commitOnce(SuggestionSnapshot(inputEpoch = epoch, slots = localComposed)) { snapshot ->
+            if (snapshot.slots.isNotEmpty()) {
+                publishPersonalizedSuggestions(snapshot.slots, generation)
+            } else {
+                publishStarterSuggestions(generation)
+            }
         }
     }
 

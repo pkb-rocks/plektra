@@ -214,6 +214,27 @@ class FullSuggestionsBarMenuButtonsTest {
         }
     }
 
+    @Test fun multiWordSlot2PhraseRendersInThirdSlotAndReusesViewsWithoutChurn() {
+        val bar = FullSuggestionsBar(context)
+        bar.ensureView()
+        bar.setContentEnabled(suggestions = true, menuButtons = false)
+        update(bar, listOf("morgen", "heute", "morgen früh"))
+
+        val tiles = bar.suggestionTilesView()!!
+        assertEquals(3, tiles.childCount)
+        val initialButtons = (0 until 3).map { tiles.getChildAt(it) as android.widget.TextView }
+        // Center = rank 0 ("morgen"), right = rank 1 ("heute"), left = rank 2 ("morgen früh")
+        assertEquals(listOf("morgen früh", "morgen", "heute"), initialButtons.map { it.text.toString() })
+        assertTrue(initialButtons[0].maxLines == 1)
+
+        // Subsequent epoch commit with updated phrase reuses all 3 TextViews in place (0% view churn)
+        update(bar, listOf("gerne", "bitte", "gerne morgen früh"))
+        for (index in 0 until 3) {
+            assertSame(initialButtons[index], tiles.getChildAt(index))
+        }
+        assertEquals(listOf("gerne morgen früh", "gerne", "bitte"), initialButtons.map { it.text.toString() })
+    }
+
     private fun layout(view: View) {
         view.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST))

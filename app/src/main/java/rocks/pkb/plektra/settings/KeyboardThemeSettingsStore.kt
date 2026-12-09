@@ -28,6 +28,32 @@ import rocks.pkb.plektra.ThemeTextureModel
  */
 internal object KeyboardThemeSettingsStore {
     private const val TAG = "KeyboardThemeStore"
+    private const val PARSE_CACHE_MAX_ENTRIES = 16
+
+    private val parseCacheLock = Any()
+
+    private data class ThemeParseCacheKey(
+        val storageKey: String,
+        val target: KeyboardThemeTarget,
+        val dark: Boolean?,
+        val rawStored: String
+    )
+
+    private data class OverridesParseCacheKey(
+        val storageKey: String,
+        val target: KeyboardThemeTarget,
+        val rawStored: String
+    )
+
+    private val parsedThemeCache = object : LinkedHashMap<ThemeParseCacheKey, KeyboardThemeSettings>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ThemeParseCacheKey, KeyboardThemeSettings>?): Boolean =
+            size > PARSE_CACHE_MAX_ENTRIES
+    }
+
+    private val parsedOverridesCache = object : LinkedHashMap<OverridesParseCacheKey, List<KeyboardThemeLayoutOverride>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<OverridesParseCacheKey, List<KeyboardThemeLayoutOverride>>?): Boolean =
+            size > PARSE_CACHE_MAX_ENTRIES
+    }
 
     fun defaultKeyboardTheme(): KeyboardThemeSettings =
         KeyboardThemeSettings(
@@ -177,11 +203,20 @@ internal object KeyboardThemeSettingsStore {
     }
 
     fun getKeyboardTheme(context: Context, target: KeyboardThemeTarget): KeyboardThemeSettings {
+        val key = keyboardThemeKeyForTarget(target)
+        val stored = SettingsManager.getPreferences(context).getString(key, null)
+            ?: return defaultKeyboardTheme(target)
+        val cacheKey = ThemeParseCacheKey(storageKey = key, target = target, dark = null, rawStored = stored)
+        synchronized(parseCacheLock) {
+            parsedThemeCache[cacheKey]?.let { return it }
+        }
         val defaults = defaultKeyboardTheme(target)
-        val stored = SettingsManager.getPreferences(context).getString(keyboardThemeKeyForTarget(target), null)
-            ?: return defaults
         return try {
-            keyboardThemeFromJson(JSONObject(stored), defaults)
+            keyboardThemeFromJson(JSONObject(stored), defaults).also { parsed ->
+                synchronized(parseCacheLock) {
+                    parsedThemeCache[cacheKey] = parsed
+                }
+            }
         } catch (error: Exception) {
             Log.e(TAG, "Fehler beim Laden des Keyboard-Themes", error)
             defaults
@@ -222,11 +257,20 @@ internal object KeyboardThemeSettingsStore {
         target: KeyboardThemeTarget,
         dark: Boolean
     ): KeyboardThemeSettings {
-        val defaults = defaultSystemKeyboardTheme(target, dark)
         val key = if (dark) keyboardThemeDarkKeyForTarget(target) else keyboardThemeLightKeyForTarget(target)
-        val stored = SettingsManager.getPreferences(context).getString(key, null) ?: return defaults
+        val stored = SettingsManager.getPreferences(context).getString(key, null)
+            ?: return defaultSystemKeyboardTheme(target, dark)
+        val cacheKey = ThemeParseCacheKey(storageKey = key, target = target, dark = dark, rawStored = stored)
+        synchronized(parseCacheLock) {
+            parsedThemeCache[cacheKey]?.let { return it }
+        }
+        val defaults = defaultSystemKeyboardTheme(target, dark)
         return try {
-            keyboardThemeFromJson(JSONObject(stored), defaults)
+            keyboardThemeFromJson(JSONObject(stored), defaults).also { parsed ->
+                synchronized(parseCacheLock) {
+                    parsedThemeCache[cacheKey] = parsed
+                }
+            }
         } catch (error: Exception) {
             Log.e(TAG, "Fehler beim Laden des System-Keyboard-Themes", error)
             defaults
@@ -268,8 +312,14 @@ internal object KeyboardThemeSettingsStore {
         context: Context,
         target: KeyboardThemeTarget
     ): List<KeyboardThemeLayoutOverride> {
-        val stored = SettingsManager.getPreferences(context).getString(keyboardThemeLayoutOverridesKeyForTarget(target), null)
+        val key = keyboardThemeLayoutOverridesKeyForTarget(target)
+        val stored = SettingsManager.getPreferences(context).getString(key, null)
             ?: return emptyList()
+        val cacheKey = OverridesParseCacheKey(storageKey = key, target = target, rawStored = stored)
+        synchronized(parseCacheLock) {
+            parsedOverridesCache[cacheKey]?.let { return it }
+        }
+        val defaults = defaultKeyboardTheme(target)
         return try {
             val array = JSONArray(stored)
             buildList {
@@ -283,9 +333,13 @@ internal object KeyboardThemeSettingsStore {
                         KeyboardThemeLayoutOverride(
                             locale = locale?.let(::normalizeKeyboardThemeOverrideLocale),
                             layout = layout,
-                            theme = keyboardThemeFromJson(themeObject, defaultKeyboardTheme(target))
+                            theme = keyboardThemeFromJson(themeObject, defaults)
                         )
                     )
+                }
+            }.also { parsed ->
+                synchronized(parseCacheLock) {
+                    parsedOverridesCache[cacheKey] = parsed
                 }
             }
         } catch (error: Exception) {

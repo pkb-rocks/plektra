@@ -107,6 +107,66 @@ class FullSuggestionsBarMenuButtonsTest {
         assertNotNull(rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.bottomRow(chrome))
     }
 
+    @Test fun repeatedUpdatesReuseSideMenuButtonViewsAndRebuildOnModifierOrSlotChange() {
+        SettingsManager.setSlimStatusBarSlotsLeft(context, listOf("settings"))
+        SettingsManager.setSlimStatusBarSlotsRight(context, listOf("emoji"))
+        val bar = FullSuggestionsBar(context, StatusBarButtonRegistry()) { StatusBarCallbacks() }
+        val frame = bar.ensureView()
+        bar.setMinimalUiActive(true)
+        bar.setContentEnabled(suggestions = true, menuButtons = true)
+        bar.setModifierMenuIndicatorsEnabled(true)
+        update(bar, listOf("Alpha", "Beta", "Gamma"))
+
+        val settingsDesc = context.getString(R.string.status_bar_button_settings_description)
+        val emojiDesc = context.getString(R.string.status_bar_button_emoji_description)
+        val clipboardDesc = context.getString(R.string.status_bar_button_clipboard_description)
+        val settingsViewInitial = visibleViews(frame).single { it.contentDescription == settingsDesc }
+        val emojiViewInitial = visibleViews(frame).single { it.contentDescription == emojiDesc }
+        val leftContainer = settingsViewInitial.parent as ViewGroup
+        var removals = 0
+        var additions = 0
+        leftContainer.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View?, child: View?) { additions++ }
+            override fun onChildViewRemoved(parent: View?, child: View?) { removals++ }
+        })
+
+        // Repeated updates with unchanged menu config must reuse side button views without re-adding
+        bar.setMinimalUiActive(true)
+        bar.setContentEnabled(suggestions = true, menuButtons = true)
+        update(bar, listOf("Delta", "Epsilon", "Zeta"))
+        update(bar, listOf("One", "Two"))
+        assertSame(settingsViewInitial, visibleViews(frame).single { it.contentDescription == settingsDesc })
+        assertSame(emojiViewInitial, visibleViews(frame).single { it.contentDescription == emojiDesc })
+        assertEquals(0, removals)
+        assertEquals(0, additions)
+
+        // Modifier change must immediately rebuild left side buttons to include modifier indicator
+        val shiftLockedSnapshot = rocks.pkb.plektra.inputmethod.StatusBarController.StatusSnapshot(
+            capsLockEnabled = true,
+            shiftPhysicallyPressed = false,
+            shiftOneShot = false,
+            ctrlLatchActive = false,
+            ctrlPhysicallyPressed = false,
+            ctrlOneShot = false,
+            ctrlLatchFromNavMode = false,
+            altLatchActive = false,
+            altPhysicallyPressed = false,
+            altOneShot = false,
+            symPage = 0
+        )
+        bar.updateModifierIndicators(shiftLockedSnapshot)
+        assertEquals(2, leftContainer.childCount)
+        assertTrue(additions > 0)
+
+        // Slot preference change must immediately rebuild side buttons
+        val additionsBeforeSlotChange = additions
+        SettingsManager.setSlimStatusBarSlotsLeft(context, listOf("clipboard"))
+        update(bar, listOf("One", "Two"))
+        assertTrue(additions > additionsBeforeSlotChange)
+        assertFalse(visibleViews(frame).any { it.contentDescription == settingsDesc })
+        assertTrue(visibleViews(frame).any { it.contentDescription == clipboardDesc })
+    }
+
     private fun layout(view: View) {
         view.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST))

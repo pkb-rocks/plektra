@@ -34,6 +34,7 @@ import rocks.pkb.plektra.inputmethod.statusbar.button.ModifierButtonFactory
 import rocks.pkb.plektra.inputmethod.statusbar.ButtonState
 import rocks.pkb.plektra.inputmethod.statusbar.ModifierIndicator
 import rocks.pkb.plektra.inputmethod.StatusBarController
+import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonConfig
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonHost
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonId
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonRegistry
@@ -95,6 +96,25 @@ class FullSuggestionsBar(
     init {
         renderingRegistry.register(ModifierButtonFactory.id, ModifierButtonFactory())
     }
+    private data class MinimalUiButtonsSignature(
+        val showMinimalUiButtons: Boolean,
+        val showModifierMenuIndicators: Boolean,
+        val activeModifiers: List<ModifierIndicator>,
+        val enabledButtonConfigs: List<StatusBarButtonConfig>,
+        val buttonSize: Int,
+        val buttonWidth: Int,
+        val buttonHeight: Int,
+        val outerExtra: Int,
+        val spacing: Int,
+        val themeOverride: KeyboardThemeColors?,
+        val imeSwitcherShown: Boolean,
+        val keypadAccessAvailable: Boolean,
+        val lastMinimalUiActive: Boolean?,
+        val leftChildCount: Int,
+        val rightChildCount: Int
+    )
+
+    private var lastMinimalUiButtonsSignature: MinimalUiButtonsSignature? = null
     private val suggestionButtons: MutableList<TextView> = mutableListOf()
     private var previewOnly = false
     private var variationSlots: VariationSlots? = null
@@ -128,6 +148,7 @@ class FullSuggestionsBar(
                 )
             }
             if (lastSlots.isNotEmpty()) lastSlots = emptyList()
+            lastMinimalUiButtonsSignature = null
             applyHeight()
         }
 
@@ -319,17 +340,22 @@ class FullSuggestionsBar(
     }
 
     fun setMinimalUiActive(isActive: Boolean) {
+        val activeChanged = lastMinimalUiActive != isActive
         val heightChanged = (lastMinimalUiActive == true) != isActive
         lastMinimalUiActive = isActive
         if (heightChanged) {
             // Suggestion surfaces derive their corner radius from the row height.
             if (lastSlots.isNotEmpty()) lastSlots = emptyList()
+            lastMinimalUiButtonsSignature = null
             applyHeight()
             container?.let { bar ->
                 for (index in 0 until bar.childCount) (bar.getChildAt(index) as? LinearLayout)?.let(::styleActionSlot)
             }
         }
         renderMinimalUiButtons()
+        if (activeChanged) {
+            buttonHost.setMinimalUiActive(isActive)
+        }
         hamburgerMenuView?.setMinimalUiActive(isActive)
     }
 
@@ -581,27 +607,95 @@ class FullSuggestionsBar(
         val leftContainer = minimalLeftButtonsContainer ?: return
         val rightContainer = minimalRightButtonsContainer ?: return
         val host = buttonHost
+        val spacing = chromeSpacingPx()
 
-        leftContainer.removeAllViews()
-        rightContainer.removeAllViews()
         if (!showMinimalUiButtons && (!showModifierMenuIndicators || activeModifiers.isEmpty())) {
+            val emptySignature = MinimalUiButtonsSignature(
+                showMinimalUiButtons = false,
+                showModifierMenuIndicators = showModifierMenuIndicators,
+                activeModifiers = emptyList(),
+                enabledButtonConfigs = emptyList(),
+                buttonSize = 0,
+                buttonWidth = 0,
+                buttonHeight = 0,
+                outerExtra = 0,
+                spacing = spacing,
+                themeOverride = themeOverride,
+                imeSwitcherShown = renderingRegistry.imeSwitcherShown,
+                keypadAccessAvailable = renderingRegistry.keypadAccessAvailable,
+                lastMinimalUiActive = lastMinimalUiActive,
+                leftChildCount = leftContainer.childCount,
+                rightChildCount = rightContainer.childCount
+            )
+            if (emptySignature == lastMinimalUiButtonsSignature &&
+                leftContainer.childCount == 0 &&
+                rightContainer.childCount == 0
+            ) {
+                if (leftContainer.visibility != View.GONE) leftContainer.visibility = View.GONE
+                if (rightContainer.visibility != View.GONE) rightContainer.visibility = View.GONE
+                return
+            }
+            leftContainer.removeAllViews()
+            rightContainer.removeAllViews()
             leftContainer.visibility = View.GONE
             rightContainer.visibility = View.GONE
+            lastMinimalUiButtonsSignature = emptySignature.copy(leftChildCount = 0, rightChildCount = 0)
             applyContainerInsetsForMinimalButtons()
             return
         }
 
+        val roundedCorners = rocks.pkb.plektra.SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
         val buttonSize = minimalButtonSizePx()
-        val buttonWidth = minimalButtonWidthPx()
-        val buttonHeight = if (rocks.pkb.plektra.SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)) {
+        val buttonWidth = if (roundedCorners) {
+            maxOf(dpToPx(56f), (buttonSize * 1.6f).toInt())
+        } else buttonSize
+        val buttonHeight = if (roundedCorners) {
             targetHeightPx
         } else buttonSize
-        val spacing = chromeSpacingPx()
+        val outerExtra = if (roundedCorners) dpToPx(8f) else 0
+
+        val enabledButtons = if (showMinimalUiButtons) configuredMenuButtons() else emptyList()
+        val dynamicModifiers = if (showModifierMenuIndicators) activeModifiers else emptyList()
+        val leftButtons = enabledButtons
+            .filter { it.position == StatusBarButtonPosition.LEFT }
+            .sortedBy { it.order }
+        val rightButtons = enabledButtons
+            .filter { it.position == StatusBarButtonPosition.RIGHT }
+            .sortedBy { it.order }
+        val allLeftIds = (if (dynamicModifiers.isNotEmpty()) listOf(ModifierButtonFactory.id) else emptyList()) + leftButtons.map { it.id }
+
+        val signature = MinimalUiButtonsSignature(
+            showMinimalUiButtons = showMinimalUiButtons,
+            showModifierMenuIndicators = showModifierMenuIndicators,
+            activeModifiers = dynamicModifiers,
+            enabledButtonConfigs = enabledButtons,
+            buttonSize = buttonSize,
+            buttonWidth = buttonWidth,
+            buttonHeight = buttonHeight,
+            outerExtra = outerExtra,
+            spacing = spacing,
+            themeOverride = themeOverride,
+            imeSwitcherShown = renderingRegistry.imeSwitcherShown,
+            keypadAccessAvailable = renderingRegistry.keypadAccessAvailable,
+            lastMinimalUiActive = lastMinimalUiActive,
+            leftChildCount = leftContainer.childCount,
+            rightChildCount = rightContainer.childCount
+        )
+        val expectedLeftVisibility = if (allLeftIds.isEmpty()) View.GONE else View.VISIBLE
+        val expectedRightVisibility = if (rightButtons.isEmpty()) View.GONE else View.VISIBLE
+        if (signature == lastMinimalUiButtonsSignature) {
+            if (leftContainer.visibility != expectedLeftVisibility) leftContainer.visibility = expectedLeftVisibility
+            if (rightContainer.visibility != expectedRightVisibility) rightContainer.visibility = expectedRightVisibility
+            return
+        }
+
+        leftContainer.removeAllViews()
+        rightContainer.removeAllViews()
         val callbacks = (callbacksProvider?.invoke() ?: StatusBarCallbacks())
             .copy(onHamburgerMenuRequested = { toggleHamburgerMenu() })
 
         fun addButton(buttonId: StatusBarButtonId, target: LinearLayout, isLast: Boolean, outerEdge: StatusBarButtonPosition?, contentWidth: Int? = null) {
-            val actualButtonWidth = contentWidth ?: (buttonWidth + if (outerEdge != null) outerButtonExtraPx() else 0)
+            val actualButtonWidth = contentWidth ?: (buttonWidth + if (outerEdge != null) outerExtra else 0)
             val hosted = host.getOrCreateButton(
                 id = buttonId,
                 size = buttonSize,
@@ -616,16 +710,6 @@ class FullSuggestionsBar(
             target.addView(hosted.container)
         }
 
-        val enabledButtons = if (showMinimalUiButtons) configuredMenuButtons() else emptyList()
-        val leftButtons = enabledButtons
-            .filter { it.position == StatusBarButtonPosition.LEFT }
-            .sortedBy { it.order }
-        val rightButtons = enabledButtons
-            .filter { it.position == StatusBarButtonPosition.RIGHT }
-            .sortedBy { it.order }
-
-        val dynamicModifiers = if (showModifierMenuIndicators) activeModifiers else emptyList()
-        val allLeftIds = (if (dynamicModifiers.isNotEmpty()) listOf(ModifierButtonFactory.id) else emptyList()) + leftButtons.map { it.id }
         allLeftIds.forEachIndexed { index, id ->
             addButton(id, leftContainer, index == allLeftIds.lastIndex,
                 if (index == 0) StatusBarButtonPosition.LEFT else null,
@@ -636,8 +720,12 @@ class FullSuggestionsBar(
             addButton(config.id, rightContainer, index == rightButtons.lastIndex, if (index == rightButtons.lastIndex) StatusBarButtonPosition.RIGHT else null)
         }
 
-        leftContainer.visibility = if (allLeftIds.isEmpty()) View.GONE else View.VISIBLE
-        rightContainer.visibility = if (rightButtons.isEmpty()) View.GONE else View.VISIBLE
+        leftContainer.visibility = expectedLeftVisibility
+        rightContainer.visibility = expectedRightVisibility
+        lastMinimalUiButtonsSignature = signature.copy(
+            leftChildCount = leftContainer.childCount,
+            rightChildCount = rightContainer.childCount
+        )
         applyContainerInsetsForMinimalButtons()
     }
 

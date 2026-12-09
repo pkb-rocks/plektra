@@ -589,6 +589,17 @@ class AospKeyboardView @JvmOverloads constructor(
     private val returnIcon = drawable(R.drawable.keyboard_return_24)
     private val ctrlIcon = drawable(R.drawable.keyboard_control_key_24)
     private val altIcon = drawable(R.drawable.keyboard_option_key_24)
+    private data class ThemedKeyDrawableKey(
+        val fillColor: Int,
+        val strokeColor: Int,
+        val strokeWidthPx: Int,
+        val cornerRadius: Float
+    )
+
+    private val themedKeyDrawables = HashMap<ThemedKeyDrawableKey, GradientDrawable>()
+    private val resourceDrawables = HashMap<Int, Drawable?>()
+    private val tintedIcons = java.util.IdentityHashMap<Drawable, HashMap<Int, Drawable>>()
+
     private val standaloneBarGeometry = rocks.pkb.plektra.inputmethod.KeyboardBarGeometry(context)
     private var surfaceFrameKey: List<Any>? = null
     private val preparedKeySurfaces = mutableMapOf<RectF, rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.CanvasSurface>()
@@ -879,19 +890,45 @@ class AospKeyboardView @JvmOverloads constructor(
             KeyType.ENTER -> returnIcon
             KeyType.CTRL -> ctrlIcon
             KeyType.ALT -> altIcon
-            KeyType.SYMBOLS -> symbolsIconRes?.let(::drawable)
+            KeyType.SYMBOLS -> symbolsIconRes?.let(::cachedDrawable)
             else -> null
         } ?: return false
         drawCenteredIcon(canvas, icon, key.visualRect, center)
         return true
     }
 
+    private fun cachedDrawable(resId: Int): Drawable? {
+        if (resourceDrawables.containsKey(resId)) {
+            return resourceDrawables[resId]
+        }
+        if (resourceDrawables.size > 64) {
+            resourceDrawables.clear()
+        }
+        return drawable(resId).also { resourceDrawables[resId] = it }
+    }
+
+    private fun tintedIcon(source: Drawable, color: Int): Drawable {
+        val byColor = tintedIcons.getOrPut(source) {
+            if (tintedIcons.size > 64) {
+                tintedIcons.clear()
+            }
+            HashMap()
+        }
+        byColor[color]?.let { return it }
+        if (byColor.size > 8) {
+            byColor.clear()
+        }
+        val icon = source.constantState?.newDrawable()?.mutate() ?: source.mutate()
+        icon.setTint(color)
+        byColor[color] = icon
+        return icon
+    }
+
     private fun drawCenteredIcon(canvas: Canvas, source: Drawable, rect: RectF,
                                  center: android.graphics.PointF = android.graphics.PointF(rect.centerX(), rect.centerY()),
                                  sizeFraction: Float = 0.62f) {
-        val icon = source.constantState?.newDrawable()?.mutate() ?: source.mutate()
         val color = themeOverride?.textAndIcons ?: Color.rgb(202, 209, 216)
-        icon.setTint(color)
+        val icon = tintedIcon(source, color)
         val maxSize = minOf(sp(26f), minOf(rect.width(), rect.height()) * sizeFraction)
         val intrinsicWidth = icon.intrinsicWidth.takeIf { it > 0 } ?: 24
         val intrinsicHeight = icon.intrinsicHeight.takeIf { it > 0 } ?: 24
@@ -1816,7 +1853,7 @@ class AospKeyboardView @JvmOverloads constructor(
             return null
         }
         if (ctrlShortcutDisplay == SettingsManager.SoftwareCtrlShortcutDisplay.LETTERS_ONLY) return null
-        return ctrlPreviewIconRes[keyCode]?.let(::drawable)
+        return ctrlPreviewIconRes[keyCode]?.let(::cachedDrawable)
     }
 
     private fun isModifierPreviewLayerActive(): Boolean {
@@ -2486,9 +2523,16 @@ class AospKeyboardView @JvmOverloads constructor(
         root.invalidate()
     }
 
+    private fun clearDrawCaches() {
+        themedKeyDrawables.clear()
+        resourceDrawables.clear()
+        tintedIcons.clear()
+    }
+
     override fun onDetachedFromWindow() {
         popupOverlayDrawable?.let { rootView?.overlay?.remove(it) }
         popupOverlayDrawable = null
+        clearDrawCaches()
         super.onDetachedFromWindow()
     }
 
@@ -2496,12 +2540,25 @@ class AospKeyboardView @JvmOverloads constructor(
         themeOverride?.let { theme ->
             val pressed = key == pressedKey
             val baseColor = themedKeyColor(theme, key.spec.type)
+            val fillColor = if (pressed) blendColors(baseColor, theme.accent, 0.28f) else baseColor
+            val strokeWidthPx = dp(1f)
+            val cornerRadius = keyCornerRadius(theme)
+            val cacheKey = ThemedKeyDrawableKey(
+                fillColor = fillColor,
+                strokeColor = theme.divider,
+                strokeWidthPx = strokeWidthPx,
+                cornerRadius = cornerRadius
+            )
+            themedKeyDrawables[cacheKey]?.let { return it }
+            if (themedKeyDrawables.size > 64) {
+                themedKeyDrawables.clear()
+            }
             return GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = keyCornerRadius(theme)
-                setColor(if (pressed) blendColors(baseColor, theme.accent, 0.28f) else baseColor)
-                setStroke(dp(1f), theme.divider)
-            }
+                this.cornerRadius = cornerRadius
+                setColor(fillColor)
+                setStroke(strokeWidthPx, theme.divider)
+            }.also { themedKeyDrawables[cacheKey] = it }
         }
         val pressed = key == pressedKey
         val drawable = when {
@@ -2512,7 +2569,7 @@ class AospKeyboardView @JvmOverloads constructor(
             pressed -> normalKeyPressedBackground
             else -> normalKeyBackground
         }
-        return drawable?.constantState?.newDrawable()?.mutate() ?: drawable
+        return drawable
     }
 
     private fun themedKeyColor(theme: ThemeOverride, type: KeyType): Int {

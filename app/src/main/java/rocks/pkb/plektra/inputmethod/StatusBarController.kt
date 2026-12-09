@@ -431,6 +431,13 @@ class StatusBarController(
     private var lastStatusSnapshot: StatusSnapshot? = null
     private var lastPresentationState: ImePresentationState? = null
     private var lastGeometryEnvironment: GeometryEnvironment? = null
+    private var lastAppliedThemeColors: KeyboardThemeColors? = null
+    private var lastAppliedThemeRoundedCorners: Boolean? = null
+    private var lastAppliedThemeTextureRevision: Long = -1L
+    private var lastAppliedWasLedOnly: Boolean = false
+    private var lastAppliedClipboardView: ClipboardHistoryView? = null
+    private var lastAppliedEmojiPickerView: EmojiPickerView? = null
+    private var lastAppliedStatusBarLayout: LinearLayout? = null
     internal val currentPresentationState: ImePresentationState?
         get() = lastPresentationState
 
@@ -631,6 +638,39 @@ class StatusBarController(
     ): KeyboardThemeColors =
         activeThemeSettings(isFullSoftwareKeyboardMode).toKeyboardThemeColors()
 
+    private fun resetAppliedThemeCache() {
+        lastAppliedThemeColors = null
+        lastAppliedThemeRoundedCorners = null
+        lastAppliedThemeTextureRevision = -1L
+        lastAppliedWasLedOnly = false
+        lastAppliedClipboardView = null
+        lastAppliedEmojiPickerView = null
+        lastAppliedStatusBarLayout = null
+    }
+
+    private fun applyKeyboardThemeOverridesIfNeeded(activeColors: KeyboardThemeColors) {
+        val roundedCorners = SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
+        val textureRevision = rocks.pkb.plektra.ThemeTextureStore.revision
+        if (!lastAppliedWasLedOnly &&
+            lastAppliedThemeColors == activeColors &&
+            lastAppliedThemeRoundedCorners == roundedCorners &&
+            lastAppliedThemeTextureRevision == textureRevision &&
+            lastAppliedClipboardView === clipboardHistoryView &&
+            lastAppliedEmojiPickerView === emojiPickerView &&
+            lastAppliedStatusBarLayout === statusBarLayout
+        ) {
+            return
+        }
+        applyKeyboardThemeOverrides(activeColors)
+        lastAppliedThemeColors = activeColors
+        lastAppliedThemeRoundedCorners = roundedCorners
+        lastAppliedThemeTextureRevision = textureRevision
+        lastAppliedWasLedOnly = false
+        lastAppliedClipboardView = clipboardHistoryView
+        lastAppliedEmojiPickerView = emojiPickerView
+        lastAppliedStatusBarLayout = statusBarLayout
+    }
+
     private fun applyKeyboardThemeOverrides(activeColors: KeyboardThemeColors) {
         (context as? InputMethodService)?.window?.window?.let { imeWindow ->
             imeWindow.navigationBarColor = activeColors.background
@@ -687,25 +727,26 @@ class StatusBarController(
         // Keep rows in normal child order. A positive translationZ casts a
         // full-width shadow at the chrome/keyboard boundary in software mode.
         fullSuggestionsBar?.ensureView()?.apply {
-            elevation = 0f
-            translationZ = 0f
+            if (elevation != 0f) elevation = 0f
+            if (translationZ != 0f) translationZ = 0f
         }
         variationsWrapper?.apply {
-            elevation = 0f
-            translationZ = 0f
+            if (elevation != 0f) elevation = 0f
+            if (translationZ != 0f) translationZ = 0f
         }
-        symSurfaceContainer?.translationZ = 0f
-        symSurfaceStack?.translationZ = 0f
-        emojiKeyboardContainer?.translationZ = 0f
+        symSurfaceContainer?.let { if (it.translationZ != 0f) it.translationZ = 0f }
+        symSurfaceStack?.let { if (it.translationZ != 0f) it.translationZ = 0f }
+        emojiKeyboardContainer?.let { if (it.translationZ != 0f) it.translationZ = 0f }
     }
 
-    private fun ensureMainChildOrder() {
+    private fun ensureMainChildOrder(
+        arrangement: rocks.pkb.plektra.KeyboardBarArrangement = rocks.pkb.plektra.KeyboardBarConfiguration.read(context).arrangement
+    ) {
         val layout = statusBarLayout ?: return
         val suggestions = fullSuggestionsBar?.ensureView()
         val modifiers = modifiersContainer
         val variations = variationsWrapper
         val surface = symSurfaceContainer
-        val arrangement = rocks.pkb.plektra.KeyboardBarConfiguration.read(context).arrangement
         val rows = if (arrangement == rocks.pkb.plektra.KeyboardBarArrangement.ACTIONS_FIRST)
             listOf(variations, suggestions) else listOf(suggestions, variations)
         val children = (rows + listOf(modifiers, surface)).filterNotNull()
@@ -858,14 +899,15 @@ class StatusBarController(
         isFullSoftwareKeyboardMode: Boolean = isFullSoftwareKeyboardMode(),
         cornerRadii: Pair<Int, Int>? = currentCornerRadii(),
         showLedRail: Boolean = true,
-        suggestionsEnabled: Boolean = SettingsManager.getSuggestionsEnabled(context)
+        suggestionsEnabled: Boolean = SettingsManager.getSuggestionsEnabled(context),
+        sharedRowVariationsFirst: Boolean = SettingsManager.getSharedRowVariationsFirst(context)
     ): Pair<ImePresentationState, GeometryEnvironment> {
         val geometry = currentGeometryEnvironment(cornerRadii)
         val settings = SurfaceSettingsSnapshot(
             hardwareOnlyMode = SettingsManager.getHardwareOnlyMode(context),
             hideImeCaptionBar = SettingsManager.getHideImeCaptionBar(context),
             slimMode = slimModeActive,
-            sharedRowVariationsFirst = SettingsManager.getSharedRowVariationsFirst(context),
+            sharedRowVariationsFirst = sharedRowVariationsFirst,
             suggestionsEnabled = suggestionsEnabled,
             showGlobeButton = snapshot?.imeSwitcherShown ?: buttonRegistry.imeSwitcherShown,
             showLedRail = showLedRail,
@@ -890,6 +932,7 @@ class StatusBarController(
     }
 
     fun collapseLayout() {
+        resetAppliedThemeCache()
         val layout = statusBarLayout ?: return
         hideHamburgerMenu()
         layout.visibility = View.GONE
@@ -913,6 +956,7 @@ class StatusBarController(
 
     fun getOrCreateLayout(emojiMapText: String = ""): LinearLayout {
         if (statusBarLayout == null) {
+            resetAppliedThemeCache()
             statusBarLayout = ImeChromeLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 clipChildren = true
@@ -1661,11 +1705,13 @@ class StatusBarController(
         val isFullSoftwareKeyboardMode = isFullSoftwareKeyboardMode()
         val barConfig = rocks.pkb.plektra.KeyboardBarConfiguration.read(context)
         val configuredBarPresentation = barConfig.presentation(slimModeActive)
+        val sharedRowVariationsFirst = SettingsManager.getSharedRowVariationsFirst(context)
         val (presentation, geometry) = projectPresentation(
             snapshot = snapshot,
             isFullSoftwareKeyboardMode = isFullSoftwareKeyboardMode,
             showLedRail = configuredBarPresentation.bottomIndicators,
-            suggestionsEnabled = configuredBarPresentation.suggestions
+            suggestionsEnabled = configuredBarPresentation.suggestions,
+            sharedRowVariationsFirst = sharedRowVariationsFirst
         )
         buttonRegistry.imeSwitcherShown = presentation.showGlobeButton
         val isSlimDensity = presentation.density == BarDensity.SLIM
@@ -1682,7 +1728,6 @@ class StatusBarController(
         }
         val activeTheme = activeThemeSettings(isFullSoftwareKeyboardMode)
         val activeColors = activeTheme.toKeyboardThemeColors()
-        val softwareThemeSettings = if (isFullSoftwareKeyboardMode) activeTheme else softwareTheme()
         variationBarView?.onVariationSelectedListener = onVariationSelectedListener
         variationBarView?.onCursorMovedListener = onCursorMovedListener
         variationBarView?.updateInputConnection(inputConnection)
@@ -1704,8 +1749,9 @@ class StatusBarController(
         } else {
             null
         }
+        val experimentalEnabled = SettingsManager.isExperimentalSuggestionsEnabled(context)
         val suggestionsAvailable = barPresentation.suggestions && !snapshot.shouldDisableSuggestions &&
-            (SettingsManager.isExperimentalSuggestionsEnabled(context) || isFullSoftwareKeyboardMode || snapshot.speechPreviewActive) &&
+            (experimentalEnabled || isFullSoftwareKeyboardMode || snapshot.speechPreviewActive) &&
             (snapshot.suggestions.isNotEmpty() || !effectiveAddWordCandidate.isNullOrBlank())
         val hasSuggestionRow = expansionActive || suggestionsAvailable
         fullSuggestionsBar?.onCursorMovedListener = onCursorMovedListener
@@ -1734,9 +1780,9 @@ class StatusBarController(
             return
         }
         restoreLayoutHeight(layout)
-        ensureMainChildOrder()
+        ensureMainChildOrder(barConfig.arrangement)
         applyChromeZOrder()
-        applyKeyboardThemeOverrides(activeColors)
+        applyKeyboardThemeOverridesIfNeeded(activeColors)
         applyAccessibilitySecondRowReadPreference()
         val modifiersContainerView = modifiersContainer ?: return
         val emojiView = emojiMapTextView ?: return
@@ -1746,8 +1792,6 @@ class StatusBarController(
         emojiView.visibility = View.GONE
         layout.visibility = View.VISIBLE
         applyAccessibilityLiveRegionPreference(layout)
-        
-        rocks.pkb.plektra.ThemeTextureBackground.set(layout, activeColors.background, activeColors.textures["background"])
         
         modifiersContainerView.visibility = View.GONE
         val showHardwareStatusBarIndicators = barPresentation.inlineIndicators
@@ -1765,7 +1809,12 @@ class StatusBarController(
         val activeLedLayout = modifierLedLayout()
         ledStatusView.layout = activeLedLayout
         val showLedStrip = presentation.indicators.showLedRail
-        ledStatusView.getView()?.visibility = if (showLedStrip) View.VISIBLE else View.GONE
+        val targetLedVisibility = if (showLedStrip) View.VISIBLE else View.GONE
+        ledStatusView.getView()?.let { view ->
+            if (view.visibility != targetLedVisibility) {
+                view.visibility = targetLedVisibility
+            }
+        }
         if (showLedStrip) {
             ledStatusView.update(snapshot)
         }
@@ -1775,7 +1824,6 @@ class StatusBarController(
         if (!showSecondRow) {
             variationBarView?.hideImmediate()
         }
-        val experimentalEnabled = SettingsManager.isExperimentalSuggestionsEnabled(context)
         val suggestionsEnabledSetting = barPresentation.suggestions
         val sharedDynamicVariations = !SettingsManager.isStaticVariationBarModeEnabled(context) &&
             !snapshot.shouldDisableVariations && snapshot.variations.isNotEmpty()
@@ -1786,7 +1834,7 @@ class StatusBarController(
             SharedRowPriority.select(
                 suggestionsAvailable = suggestionsAvailable,
                 dynamicVariationsAvailable = sharedDynamicVariations,
-                variationsFirst = SettingsManager.getSharedRowVariationsFirst(context)
+                variationsFirst = sharedRowVariationsFirst
             )
         } else null
         val sharedDynamicShown = sharedContent == SharedRowContent.DYNAMIC_VARIATIONS
@@ -1858,6 +1906,7 @@ class StatusBarController(
         if (ledOnly) {
             layout.setBackgroundColor(Color.TRANSPARENT)
             (context as? InputMethodService)?.window?.window?.navigationBarColor = Color.TRANSPARENT
+            lastAppliedWasLedOnly = true
         }
         val contourIntegratedIndicators =
             showLedStrip &&
@@ -1943,6 +1992,7 @@ class StatusBarController(
             val measured = measureSoftwareKeyboardDesiredHeight(emojiKeyboardView, layout)
             val keyboardHeight = if (measured > 0) measured else defaultSymHeightPx
             lastSoftwareKeyboardHeight = keyboardHeight
+            val softwareThemeSettings = if (isFullSoftwareKeyboardMode) activeTheme else softwareTheme()
             rocks.pkb.plektra.ThemeTextureBackground.set(emojiKeyboardView, softwareThemeSettings.background, softwareThemeSettings.textures.renderable()["background"])
             emojiKeyboardView.visibility = View.VISIBLE
             applySymSurfaceLayout(

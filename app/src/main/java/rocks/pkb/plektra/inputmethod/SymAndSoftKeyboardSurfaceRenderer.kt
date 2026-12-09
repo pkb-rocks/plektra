@@ -39,6 +39,7 @@ import rocks.pkb.plektra.core.SymPagedLayer
 import rocks.pkb.plektra.data.emoji.EmojiRendering
 import rocks.pkb.plektra.data.layout.LayoutFileStore
 import rocks.pkb.plektra.data.layout.LayoutMapping
+import rocks.pkb.plektra.data.layout.LayoutMappingRepository
 import rocks.pkb.plektra.data.mappings.AltModifierMappingResolver
 import rocks.pkb.plektra.data.mappings.KeyMappingLoader
 import rocks.pkb.plektra.data.variation.VariationRepository
@@ -152,6 +153,40 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
     private var lastSoftwareKeyboardSymPageRendered: Int = 0
     private var lastSoftwareKeyboardSymLayoutRendered: String? = null
     private var lastSoftwareKeyboardSymStyleRendered: AospKeyboardView.SoftwareLayoutStyle? = null
+
+    private data class LongPressAlternatesProviderKey(
+        val keyboardView: AospKeyboardView,
+        val layoutName: String,
+        val longPressModifier: String,
+        val longPressSymPage: Int?,
+        val symCustomJson: String?,
+        val altCacheKey: Any?,
+        val layoutRevision: Long?,
+        val variationCacheKey: Any?
+    )
+
+    private data class LongPressHintProviderKey(
+        val layoutName: String,
+        val altCacheKey: Any,
+        val layoutRevision: Long
+    )
+
+    private data class LongPressLayerAlternatesProviderKey(
+        val layoutName: String,
+        val enabled: Boolean,
+        val altCacheKey: Any?,
+        val layoutRevision: Long?,
+        val symPagesOrder: List<String>?,
+        val symCustomJson: String?,
+        val symPage2CustomJson: String?
+    )
+
+    private var cachedLongPressAlternatesKey: LongPressAlternatesProviderKey? = null
+    private var cachedLongPressAlternatesProvider: ((String) -> List<String>)? = null
+    private var cachedLongPressHintKey: LongPressHintProviderKey? = null
+    private var cachedLongPressHintProvider: ((String) -> String?)? = null
+    private var cachedLongPressLayerAlternatesKey: LongPressLayerAlternatesProviderKey? = null
+    private var cachedLongPressLayerAlternatesProvider: ((String) -> List<AospKeyboardView.LongPressLayerAlternative>)? = null
 
     /**
      * Aggiorna la griglia emoji/caratteri con le mappature SYM.
@@ -612,16 +647,74 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         keyboardView.symbolsIconRes = symKeySpec.iconRes
         keyboardView.spacebarLabel = buildSoftwareKeyboardSpacebarLabel(snapshot)
         keyboardView.longPressTimeoutMs = SettingsManager.getLongPressThreshold(context)
-        keyboardView.longPressAlternatesProvider = { output ->
-            resolveSoftwareKeyboardLongPressAlternates(output, snapshot, keyboardView.profileMappingForText(output))
+        val prefs = SettingsManager.getPreferences(context)
+        val altCacheKey = AltModifierMappingResolver.cacheKey(context)
+        val layoutRevision = LayoutMappingRepository.layoutRevision
+        val longPressModifier = SettingsManager.getLongPressModifier(context)
+        val longPressSymPage = when (longPressModifier) {
+            "sym", "sym_symbols", "sym_emoji" -> SettingsManager.resolveLongPressSymPage(context)
+            else -> null
         }
-        keyboardView.longPressHintProvider = { output ->
-            resolveSoftwareKeyboardAltLongPressHint(output, snapshot)
+        val symCustomJson = prefs.getString("sym_mappings_custom", null)
+        val symPage2CustomJson = prefs.getString("sym_mappings_page2_custom", null)
+        val alternatesKey = LongPressAlternatesProviderKey(
+            keyboardView = keyboardView,
+            layoutName = layoutName,
+            longPressModifier = longPressModifier,
+            longPressSymPage = longPressSymPage,
+            symCustomJson = when (longPressSymPage) {
+                1 -> symCustomJson
+                2 -> symPage2CustomJson
+                else -> null
+            },
+            altCacheKey = if (longPressModifier == "alt") altCacheKey else null,
+            layoutRevision = if (longPressModifier == "alt") layoutRevision else null,
+            variationCacheKey = if (longPressModifier == "variations") {
+                VariationRepository.cacheKey(context, layoutName)
+            } else {
+                null
+            }
+        )
+        if (alternatesKey != cachedLongPressAlternatesKey || cachedLongPressAlternatesProvider == null) {
+            cachedLongPressAlternatesKey = alternatesKey
+            cachedLongPressAlternatesProvider = { output ->
+                resolveSoftwareKeyboardLongPressAlternates(output, layoutName, keyboardView.profileMappingForText(output))
+            }
         }
+        keyboardView.longPressAlternatesProvider = cachedLongPressAlternatesProvider
+
+        val hintKey = LongPressHintProviderKey(
+            layoutName = layoutName,
+            altCacheKey = altCacheKey,
+            layoutRevision = layoutRevision
+        )
+        if (hintKey != cachedLongPressHintKey || cachedLongPressHintProvider == null) {
+            cachedLongPressHintKey = hintKey
+            cachedLongPressHintProvider = { output ->
+                resolveSoftwareKeyboardAltLongPressHint(output, layoutName)
+            }
+        }
+        keyboardView.longPressHintProvider = cachedLongPressHintProvider
+
         keyboardView.showKeyHints = SettingsManager.getSoftwareKeyboardKeyHintsEnabled(context)
-        keyboardView.longPressLayerAlternatesProvider = { output ->
-            resolveSoftwareKeyboardLongPressLayerAlternates(output, snapshot)
+
+        val layerPopupEnabled = SettingsManager.getSoftwareKeyboardLongPressLayerPopupEnabled(context)
+        val layerKey = LongPressLayerAlternatesProviderKey(
+            layoutName = layoutName,
+            enabled = layerPopupEnabled,
+            altCacheKey = if (layerPopupEnabled) altCacheKey else null,
+            layoutRevision = if (layerPopupEnabled) layoutRevision else null,
+            symPagesOrder = if (layerPopupEnabled) SettingsManager.getSymPagesConfig(context).normalizedOrder() else null,
+            symCustomJson = if (layerPopupEnabled) symCustomJson else null,
+            symPage2CustomJson = if (layerPopupEnabled) symPage2CustomJson else null
+        )
+        if (layerKey != cachedLongPressLayerAlternatesKey || cachedLongPressLayerAlternatesProvider == null) {
+            cachedLongPressLayerAlternatesKey = layerKey
+            cachedLongPressLayerAlternatesProvider = { output ->
+                resolveSoftwareKeyboardLongPressLayerAlternates(output, layoutName)
+            }
         }
+        keyboardView.longPressLayerAlternatesProvider = cachedLongPressLayerAlternatesProvider
         keyboardView.longPressLayerPopupBelowKey =
             SettingsManager.getSoftwareKeyboardLongPressLayerPopupBelowKey(context)
         keyboardView.themeOverride = host.softwareTheme().toAospThemeOverride()
@@ -732,14 +825,14 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
 
     private fun resolveSoftwareKeyboardLongPressAlternates(
         output: String,
-        snapshot: StatusBarController.StatusSnapshot,
+        layoutName: String,
         profileMapping: LayoutMapping?
     ): List<String> {
         if (output.isEmpty()) return emptyList()
         val baseChar = output.first()
         val keyCode = SoftwareKeyboardSymLabels.keyCodeForChar(
             baseChar,
-            resolveSoftwareKeyboardLayoutName(snapshot)
+            layoutName
         ) ?: return emptyList()
         return when (SettingsManager.getLongPressModifier(context)) {
             "alt" -> AltModifierMappingResolver.resolve(context.assets, context)[keyCode]?.let(::listOf).orEmpty()
@@ -752,7 +845,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
                 val variations = VariationRepository.loadVariations(
                     assets = context.assets,
                     context = context,
-                    activeLayoutName = resolveSoftwareKeyboardLayoutName(snapshot)
+                    activeLayoutName = layoutName
                 )
                 val profileChar = profileMapping?.lowercase?.firstOrNull() ?: baseChar
                 variations[profileChar] ?: variations[profileChar.lowercaseChar()] ?: emptyList()
@@ -763,26 +856,26 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
 
     private fun resolveSoftwareKeyboardAltLongPressHint(
         output: String,
-        snapshot: StatusBarController.StatusSnapshot
+        layoutName: String
     ): String? {
         if (output.isEmpty()) return null
         val keyCode = SoftwareKeyboardSymLabels.keyCodeForChar(
             output.first(),
-            resolveSoftwareKeyboardLayoutName(snapshot)
+            layoutName
         ) ?: return null
         return AltModifierMappingResolver.resolve(context.assets, context)[keyCode]
     }
 
     private fun resolveSoftwareKeyboardLongPressLayerAlternates(
         output: String,
-        snapshot: StatusBarController.StatusSnapshot
+        layoutName: String
     ): List<AospKeyboardView.LongPressLayerAlternative> {
         if (!SettingsManager.getSoftwareKeyboardLongPressLayerPopupEnabled(context) || output.isEmpty()) {
             return emptyList()
         }
         val keyCode = SoftwareKeyboardSymLabels.keyCodeForChar(
             output.first(),
-            resolveSoftwareKeyboardLayoutName(snapshot)
+            layoutName
         ) ?: return emptyList()
         val alternatives = mutableListOf<AospKeyboardView.LongPressLayerAlternative>()
         AltModifierMappingResolver.resolve(context.assets, context)[keyCode]?.takeIf { it.isNotBlank() }?.let { alt ->

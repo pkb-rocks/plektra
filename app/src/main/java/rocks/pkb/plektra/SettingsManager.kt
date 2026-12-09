@@ -5298,6 +5298,7 @@ object SettingsManager {
             jsonObject.put("staticVariationsAlt", altArray)
 
             getVariationsFile(context).writeSettingsFileAtomically(jsonObject.toString(2))
+            rocks.pkb.plektra.data.variation.VariationRepository.invalidateCache()
         } catch (e: Exception) {
             Log.e(TAG, "Error saving static variation rows", e)
         }
@@ -5353,6 +5354,7 @@ object SettingsManager {
             }
             
             getVariationsFile(context).writeSettingsFileAtomically(jsonObject.toString(2))
+            rocks.pkb.plektra.data.variation.VariationRepository.invalidateCache()
             
             notifyVariationsUpdated(context)
             
@@ -5370,6 +5372,7 @@ object SettingsManager {
             jsonObject.put("staticVariations", staticArray)
 
             getVariationsFile(context).writeSettingsFileAtomically(jsonObject.toString(2))
+            rocks.pkb.plektra.data.variation.VariationRepository.invalidateCache()
 
             notifyVariationsUpdated(context)
             Log.d(TAG, "Static variation base preset saved to ${getVariationsFile(context).absolutePath}")
@@ -5387,6 +5390,7 @@ object SettingsManager {
             variationsFile.writeSettingsFileAtomically { output ->
                 context.assets.open("common/variations/defaultvariations.json").use { it.copyTo(output) }
             }
+            rocks.pkb.plektra.data.variation.VariationRepository.invalidateCache()
             
             notifyVariationsUpdated(context)
             
@@ -5407,6 +5411,7 @@ object SettingsManager {
      * Touch the variations_updated flag so the IME reloads variations/static bar content.
      */
     fun notifyVariationsUpdated(context: Context) {
+        rocks.pkb.plektra.data.variation.VariationRepository.invalidateCache()
         getPreferences(context).edit()
             .putLong(KEY_VARIATIONS_UPDATED, System.currentTimeMillis())
             .apply()

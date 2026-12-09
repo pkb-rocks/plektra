@@ -72,8 +72,16 @@ internal object KeyboardBarTypography {
         scale: Float = scale(view.context)
     ) {
         val base = reference(view.context, minSp, baseMaxSp)
+        val targetMaxPx = (base.maximum * normalize(scale)).roundToInt().coerceAtLeast(base.minimum + 1)
+        if (TextViewCompat.getAutoSizeTextType(view) == TextViewCompat.AUTO_SIZE_TEXT_TYPE_UNIFORM &&
+            TextViewCompat.getAutoSizeMinTextSize(view) == base.minimum &&
+            TextViewCompat.getAutoSizeMaxTextSize(view) == targetMaxPx &&
+            TextViewCompat.getAutoSizeStepGranularity(view) == 1
+        ) {
+            return
+        }
         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-            view, base.minimum, preferredMaxPx(view.context, minSp, baseMaxSp, scale),
+            view, base.minimum, targetMaxPx,
             1, TypedValue.COMPLEX_UNIT_PX
         )
     }

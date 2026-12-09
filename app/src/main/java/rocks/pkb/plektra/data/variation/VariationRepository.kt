@@ -6,6 +6,8 @@ import android.util.Log
 import rocks.pkb.plektra.SettingsManager
 import org.json.JSONObject
 import java.io.File
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Loads character variations from JSON assets or custom file.
@@ -14,12 +16,73 @@ import java.io.File
 object VariationRepository {
     private const val TAG = "VariationRepository"
     private const val VARIATIONS_FILE_NAME = "variations.json"
+    private const val VARIATIONS_CACHE_MAX_ENTRIES = 8
+    private val variationsCacheLock = Any()
+    private val customWriteGeneration = AtomicLong(0L)
+
+    private data class VariationsCacheKey(
+        val filesDirPath: String?,
+        val customFilePath: String?,
+        val customFileExists: Boolean,
+        val customFileLastModified: Long,
+        val customFileLength: Long,
+        val customWriteGeneration: Long,
+        val variationsUpdated: Long,
+        val effectiveLayoutName: String?
+    )
+
+    private val variationsCache = object : LinkedHashMap<VariationsCacheKey, Map<Char, List<String>>>(
+        VARIATIONS_CACHE_MAX_ENTRIES + 1,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<VariationsCacheKey, Map<Char, List<String>>>?
+        ): Boolean = size > VARIATIONS_CACHE_MAX_ENTRIES
+    }
+
+    /** Invalidates cached variation maps after custom variation writes, resets, or deletions. */
+    fun invalidateCache() {
+        customWriteGeneration.incrementAndGet()
+        synchronized(variationsCacheLock) {
+            variationsCache.clear()
+        }
+    }
+
+    internal fun cacheKey(context: Context?, activeLayoutName: String?): Any =
+        buildVariationsCacheKey(context, activeLayoutName)
+
+    private fun buildVariationsCacheKey(
+        context: Context?,
+        activeLayoutName: String?
+    ): VariationsCacheKey {
+        val filesDir = context?.filesDir
+        val customFile = filesDir?.let { File(it, VARIATIONS_FILE_NAME) }
+        val customExists = customFile?.exists() == true
+        val variationsUpdated = context?.let {
+            runCatching { SettingsManager.getPreferences(it).getLong("variations_updated", 0L) }.getOrDefault(0L)
+        } ?: 0L
+        return VariationsCacheKey(
+            filesDirPath = filesDir?.path,
+            customFilePath = customFile?.path,
+            customFileExists = customExists,
+            customFileLastModified = if (customExists) customFile?.lastModified() ?: 0L else 0L,
+            customFileLength = if (customExists) customFile?.length() ?: 0L else 0L,
+            customWriteGeneration = customWriteGeneration.get(),
+            variationsUpdated = variationsUpdated,
+            effectiveLayoutName = resolveEffectiveLayoutName(context, activeLayoutName)
+        )
+    }
 
     fun loadVariations(
         assets: AssetManager,
         context: Context? = null,
         activeLayoutName: String? = null
     ): Map<Char, List<String>> {
+        val cacheKey = buildVariationsCacheKey(context, activeLayoutName)
+        synchronized(variationsCacheLock) {
+            variationsCache[cacheKey]?.let { return it }
+        }
         val variationsMap = mutableMapOf<Char, List<String>>()
         return try {
             val jsonString = loadJsonString(assets, context)
@@ -28,7 +91,7 @@ object VariationRepository {
                 assets = assets
             )
             val variationsObject = jsonObject.getJSONObject("variations")
-            val layoutName = resolveEffectiveLayoutName(context, activeLayoutName)
+            val layoutName = cacheKey.effectiveLayoutName
             val layoutPriorities = loadLayoutPriorityMap(jsonObject, layoutName)
 
             val keys = variationsObject.keys()
@@ -41,19 +104,26 @@ object VariationRepository {
                         variationsList.add(variationsArray.getString(i))
                     }
                     val priorityList = layoutPriorities[baseChar[0]]
-                    variationsMap[baseChar[0]] = if (priorityList.isNullOrEmpty()) {
+                    val resolved = if (priorityList.isNullOrEmpty()) {
                         variationsList
                     } else {
                         (priorityList + variationsList).distinct()
                     }
+                    variationsMap[baseChar[0]] = Collections.unmodifiableList(resolved)
                 }
             }
             layoutPriorities.forEach { (baseChar, priorityList) ->
                 if (!variationsMap.containsKey(baseChar)) {
-                    variationsMap[baseChar] = priorityList
+                    variationsMap[baseChar] = Collections.unmodifiableList(priorityList)
                 }
             }
-            variationsMap
+            val immutableResult = Collections.unmodifiableMap(variationsMap)
+            synchronized(variationsCacheLock) {
+                if (customWriteGeneration.get() == cacheKey.customWriteGeneration) {
+                    variationsCache[cacheKey] = immutableResult
+                }
+            }
+            immutableResult
         } catch (e: Exception) {
             Log.e(TAG, "Error loading character variations", e)
             // Return empty map - always load from JSON

@@ -167,6 +167,53 @@ class FullSuggestionsBarMenuButtonsTest {
         assertTrue(visibleViews(frame).any { it.contentDescription == clipboardDesc })
     }
 
+    @Test fun renderSlotsReusesSlotBackgroundAndLayoutParamsAcrossTextUpdatesAndUpdatesOnThemeChange() {
+        val bar = FullSuggestionsBar(context)
+        val frame = bar.ensureView()
+        bar.setContentEnabled(suggestions = true, menuButtons = false)
+        update(bar, listOf("Alpha", "Beta", "Gamma"))
+
+        val tiles = bar.suggestionTilesView()!!
+        assertEquals(3, tiles.childCount)
+        val initialButtons = (0 until tiles.childCount).map { tiles.getChildAt(it) as android.widget.TextView }
+        val initialBackgrounds = initialButtons.map { it.background }
+        val initialLayoutParams = initialButtons.map { it.layoutParams }
+        initialBackgrounds.forEach { assertNotNull(it) }
+
+        // Updating suggestion texts must reuse TextViews, their backgrounds, and their LayoutParams.
+        update(bar, listOf("Delta", "Epsilon", "Zeta"))
+        assertEquals(3, tiles.childCount)
+        for (index in 0 until 3) {
+            val reused = tiles.getChildAt(index) as android.widget.TextView
+            assertSame(initialButtons[index], reused)
+            assertSame(initialBackgrounds[index], reused.background)
+            assertSame(initialLayoutParams[index], reused.layoutParams)
+        }
+        assertEquals(listOf("Zeta", "Delta", "Epsilon"), initialButtons.map { it.text.toString() })
+
+        // Theme override change must immediately replace the cached surface background.
+        bar.themeOverride = rocks.pkb.plektra.inputmethod.ui.KeyboardThemeColors(
+            background = android.graphics.Color.BLACK,
+            divider = android.graphics.Color.GRAY,
+            normalKey = android.graphics.Color.DKGRAY,
+            specialKey = android.graphics.Color.DKGRAY,
+            textAndIcons = android.graphics.Color.WHITE,
+            ledInactive = android.graphics.Color.GRAY,
+            ledActive = android.graphics.Color.GREEN,
+            ledLocked = android.graphics.Color.YELLOW,
+            accent = android.graphics.Color.CYAN,
+            cursorSwipe = android.graphics.Color.MAGENTA,
+            suggestion = android.graphics.Color.BLUE,
+            statusBarButton = android.graphics.Color.DKGRAY
+        )
+        update(bar, listOf("Delta", "Epsilon", "Zeta"))
+        for (index in 0 until 3) {
+            val themed = tiles.getChildAt(index) as android.widget.TextView
+            assertSame(initialButtons[index], themed)
+            assertNotSame(initialBackgrounds[index], themed.background)
+        }
+    }
+
     private fun layout(view: View) {
         view.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST))

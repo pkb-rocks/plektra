@@ -378,6 +378,20 @@ class VariationBarView(
     }
 
     fun hideImmediate() {
+        val alreadyHidden = currentVariationsRow == null &&
+            variationButtons.isEmpty() &&
+            lastSideButtonsSignature == null &&
+            !shouldShowSwipeHint &&
+            (wrapper == null || wrapper?.visibility == View.GONE) &&
+            (container == null || container?.visibility == View.GONE) &&
+            (overlay == null || overlay?.visibility == View.GONE) &&
+            (swipeIndicator == null || swipeIndicator?.visibility == View.GONE) &&
+            (emptyHintView == null || emptyHintView?.visibility == View.GONE) &&
+            (leftButtonsContainer == null || leftButtonsContainer?.childCount == 0) &&
+            (buttonsContainer == null || buttonsContainer?.childCount == 0)
+        if (alreadyHidden) {
+            return
+        }
         currentVariationsRow?.let { row ->
             (row.parent as? ViewGroup)?.removeView(row)
         }

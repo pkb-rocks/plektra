@@ -45,6 +45,7 @@ import rocks.pkb.plektra.data.layout.LayoutFileStore
 import rocks.pkb.plektra.inputmethod.NotificationHelper
 import rocks.pkb.plektra.inputmethod.SoftwareKeyboardPageChoices
 import rocks.pkb.plektra.inputmethod.SoftwareKeypad
+import java.util.IdentityHashMap
 import java.util.Locale
 import kotlin.math.abs
 
@@ -355,6 +356,7 @@ class AospKeyboardView @JvmOverloads constructor(
                 return
             }
             field = value
+            clearHintCaches()
             invalidateKeyboard()
         }
     var symPreviewLabels: Map<Int, String> = emptyMap()
@@ -417,6 +419,7 @@ class AospKeyboardView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
+            clearHintCaches()
             invalidateKeyboard()
         }
     var ctrlPreviewIconRes: Map<Int, Int> = emptyMap()
@@ -466,8 +469,24 @@ class AospKeyboardView @JvmOverloads constructor(
             field = value.coerceIn(50L, 1000L)
         }
     var longPressAlternatesProvider: ((String) -> List<String>)? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            displayHintCache.clear()
+            invalidateKeyboard()
+        }
     var longPressHintProvider: ((String) -> String?)? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            displayAltHintCache.clear()
+            invalidateKeyboard()
+        }
     var longPressLayerAlternatesProvider: ((String) -> List<LongPressLayerAlternative>)? = null
+        set(value) {
+            if (field === value) return
+            field = value
+        }
     var longPressLayerPopupBelowKey: Boolean = true
     private var backgroundBeforePhoto: Drawable? = null
     var themeOverride: ThemeOverride? = null
@@ -491,6 +510,8 @@ class AospKeyboardView @JvmOverloads constructor(
         }
 
     private val keys = mutableListOf<Key>()
+    private val displayHintCache = IdentityHashMap<Key, String>()
+    private val displayAltHintCache = IdentityHashMap<Key, String>()
     /** Letters typed on this keyboard since the last word boundary; context for key correction. */
     private val wordPrefix = StringBuilder()
     private var wordPrefixGeneration = -1
@@ -1186,6 +1207,7 @@ class AospKeyboardView @JvmOverloads constructor(
 
     private fun rebuildKeys(viewWidth: Int, viewHeight: Int) {
         keys.clear()
+        clearHintCaches()
         geometryRevision++
         if (viewWidth <= 0 || viewHeight <= 0) {
             return
@@ -1819,17 +1841,23 @@ class AospKeyboardView @JvmOverloads constructor(
 
     private fun displayHint(key: Key): String {
         if (!showKeyHints || symPageActive) return ""
-        if (key.spec.type !in listOf(KeyType.CHAR, KeyType.COMMA, KeyType.PERIOD)) return ""
-        return longPressAlternatesFor(key).firstOrNull().orEmpty()
+        val type = key.spec.type
+        if (type != KeyType.CHAR && type != KeyType.COMMA && type != KeyType.PERIOD) return ""
+        return displayHintCache.getOrPut(key) {
+            longPressAlternatesFor(key).firstOrNull().orEmpty()
+        }
     }
 
     private fun displayAltHint(key: Key): String {
         if (!showKeyHints || symPageActive || keypad != SoftwareKeypad.FULL) return ""
-        if (key.spec.type !in listOf(KeyType.CHAR, KeyType.COMMA, KeyType.PERIOD)) return ""
-        return longPressHintProvider
-            ?.invoke(key.spec.output)
-            ?.takeIf { it.isNotBlank() }
-            .orEmpty()
+        val type = key.spec.type
+        if (type != KeyType.CHAR && type != KeyType.COMMA && type != KeyType.PERIOD) return ""
+        return displayAltHintCache.getOrPut(key) {
+            longPressHintProvider
+                ?.invoke(key.spec.output)
+                ?.takeIf { it.isNotBlank() }
+                .orEmpty()
+        }
     }
 
     private fun previewLabelFor(key: Key): String? {
@@ -2523,10 +2551,16 @@ class AospKeyboardView @JvmOverloads constructor(
         root.invalidate()
     }
 
+    private fun clearHintCaches() {
+        displayHintCache.clear()
+        displayAltHintCache.clear()
+    }
+
     private fun clearDrawCaches() {
         themedKeyDrawables.clear()
         resourceDrawables.clear()
         tintedIcons.clear()
+        clearHintCaches()
     }
 
     override fun onDetachedFromWindow() {

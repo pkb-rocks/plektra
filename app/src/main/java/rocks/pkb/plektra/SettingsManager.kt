@@ -5344,7 +5344,9 @@ object SettingsManager {
         variations: Map<String, List<String>>,
         staticVariations: List<String>? = null,
         staticVariationsShift: List<String>? = null,
-        staticVariationsAlt: List<String>? = null
+        staticVariationsAlt: List<String>? = null,
+        clearedLayoutOverrideLayout: String? = null,
+        clearedLayoutOverrideLetter: String? = null
     ): Unit = keyboardSourceChange(context) {
         try {
             val variationsObject = JSONObject()
@@ -5363,6 +5365,17 @@ object SettingsManager {
                 JSONObject()
             }
             jsonObject.put("variations", variationsObject)
+
+            if (!clearedLayoutOverrideLayout.isNullOrBlank() &&
+                clearedLayoutOverrideLetter != null &&
+                clearedLayoutOverrideLetter.length == 1
+            ) {
+                val layoutOverridesRoot = jsonObject.optJSONObject("layoutVariationOverrides")
+                    ?: JSONObject().also { jsonObject.put("layoutVariationOverrides", it) }
+                val layoutObject = layoutOverridesRoot.optJSONObject(clearedLayoutOverrideLayout)
+                    ?: JSONObject().also { layoutOverridesRoot.put(clearedLayoutOverrideLayout, it) }
+                layoutObject.put(clearedLayoutOverrideLetter, org.json.JSONArray())
+            }
 
             // Preserve/update staticVariations
             if (staticVariations != null) {

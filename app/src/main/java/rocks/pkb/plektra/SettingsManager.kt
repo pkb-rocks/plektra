@@ -2896,8 +2896,14 @@ object SettingsManager {
         getPreferences(context).edit().putBoolean(KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED, enabled).apply()
     }
 
+    fun isNeuralLmRerankDefaultEnabled(): Boolean =
+        BuildConfig.RELEASE_CHANNEL == "nightly" && !BuildConfig.IS_FDROID_BUILD
+
     fun getNeuralLmRerankEnabled(context: Context): Boolean =
-        getPreferences(context).getBoolean(KEY_SUGGESTIONS_NEURAL_LM_RERANK_ENABLED, false)
+        getPreferences(context).getBoolean(
+            KEY_SUGGESTIONS_NEURAL_LM_RERANK_ENABLED,
+            isNeuralLmRerankDefaultEnabled()
+        )
 
     fun setNeuralLmRerankEnabled(context: Context, enabled: Boolean) {
         getPreferences(context).edit().putBoolean(KEY_SUGGESTIONS_NEURAL_LM_RERANK_ENABLED, enabled).apply()

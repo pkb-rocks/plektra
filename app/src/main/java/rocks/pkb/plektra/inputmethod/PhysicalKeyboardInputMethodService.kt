@@ -123,7 +123,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private fun ensureNeuralRerankerLoadedIfEnabled() {
         val reranker = sideloadedOnnxReranker ?: return
         if (directBootLocked || reranker.isReady || !getSuggestionSettings().neuralLmRerankEnabled) return
+        val modelDir = java.io.File(filesDir, "models/plektra_lm")
         expansionAssetScope.launch(Dispatchers.IO) {
+            rocks.pkb.plektra.core.suggestions.BundledLmAssetExtractor.extractIfMissing(
+                assets = assets,
+                targetDir = modelDir
+            )
             reranker.load()
         }
     }

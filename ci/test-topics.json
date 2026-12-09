@@ -171,6 +171,7 @@
       "rocks.pkb.plektra.AutoCorrectionSubstitutionStoreTest",
       "rocks.pkb.plektra.core.AutoCorrectionManagerTest",
       "rocks.pkb.plektra.core.suggestions.AutoReplaceControllerLogicTest",
+      "rocks.pkb.plektra.core.suggestions.BundledLmAssetExtractorTest",
       "rocks.pkb.plektra.core.suggestions.CasingHelperTest",
       "rocks.pkb.plektra.core.suggestions.CurrentWordTrackerTest",
       "rocks.pkb.plektra.core.suggestions.DictionaryRepositoryTest",

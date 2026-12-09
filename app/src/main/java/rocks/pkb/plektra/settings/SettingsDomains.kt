@@ -440,9 +440,12 @@ object PlektraSettingsCatalog {
         storageKey = "suggestions_neural_lm_rerank_enabled",
         domain = SettingDomain.SUGGESTIONS,
         codec = SettingCodec.BooleanCodec,
-        defaultResolver = { false },
+        defaultResolver = {
+            rocks.pkb.plektra.BuildConfig.RELEASE_CHANNEL == "nightly" &&
+                !rocks.pkb.plektra.BuildConfig.IS_FDROID_BUILD
+        },
         title = "On-device neural reranking (experimental)",
-        summary = "Uses a sideloaded local ONNX KV-cache language model under the 65 ms deadline to rerank candidates and predict next words.",
+        summary = "Uses the bundled (Nightly) or sideloaded local ONNX language model under the 65 ms deadline to rerank candidates and predict next words.",
         deepLinkId = SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS,
         searchKeywords = listOf("neural", "onnx", "lm", "rerank", "ai", "experimental"),
         syncScope = SyncScope.DEVICE_OVERRIDE,

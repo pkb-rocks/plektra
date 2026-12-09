@@ -51,3 +51,7 @@ __pycache__/
 
 # Debug-install backups with app data and credentials (scripts/debug_device.py)
 /.local-work/device-backups/
+
+# Neural model weight blobs (never commit ONNX weights to Git)
+*.onnx
+*.onnx.data

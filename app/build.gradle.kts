@@ -590,10 +590,14 @@ dependencies {
     // Kotlinx Serialization for dictionary optimization
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-cbor:1.6.3")
+    // Phase-2 on-device ONNX Runtime (feature-flagged off by default; no model blobs in repo)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.0")
     // Shizuku for ADB shell access
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     testImplementation(libs.junit)
+    // Desktop JVM ONNX Runtime for host unit tests & real Kotlin ONNX benchmarks
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.21.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.11.0")
     testImplementation(libs.robolectric)
     testImplementation("org.mockito:mockito-core:$mockitoVersion")

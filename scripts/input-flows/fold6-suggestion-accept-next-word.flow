@@ -1,0 +1,10 @@
+# Galaxy Fold, German suggestions and automatic suggestion spacing enabled.
+# The numeric prefix avoids depending on sentence-start capitalization.
+# The bundled R05a model should offer "ein" after the accepted "bin".
+screen type 123 ich bi
+wait 600
+screen press suggestion:bin
+expect "123 ich bin "
+wait 600
+screen press suggestion:ein
+expect "123 ich bin ein "

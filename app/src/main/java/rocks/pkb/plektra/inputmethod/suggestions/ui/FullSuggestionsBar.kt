@@ -54,6 +54,7 @@ class FullSuggestionsBar(
 ) {
 
     companion object {
+        const val INPUT_FLOW_SUGGESTIONS_TAG = "plektra_input_flow_suggestions"
         internal const val SUGGESTION_PADDING_DP = 12f
         internal const val SHARED_ROW_SUGGESTION_PADDING_DP = 4f
         private val PRESSED_BLUE = Color.rgb(100, 150, 255) // Align with variation bar press state
@@ -207,6 +208,7 @@ class FullSuggestionsBar(
             
             // Create the suggestions container
             container = LinearLayout(context).apply {
+                if (rocks.pkb.plektra.BuildConfig.DEBUG) tag = INPUT_FLOW_SUGGESTIONS_TAG
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 layoutParams = FrameLayout.LayoutParams(

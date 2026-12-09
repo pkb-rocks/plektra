@@ -2163,7 +2163,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 modifierStateController.consumeShiftOneShot()
             }
             variationInteractedDuringHold = true
-            suggestionController.readInitialContext(currentInputConnection)
+            suggestionController.onSuggestionCommitted(currentInputConnection)
             updateStatusBarText()
         }
         candidatesBarController.onHideSuggestion = { suggestion ->
@@ -5905,9 +5905,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 modifierStateController.consumeShiftOneShot()
             }
 
-            // CRITICAL FIX: Reset tracker after accepting suggestion to prevent duplicate letters
-            // The cursor debounce can cause tracker to be out of sync when user types quickly after accepting
-            suggestionController.onContextReset()
+            // Reset tracker and immediately refresh next-word predictions for the accepted suggestion.
+            if (committed) suggestionController.onSuggestionCommitted(ic, suggestion)
             NotificationHelper.triggerHapticFeedback(this)
             Log.d(TAG, "Suggestion '$suggestion' inserted successfully (committed=$committed)")
         }

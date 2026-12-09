@@ -316,6 +316,12 @@ class DeviceHelpersTest(unittest.TestCase):
                           'variant:👋🏽': (540, 1590)}, session.screen_targets())
         self.assertEqual({'plektra_key_q': (40, 1700)}, session.software_keys())
 
+    def test_suggestion_targets_use_visible_word_centers(self):
+        session = flow.Session(FakeAdb({'inspect': 'SuggestionTarget: text=bin, screen=40,1500 | SuggestionTarget: text=ein, screen=80,1500'}))
+        self.assertEqual({'suggestion:bin': (40, 1500), 'suggestion:ein': (80, 1500)}, session.screen_targets())
+        steps = flow.parse_flow('screen press suggestion:bin\nexpect "123 ich bin "')
+        self.assertEqual(2, len(edges(flow.plan(steps))))
+
     def test_touch_coordinates_follow_viewport(self):
         uinput = flow.Uinput.__new__(flow.Uinput)
         uinput.transform = {'logical': [0, 0, 1076, 1200], 'physical': [2, 0, 1078, 1200], 'device': [1080, 1200]}

@@ -321,6 +321,29 @@ class Phase2OnnxAndMultiWordTest {
     }
 
     @Test
+    fun germanEnglishBaseModelLeavesOtherLanguagesUntouched() {
+        val modelFile = File(evalBase, "runs/R05a_compact30m_clean_s1/onnx_export/model_qint8_perchannel_nolmhead.onnx")
+        assumeTrue("Local R05a model not present", tokenizerFile.isFile && modelFile.isFile)
+        val reranker = OnnxLmReranker(OnnxLmConfig(
+            modelDir = requireNotNull(modelFile.parentFile),
+            tokenizerFile = tokenizerFile,
+            statelessFallbackFile = modelFile
+        ))
+        try {
+            assertTrue(reranker.load())
+            val candidates = listOf(WordCorrectionCandidate("bonjour", 1, 1.0, 0.8, CandidateOrigin.FULL_SYMSPELL))
+            for (locale in listOf(Locale.FRENCH, Locale.forLanguageTag("es"), Locale.ROOT)) {
+                val session = AnalysisSessionContext("unsupported", locale, precedingText = "bonjour")
+                assertEquals(candidates, reranker.rerankCandidates(session, "bonjor", candidates, 200L))
+                assertTrue(reranker.predictNextWords(session, 3, MultiWordSlotPolicy(), 200L).isEmpty())
+            }
+            assertEquals(0L, reranker.neuralCompletedCount)
+        } finally {
+            reranker.close()
+        }
+    }
+
+    @Test
     fun onnxRerankerCloseIsNonBlockingWhenLockContended() {
         val reranker = OnnxLmReranker(OnnxLmConfig(modelDir = File("/tmp/plektra_nonexistent_close_test")))
         val held = java.util.concurrent.CountDownLatch(1)

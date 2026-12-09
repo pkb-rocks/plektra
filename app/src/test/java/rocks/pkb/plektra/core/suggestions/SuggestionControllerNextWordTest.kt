@@ -279,6 +279,43 @@ class SuggestionControllerNextWordTest {
         assertEquals(SuggestionKind.STARTER_WORD, latest[2].kind)
     }
 
+    @Test
+    fun acceptingSuggestionWithAutoSpaceAdvancesNextWordContext() {
+        store.learn("de-DE", "ich", "bin")
+        store.learn("de-DE", "bin", "hier")
+        store.learn("de-DE", "hier", "weiter")
+        val controller = newController()
+        typeWord(controller, "ich")
+        pressSpace(controller)
+        assertEquals("bin", snapshots.last().first().candidate)
+        val text = StringBuilder("ich ")
+        val connection = Proxy.newProxyInstance(
+            InputConnection::class.java.classLoader,
+            arrayOf(InputConnection::class.java)
+        ) { _, method, args ->
+            when (method.name) {
+                "getTextBeforeCursor" -> text.takeLast(args!![0] as Int).toString()
+                "getTextAfterCursor" -> ""
+                "deleteSurroundingText" -> { text.delete(text.length - (args!![0] as Int), text.length); true }
+                "commitText" -> { text.append(args!![0] as CharSequence); true }
+                else -> if (method.returnType == Boolean::class.javaPrimitiveType) true else null
+            }
+        } as InputConnection
+        assertTrue(rocks.pkb.plektra.inputmethod.suggestions.SuggestionButtonHandler.replaceCurrentWord(
+            connection, "bin", forceLeadingCapital = false, autoSpaceAfterSuggestion = true
+        ))
+        assertEquals("ich bin ", text.toString())
+        // A successful tap updates predictions without waiting for another key event.
+        controller.onSuggestionCommitted(connection)
+        assertEquals("hier", snapshots.last().first().candidate)
+        assertTrue(rocks.pkb.plektra.inputmethod.suggestions.SuggestionButtonHandler.replaceCurrentWord(
+            connection, "hier", forceLeadingCapital = false, autoSpaceAfterSuggestion = true
+        ))
+        controller.onSuggestionCommitted(connection, "hier")
+        assertEquals("ich bin hier ", text.toString())
+        assertEquals("weiter", snapshots.last().first().candidate)
+    }
+
     private fun newController(): SuggestionController {
         val context = RuntimeEnvironment.getApplication()
         return SuggestionController(

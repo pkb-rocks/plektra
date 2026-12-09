@@ -27,7 +27,8 @@ data class OnnxLmConfig(
     val intraOpThreads: Int = 2,
     val maxContextTokens: Int = 64,
     val maxRerankCandidates: Int = 3,
-    val maxCachedSessions: Int = 4
+    val maxCachedSessions: Int = 4,
+    val supportedLanguages: Set<String> = setOf("de", "en")
 )
 
 /**
@@ -204,13 +205,18 @@ class OnnxLmReranker(
         }
     }
 
+    private fun isSupportedLocale(locale: Locale): Boolean {
+        val lang = locale.language.lowercase(Locale.ROOT)
+        return lang.isNotEmpty() && lang in config.supportedLanguages
+    }
+
     override fun rerankCandidates(
         session: AnalysisSessionContext,
         typed: String,
         candidates: List<WordCorrectionCandidate>,
         deadlineMs: Long
     ): List<WordCorrectionCandidate> {
-        if (!isReady || closed.get() || candidates.isEmpty()) return candidates
+        if (!isReady || closed.get() || candidates.isEmpty() || !isSupportedLocale(session.locale)) return candidates
         if (deadlineMs <= 2L) {
             deadlineFallbackCounter.incrementAndGet()
             return candidates
@@ -291,7 +297,7 @@ class OnnxLmReranker(
         multiWordPolicy: MultiWordSlotPolicy,
         deadlineMs: Long
     ): List<SuggestionResult> {
-        if (!isReady || closed.get() || maxSuggestions <= 0) return emptyList()
+        if (!isReady || closed.get() || maxSuggestions <= 0 || !isSupportedLocale(session.locale)) return emptyList()
         if (deadlineMs <= 3L) {
             deadlineFallbackCounter.incrementAndGet()
             return emptyList()

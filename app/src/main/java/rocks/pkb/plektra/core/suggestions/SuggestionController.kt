@@ -703,6 +703,55 @@ class SuggestionController(
         publishInitialContext(inputConnection)
     }
 
+    /**
+     * Updates word tracking and immediately triggers next-word predictions after a suggestion
+     * is accepted from the bar or via trackpad gesture.
+     */
+    fun onSuggestionCommitted(
+        inputConnection: InputConnection?,
+        committedSuggestion: String? = null
+    ) {
+        if (!isEnabled()) return
+        cursorRunnable?.let { cursorHandler.removeCallbacks(it) }
+        cursorRunnable = null
+        cancelPendingWordSuggestions()
+        tracker.reset()
+        pendingAddUserWord = null
+
+        if (inputConnection == null) {
+            previousCompletedWord = null
+            publishEmptySuggestions()
+            return
+        }
+        if (!dictionaryRepository.isReady) {
+            pendingInitialContextConnection = inputConnection
+            ensureDictionaryLoaded(refreshAfterLoad = true)
+            return
+        }
+
+        val activeWord = extractWordAtCursor(inputConnection)
+        if (!activeWord.isNullOrBlank()) {
+            tracker.setWord(activeWord)
+            return
+        }
+
+        val before = runCatching { inputConnection.getTextBeforeCursor(64, 0)?.toString() }.getOrNull().orEmpty()
+        val trailingBoundary = before.lastOrNull()
+        val committedWord = committedSuggestion
+            ?.trim()
+            ?.split(Regex("\\s+"))
+            ?.lastOrNull()
+            ?.takeIf { it.any { ch -> ch.isLetterOrDigit() } }
+            ?: before.trimEnd().takeLastWhile { isWordCharacter(it) }.takeIf { it.any { ch -> ch.isLetterOrDigit() } }
+
+        val boundaryChar = if (trailingBoundary != null && isSoftPredictionBoundary(trailingBoundary)) {
+            trailingBoundary
+        } else {
+            ' '
+        }
+        handleCompletedWordBoundary(committedWord, boundaryChar, inputConnection)
+    }
+
     private fun publishInitialContext(inputConnection: InputConnection): Boolean {
         val word = extractWordAtCursor(inputConnection)
         if (!word.isNullOrBlank()) {

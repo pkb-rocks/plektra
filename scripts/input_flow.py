@@ -40,7 +40,7 @@ NOTES_ALIAS = 'rocks.pkb.plektra.NotesEditorAlias'
 SURFACES = ('hw', 'screen')
 # Software keys by accessibility id, the bar's emoji button, the picker's search button, picker cells
 # and skin-tone variants by text.
-SCREEN_TARGET_PREFIXES = ('plektra_key_', 'bar:', 'emoji:', 'variant:', 'picker:')
+SCREEN_TARGET_PREFIXES = ('plektra_key_', 'bar:', 'emoji:', 'variant:', 'picker:', 'suggestion:')
 ACTIONS = ('type', 'press', 'hold', 'release')
 # Mirrors AospKeyboardView.accessibilityTextToken for characters typed on screen.
 SCREEN_TOKENS = {
@@ -561,6 +561,8 @@ class Session:
         for match in re.finditer(r'EmojiTarget: kind=(cell|variant), text=(.*?), screen=(-?\d+),(-?\d+)', data):
             prefix = 'emoji' if match.group(1) == 'cell' else 'variant'
             targets.setdefault(f'{prefix}:{match.group(2)}', (int(match.group(3)), int(match.group(4))))
+        for match in re.finditer(r'SuggestionTarget: text=(.*?), screen=(-?\d+),(-?\d+)', data):
+            targets.setdefault(f'suggestion:{match.group(1)}', (int(match.group(2)), int(match.group(3))))
         return targets
 
     def note_body(self):

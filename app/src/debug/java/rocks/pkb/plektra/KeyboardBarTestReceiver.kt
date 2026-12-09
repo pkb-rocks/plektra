@@ -88,6 +88,7 @@ class KeyboardBarTestReceiver : BroadcastReceiver() {
             fun emojiTargets(view: android.view.View, kind: String?) {
                 if (!view.isShown) return
                 val targetKind = when {
+                    view.tag == rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBar.INPUT_FLOW_SUGGESTIONS_TAG -> "suggestion"
                     view is rocks.pkb.plektra.inputmethod.ui.EmojiPickerView -> "cell"
                     view.tag == rocks.pkb.plektra.inputmethod.ui.EmojiPickerView.VARIANTS_POPUP_TAG -> "variant"
                     else -> kind
@@ -107,7 +108,11 @@ class KeyboardBarTestReceiver : BroadcastReceiver() {
                 if (targetKind != null && view is android.widget.TextView && view !is android.widget.EditText &&
                     view.hasOnClickListeners() && view.text.isNotEmpty()) {
                     visibleCenter(view)?.let { (x, y) ->
-                        lines += "EmojiTarget: kind=$targetKind, text=${view.text}, screen=$x,$y"
+                        if (targetKind == "suggestion") {
+                            lines += "SuggestionTarget: text=${view.text}, screen=$x,$y"
+                        } else {
+                            lines += "EmojiTarget: kind=$targetKind, text=${view.text}, screen=$x,$y"
+                        }
                     }
                 }
                 if (view is android.view.ViewGroup) for (index in 0 until view.childCount) emojiTargets(view.getChildAt(index), targetKind)

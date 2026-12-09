@@ -1,13 +1,21 @@
 package rocks.pkb.plektra.core.suggestions
 
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
+
 /**
  * Minimal SymSpell implementation (delete-only, up to maxEditDistance).
  * Stores terms with frequency and generates deletes for fast lookup.
+ *
+ * Thread safety: all reads/writes to [dictionary] and [deletes] are guarded by [rwLock],
+ * and the optional long-word suffix/prefix extension is published as an immutable
+ * [LongWordIndexSnapshot] so lazy warmup never mutates the legacy [deletes] map.
  */
 class SymSpell(
     private val maxEditDistance: Int = 2,
     private val prefixLength: Int = 7
- ) {
+) {
 
     data class SuggestItem(
         val term: String,
@@ -15,22 +23,39 @@ class SymSpell(
         val frequency: Int
     )
 
+    private data class LongWordIndexSnapshot(
+        val longPrefixTerms: Map<String, List<String>>,
+        val suffixDeletes: Map<String, List<String>>
+    )
+
+    private val rwLock = ReentrantReadWriteLock()
     // term -> frequency
     private val dictionary: MutableMap<String, Int> = mutableMapOf()
     // delete -> list of terms that produced this delete
     private val deletes: MutableMap<String, MutableList<String>> = mutableMapOf()
+    // Immutable snapshot for long words (len > prefixLength), rebuilt lazily without mutating `deletes`
+    @Volatile private var longWordSnapshot: LongWordIndexSnapshot? = null
 
     fun addWord(term: String, frequency: Int) {
         if (term.isEmpty()) return
-        val existing = dictionary[term]
-        if (existing == null || frequency > existing) {
-            dictionary[term] = frequency
-        }
+        rwLock.write {
+            val existing = dictionary[term]
+            if (existing == null || frequency > existing) {
+                dictionary[term] = frequency
+            }
 
-        val key = term.take(prefixLength)
-        generateDeletes(key, maxEditDistance) { delete ->
-            deletes.getOrPut(delete) { mutableListOf() }.let { bucket ->
+            val key = term.take(prefixLength)
+            deletes.getOrPut(key) { mutableListOf() }.let { bucket ->
                 if (!bucket.contains(term)) bucket.add(term)
+            }
+            generateDeletes(key, maxEditDistance) { delete ->
+                deletes.getOrPut(delete) { mutableListOf() }.let { bucket ->
+                    if (!bucket.contains(term)) bucket.add(term)
+                }
+            }
+            // Invalidate immutable long-word snapshot so next extended lookup sees the new long word cleanly
+            if (term.length > prefixLength && longWordSnapshot != null) {
+                longWordSnapshot = null
             }
         }
     }
@@ -43,84 +68,151 @@ class SymSpell(
         terms: Map<String, Int>,
         deletesMap: Map<String, List<String>>
     ) {
-        dictionary.clear()
-        dictionary.putAll(terms)
-        deletes.clear()
-        deletesMap.forEach { (delete, list) ->
-            deletes[delete] = list.toMutableList()
+        rwLock.write {
+            dictionary.clear()
+            dictionary.putAll(terms)
+            deletes.clear()
+            deletesMap.forEach { (delete, list) ->
+                deletes[delete] = list.toMutableList()
+            }
+            longWordSnapshot = null
         }
+    }
+
+    private fun getOrBuildLongWordSnapshot(): LongWordIndexSnapshot {
+        longWordSnapshot?.let { return it }
+        // Copy long terms under read lock so we never hold a lock while building the snapshot
+        val longTerms: List<String> = rwLock.read {
+            dictionary.keys.filter { it.length > prefixLength }
+        }
+        val prefixMap = HashMap<String, MutableList<String>>()
+        val suffixMap = HashMap<String, MutableList<String>>()
+        for (term in longTerms) {
+            val pKey = term.take(prefixLength)
+            prefixMap.getOrPut(pKey) { ArrayList() }.add(term)
+            val sKey = term.takeLast(prefixLength)
+            suffixMap.getOrPut(sKey) { ArrayList() }.let { b -> if (!b.contains(term)) b.add(term) }
+            generateDeletes(sKey, maxEditDistance) { delete ->
+                suffixMap.getOrPut(delete) { ArrayList() }.let { b -> if (!b.contains(term)) b.add(term) }
+            }
+        }
+        val snapshot = LongWordIndexSnapshot(prefixMap, suffixMap)
+        longWordSnapshot = snapshot
+        return snapshot
     }
 
     @JvmOverloads
     fun lookup(
         input: String,
         maxSuggestions: Int = 8,
+        includeSuffixIndex: Boolean = false,
+        maxEditDistanceOverride: Int = maxEditDistance,
         frequencyProvider: ((String) -> Int)? = null
     ): List<SuggestItem> {
         if (input.isEmpty() || maxSuggestions <= 0) return emptyList()
-        val suggestions = mutableListOf<SuggestItem>()
-        val suggestionSet = HashSet<String>()
-        val consideredDeletes = HashSet<String>()
-        val consideredTerms = HashSet<String>()
-
-        val inputPrefix = input.take(prefixLength)
-        val queue: ArrayDeque<String> = ArrayDeque()
-        queue.add(inputPrefix)
-        consideredDeletes.add(inputPrefix)
-
-        fun addSuggestion(term: String, distance: Int) {
-            val freq = frequencyProvider?.invoke(term) ?: (dictionary[term] ?: 0)
-            if (frequencyProvider != null && freq <= 0) return
-            val item = SuggestItem(term, distance, freq)
-            if (suggestionSet.add(term)) {
-                suggestions.add(item)
-            } else {
-                // update if higher frequency with same term/distance
-                val idx = suggestions.indexOfFirst { it.term == term }
-                if (idx >= 0 && suggestions[idx].frequency < freq) {
-                    suggestions[idx] = item
-                }
-            }
+        val effectiveMaxDist = maxEditDistanceOverride.coerceIn(0, maxEditDistance)
+        val extSnapshot = if (includeSuffixIndex && input.length > prefixLength) {
+            getOrBuildLongWordSnapshot()
+        } else {
+            null
         }
 
-        // direct hit
-        if (dictionary.containsKey(input)) {
-            addSuggestion(input, 0)
-        }
+        return rwLock.read {
+            val suggestions = mutableListOf<SuggestItem>()
+            val suggestionSet = HashSet<String>()
+            val consideredDeletes = HashSet<String>()
+            val consideredTerms = HashSet<String>()
 
-        while (queue.isNotEmpty()) {
-            val candidate = queue.removeAt(0)
-            val distance = inputPrefix.length - candidate.length
-            if (distance > maxEditDistance) continue
+            val inputPrefix = input.take(prefixLength)
+            val queue: ArrayDeque<String> = ArrayDeque()
+            queue.add(inputPrefix)
+            consideredDeletes.add(inputPrefix)
 
-            // candidate is a delete; see if it maps to any terms
-            deletes[candidate]?.forEach { suggestionTerm ->
-                // Many delete buckets contain the same word; calculate its distance only once.
-                if (!consideredTerms.add(suggestionTerm)) return@forEach
-                val editDistance = damerauDistanceLimited(input, suggestionTerm, maxEditDistance)
-                if (editDistance >= 0 && editDistance <= maxEditDistance) {
-                    addSuggestion(suggestionTerm, editDistance)
-                }
-            }
-
-            // enqueue next deletes
-            if (distance < maxEditDistance) {
-                for (i in candidate.indices) {
-                    val delete = candidate.removeRange(i, i + 1)
-                    if (consideredDeletes.add(delete)) {
-                        queue.add(delete)
+            fun addSuggestion(term: String, distance: Int) {
+                val freq = frequencyProvider?.invoke(term) ?: (dictionary[term] ?: 0)
+                if (frequencyProvider != null && freq <= 0) return
+                val item = SuggestItem(term, distance, freq)
+                if (suggestionSet.add(term)) {
+                    suggestions.add(item)
+                } else {
+                    val idx = suggestions.indexOfFirst { it.term == term }
+                    if (idx >= 0 && suggestions[idx].frequency < freq) {
+                        suggestions[idx] = item
                     }
                 }
             }
-        }
 
-        // Sort by distance asc, frequency desc, length asc, term asc and trim
-        return suggestions.sortedWith(
-            compareBy<SuggestItem> { it.distance }
-                .thenByDescending { it.frequency }
-                .thenBy { it.term.length }
-                .thenBy { it.term }
-        ).take(maxSuggestions)
+            if (dictionary.containsKey(input)) {
+                addSuggestion(input, 0)
+            }
+
+            while (queue.isNotEmpty()) {
+                val candidate = queue.removeAt(0)
+                val distance = inputPrefix.length - candidate.length
+                if (distance > effectiveMaxDist) continue
+
+                deletes[candidate]?.forEach { suggestionTerm ->
+                    if (!consideredTerms.add(suggestionTerm)) return@forEach
+                    val editDistance = damerauDistanceLimited(input, suggestionTerm, effectiveMaxDist)
+                    if (editDistance >= 0 && editDistance <= effectiveMaxDist) {
+                        addSuggestion(suggestionTerm, editDistance)
+                    }
+                }
+
+                if (distance < effectiveMaxDist) {
+                    for (i in candidate.indices) {
+                        val delete = candidate.removeRange(i, i + 1)
+                        if (consideredDeletes.add(delete)) {
+                            queue.add(delete)
+                        }
+                    }
+                }
+            }
+
+            if (extSnapshot != null) {
+                // 1. Check exact prefixKey bucket for long words (fixes serialized .dict self-prefix omission)
+                extSnapshot.longPrefixTerms[inputPrefix]?.forEach { suggestionTerm ->
+                    if (!consideredTerms.add(suggestionTerm)) return@forEach
+                    val editDistance = damerauDistanceLimited(input, suggestionTerm, effectiveMaxDist)
+                    if (editDistance >= 0 && editDistance <= effectiveMaxDist) {
+                        addSuggestion(suggestionTerm, editDistance)
+                    }
+                }
+                // 2. Check suffix-delete buckets for late-position typos
+                val inputSuffix = input.takeLast(prefixLength)
+                val suffixQueue = ArrayDeque<String>()
+                val consideredSuffixDeletes = HashSet<String>()
+                suffixQueue.add(inputSuffix)
+                consideredSuffixDeletes.add(inputSuffix)
+                while (suffixQueue.isNotEmpty()) {
+                    val candidate = suffixQueue.removeFirst()
+                    val distance = inputSuffix.length - candidate.length
+                    if (distance > effectiveMaxDist) continue
+                    extSnapshot.suffixDeletes[candidate]?.forEach { suggestionTerm ->
+                        if (!consideredTerms.add(suggestionTerm)) return@forEach
+                        val editDistance = damerauDistanceLimited(input, suggestionTerm, effectiveMaxDist)
+                        if (editDistance >= 0 && editDistance <= effectiveMaxDist) {
+                            addSuggestion(suggestionTerm, editDistance)
+                        }
+                    }
+                    if (distance < effectiveMaxDist) {
+                        for (i in candidate.indices) {
+                            val delete = candidate.removeRange(i, i + 1)
+                            if (consideredSuffixDeletes.add(delete)) {
+                                suffixQueue.add(delete)
+                            }
+                        }
+                    }
+                }
+            }
+
+            suggestions.sortedWith(
+                compareBy<SuggestItem> { it.distance }
+                    .thenByDescending { it.frequency }
+                    .thenBy { it.term.length }
+                    .thenBy { it.term }
+            ).take(maxSuggestions)
+        }
     }
 
     private fun generateDeletes(term: String, distance: Int, emit: (String) -> Unit) {
@@ -161,7 +253,6 @@ class SymSpell(
                 if (value < minRow) minRow = value
             }
             if (minRow > maxDistance) return -1
-            // rotate rows
             for (k in 0..b.length) {
                 prevPrev[k] = prev[k]
                 prev[k] = curr[k]

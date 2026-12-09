@@ -49,6 +49,13 @@ interface DictionaryRepository {
     fun symSpellLookup(term: String, maxSuggestions: Int): List<SymSpell.SuggestItem>
     fun symSpellLookup(term: String, maxSuggestions: Int, usePersonalization: Boolean): List<SymSpell.SuggestItem> =
         symSpellLookup(term, maxSuggestions)
+    fun symSpellLookupExtended(
+        term: String,
+        maxSuggestions: Int,
+        usePersonalization: Boolean = true,
+        includeSuffixIndex: Boolean = true,
+        maxEditDistance: Int = 2
+    ): List<SymSpell.SuggestItem> = symSpellLookup(term, maxSuggestions, usePersonalization)
     fun bestEntryForNormalized(normalized: String): DictionaryEntry?
     fun bestEntryForNormalized(normalized: String, usePersonalization: Boolean): DictionaryEntry? =
         bestEntryForNormalized(normalized)
@@ -491,6 +498,32 @@ class AndroidDictionaryRepository(
             return engine.lookup(term, maxSuggestions)
         }
         return engine.lookup(term, maxSuggestions) { normalizedTerm ->
+            neutralizedTermFrequency(normalizedTerm)
+        }
+    }
+
+    override fun symSpellLookupExtended(
+        term: String,
+        maxSuggestions: Int,
+        usePersonalization: Boolean,
+        includeSuffixIndex: Boolean,
+        maxEditDistance: Int
+    ): List<SymSpell.SuggestItem> {
+        val engine = symSpell ?: return emptyList()
+        if (usePersonalization) {
+            return engine.lookup(
+                input = term,
+                maxSuggestions = maxSuggestions,
+                includeSuffixIndex = includeSuffixIndex,
+                maxEditDistanceOverride = maxEditDistance
+            )
+        }
+        return engine.lookup(
+            input = term,
+            maxSuggestions = maxSuggestions,
+            includeSuffixIndex = includeSuffixIndex,
+            maxEditDistanceOverride = maxEditDistance
+        ) { normalizedTerm ->
             neutralizedTermFrequency(normalizedTerm)
         }
     }

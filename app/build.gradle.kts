@@ -191,6 +191,17 @@ android {
         versionName = ciVersionName ?: defaultVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Default to arm64-v8a so direct APKs stay under 50 MB instead of shipping 4 ABIs of ONNX Runtime.
+        // Override with -PPLEKTRA_ABI_FILTERS=x86_64 or arm64-v8a,armeabi-v7a,x86_64 when needed.
+        val abiFiltersProp = providers.gradleProperty("PLEKTRA_ABI_FILTERS").orNull
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: listOf("arm64-v8a")
+        ndk {
+            abiFilters += abiFiltersProp
+        }
         buildConfigField("String", "GITHUB_REPOSITORY", "\"$githubRepository\"")
         buildConfigField("String", "APK_VARIANT", "\"full\"")
         buildConfigField("boolean", "ENABLE_ACCESSIBILITY_SERVICE", "true")

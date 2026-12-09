@@ -3,6 +3,7 @@ package rocks.pkb.plektra.data.variation
 import rocks.pkb.plektra.SettingsManager
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +19,7 @@ class VariationRepositoryLayoutOverrideTest {
     @After
     fun tearDown() {
         File(RuntimeEnvironment.getApplication().filesDir, "variations.json").delete()
+        VariationRepository.invalidateCache()
     }
 
     @Test
@@ -91,5 +93,46 @@ class VariationRepositoryLayoutOverrideTest {
         assertEquals(listOf("{"), VariationRepository.loadStaticVariationsShift(context.assets, context))
         assertEquals(listOf("<"), VariationRepository.loadStaticVariationsAlt(context.assets, context))
         assertEquals(listOf("á"), VariationRepository.loadVariations(context.assets, context)['a'])
+    }
+
+    @Test
+    fun saveVariations_clearingOrReorderingLayoutOverridePersistsUntilReset() {
+        val context = RuntimeEnvironment.getApplication()
+        val initial = VariationRepository.loadVariations(context.assets, context, activeLayoutName = "qwertz")
+            .mapKeys { it.key.toString() }
+            .toMutableMap()
+
+        // Remove layout-prioritized "Ä" from "A" and reorder "Ü" behind "Ú" for "U".
+        initial["A"] = listOf("Á")
+        SettingsManager.saveVariations(
+            context = context,
+            variations = initial,
+            clearedLayoutOverrideLayout = "qwertz",
+            clearedLayoutOverrideLetter = "A"
+        )
+        initial["U"] = listOf("Ú", "Ü")
+        SettingsManager.saveVariations(
+            context = context,
+            variations = initial,
+            clearedLayoutOverrideLayout = "qwertz",
+            clearedLayoutOverrideLetter = "U"
+        )
+        initial.remove("O")
+        SettingsManager.saveVariations(
+            context = context,
+            variations = initial,
+            clearedLayoutOverrideLayout = "qwertz",
+            clearedLayoutOverrideLetter = "O"
+        )
+
+        val reloaded = VariationRepository.loadVariations(context.assets, context, activeLayoutName = "qwertz")
+        assertEquals(listOf("Á"), reloaded['A'])
+        assertEquals(listOf("Ú", "Ü"), reloaded['U'])
+        assertNull(reloaded['O'])
+        assertEquals("ä", reloaded['a']?.first())
+
+        SettingsManager.resetVariationsToDefault(context)
+        val afterReset = VariationRepository.loadVariations(context.assets, context, activeLayoutName = "qwertz")
+        assertEquals("Ä", afterReset['A']?.first())
     }
 }

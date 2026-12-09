@@ -25,6 +25,7 @@
       "rocks.pkb.plektra.data.layout.LayoutMappingRepositoryAutoCapTest",
       "rocks.pkb.plektra.data.layout.LayoutRepositoryManagerTest",
       "rocks.pkb.plektra.data.mappings.KeyMappingLoaderTest",
+      "rocks.pkb.plektra.data.variation.VariationRepositoryCacheTest",
       "rocks.pkb.plektra.data.variation.VariationRepositoryLayoutOverrideTest",
       "rocks.pkb.plektra.inputmethod.ClicksAccessibilityKeyBridgeTest",
       "rocks.pkb.plektra.inputmethod.ClicksLauncherAccessibilityKeyMapperTest",
@@ -37,12 +38,12 @@
       "rocks.pkb.plektra.inputmethod.SoftwareKeyboardAutoDetectorTest",
       "rocks.pkb.plektra.inputmethod.SoftwareKeyboardDeviceTransitionPolicyTest",
       "rocks.pkb.plektra.inputmethod.TrackpadAddWordGesturePolicyTest",
+      "rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrectionTest",
+      "rocks.pkb.plektra.inputmethod.aospkeyboard.KeyNeighborScorerTest",
       "rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtilsLayoutTest",
       "rocks.pkb.plektra.inputmethod.trackpad.TrackpadCoordinateMapperTest",
       "rocks.pkb.plektra.inputmethod.trackpad.TrackpadEventDeviceResolverTest",
       "rocks.pkb.plektra.inputmethod.trackpad.TrackpadInputDeviceDiscoveryTest",
-      "rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrectionTest",
-      "rocks.pkb.plektra.inputmethod.aospkeyboard.KeyNeighborScorerTest",
       "rocks.pkb.plektra.training.KeyCorrectionCalibrationTest"
     ],
     "data-backup": [
@@ -79,6 +80,7 @@
     ],
     "ui-settings": [
       "rocks.pkb.plektra.AccessibilitySettingsLauncherTest",
+      "rocks.pkb.plektra.AutoLearnWordsSettingLinkTest",
       "rocks.pkb.plektra.CompactKeyHeightMigrationTest",
       "rocks.pkb.plektra.CustomizationSettingLinkTest",
       "rocks.pkb.plektra.ImeSettingsObserverTest",
@@ -119,8 +121,8 @@
       "rocks.pkb.plektra.inputmethod.ui.EmojiPickerStaysOpenTest",
       "rocks.pkb.plektra.inputmethod.ui.EmojiPickerViewSearchInputTest",
       "rocks.pkb.plektra.inputmethod.ui.EmojiVariantsPopupLayoutTest",
-      "rocks.pkb.plektra.ui.theme.AppThemeResolverTest",
-      "rocks.pkb.plektra.AutoLearnWordsSettingLinkTest"
+      "rocks.pkb.plektra.settings.SettingsEngineTest",
+      "rocks.pkb.plektra.ui.theme.AppThemeResolverTest"
     ],
     "editing": [
       "rocks.pkb.plektra.AppEnterBehaviorPresetTest",
@@ -174,6 +176,8 @@
       "rocks.pkb.plektra.core.suggestions.DictionaryRepositoryTest",
       "rocks.pkb.plektra.core.suggestions.GermanBaseDictionaryEverydayWordsTest",
       "rocks.pkb.plektra.core.suggestions.NextWordPredictorAsyncLearningTest",
+      "rocks.pkb.plektra.core.suggestions.Phase1CompoundAndSpellCheckerTest",
+      "rocks.pkb.plektra.core.suggestions.Phase2OnnxAndMultiWordTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerAutoLearnTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerNextWordTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerReplacementReadinessTest",
@@ -224,6 +228,7 @@
       "rocks.pkb.plektra.inputmethod.speech.SpeechSessionControllerTest"
     ],
     "ime-integration": [
+      "rocks.pkb.plektra.engine.KeyboardEngineTest",
       "rocks.pkb.plektra.inputmethod.AutoLearnUnknownWordServiceE2ETest",
       "rocks.pkb.plektra.inputmethod.DirectBootImeLifecycleTest",
       "rocks.pkb.plektra.inputmethod.DisabledSmartFeaturesRegressionTest",
@@ -239,11 +244,14 @@
       "rocks.pkb.plektra.inputmethod.PhysicalKeyboardInputMethodServiceDeviceBehaviorTest",
       "rocks.pkb.plektra.inputmethod.QuickLauncherNavModeServiceTest",
       "rocks.pkb.plektra.inputmethod.SearchBarWaitTest",
+      "rocks.pkb.plektra.inputmethod.SharedRowPriorityTest",
       "rocks.pkb.plektra.inputmethod.SoftwareKeypadPolicyTest",
       "rocks.pkb.plektra.inputmethod.SoftwareKeypadServiceIntegrationTest",
       "rocks.pkb.plektra.inputmethod.SymEditShortcutsServiceTest",
+      "rocks.pkb.plektra.inputmethod.TextReplacementActiveLanguageServiceTest",
       "rocks.pkb.plektra.inputmethod.TypingTrainingTraceGateTest",
-      "rocks.pkb.plektra.inputmethod.TextReplacementActiveLanguageServiceTest"
+      "rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonHostTest",
+      "rocks.pkb.plektra.ui.surface.ImePresentationReducerTest"
     ]
   },
   "instrumented": {

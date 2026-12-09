@@ -131,6 +131,8 @@ TYPING_TRAINING_UPLOAD_URL="${PLEKTRA_TYPING_TRAINING_UPLOAD_URL-https://plektra
   -PPLEKTRA_NIGHTLY_VERSION_CODE="$VERSION_CODE" \
   -PPLEKTRA_NIGHTLY_VERSION_SUFFIX="-nightly.${NIGHTLY_SUFFIX}"
 
+python3 "$ROOT_DIR/scripts/check-apk-native-alignment.py" "$APK_PATH"
+
 if [ "$INSTALL" = true ]; then
   ADB_BIN="$(resolve_adb || true)"
   if [ -z "$ADB_BIN" ]; then

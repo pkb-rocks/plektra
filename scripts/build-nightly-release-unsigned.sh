@@ -118,6 +118,8 @@ if [[ "$variant" == "full" && "$service_present" == false ]]; then
   fail "full APK is missing its accessibility service"
 fi
 
+python3 "$root_dir/scripts/check-apk-native-alignment.py" "$gradle_apk"
+
 cp -- "$gradle_apk" "$output_apk"
 shasum -a 256 "$output_apk" >"${output_apk}.sha256"
 

@@ -5,7 +5,7 @@ set +x
 umask 077
 
 usage() {
-  printf 'Usage: %s UNSIGNED_APK [SIGNED_APK] [--yes]\n' "$0" >&2
+  printf 'Usage: %s UNSIGNED_APK [SIGNED_APK] [--yes] [--pin-fd FD]\n' "$0" >&2
   exit 2
 }
 
@@ -14,24 +14,28 @@ fail() {
   exit 1
 }
 
-[[ $# -ge 1 && $# -le 3 ]] || usage
-[[ -t 0 && -t 1 ]] || fail "run this script interactively in your own Terminal"
+[[ $# -ge 1 ]] || usage
 input_apk=$1
+shift
+output_apk=
 assume_yes=false
-if [[ ${3:-} == "--yes" ]]; then
-  assume_yes=true
-elif [[ $# -eq 3 ]]; then
-  usage
-fi
-if [[ ${2:-} == "--yes" ]]; then
-  assume_yes=true
-  output_apk=
-elif [[ $# -ge 2 ]]; then
-  output_apk=$2
-elif [[ "$input_apk" == *-unsigned.apk ]]; then
-  output_apk=${input_apk%-unsigned.apk}-nightly-a-signed.apk
+pin_fd=
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --yes) assume_yes=true; shift ;;
+    --pin-fd)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ && "$2" -ge 3 ]] || usage
+      pin_fd=$2
+      shift 2
+      ;;
+    --*) usage ;;
+    *) [[ -z "$output_apk" ]] || usage; output_apk=$1; shift ;;
+  esac
+done
+if [[ -n "$pin_fd" ]]; then
+  [[ "$assume_yes" == true && -t 0 ]] || fail "PIN descriptor requires an interactive batch signing run with --yes"
 else
-  output_apk=${input_apk%.apk}-nightly-a-signed.apk
+  [[ -t 0 && -t 1 ]] || fail "run this script interactively in your own Terminal"
 fi
 if [[ -z "$output_apk" ]]; then
   output_apk=${input_apk%-unsigned.apk}-nightly-a-signed.apk
@@ -107,11 +111,13 @@ if [[ "$assume_yes" == false ]]; then
   [[ "$confirmation" == "y" || "$confirmation" == "Y" ]] || fail "signing cancelled"
 fi
 
+sign_apk() {
 "$apksigner" -J-add-exports=jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED sign \
   --in "$input_apk" \
   --out "$temporary_output" \
   --provider-class sun.security.pkcs11.SunPKCS11 \
   --provider-arg "$provider_config" \
+  ${pin_args[@]+"${pin_args[@]}"} \
   --ks NONE \
   --ks-type PKCS11 \
   --ks-key-alias "$key_alias" \
@@ -121,6 +127,18 @@ fi
   --v2-signing-enabled false \
   --v3-signing-enabled true \
   --v4-signing-enabled false
+}
+
+pin_args=()
+if [[ -n "$pin_fd" ]]; then
+  IFS= read -r -u "$pin_fd" signing_pin || fail "could not read PIN from descriptor"
+  [[ -n "$signing_pin" ]] || fail "empty PIN"
+  pin_args=(--ks-pass stdin)
+  printf '%s\n' "$signing_pin" | sign_apk
+  unset signing_pin
+else
+  sign_apk
+fi
 
 "$root_dir/scripts/verify-plektra-nightly-rotation-apk.sh" "$temporary_output" "$actual_version_code"
 mv -- "$temporary_output" "$output_apk"

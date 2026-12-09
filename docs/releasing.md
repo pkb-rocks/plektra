@@ -113,6 +113,24 @@ The next Nightly's user-facing notes are in [next-nightly.md](../.github/release
 
 Sign the reviewed APK with `scripts/sign-plektra-nightly-apk-piv.sh` in the maintainer's interactive terminal. Final verification and publication use the signed APK and its checksum. Record its exact source commit and CalVer tag in the release metadata.
 
+For a prepared two-APK Nightly directory containing `release-metadata.json` and
+`SHA256SUMS.unsigned.txt`, sign both variants in one interactive run:
+
+```sh
+python3 scripts/sign-nightly-release.py .local-work/releases/VERSION
+```
+
+The batch signer checks the prepared inputs, asks for the PIV PIN once and signs
+both APKs without additional Yes prompts. The PIN travels through memory pipes
+and is not placed in arguments, environment variables, files or logs. Touch the
+YubiKey when it requests a touch. A failed operation stops the run without an
+automatic PIN retry. Running the command again verifies and skips completed APKs.
+After both signatures pass verification, it creates `SHA256SUMS.txt`.
+
+Unsigned build helpers also check the ELF LOAD segments and ZIP alignment of all
+packaged 64-bit native libraries. The same check runs on the representative
+release APK in CI. A failing native alignment check blocks delivery.
+
 ## Building and signing Play bundles
 
 Install Google's `bundletool.jar` at

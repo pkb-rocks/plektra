@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/branding/plektra-open-color.svg" alt="Plektra" width="160"></p>
+<p align="center"><img src="docs/branding/plektra-readme.svg" alt="Plektra" width="160"></p>
 
 # Plektra
 

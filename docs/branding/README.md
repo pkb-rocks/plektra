@@ -1,5 +1,6 @@
 # Plektra branding
 
+- `plektra-readme.svg` preserves the canonical geometry and orange accent with warm grey keys for contrast on both light and dark page backgrounds.
 - `plektra-open-color.svg` is the canonical orange mark.
 - `plektra-nightly-open-color.svg` uses the same geometry with the Nightly blue accent.
 - The framed forms are the source for legacy launcher bitmaps.

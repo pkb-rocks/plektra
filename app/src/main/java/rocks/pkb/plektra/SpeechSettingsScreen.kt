@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
@@ -244,7 +245,7 @@ fun SpeechSettingsScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                         Text(stringResource(R.string.speech_zdr_compact), Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         IconButton(onClick = { uriHandler.openUri("https://openrouter.ai/docs/guides/features/zdr") }) {
-                            Icon(Icons.Default.OpenInNew, stringResource(R.string.speech_zdr_docs))
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.speech_zdr_docs))
                         }
                     }
                 }

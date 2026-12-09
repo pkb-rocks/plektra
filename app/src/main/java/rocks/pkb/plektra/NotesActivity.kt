@@ -97,7 +97,10 @@ open class NotesActivity : Activity() {
         accentColor = if (dark) Color.rgb(101, 211, 208) else Color.rgb(0, 119, 122)
         dividerColor = if (dark) Color.rgb(65, 66, 68) else Color.rgb(218, 219, 216)
         markwon = buildMarkwon()
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         // The window reaches into the status bar and cutout area; the views below handle
         // the insets themselves, so full-screen notes can use the row beside the camera.
         WindowCompat.setDecorFitsSystemWindows(window, false)

@@ -56,7 +56,11 @@ internal object DictionaryPackageBackup {
             for (i in 0 until values.length()) required.add(values.getString(i).replace('_', '-').substringBefore('-').lowercase())
         }
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-        imm?.currentInputMethodSubtype?.locale?.replace('_', '-')?.substringBefore('-')?.let(required::add)
+        imm?.currentInputMethodSubtype?.let { subtype ->
+            val tag = subtype.languageTag.takeIf { it.isNotBlank() }
+                ?: @Suppress("DEPRECATION") subtype.locale
+            tag.replace('_', '-').substringBefore('-').takeIf { it.isNotBlank() }?.let(required::add)
+        }
         required.forEach { language ->
             val name = "${language}_base.dict"
             val pack = catalog[name]

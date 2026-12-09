@@ -239,11 +239,8 @@ class NotesActivityTest {
     }
 
     @Test
-    @Config(qualifiers = "w485dp-h1078dp")
+    @Config(qualifiers = "w485dp-h1078dp", fontScale = 1.5f)
     fun pixelHeaderKeepsTitleAndModeControlsUsableWithLargeFont() {
-        val configuration = android.content.res.Configuration(org.robolectric.RuntimeEnvironment.getApplication().resources.configuration)
-        configuration.fontScale = 1.5f
-        org.robolectric.RuntimeEnvironment.getApplication().resources.updateConfiguration(configuration, null)
         verifyHeaderLayout(separateTitle = false)
     }
 

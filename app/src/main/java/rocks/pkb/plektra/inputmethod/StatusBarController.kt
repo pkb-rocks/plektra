@@ -673,6 +673,7 @@ class StatusBarController(
 
     private fun applyKeyboardThemeOverrides(activeColors: KeyboardThemeColors) {
         (context as? InputMethodService)?.window?.window?.let { imeWindow ->
+            @Suppress("DEPRECATION")
             imeWindow.navigationBarColor = activeColors.background
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 imeWindow.isNavigationBarContrastEnforced = false
@@ -1905,6 +1906,7 @@ class StatusBarController(
             if (ledOnly) ledStatusView.reservedStripHeightPx() else null
         if (ledOnly) {
             layout.setBackgroundColor(Color.TRANSPARENT)
+            @Suppress("DEPRECATION")
             (context as? InputMethodService)?.window?.window?.navigationBarColor = Color.TRANSPARENT
             lastAppliedWasLedOnly = true
         }
@@ -2268,18 +2270,19 @@ class StatusBarController(
             close.parent === symSurfaceContainer
         val visibility = if (show) View.VISIBLE else View.GONE
         if (switcher.visibility != visibility) switcher.visibility = visibility
-        if (!show || closeParams == null) return
+        if (!show) return
+        val resolvedCloseParams = closeParams!!
         val params = switcher.layoutParams as? FrameLayout.LayoutParams
             ?: FrameLayout.LayoutParams(0, 0, Gravity.BOTTOM or Gravity.END)
-        val end = closeParams.width + dpToPx(4f)
-        if (params.width != closeParams.width || params.height != closeParams.height ||
+        val end = resolvedCloseParams.width + dpToPx(4f)
+        if (params.width != resolvedCloseParams.width || params.height != resolvedCloseParams.height ||
             params.gravity != (Gravity.BOTTOM or Gravity.END) || params.marginEnd != end ||
-            params.bottomMargin != closeParams.bottomMargin) {
-            params.width = closeParams.width
-            params.height = closeParams.height
+            params.bottomMargin != resolvedCloseParams.bottomMargin) {
+            params.width = resolvedCloseParams.width
+            params.height = resolvedCloseParams.height
             params.gravity = Gravity.BOTTOM or Gravity.END
             params.marginEnd = end
-            params.bottomMargin = closeParams.bottomMargin
+            params.bottomMargin = resolvedCloseParams.bottomMargin
             switcher.layoutParams = params
         }
     }

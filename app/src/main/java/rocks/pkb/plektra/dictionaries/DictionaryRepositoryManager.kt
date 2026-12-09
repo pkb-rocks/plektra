@@ -53,6 +53,7 @@ sealed class DownloadResult {
 }
 
 object DictionaryRepositoryManager {
+    private val manifestJson = Json { ignoreUnknownKeys = true }
     const val ACTION_DICTIONARIES_CHANGED = "rocks.pkb.plektra.ACTION_DICTIONARIES_CHANGED"
 
     fun notifyDictionariesChanged(context: Context) {
@@ -61,7 +62,7 @@ object DictionaryRepositoryManager {
 
     fun offlineCatalog(context: Context): DictionaryManifest =
         context.assets.open("common/dictionary_catalog.json").bufferedReader().use {
-            Json { ignoreUnknownKeys = true }.decodeFromString<DictionaryManifest>(it.readText())
+            manifestJson.decodeFromString<DictionaryManifest>(it.readText())
         }
 
     
@@ -90,7 +91,7 @@ object DictionaryRepositoryManager {
             }
             
             Log.d(TAG, "Manifest response received, size: ${body.length} bytes")
-            val manifest = Json { ignoreUnknownKeys = true }.decodeFromString<DictionaryManifest>(body)
+            val manifest = manifestJson.decodeFromString<DictionaryManifest>(body)
             Log.d(TAG, "Manifest parsed successfully. Found ${manifest.items.size} dictionaries: ${manifest.items.map { it.filename }.joinToString(", ")}")
             Result.success(manifest)
         } catch (e: SerializationException) {

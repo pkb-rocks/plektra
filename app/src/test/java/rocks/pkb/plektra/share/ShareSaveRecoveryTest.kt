@@ -527,7 +527,7 @@ class ShareSaveRecoveryTest {
         }
 
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-            val uri = extras?.getParcelable<Uri>("uri") ?: return null
+            val uri = extras?.let { androidx.core.os.BundleCompat.getParcelable(it, "uri", Uri::class.java) } ?: return null
             return when (method) {
                 "android:createDocument" -> {
                     val name = uniqueName(createdName ?: extras.getString(Document.COLUMN_DISPLAY_NAME)!!)

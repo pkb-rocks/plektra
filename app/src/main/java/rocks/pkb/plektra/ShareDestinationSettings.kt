@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 import rocks.pkb.plektra.share.ShareSettings
 
 /** Destinations of Android's share menu target: the file folder and the optional gallery album. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Composable
 internal fun ShareDestinationSettings() {
     val context = LocalContext.current

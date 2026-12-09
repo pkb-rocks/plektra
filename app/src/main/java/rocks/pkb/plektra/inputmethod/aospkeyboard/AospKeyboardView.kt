@@ -557,6 +557,7 @@ class AospKeyboardView @JvmOverloads constructor(
             val key = keyForAccessibilityVirtualId(virtualViewId)
             if (key == null) {
                 node.contentDescription = context.getString(R.string.software_keyboard_accessibility_unknown_key)
+                @Suppress("DEPRECATION") // ExploreByTouchHelper requires parent bounds on virtual nodes.
                 node.setBoundsInParent(Rect(0, 0, 1, 1))
                 node.isEnabled = false
                 return
@@ -567,6 +568,7 @@ class AospKeyboardView @JvmOverloads constructor(
             node.packageName = context.packageName
             node.viewIdResourceName = "${context.packageName}:id/$resourceName"
             node.contentDescription = accessibilityLabel(key)
+            @Suppress("DEPRECATION") // ExploreByTouchHelper requires parent bounds on virtual nodes.
             node.setBoundsInParent(Rect().also { key.hitRect.roundOut(it) })
             node.isClickable = isEnabled
             node.isEnabled = isEnabled

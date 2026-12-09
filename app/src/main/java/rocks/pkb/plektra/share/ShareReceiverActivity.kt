@@ -25,10 +25,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Button
@@ -224,7 +224,7 @@ private fun SharedItemRow(
             detail = pluralStringResource(R.plurals.share_text_detail, item.text.length, item.text.length)
         }
         is SharedItem.Stream -> {
-            icon = if (item.isImage) Icons.Filled.Image else Icons.Filled.InsertDriveFile
+            icon = if (item.isImage) Icons.Filled.Image else Icons.AutoMirrored.Filled.InsertDriveFile
             title = item.displayName ?: stringResource(R.string.share_file_fallback_name)
             detail = listOfNotNull(item.mimeType, item.size?.let { Formatter.formatShortFileSize(context, it) })
                 .joinToString(" · ")

@@ -411,7 +411,10 @@ object PlektraSettingsCatalog {
         storageKey = "suggestions_compound_autocorrect_enabled",
         domain = SettingDomain.SUGGESTIONS,
         codec = SettingCodec.BooleanCodec,
-        defaultResolver = { false },
+        defaultResolver = {
+            rocks.pkb.plektra.BuildConfig.RELEASE_CHANNEL == "nightly" &&
+                !rocks.pkb.plektra.BuildConfig.IS_FDROID_BUILD
+        },
         title = "Compound auto-replace",
         summary = "Automatically replaces high-confidence typos inside German compound words while protecting novel compounds.",
         deepLinkId = SettingLinkIds.AUTO_CORRECTION_LANGUAGES,

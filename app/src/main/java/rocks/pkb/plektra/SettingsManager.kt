@@ -2890,7 +2890,10 @@ object SettingsManager {
     }
 
     fun getCompoundAutocorrectEnabled(context: Context): Boolean =
-        getPreferences(context).getBoolean(KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED, false)
+        getPreferences(context).getBoolean(
+            KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED,
+            BuildConfig.RELEASE_CHANNEL == "nightly" && !BuildConfig.IS_FDROID_BUILD
+        )
 
     fun setCompoundAutocorrectEnabled(context: Context, enabled: Boolean) {
         getPreferences(context).edit().putBoolean(KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED, enabled).apply()

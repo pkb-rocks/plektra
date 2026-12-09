@@ -490,7 +490,7 @@ class AutoReplaceController(
             && (top.candidate.length <= (word.length * maxLengthRatio).toInt() ||
                 hasSingleRepeatedCharInsertion(word, top.candidate))
 
-        // 2. Optional compound analysis (feature-flagged off by default):
+        // 2. Compound analysis when enabled by the active settings:
         // Reuse any already-completed off-main-thread contextual/ONNX analysis first (0 ms);
         // otherwise run strictly synchronous Phase-1 fastpath (allowNeuralRerank = false) so
         // native ONNX inference NEVER blocks an IME key event.

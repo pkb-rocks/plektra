@@ -10,6 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
+import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.backup.PreferenceSchemas
 
@@ -195,10 +196,11 @@ class SettingsEngineTest {
     fun `compound, neural LM, and Slot-2 phrase specs enforce safe defaults and effectiveness rules`() {
         val defaultEngine = newEngine()
 
-        // Safe defaults: compound suggestions on; silent compound autocorrect, neural LM & Slot-2 phrase off
+        // Direct Nightly enables compound auto-replace and neural reranking by default.
+        val nightlyDefault = BuildConfig.RELEASE_CHANNEL == "nightly" && !BuildConfig.IS_FDROID_BUILD
         assertTrue(defaultEngine.get(PlektraSettingsCatalog.compoundSuggestionsEnabled))
-        assertFalse(defaultEngine.get(PlektraSettingsCatalog.compoundAutocorrectEnabled))
-        assertFalse(defaultEngine.get(PlektraSettingsCatalog.neuralLmRerankEnabled))
+        assertEquals(nightlyDefault, defaultEngine.get(PlektraSettingsCatalog.compoundAutocorrectEnabled))
+        assertEquals(nightlyDefault, defaultEngine.get(PlektraSettingsCatalog.neuralLmRerankEnabled))
         assertFalse(defaultEngine.get(PlektraSettingsCatalog.multiWordSlot2Enabled))
 
         // Enable all 4 and verify password/restricted suppression
@@ -236,6 +238,25 @@ class SettingsEngineTest {
         assertFalse(mirrored.contains(PlektraSettingsCatalog.compoundAutocorrectEnabled.storageKey))
         assertFalse(mirrored.contains(PlektraSettingsCatalog.neuralLmRerankEnabled.storageKey))
         assertFalse(mirrored.contains(PlektraSettingsCatalog.multiWordSlot2Enabled.storageKey))
+    }
+
+    @Test
+    fun `neural autocorrection preferences preserve explicit choices across build defaults`() {
+        val prefs = TrackingSharedPreferences()
+        val context = Mockito.mock(Context::class.java)
+        Mockito.`when`(context.getSharedPreferences("plektra_prefs", Context.MODE_PRIVATE)).thenReturn(prefs)
+        val defaults = BuildConfig.RELEASE_CHANNEL == "nightly" && !BuildConfig.IS_FDROID_BUILD
+        assertEquals(defaults, SettingsManager.getCompoundAutocorrectEnabled(context))
+        assertEquals(defaults, SettingsManager.getNeuralLmRerankEnabled(context))
+        for (explicit in listOf(false, true)) {
+            prefs.values[PlektraSettingsCatalog.compoundAutocorrectEnabled.storageKey] = explicit
+            prefs.values[PlektraSettingsCatalog.neuralLmRerankEnabled.storageKey] = explicit
+            val engine = newEngine(prefs.values)
+            assertEquals(explicit, SettingsManager.getCompoundAutocorrectEnabled(context))
+            assertEquals(explicit, SettingsManager.getNeuralLmRerankEnabled(context))
+            assertEquals(explicit, engine.get(PlektraSettingsCatalog.compoundAutocorrectEnabled))
+            assertEquals(explicit, engine.get(PlektraSettingsCatalog.neuralLmRerankEnabled))
+        }
     }
 
     private class TrackingSharedPreferences(

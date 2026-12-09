@@ -12,9 +12,10 @@ This directory provides the **Corresponding Source** (GNU General Public License
 
 - **Architecture:** Compact Llama-style causal LM trained from scratch (`26.75M` parameters, `num_layers=8`, `hidden_size=512`, `intermediate_size=1408`, `num_heads=8`, `num_kv_heads=2`, `max_position_embeddings=256`, tied embeddings).
 - **Tokenizer:** `8,192`-token byte-level BPE trained strictly on `train_large_linkclean.jsonl` (`bpe_de_en_8k_linkclean/tokenizer.json`).
+- **Export contract:** full-sequence logits `[1, sequence_length, 8192]`, from the evaluated R05a best checkpoint. The last-token-only benchmark export is incompatible with the current Kotlin loader.
 - **Quantization:** Dynamic per-channel `QInt8` (`lm_head` excluded), ~`27 MB` uncompressed.
 - **Published SHA-256 digests (`R05a`):**
-  - `R05a_27M_stateless_int8.onnx`: `fcf4aef74aa7618fc14c117397817c81fb98088700492b38247b9c04b0797c34`
+  - `R05a_27M_stateless_int8.onnx`: `73c44ab802c4151608eefd5aa3da25909bdd4ac2c192074cc56b1ca4e42d9cf7`
   - `tokenizer.json`: `4c638b7d6e6b56d07d629112476e0920dd679a441c982827e23c3bb5b4efe4cf`
 
 ## Reproduction Pipeline

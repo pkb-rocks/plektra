@@ -125,7 +125,7 @@ Greek spelling dictionary with Plektra-specific filtering, truncation, and norma
 
 - Model: Plektra Base Neural Language Model (`R05a_27M_stateless_int8.onnx` + `tokenizer.json`)
 - Model license: GNU General Public License, Version 3 (`GPL-3.0-only`)
-- Model SHA-256 (`R05a_27M_stateless_int8.onnx`): `fcf4aef74aa7618fc14c117397817c81fb98088700492b38247b9c04b0797c34`
+- Model SHA-256 (`R05a_27M_stateless_int8.onnx`): `73c44ab802c4151608eefd5aa3da25909bdd4ac2c192074cc56b1ca4e42d9cf7`
 - Tokenizer SHA-256 (`tokenizer.json`): `4c638b7d6e6b56d07d629112476e0920dd679a441c982827e23c3bb5b4efe4cf`
 - Corresponding Source (training, filtering, tokenizer, ONNX export & quantization scripts): `tools/lm_training/`
 - Upstream training corpus: **Tatoeba** (https://tatoeba.org/) — German and English sentences (`999,670` link-cleaned sentences)

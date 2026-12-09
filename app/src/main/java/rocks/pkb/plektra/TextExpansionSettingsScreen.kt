@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -130,7 +131,7 @@ fun TextExpansionSettingsScreen(onBack: () -> Unit) {
                         readOnly = true,
                         label = { Text(stringResource(R.string.expansion_presentation_title)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(presentationExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                     )
                     ExposedDropdownMenu(
                         expanded = presentationExpanded,
@@ -240,7 +241,7 @@ fun TextExpansionSettingsScreen(onBack: () -> Unit) {
                         readOnly = true,
                         label = { Text(stringResource(R.string.expansion_presentation_title)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(emojiPresentationExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
                     )
                     ExposedDropdownMenu(
                         expanded = emojiPresentationExpanded,

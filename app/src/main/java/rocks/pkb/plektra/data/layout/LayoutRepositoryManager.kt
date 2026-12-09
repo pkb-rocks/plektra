@@ -49,6 +49,8 @@ sealed class LayoutDownloadResult {
 }
 
 object LayoutRepositoryManager {
+    private val manifestJson = Json { ignoreUnknownKeys = true }
+
     suspend fun fetchManifest(): Result<LayoutManifest> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
@@ -69,7 +71,7 @@ object LayoutRepositoryManager {
                 return@withContext Result.failure(Exception("Empty response"))
             }
 
-            val manifest = Json { ignoreUnknownKeys = true }.decodeFromString<LayoutManifest>(body)
+            val manifest = manifestJson.decodeFromString<LayoutManifest>(body)
             Log.d(TAG, "Parsed ${manifest.items.size} layout entries")
             Result.success(manifest)
         } catch (e: SerializationException) {

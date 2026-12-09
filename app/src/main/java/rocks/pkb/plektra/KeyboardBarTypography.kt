@@ -41,7 +41,8 @@ internal object KeyboardBarTypography {
     @Synchronized
     private fun reference(context: Context, minSp: Int, baseMaxSp: Int): ReferenceSize {
         val metrics = context.resources.displayMetrics
-        val key = ReferenceKey(minSp, baseMaxSp, metrics.density, metrics.scaledDensity,
+        val scaledDensity = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, metrics)
+        val key = ReferenceKey(minSp, baseMaxSp, metrics.density, scaledDensity,
             context.resources.configuration.fontScale)
         return references[key] ?: run {
             val view = TextView(context)

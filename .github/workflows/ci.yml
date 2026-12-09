@@ -65,33 +65,33 @@ jobs:
         id: compile
         if: steps.paths.outputs.android == 'true'
         run: ./gradlew :app:compileStableDebugUnitTestSources :app:prepareRobolectricRuntime --console=plain --max-workers=2
-      - name: Tests / app-distribution
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: python3 scripts/ci-tests.py run --topic app-distribution
-      - name: Tests / data-backup
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: python3 scripts/ci-tests.py run --topic data-backup
-      - name: Tests / devices-layouts
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: python3 scripts/ci-tests.py run --topic devices-layouts
-      - name: Tests / editing
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: python3 scripts/ci-tests.py run --topic editing
-      - name: Tests / ime-integration
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        run: python3 scripts/ci-tests.py run --topic ime-integration
       - name: Tests / keys-modifiers
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: python3 scripts/ci-tests.py run --topic keys-modifiers
+      - name: Tests / app-distribution
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: python3 scripts/ci-tests.py run --topic app-distribution
       - name: Tests / speech
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: python3 scripts/ci-tests.py run --topic speech
       - name: Tests / suggestions
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: python3 scripts/ci-tests.py run --topic suggestions
+      - name: Tests / editing
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: python3 scripts/ci-tests.py run --topic editing
+      - name: Tests / devices-layouts
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: python3 scripts/ci-tests.py run --topic devices-layouts
+      - name: Tests / data-backup
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: python3 scripts/ci-tests.py run --topic data-backup
       - name: Tests / ui-settings
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: python3 scripts/ci-tests.py run --topic ui-settings
+      - name: Tests / ime-integration
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: python3 scripts/ci-tests.py run --topic ime-integration
       - name: Tests / unsorted (Aufräumbedarf)
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: python3 scripts/ci-tests.py run --topic unsorted

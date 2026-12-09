@@ -28,6 +28,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33])
 @OptIn(ExperimentalSerializationApi::class)
 class StreamingDictionaryValidatorTest {
+    private val lenientJson = Json { ignoreUnknownKeys = true }
+
     private fun sample() = DictionaryIndex(
         mapOf("bonjour" to listOf(SerializableDictionaryEntry("Bonjour", 200, 0)),
             "salut" to listOf(SerializableDictionaryEntry("Salut", 150, 2))),
@@ -39,7 +41,7 @@ class StreamingDictionaryValidatorTest {
     }
     /** Mirrors DictionaryRepository.decodeSerializedDictionary. */
     private fun runtimeDecodes(bytes: ByteArray): Boolean = runCatching {
-        if (bytes.isNotEmpty() && bytes[0] == '{'.code.toByte()) Json { ignoreUnknownKeys = true }.decodeFromString<DictionaryIndex>(bytes.decodeToString())
+        if (bytes.isNotEmpty() && bytes[0] == '{'.code.toByte()) lenientJson.decodeFromString<DictionaryIndex>(bytes.decodeToString())
         else Cbor.decodeFromByteArray<DictionaryIndex>(bytes)
     }.isSuccess
     private fun validates(bytes: ByteArray): Boolean = runCatching {

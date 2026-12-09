@@ -58,7 +58,11 @@ internal class ModifierIconsDrawable(context: Context, private val indicators: L
     private val icons = indicators.map { if (it.iconResId != 0) ContextCompat.getDrawable(context, it.iconResId)!!.mutate() else null }
     private val colors = IntArray(indicators.size)
     private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 10f * context.resources.displayMetrics.scaledDensity
+        textSize = android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            10f,
+            context.resources.displayMetrics
+        )
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         textAlign = android.graphics.Paint.Align.CENTER
     }

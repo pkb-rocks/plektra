@@ -71,6 +71,7 @@ class ClipboardHistoryPrivacyTest {
         val powerManager = context.getSystemService(PowerManager::class.java)
         val policy = SystemClipboardHistoryAccessPolicy(context)
 
+        @Suppress("DEPRECATION")
         shadowOf(powerManager).setIsInteractive(true)
         shadowOf(keyguardManager).setIsDeviceLocked(false)
         assertTrue(policy.isHistoryAccessible())
@@ -79,6 +80,7 @@ class ClipboardHistoryPrivacyTest {
         assertFalse(policy.isHistoryAccessible())
 
         shadowOf(keyguardManager).setIsDeviceLocked(false)
+        @Suppress("DEPRECATION")
         shadowOf(powerManager).setIsInteractive(false)
         assertFalse(policy.isHistoryAccessible())
     }

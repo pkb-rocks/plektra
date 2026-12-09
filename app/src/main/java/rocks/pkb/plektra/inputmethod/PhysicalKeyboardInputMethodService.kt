@@ -22,7 +22,6 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
@@ -52,25 +51,23 @@ import rocks.pkb.plektra.core.suggestions.SuggestionKind
 import rocks.pkb.plektra.core.suggestions.SuggestionResult
 import rocks.pkb.plektra.core.suggestions.SuggestionSettings
 import rocks.pkb.plektra.data.layout.LayoutMappingRepository
-import rocks.pkb.plektra.data.layout.LayoutFileStore
 import rocks.pkb.plektra.data.layout.LayoutMapping
 import rocks.pkb.plektra.data.mappings.KeyMappingLoader
 import rocks.pkb.plektra.data.mappings.AltModifierMappingResolver
 import rocks.pkb.plektra.data.variation.VariationRepository
+import rocks.pkb.plektra.engine.AndroidInputConnectionTarget
+import rocks.pkb.plektra.engine.EditExecutionResult
+import rocks.pkb.plektra.engine.EditorSession
+import rocks.pkb.plektra.engine.HardwareAdapter
+import rocks.pkb.plektra.engine.HardwareAdapterRegistry
+import rocks.pkb.plektra.engine.HardwareDeviceProfile
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
 import rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardView
 import rocks.pkb.plektra.inputmethod.aospkeyboard.HardwareKeyDecision
 import rocks.pkb.plektra.inputmethod.aospkeyboard.HardwareKeySample
 import rocks.pkb.plektra.inputmethod.aospkeyboard.TouchTraceHub
-import rocks.pkb.plektra.inputmethod.aospkeyboard.SoftwareKeyboardLayoutTemplates
-import rocks.pkb.plektra.inputmethod.aospkeyboard.SoftwareKeyboardSymLabels
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.localeString
-import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.setAdditionalInputMethodSubtypesCompat
 import rocks.pkb.plektra.inputmethod.telex.VietnameseTelexProcessor
-import rocks.pkb.plektra.inputmethod.trackpad.TrackpadEventDeviceResolver
-import rocks.pkb.plektra.inputmethod.trackpad.TrackpadGestureDetector
-import rocks.pkb.plektra.inputmethod.trackpad.TrackpadAxisRange
-import rocks.pkb.plektra.inputmethod.trackpad.TrackpadCoordinateMapper
 import rocks.pkb.plektra.inputmethod.expansion.ExpansionPresentation
 import rocks.pkb.plektra.inputmethod.expansion.ExpansionRuntimeConfig
 import rocks.pkb.plektra.inputmethod.expansion.ExpansionTriggerKind
@@ -81,10 +78,7 @@ import rocks.pkb.plektra.inputmethod.expansion.SymbolShortcodeSource
 import rocks.pkb.plektra.inputmethod.expansion.TextExpansionController
 import java.util.Locale
 import android.view.inputmethod.InputMethodManager
-import android.view.inputmethod.InputMethodSubtype
 import rocks.pkb.plektra.clipboard.ClipboardHistoryManager
-import android.content.pm.PackageManager
-import rikka.shizuku.Shizuku
 
 /**
  * Input method service specialized for physical keyboards.
@@ -97,13 +91,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // How often and how soon to re-ask an editor that refused cursor updates.
         private const val MAX_CURSOR_UPDATE_ATTEMPTS = 8
         private val CURSOR_UPDATE_RETRY_DELAYS_MS = longArrayOf(80L, 250L, 600L, 1200L)
-        private const val TRACKPAD_DEBUG_TAG = "TrackpadDebug"
-        private const val NATIVE_TRACKPAD_MIN_SWIPE_VELOCITY_PX_PER_MS = 2f
         private const val KEYBOARD_SURFACE_TRANSITION_DELAY_MS = 32L
         private const val KEYBOARD_DEVICE_SURFACE_TRANSITION_DELAY_MS = 250L
-        private const val MODIFIER_ICON_OFF = 0
-        private const val MODIFIER_ICON_ACTIVE = 1
-        private const val MODIFIER_ICON_LOCKED = 2
         private const val DISCORD_PACKAGE_NAME = "com.discord"
         private const val FACEBOOK_MESSENGER_PACKAGE_NAME = "com.facebook.orca"
         private val MESSENGER_ENTER_BEHAVIOR_PACKAGES = setOf(
@@ -121,17 +110,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         )
         private val ENTER_BEHAVIOR_SEND_ACTION_PACKAGES = MESSENGER_ENTER_BEHAVIOR_PACKAGES -
             DISCORD_PACKAGE_NAME
-        private val SOFTWARE_PREVIEW_KEY_CODES = listOf(
-            KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_R,
-            KeyEvent.KEYCODE_T, KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_I,
-            KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S,
-            KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_F, KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_H,
-            KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_Z,
-            KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_B,
-            KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_COMMA,
-            KeyEvent.KEYCODE_PERIOD, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DEL,
-            KeyEvent.KEYCODE_ENTER
-        )
     }
 
     // SharedPreferences for settings
@@ -263,9 +241,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var emojiSearchExternalSelectionEnd: Int? = null
     private var emojiSearchCursorAnchorMonitoringRequested: Boolean = false
     private var ignoreNextEmojiSearchCursorAnchorUpdate: Boolean = false
-    // The editor selection the app last reported, to tell a moved caret from a relayout.
-    private var lastEditorSelectionStart: Int = -1
-    private var lastEditorSelectionEnd: Int = -1
     // Where the picker's own emoji commits leave the caret while its search keeps the keys, oldest
     // first, until the app reports that selection.
     private val pendingEmojiSearchCommitCursors = mutableListOf<Int>()
@@ -314,8 +289,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private lateinit var variationStateController: VariationStateController
     private lateinit var inputEventRouter: InputEventRouter
     private lateinit var typingSoundPlayer: TypingSoundPlayer
-    private var skipNextSelectionUpdateAfterCommit: Boolean = false
-    private var editorHasActiveSelection: Boolean = false
     private val softwareKeypadSession = SoftwareKeypadSession()
     private val hardwareKeypadAutoOpen = HardwareKeypadAutoOpen()
     private lateinit var keyboardVisibilityController: KeyboardVisibilityController
@@ -351,9 +324,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
     }
 
-    // Trackpad gesture detection
-    private val trackpadScope = CoroutineScope(Dispatchers.IO)
-    private lateinit var trackpadGestureDetector: TrackpadGestureDetector
+    // Trackpad gesture detection & IME subtype registry
+    private lateinit var nativeTrackpadController: NativeTrackpadController
+    private val imeSubtypeRegistry = ImeSubtypeRegistry(this, PhysicalKeyboardInputMethodService::class.java)
     private var modifierStateBeforeHold: rocks.pkb.plektra.core.ModifierStateController.LogicalState? = null
     private var variationInteractedDuringHold: Boolean = false
     private var modifierDownTimes = mutableMapOf<Int, Long>()
@@ -365,13 +338,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var symTogglePendingOnKeyUp: Boolean = false
     private var symChordUsedSinceKeyDown: Boolean = false
     private var symPhysicallyPressed: Boolean = false
-    private var nativeTrackpadGestureStart: NativeTrackpadGestureStart? = null
-    private var nativeTrackpadLastX: Float = 0f
-    private var nativeTrackpadLastY: Float = 0f
-    private var nativeTrackpadLastEventTimeUptimeMs: Long = 0L
-    private var nativeTrackpadGestureHandled: Boolean = false
-    private var nativeTrackpadGestureAtMs: Long = 0L
-    private var trackpadDecorMotionView: View? = null
 
     private val multiTapHandler = Handler(Looper.getMainLooper())
     private val multiTapController = MultiTapController(
@@ -383,6 +349,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val accidentalKeyPressFilter = AccidentalKeyPressFilter()
     private val physicalKeyResolver = PhysicalKeyResolver()
     private val clicksPowerButtonEventMapper = ClicksPowerButtonEventMapper()
+    private val hardwareAdapterRegistry = HardwareAdapterRegistry()
+    private val editorSession = EditorSession(
+        target = AndroidInputConnectionTarget { currentInputConnection },
+        initialGeneration = 1L
+    )
     private val imeCaptionBarController = ImeCaptionBarController()
 
     /**
@@ -503,114 +474,64 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     private fun markSelectionUpdateSkipAfterCommit() {
-        skipNextSelectionUpdateAfterCommit = true
+        editorSession.markCommitPendingSelectionUpdate()
         if (SettingsManager.isSuggestionDebugLoggingEnabled(this)) {
             Log.d(TAG, "markSelectionUpdateSkipAfterCommit() set skip flag")
         }
     }
 
+    private fun commitTextThroughEditorSession(
+        text: String,
+        inputConnection: InputConnection?,
+        generation: Long = editorSession.activeGeneration
+    ): Boolean {
+        val ic = inputConnection ?: return false
+        if (ic === currentInputConnection) {
+            return editorSession.commitText(text, generation) == EditExecutionResult.Executed
+        }
+        // Overlay editors such as the emoji search EditText have their own InputConnection.
+        return ic.commitText(text, 1)
+    }
+
+    private fun replaceSurroundingThroughEditorSession(
+        beforeLength: Int,
+        afterLength: Int,
+        replacement: String,
+        inputConnection: InputConnection?,
+        generation: Long = editorSession.activeGeneration
+    ): Boolean {
+        val ic = inputConnection ?: return false
+        if (ic === currentInputConnection) {
+            return editorSession.replaceSurrounding(beforeLength, afterLength, replacement, generation) ==
+                EditExecutionResult.Executed
+        }
+        val deleted = if (beforeLength > 0 || afterLength > 0) {
+            ic.deleteSurroundingText(beforeLength, afterLength)
+        } else {
+            true
+        }
+        return deleted && ic.commitText(replacement, 1)
+    }
+
     @Suppress("DEPRECATION")
     private fun updateNavModeStatusIcon(isActive: Boolean) {
         // Deprecated but still works on current Android versions; use for quick nav mode indicator.
-        if (isActive) {
-            showStatusIcon(R.drawable.ic_nav_mode_status)
-            lastSystemStatusIconResId = R.drawable.ic_nav_mode_status
-        } else {
-            hideStatusIcon()
-            lastSystemStatusIconResId = null
-        }
+        lastSystemStatusIconResId = ModifierStatusIconMapper.applyNavModeStatusIcon(
+            isActive = isActive,
+            showStatusIcon = ::showStatusIcon,
+            hideStatusIcon = ::hideStatusIcon
+        )
     }
 
     @Suppress("DEPRECATION")
-    private fun updateSystemStatusModifierIcon(
-        snapshot: StatusBarController.StatusSnapshot,
-        effectiveSoftwareKeyboardMode: SettingsManager.SoftwareKeyboardMode
-    ) {
-        if (snapshot.navModeActive) {
-            if (lastSystemStatusIconResId != R.drawable.ic_nav_mode_status) {
-                showStatusIcon(R.drawable.ic_nav_mode_status)
-                lastSystemStatusIconResId = R.drawable.ic_nav_mode_status
-            }
-            return
-        }
-
-        val iconResId = if (
-            rocks.pkb.plektra.KeyboardBarConfiguration.read(this)
-                .presentation(SettingsManager.getSlimModeActive(this)).androidIndicators
-        ) {
-            systemStatusModifierIconResId(snapshot)
-        } else {
-            null
-        }
-
-        if (iconResId == lastSystemStatusIconResId) {
-            return
-        }
-
-        if (iconResId != null) {
-            showStatusIcon(iconResId)
-        } else {
-            hideStatusIcon()
-        }
-        lastSystemStatusIconResId = iconResId
-    }
-
-    private fun systemStatusModifierIconResId(snapshot: StatusBarController.StatusSnapshot): Int? {
-        val shiftState = when {
-            snapshot.capsLockEnabled -> MODIFIER_ICON_LOCKED
-            snapshot.shiftPhysicallyPressed || snapshot.shiftOneShot -> MODIFIER_ICON_ACTIVE
-            else -> MODIFIER_ICON_OFF
-        }
-        val ctrlState = when {
-            snapshot.ctrlLatchActive -> MODIFIER_ICON_LOCKED
-            snapshot.ctrlPhysicallyPressed || snapshot.ctrlOneShot -> MODIFIER_ICON_ACTIVE
-            else -> MODIFIER_ICON_OFF
-        }
-        val altState = when {
-            snapshot.altLatchActive -> MODIFIER_ICON_LOCKED
-            snapshot.altPhysicallyPressed || snapshot.altOneShot -> MODIFIER_ICON_ACTIVE
-            else -> MODIFIER_ICON_OFF
-        }
-
-        return modifierCombinationStatusIconResId(
-            shiftState = shiftState,
-            ctrlState = ctrlState,
-            altState = altState
-        ) ?: if (snapshot.symPage > 0) R.drawable.ic_status_modifier_sym else null
-    }
-
-    private fun modifierCombinationStatusIconResId(
-        shiftState: Int,
-        ctrlState: Int,
-        altState: Int
-    ): Int? = when ("$shiftState$ctrlState$altState") {
-        "001" -> R.drawable.ic_status_modifiers_s0_c0_a1
-        "002" -> R.drawable.ic_status_modifiers_s0_c0_a2
-        "010" -> R.drawable.ic_status_modifiers_s0_c1_a0
-        "011" -> R.drawable.ic_status_modifiers_s0_c1_a1
-        "012" -> R.drawable.ic_status_modifiers_s0_c1_a2
-        "020" -> R.drawable.ic_status_modifiers_s0_c2_a0
-        "021" -> R.drawable.ic_status_modifiers_s0_c2_a1
-        "022" -> R.drawable.ic_status_modifiers_s0_c2_a2
-        "100" -> R.drawable.ic_status_modifiers_s1_c0_a0
-        "101" -> R.drawable.ic_status_modifiers_s1_c0_a1
-        "102" -> R.drawable.ic_status_modifiers_s1_c0_a2
-        "110" -> R.drawable.ic_status_modifiers_s1_c1_a0
-        "111" -> R.drawable.ic_status_modifiers_s1_c1_a1
-        "112" -> R.drawable.ic_status_modifiers_s1_c1_a2
-        "120" -> R.drawable.ic_status_modifiers_s1_c2_a0
-        "121" -> R.drawable.ic_status_modifiers_s1_c2_a1
-        "122" -> R.drawable.ic_status_modifiers_s1_c2_a2
-        "200" -> R.drawable.ic_status_modifiers_s2_c0_a0
-        "201" -> R.drawable.ic_status_modifiers_s2_c0_a1
-        "202" -> R.drawable.ic_status_modifiers_s2_c0_a2
-        "210" -> R.drawable.ic_status_modifiers_s2_c1_a0
-        "211" -> R.drawable.ic_status_modifiers_s2_c1_a1
-        "212" -> R.drawable.ic_status_modifiers_s2_c1_a2
-        "220" -> R.drawable.ic_status_modifiers_s2_c2_a0
-        "221" -> R.drawable.ic_status_modifiers_s2_c2_a1
-        "222" -> R.drawable.ic_status_modifiers_s2_c2_a2
-        else -> null
+    private fun updateSystemStatusModifierIcon(snapshot: StatusBarController.StatusSnapshot) {
+        lastSystemStatusIconResId = ModifierStatusIconMapper.applySystemStatusModifierIcon(
+            context = this,
+            snapshot = snapshot,
+            lastIconResId = lastSystemStatusIconResId,
+            showStatusIcon = ::showStatusIcon,
+            hideStatusIcon = ::hideStatusIcon
+        )
     }
 
     private fun refreshStatusBar() {
@@ -751,8 +672,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     private fun scheduleStatusBarTextUpdate(delayMs: Long = CURSOR_UPDATE_DELAY) {
         pendingStatusBarUpdate?.let { uiHandler.removeCallbacks(it) }
+        val scheduledGeneration = editorSession.activeGeneration
         val runnable = Runnable {
             pendingStatusBarUpdate = null
+            if (!editorSession.isCurrentGeneration(scheduledGeneration)) return@Runnable
             updateStatusBarText()
         }
         pendingStatusBarUpdate = runnable
@@ -815,8 +738,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         newSelEnd: Int
     ) {
         pendingSelectionAutoCapCheck?.let { uiHandler.removeCallbacks(it) }
+        val scheduledGeneration = editorSession.activeGeneration
         val runnable = Runnable {
             pendingSelectionAutoCapCheck = null
+            if (!editorSession.isCurrentGeneration(scheduledGeneration)) return@Runnable
             checkAutoCapitalizeOnSelectionChange(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
         }
         pendingSelectionAutoCapCheck = runnable
@@ -1033,7 +958,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         updateStatusBarText()
     }
 
-    private fun insertCloudSpeech(text: String, languageTag: String) {
+    private fun insertCloudSpeech(
+        text: String,
+        languageTag: String,
+        generation: Long = editorSession.activeGeneration
+    ) {
+        if (!editorSession.isCurrentGeneration(generation)) return
         val connection = currentInputConnection ?: return
         val locale = Locale.forLanguageTag(languageTag)
         var formatted = text.trim()
@@ -1045,8 +975,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (before?.isLetterOrDigit() == true) formatted = " $formatted"
         val after = connection.getTextAfterCursor(1, 0)?.firstOrNull()
         if (after == null || after.isLetterOrDigit()) formatted += " "
-        connection.commitText(formatted, 1)
-        suggestionController.onContextReset()
+        if (editorSession.commitText(formatted, generation) == EditExecutionResult.Executed) {
+            suggestionController.onContextReset()
+        }
     }
 
     private fun stopSpeechRecognition() {
@@ -1361,7 +1292,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         outputKeyCodeName: String
     ): Boolean {
         inputConnection.finishComposingText()
-        inputConnection.commitText("\n", 1)
+        commitTextThroughEditorSession("\n", inputConnection)
         textInputController.handleAutoCapAfterEnter(
             keyCode,
             inputConnection,
@@ -1644,7 +1575,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         } else {
             false
         }
-        val locale = getLocaleFromSubtype()
+        val locale = imeSubtypeRegistry.getLocaleFromSubtype()
 
         return latestSuggestionResults.map { suggestion ->
             when (suggestion.kind) {
@@ -1879,8 +1810,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
         ic.finishComposingText()
         ic.beginBatchEdit()
-        ic.deleteSurroundingText(rewrite.replaceCount, 0)
-        ic.commitText(rewrite.replacement, 1)
+        replaceSurroundingThroughEditorSession(rewrite.replaceCount, 0, rewrite.replacement, ic)
         ic.endBatchEdit()
 
         if (shiftOneShot) {
@@ -2066,6 +1996,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             updateNavModeStatusIcon(isActive)
         }
         inputEventRouter = InputEventRouter(this, navModeController).apply {
+            editorSession = this@PhysicalKeyboardInputMethodService.editorSession
+            isPrimaryEditorConnection = { ic -> ic === currentInputConnection }
             onCommitText = { markSelectionUpdateSkipAfterCommit() }
         }
         typingSoundPlayer = TypingSoundPlayer(this).apply { reload() }
@@ -2078,7 +2010,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val suggestionDebugLogging = SettingsManager.isSuggestionDebugLoggingEnabled(this)
         
         // Get locale from current IME subtype
-        val initialLocale = getLocaleFromSubtype()
+        val initialLocale = imeSubtypeRegistry.getLocaleFromSubtype()
         
         suggestionController = SuggestionController(
             context = this,
@@ -2089,7 +2021,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             onSuggestionsUpdated = { suggestions -> handleSuggestionsUpdated(suggestions) },
             currentLocale = initialLocale,
             keyboardLayoutProvider = { SettingsManager.getKeyboardLayout(this) },
-            activeSuggestionLocalesProvider = { getAdditionalSuggestionLocalesForActiveInputStyle() },
+            activeSuggestionLocalesProvider = { imeSubtypeRegistry.getAdditionalSuggestionLocalesForActiveInputStyle() },
             isStorageAvailable = { !directBootLocked }
         )
         inputEventRouter.suggestionController = suggestionController
@@ -2115,7 +2047,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             handler = Handler(Looper.getMainLooper()),
             inputConnectionProvider = { currentInputConnection },
             inputContextProvider = { inputContextState },
-            isSelectionCollapsedProvider = { !editorHasActiveSelection },
+            isSelectionCollapsedProvider = { !editorSession.hasActiveSelection },
             anchorProvider = { window?.window?.decorView },
             configsProvider = {
                 listOf(
@@ -2340,7 +2272,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             // the search, so the next keys still type into it. Picks faster than the app reports its
             // selection follow the previous pick's caret.
             val caretBefore = pendingEmojiSearchCommitCursors.lastOrNull()
-                ?: minOf(lastEditorSelectionStart, lastEditorSelectionEnd).takeIf { it >= 0 }
+                ?: minOf(editorSession.selectionStart, editorSession.selectionEnd).takeIf { it >= 0 }
             val expected = if (candidatesBarController.isEmojiPickerSearchInputActive() && caretBefore != null) {
                 (caretBefore + text.length).also(pendingEmojiSearchCommitCursors::add)
             } else null
@@ -2589,17 +2521,21 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             // Load auto-correction rules
             AutoCorrector.loadCorrections(assets, this)
             // Register additional subtypes (custom input styles); the system keeps them before unlock.
-            registerAdditionalSubtypes()
+            imeSubtypeRegistry.registerAdditionalSubtypes()
         }
         
         // Trackpad gestures detector (instantiated early to avoid late-init issues in listener)
-        Log.d(TRACKPAD_DEBUG_TAG, "onCreate: Building initial trackpad gesture detector...")
-        trackpadGestureDetector = buildTrackpadGestureDetector()
-        Log.d(TRACKPAD_DEBUG_TAG, "onCreate: Initial detector built")
+        nativeTrackpadController = NativeTrackpadController(
+            context = this,
+            decorViewProvider = { window?.window?.decorView },
+            inputConnectionProvider = { currentInputConnection },
+            onSwipeUpAcceptSuggestion = { third -> acceptSuggestionAtIndex(third) }
+        )
+        nativeTrackpadController.initialize()
 
         // Register listener for SharedPreferences changes
         prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
-            Log.d(TRACKPAD_DEBUG_TAG, "SharedPrefs changed: key=$key")
+            Log.d(NativeTrackpadController.TRACKPAD_DEBUG_TAG, "SharedPrefs changed: key=$key")
             if (key == "sym_mappings_custom") {
                 Log.d(TAG, "SYM mappings page 1 changed, reloading...")
                 // Reload SYM mappings for page 1
@@ -2695,69 +2631,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 switchToLayout(activeKeyboardLayoutName, showToast = false)
             } else if (key == AdditionalSubtypeUtils.PREF_CUSTOM_INPUT_STYLES || key == "hidden_system_input_styles") {
                 Log.d(TAG, "Custom input styles changed, re-registering subtypes...")
-                registerAdditionalSubtypes()
-            } else if (key == "trackpad_gestures_enabled") {
-                val newValue = SettingsManager.getTrackpadGesturesEnabled(this)
-                Log.d(TRACKPAD_DEBUG_TAG, "SharedPrefs listener: trackpad_gestures_enabled changed to $newValue")
-                Log.d(TAG, "Trackpad gestures setting changed, restarting detection...")
-                if (::trackpadGestureDetector.isInitialized) {
-                    Log.d(TRACKPAD_DEBUG_TAG, "Detector initialized, stopping old detector...")
-                    trackpadGestureDetector.stop()
-                    Log.d(TRACKPAD_DEBUG_TAG, "Building new detector...")
-                    trackpadGestureDetector = buildTrackpadGestureDetector()
-                    if (shouldStartShizukuTrackpadDetector()) {
-                        Log.d(TRACKPAD_DEBUG_TAG, "Starting new Shizuku detector...")
-                        trackpadGestureDetector.start()
-                    } else {
-                        Log.d(TRACKPAD_DEBUG_TAG, "Detector start skipped after gestures change")
-                    }
-                    Log.d(TRACKPAD_DEBUG_TAG, "Detector restart complete for gestures_enabled change")
-                } else {
-                    Log.d(TRACKPAD_DEBUG_TAG, "Detector NOT initialized yet, skipping restart")
-                }
-            } else if (
-                key == "trackpad_swipe_threshold" ||
-                key == "trackpad_suggestion_swipe_threshold" ||
-                key == "trackpad_delete_swipe_threshold"
-            ) {
-                val suggestionValue = SettingsManager.getTrackpadSuggestionSwipeThreshold(this)
-                val deleteValue = SettingsManager.getTrackpadDeleteSwipeThreshold(this)
-                Log.d(
-                    TRACKPAD_DEBUG_TAG,
-                    "SharedPrefs listener: trackpad thresholds changed: suggestion=$suggestionValue, delete=$deleteValue"
-                )
-                Log.d(TAG, "Trackpad swipe threshold changed, restarting detection...")
-                if (::trackpadGestureDetector.isInitialized) {
-                    Log.d(TRACKPAD_DEBUG_TAG, "Detector initialized, stopping old detector...")
-                    trackpadGestureDetector.stop()
-                    Log.d(TRACKPAD_DEBUG_TAG, "Building new detector...")
-                    trackpadGestureDetector = buildTrackpadGestureDetector()
-                    if (shouldStartShizukuTrackpadDetector()) {
-                        Log.d(TRACKPAD_DEBUG_TAG, "Starting new Shizuku detector...")
-                        trackpadGestureDetector.start()
-                    } else {
-                        Log.d(TRACKPAD_DEBUG_TAG, "Detector start skipped after swipe threshold change")
-                    }
-                    Log.d(TRACKPAD_DEBUG_TAG, "Detector restart complete for swipe_threshold change")
-                } else {
-                    Log.d(TRACKPAD_DEBUG_TAG, "Detector NOT initialized yet, skipping restart")
-                }
-            } else if (key == "trackpad_provider" || key == "trackpad_shizuku_device") {
-                val newValue = SettingsManager.getTrackpadProvider(this)
-                val shizukuDevice = SettingsManager.getTrackpadShizukuDevice(this)
-                Log.d(
-                    TRACKPAD_DEBUG_TAG,
-                    "SharedPrefs listener: trackpad input changed: provider=$newValue, shizukuDevice=$shizukuDevice"
-                )
-                if (::trackpadGestureDetector.isInitialized) {
-                    trackpadGestureDetector.stop()
-                    trackpadGestureDetector = buildTrackpadGestureDetector()
-                    if (shouldStartShizukuTrackpadDetector()) {
-                        Log.d(TRACKPAD_DEBUG_TAG, "Starting Shizuku detector for provider change")
-                        trackpadGestureDetector.start()
-                    }
-                }
-                attachTrackpadDecorViewMotionHook("provider_changed")
+                imeSubtypeRegistry.registerAdditionalSubtypes()
+            } else if (::nativeTrackpadController.isInitialized && nativeTrackpadController.onPreferenceChanged(key)) {
+                // Handled by NativeTrackpadController
             } else if (key == "slim_mode_override") {
                 keyboardVisibilityController.syncStatusBarPresentationModeFromSettings()
             } else if (key == SettingsManager.KEY_TITAN2_ELITE_ROUNDED_CORNER_INSETS ||
@@ -2854,7 +2730,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
-        Log.d(TRACKPAD_DEBUG_TAG, "onCreate: SharedPreferences listener registered")
+        Log.d(NativeTrackpadController.TRACKPAD_DEBUG_TAG, "onCreate: SharedPreferences listener registered")
         rocks.pkb.plektra.ThemeTextureStore.addAvailabilityListener(themeImageAvailabilityListener)
         
         // Register broadcast receiver for permission request result
@@ -2922,7 +2798,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == "rocks.pkb.plektra.ACTION_ADDITIONAL_SUBTYPES_UPDATED") {
                     Log.d(TAG, "Additional subtypes updated, refreshing...")
-                    updateAdditionalSubtypes()
+                    imeSubtypeRegistry.updateAdditionalSubtypes()
                 }
             }
         }
@@ -2937,13 +2813,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         Log.d(TAG, "Broadcast receiver registered for additional subtypes updates")
 
         // Start trackpad gesture detection
-        if (!lockedAtCreate && shouldStartShizukuTrackpadDetector()) {
-            Log.d(TRACKPAD_DEBUG_TAG, "onCreate: Calling initial Shizuku trackpadGestureDetector.start()...")
-            trackpadGestureDetector.start()
-            Log.d(TRACKPAD_DEBUG_TAG, "onCreate: Initial Shizuku start() call completed")
-        } else {
-            Log.d(TRACKPAD_DEBUG_TAG, "onCreate: Initial Shizuku detector start skipped")
-        }
+        nativeTrackpadController.startIfEnabled(lockedAtCreate)
         serviceCreated = true
     }
 
@@ -2974,7 +2844,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 },
                 onCommitSpace = {
                     markSelectionUpdateSkipAfterCommit()
-                    ic.commitText(" ", 1)
+                    commitTextThroughEditorSession(" ", ic)
                 },
                 onStatusBarUpdate = { updateStatusBarText() }
             )
@@ -2997,7 +2867,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             suggestionController.onContextReset()
         }
         // One-shot Shift belongs to the text the key committed, whatever its length (Uyghur لا).
-        if (ic.commitText(text, 1) && Character.isLetter(text.codePointAt(0))) {
+        if (commitTextThroughEditorSession(text, ic) && Character.isLetter(text.codePointAt(0))) {
             modifierStateController.consumeShiftOneShot()
         }
         if (!snapshot.shouldDisableSuggestions) {
@@ -3212,32 +3082,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return metaState
     }
 
-    private fun buildTrackpadGestureDetector(): TrackpadGestureDetector {
-        val gesturesEnabled = SettingsManager.getTrackpadGesturesEnabled(this)
-        val swipeThreshold = SettingsManager.getTrackpadSuggestionSwipeThreshold(this).toInt()
-        val eventDeviceSelection = SettingsManager.getTrackpadShizukuDevice(this)
-        val fallbackEventDevice = resolveTrackpadEventDevice()
-        Log.d(
-            TRACKPAD_DEBUG_TAG,
-            "buildTrackpadGestureDetector() - gesturesEnabled=$gesturesEnabled, swipeThreshold=$swipeThreshold, eventDeviceSelection=$eventDeviceSelection, fallbackEventDevice=$fallbackEventDevice"
-        )
-        return TrackpadGestureDetector(
-            isEnabled = { shouldStartShizukuTrackpadDetector() },
-            onSwipeUp = { third -> acceptSuggestionAtIndex(third) },
-            scope = trackpadScope,
-            swipeUpThreshold = swipeThreshold,
-            eventDeviceSelection = eventDeviceSelection,
-            fallbackEventDevice = fallbackEventDevice
-        )
-    }
-
-    private fun resolveTrackpadEventDevice(): String {
-        return TrackpadEventDeviceResolver.resolve(
-            physicalKeyboardName = DeviceSpecific.physicalKeyboardName(),
-            firmwareIncremental = Build.VERSION.INCREMENTAL.orEmpty()
-        )
-    }
-    
     override fun onDestroy() {
         serviceCreated = false
         disableSmoothCaretExperiment()
@@ -3305,12 +3149,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         multiTapController.cancelAll()
         updateNavModeStatusIcon(false)
-        trackpadDecorMotionView?.setOnGenericMotionListener(null)
-        trackpadDecorMotionView = null
-
-        // Stop trackpad gesture detection
-        trackpadGestureDetector.stop()
-        trackpadScope.cancel()
+        if (::nativeTrackpadController.isInitialized) {
+            nativeTrackpadController.onDestroy()
+        }
     }
 
     private fun startClipboardHistory() {
@@ -3347,15 +3188,15 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // The bar caches static and email variations read from the snapshot; as on variations_updated.
         candidatesBarController.invalidateStaticVariations()
         keyboardVisibilityController.syncStatusBarPresentationModeFromSettings()
-        registerAdditionalSubtypes()
-        suggestionController.updateLocale(getLocaleFromSubtype(), forceReload = true)
+        imeSubtypeRegistry.registerAdditionalSubtypes()
+        suggestionController.updateLocale(imeSubtypeRegistry.getLocaleFromSubtype(), forceReload = true)
         startClipboardHistory()
         candidatesBarController.updateClipboardCount(clipboardHistoryManager.getHistorySize())
         prepareEnabledExpansionAssets()
         refreshSmoothCaretExperiment()
-        trackpadGestureDetector.stop()
-        trackpadGestureDetector = buildTrackpadGestureDetector()
-        if (shouldStartShizukuTrackpadDetector()) trackpadGestureDetector.start()
+        if (::nativeTrackpadController.isInitialized) {
+            nativeTrackpadController.onDirectBootUnlocked()
+        }
         refreshPlektraSurfaceBlock()
         if (isInputViewActive) suggestionController.readInitialContext(currentInputConnection)
         invalidateRenderedStatusSnapshot()
@@ -3531,7 +3372,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val anchorStart = cursorAnchorInfo?.selectionStart ?: -1
         val anchorEnd = cursorAnchorInfo?.selectionEnd ?: -1
         if (anchorStart >= 0 && (
-                (anchorStart == lastEditorSelectionStart && anchorEnd == lastEditorSelectionEnd) ||
+                (anchorStart == editorSession.selectionStart && anchorEnd == editorSession.selectionEnd) ||
                     (anchorStart == anchorEnd && anchorStart in pendingEmojiSearchCommitCursors))
         ) {
             return
@@ -3770,7 +3611,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             variationStateController.refreshFromCursor(
                 currentInputConnection,
                 inputContextState.shouldDisableVariations,
-                hasActiveSelection = editorHasActiveSelection
+                hasActiveSelection = editorSession.hasActiveSelection
             )
         }
         variationMs = ImePerfLogger.elapsedMs(variationStart)
@@ -3799,7 +3640,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             else -> emptyList()
         }
         suggestionsMs = ImePerfLogger.elapsedMs(suggestionsStart)
-        val softwareSymPreviewProjection = buildSoftwareSymPreviewProjection(modifierSnapshot)
+        val softwareSymPreviewProjection = SoftwareKeyboardPreviewHelper.buildSoftwareSymPreviewProjection(
+            context = this,
+            modifierSnapshot = modifierSnapshot,
+            symLayoutController = symLayoutController,
+            activeKeyboardLayoutName = activeKeyboardLayoutName
+        )
         val snapshot = StatusBarController.StatusSnapshot(
             capsLockEnabled = modifierSnapshot.capsLockEnabled,
             shiftPhysicallyPressed = modifierSnapshot.shiftPhysicallyPressed,
@@ -3831,11 +3677,25 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             activeKeyboardLayoutName = activeKeyboardLayoutName,
             softwareSymPreviewLabels = softwareSymPreviewProjection.contentByKeyCode,
             softwareSymPreviewTextLabels = softwareSymPreviewProjection.contentByBaseText,
-            softwareCtrlPreviewLabels = buildSoftwareCtrlPreviewLabels(modifierSnapshot),
-            softwareCtrlPreviewIconRes = buildSoftwareCtrlPreviewIconRes(modifierSnapshot),
-            softwareCtrlPreviewActive = shouldShowSoftwareCtrlPreview(modifierSnapshot),
-            softwareAltPreviewLabels = buildSoftwareAltPreviewLabels(modifierSnapshot),
-            softwareAltPreviewActive = shouldShowSoftwareAltPreview(modifierSnapshot),
+            softwareCtrlPreviewLabels = SoftwareKeyboardPreviewHelper.buildSoftwareCtrlPreviewLabels(
+                context = this,
+                modifierSnapshot = modifierSnapshot,
+                ctrlKeyMap = ctrlKeyMap
+            ),
+            softwareCtrlPreviewIconRes = SoftwareKeyboardPreviewHelper.buildSoftwareCtrlPreviewIconRes(
+                context = this,
+                modifierSnapshot = modifierSnapshot,
+                ctrlKeyMap = ctrlKeyMap
+            ),
+            softwareCtrlPreviewActive = SoftwareKeyboardPreviewHelper.shouldShowSoftwareCtrlPreview(
+                context = this,
+                modifierSnapshot = modifierSnapshot
+            ),
+            softwareAltPreviewLabels = SoftwareKeyboardPreviewHelper.buildSoftwareAltPreviewLabels(
+                context = this,
+                modifierSnapshot = modifierSnapshot
+            ),
+            softwareAltPreviewActive = SoftwareKeyboardPreviewHelper.shouldShowSoftwareAltPreview(modifierSnapshot),
             softwareKeypad = softwareKeypadSession.resolved(),
             keypadAccessAvailable = state.isEditable &&
                 effectiveSoftwareKeyboardMode != SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL &&
@@ -3849,7 +3709,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             // Legacy flag for backward compatibility
             shouldDisableSmartFeatures = shouldDisableSmartFeatures
         )
-        updateSystemStatusModifierIcon(snapshot, effectiveSoftwareKeyboardMode)
+        updateSystemStatusModifierIcon(snapshot)
         // Show the armed modifier beside the text cursor
         // Never in restricted fields (passwords and the like): the badge would reveal the Shift state of
         // what is being typed to anything that can see the screen.
@@ -3905,208 +3765,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         )
     }
 
-    private fun buildSoftwareSymPreviewProjection(
-        modifierSnapshot: rocks.pkb.plektra.core.ModifierStateController.Snapshot
-    ): SoftwareKeyboardSymLabels.Projection {
-        val shiftActive = modifierSnapshot.capsLockEnabled ||
-            modifierSnapshot.shiftPhysicallyPressed ||
-            modifierSnapshot.shiftOneShot
-        val mappings = symLayoutController.previewNextSoftwareSymPageMappings(shiftActive)
-        if (mappings.isEmpty()) {
-            return SoftwareKeyboardSymLabels.Projection(emptyMap(), emptyMap())
-        }
-        return SoftwareKeyboardSymLabels.project(
-            page = symLayoutController.nextSoftwareTextSymPage(),
-            rows = SoftwareKeyboardLayoutTemplates.rowTemplateFor(
-                activeKeyboardLayoutName,
-                softwareKeyboardLayoutStyle()
-            ),
-            symMappings = mappings,
-            layoutName = activeKeyboardLayoutName
-        )
-    }
-
-    private fun softwareKeyboardLayoutStyle(): AospKeyboardView.SoftwareLayoutStyle =
-        when (SettingsManager.getSoftwareKeyboardLayoutStyle(this)) {
-            SettingsManager.SoftwareKeyboardLayoutStyle.COMPACT -> AospKeyboardView.SoftwareLayoutStyle.COMPACT
-            SettingsManager.SoftwareKeyboardLayoutStyle.EXTENDED_ISO -> AospKeyboardView.SoftwareLayoutStyle.EXTENDED_ISO
-            SettingsManager.SoftwareKeyboardLayoutStyle.FULL_ANSI -> AospKeyboardView.SoftwareLayoutStyle.FULL_ANSI
-            SettingsManager.SoftwareKeyboardLayoutStyle.FULL_ISO -> AospKeyboardView.SoftwareLayoutStyle.FULL_ISO
-        }
-
-    private fun shouldShowSoftwareCtrlPreview(
-        modifierSnapshot: rocks.pkb.plektra.core.ModifierStateController.Snapshot
-    ): Boolean {
-        return when {
-            modifierSnapshot.ctrlLatchActive -> true
-            modifierSnapshot.ctrlOneShot -> true
-            modifierSnapshot.ctrlPhysicallyPressed -> SettingsManager.getNavModeCtrlHoldEnabled(this)
-            else -> false
-        }
-    }
-
-    private fun buildSoftwareCtrlPreviewLabels(
-        modifierSnapshot: rocks.pkb.plektra.core.ModifierStateController.Snapshot
-    ): Map<Int, String> {
-        if (!shouldShowSoftwareCtrlPreview(modifierSnapshot)) {
-            return emptyMap()
-        }
-        return SOFTWARE_PREVIEW_KEY_CODES.mapNotNull { keyCode ->
-            val shortcutKeyCode = resolveSoftwareCtrlPreviewShortcutKeyCode(keyCode, modifierSnapshot)
-            val mapping = ctrlKeyMap[shortcutKeyCode] ?: return@mapNotNull null
-            val label = softwareCtrlPreviewLabel(mapping) ?: return@mapNotNull null
-            keyCode to label
-        }.toMap()
-    }
-
-    private fun buildSoftwareCtrlPreviewIconRes(
-        modifierSnapshot: rocks.pkb.plektra.core.ModifierStateController.Snapshot
-    ): Map<Int, Int> {
-        if (!shouldShowSoftwareCtrlPreview(modifierSnapshot)) {
-            return emptyMap()
-        }
-        return SOFTWARE_PREVIEW_KEY_CODES.mapNotNull { keyCode ->
-            val shortcutKeyCode = resolveSoftwareCtrlPreviewShortcutKeyCode(keyCode, modifierSnapshot)
-            val mapping = ctrlKeyMap[shortcutKeyCode] ?: return@mapNotNull null
-            val iconRes = softwareCtrlPreviewIconRes(mapping) ?: return@mapNotNull null
-            keyCode to iconRes
-        }.toMap()
-    }
-
-    private fun shouldShowSoftwareAltPreview(
-        modifierSnapshot: rocks.pkb.plektra.core.ModifierStateController.Snapshot
-    ): Boolean =
-        modifierSnapshot.altLatchActive ||
-            modifierSnapshot.altOneShot ||
-            modifierSnapshot.altPhysicallyPressed
-
-    private fun buildSoftwareAltPreviewLabels(
-        modifierSnapshot: rocks.pkb.plektra.core.ModifierStateController.Snapshot
-    ): Map<Int, String> {
-        if (!shouldShowSoftwareAltPreview(modifierSnapshot)) {
-            return emptyMap()
-        }
-        val altMappings = AltModifierMappingResolver.resolve(assets, this)
-        return SOFTWARE_PREVIEW_KEY_CODES.mapNotNull { keyCode ->
-            val label = altMappings[keyCode]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            keyCode to label
-        }.toMap()
-    }
-
-    private fun resolveSoftwareCtrlPreviewShortcutKeyCode(
-        keyCode: Int,
-        modifierSnapshot: rocks.pkb.plektra.core.ModifierStateController.Snapshot
-    ): Int {
-        val usesPhysicalNavGrid = modifierSnapshot.ctrlLatchFromNavMode ||
-            (modifierSnapshot.ctrlPhysicallyPressed && SettingsManager.getNavModeCtrlHoldEnabled(this))
-        if (usesPhysicalNavGrid) {
-            return keyCode
-        }
-        if (!SettingsManager.getLayoutAwareCtrlShortcutsEnabled(this)) {
-            return keyCode
-        }
-        val mappedChar = LayoutMappingRepository.getCharacter(keyCode, isShift = false)
-            ?.lowercaseChar()
-            ?: return keyCode
-        return if (mappedChar in 'a'..'z') {
-            KeyEvent.KEYCODE_A + (mappedChar - 'a')
-        } else {
-            keyCode
-        }
-    }
-
-    private fun softwareCtrlPreviewLabel(mapping: KeyMappingLoader.CtrlMapping): String? {
-        return when (mapping.type) {
-            "keycode" -> when (mapping.value) {
-                "DPAD_UP" -> "↑"
-                "DPAD_DOWN" -> "↓"
-                "DPAD_LEFT" -> "←"
-                "DPAD_RIGHT" -> "→"
-                "DPAD_CENTER" -> "OK"
-                "MOVE_HOME" -> "Home"
-                "MOVE_END" -> "End"
-                "PAGE_UP" -> "PgUp"
-                "PAGE_DOWN" -> "PgDn"
-                "ESCAPE" -> "Esc"
-                "TAB" -> "Tab"
-                "FORWARD_DEL" -> "Del"
-                else -> mapping.value.removePrefix("KEYCODE_")
-            }
-            "action" -> when (mapping.value) {
-                "copy" -> "Copy"
-                "paste" -> "Paste"
-                "cut" -> "Cut"
-                "undo" -> "Undo"
-                "select_all" -> "All"
-                "expand_selection_left" -> "Sel ←"
-                "expand_selection_right" -> "Sel →"
-                "move_word_left" -> "← word"
-                "move_word_right" -> "word →"
-                "expand_selection_word_left" -> "Sel word ←"
-                "expand_selection_word_right" -> "Sel word →"
-                "page_start" -> "Start"
-                "page_end" -> "End"
-                "toggle_minimal_ui" -> "Mini"
-                "media_play_pause" -> "Play"
-                "media_previous" -> "Prev"
-                "media_next" -> "Next"
-                else -> mapping.value
-            }
-            "command" -> mapping.value.substringAfterLast('.').replace('_', ' ').takeIf { it.isNotBlank() }
-            "native_ctrl" -> "Ctrl"
-            "none" -> null
-            else -> null
-        }
-    }
-
-    private fun softwareCtrlPreviewIconRes(mapping: KeyMappingLoader.CtrlMapping): Int? {
-        return when (mapping.type) {
-            "keycode" -> when (mapping.value) {
-                "DPAD_UP" -> R.drawable.keyboard_arrow_up_24
-                "DPAD_DOWN" -> R.drawable.keyboard_arrow_down_24
-                "DPAD_LEFT" -> R.drawable.keyboard_arrow_left_24
-                "DPAD_RIGHT" -> R.drawable.keyboard_arrow_right_24
-                "TAB" -> R.drawable.keyboard_tab_24
-                "MOVE_HOME" -> R.drawable.first_page_24
-                "MOVE_END" -> R.drawable.last_page_24
-                "PAGE_UP" -> R.drawable.keyboard_double_arrow_up_24
-                "PAGE_DOWN" -> R.drawable.keyboard_double_arrow_down_24
-                "ESCAPE" -> R.drawable.close_24
-                "FORWARD_DEL" -> R.drawable.delete_24
-                else -> null
-            }
-            "action" -> when (mapping.value) {
-                "copy" -> R.drawable.content_copy_24
-                "paste" -> R.drawable.content_paste_24
-                "cut" -> R.drawable.content_cut_24
-                "undo" -> R.drawable.undo_24
-                "select_all" -> R.drawable.select_all_24
-                "expand_selection_left" -> R.drawable.text_select_move_back_character_filled_24
-                "expand_selection_right" -> R.drawable.text_select_move_forward_character_filled_24
-                "move_word_left" -> R.drawable.text_select_move_back_word_24
-                "move_word_right" -> R.drawable.text_select_move_forward_word_24
-                "expand_selection_word_left" -> R.drawable.text_select_move_back_word_filled_24
-                "expand_selection_word_right" -> R.drawable.text_select_move_forward_word_filled_24
-                "page_start" -> R.drawable.first_page_24
-                "page_end" -> R.drawable.last_page_24
-                "toggle_minimal_ui" -> if (SettingsManager.getSlimModeActive(this)) {
-                    R.drawable.expand_content_24
-                } else {
-                    R.drawable.collapse_content_24
-                }
-                "media_play_pause" -> R.drawable.play_pause_24
-                "media_previous" -> R.drawable.skip_previous_24
-                "media_next" -> R.drawable.skip_next_24
-                else -> null
-            }
-            "command" -> when (mapping.value) {
-                "plektra.toggle_software_keyboard_mode" -> R.drawable.expansion_panels_24
-                else -> null
-            }
-            else -> null
-        }
-    }
-    
     /**
      * Disattiva le variazioni.
      */
@@ -4155,10 +3813,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        editorSession.advanceSession(
+            initialSelStart = info?.initialSelStart ?: -1,
+            initialSelEnd = info?.initialSelEnd ?: -1
+        )
         // Runs a pending handoff before this input starts, also after a missed ACTION_USER_UNLOCKED.
         DirectBootStorage.completeUnlock(this)
-        lastEditorSelectionStart = info?.initialSelStart ?: -1
-        lastEditorSelectionEnd = info?.initialSelEnd ?: -1
         pendingEmojiSearchCommitCursors.clear()
         // Tied to the editor, not to the on-screen keyboard: hardware-only typing is traced too.
         TouchTraceHub.editorAllowsTrace = info?.packageName == packageName &&
@@ -4186,7 +3846,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         accidentalKeyPressFilter.reset()
         cancelPendingSelectionDrivenUiWork()
         invalidateRenderedStatusSnapshot()
-        editorHasActiveSelection = false
         
         currentPackageName = info?.packageName
         if (!restarting) forgetTextFieldAppWhenAnotherStarts(info)
@@ -4302,7 +3961,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         beginCursorAnchorMonitoring()
         if (::textExpansionController.isInitialized) textExpansionController.clear()
         updateDebugImeContextSnapshot(info)
-        attachTrackpadDecorViewMotionHook("onStartInputView")
+        if (::nativeTrackpadController.isInitialized) {
+            nativeTrackpadController.attachTrackpadDecorViewMotionHook("onStartInputView")
+        }
 
         updateInputContextState(info)
         isInputViewActive = inputContextState.isEditable
@@ -4347,30 +4008,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         // Check if trackpad gestures should be started
-        if (::trackpadGestureDetector.isInitialized) {
-            val gesturesEnabled = SettingsManager.getTrackpadGesturesEnabled(this)
-            if (shouldStartShizukuTrackpadDetector() && !trackpadGestureDetector.isRunning()) {
-                val shizukuRunning = try { Shizuku.pingBinder() } catch (e: Exception) { false }
-                val shizukuAuthorized = try { 
-                    Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED 
-                } catch (e: Exception) { false }
-                
-                if (shizukuRunning && shizukuAuthorized) {
-                    Log.d(TRACKPAD_DEBUG_TAG, "onStartInputView: Gestures enabled and Shizuku ready, starting detector...")
-                    trackpadGestureDetector.start()
-                } else {
-                    Log.d(TRACKPAD_DEBUG_TAG, "onStartInputView: Gestures enabled but Shizuku not ready (running=$shizukuRunning, authorized=$shizukuAuthorized)")
-                }
-            } else if (!shouldStartShizukuTrackpadDetector() && trackpadGestureDetector.isRunning()) {
-                Log.d(TRACKPAD_DEBUG_TAG, "onStartInputView: stopping Shizuku detector for non-Shizuku provider")
-                trackpadGestureDetector.stop()
-            } else if (gesturesEnabled && trackpadGestureDetector.isRunning()) {
-                Log.d(TRACKPAD_DEBUG_TAG, "onStartInputView: Gestures enabled and detector already running, skipping")
-            }
+        if (::nativeTrackpadController.isInitialized) {
+            nativeTrackpadController.syncShizukuDetectorOnStartInputView()
         }
     }
 
     override fun onFinishInput() {
+        editorSession.advanceSession()
         TouchTraceHub.editorAllowsTrace = false
         cancelSpeechRecognition()
         ++speechEditorSession
@@ -4458,7 +4102,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         applyImeCaptionBarVisibility()
         keyboardVisibilityController.onImeWindowVisibilityChanged(shown = true)
         updateStatusBarText()
-        attachTrackpadDecorViewMotionHook("onWindowShown")
+        if (::nativeTrackpadController.isInitialized) {
+            nativeTrackpadController.attachTrackpadDecorViewMotionHook("onWindowShown")
+        }
     }
 
     /**
@@ -4504,399 +4150,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
     }
 
-    private fun shouldStartShizukuTrackpadDetector(): Boolean {
-        return SettingsManager.getTrackpadGesturesEnabled(this) &&
-            SettingsManager.getTrackpadProvider(this) == SettingsManager.TRACKPAD_PROVIDER_SHIZUKU
-    }
-
-    private fun isNativeImeTrackpadProviderActive(): Boolean {
-        return SettingsManager.getTrackpadGesturesEnabled(this) &&
-            SettingsManager.getTrackpadProvider(this) == SettingsManager.TRACKPAD_PROVIDER_NATIVE_IME
-    }
-
-    private fun attachTrackpadDecorViewMotionHook(reason: String) {
-        val decorView = window?.window?.decorView
-        if (decorView == null) {
-            Log.d(TRACKPAD_DEBUG_TAG, "DecorView hook skipped[$reason]: no IME decorView")
-            return
-        }
-
-        if (trackpadDecorMotionView === decorView) {
-            decorView.isFocusableInTouchMode = true
-            decorView.requestFocus()
-            Log.d(TRACKPAD_DEBUG_TAG, "DecorView hook refreshed[$reason]: view=${decorView.javaClass.simpleName}")
-            return
-        }
-
-        trackpadDecorMotionView?.setOnGenericMotionListener(null)
-        trackpadDecorMotionView = decorView
-        decorView.isFocusableInTouchMode = true
-        decorView.requestFocus()
-        decorView.setOnGenericMotionListener { _, event ->
-            handleNativeImeTrackpadMotion(event, origin = "ime_decor")
-        }
-        Log.d(
-            TRACKPAD_DEBUG_TAG,
-            "DecorView hook attached[$reason]: view=${decorView.javaClass.simpleName}, focused=${decorView.isFocused}"
-        )
-    }
-    
-    /**
-     * Registers additional subtypes (custom input styles) with the system.
-     * Called on startup and when custom input styles are modified.
-     */
-    private fun registerAdditionalSubtypes() {
-        try {
-            val imm = getSystemService(InputMethodManager::class.java)
-            
-            // Get IME ID - try both formats
-            val componentName = android.content.ComponentName(this, PhysicalKeyboardInputMethodService::class.java)
-            val imeIdShort = componentName.flattenToShortString()
-            val imeIdFull = componentName.flattenToString()
-            
-            // Find the actual IME in the system list to get the correct ID format
-            val inputMethodInfo = imm.getInputMethodList().firstOrNull { info ->
-                info.packageName == packageName && 
-                info.serviceName == PhysicalKeyboardInputMethodService::class.java.name
-            }
-            
-            val imeId = inputMethodInfo?.id ?: imeIdFull
-            
-            Log.d(TAG, "Registering additional subtypes")
-            Log.d(TAG, "Component: $componentName")
-            Log.d(TAG, "IME ID (short): $imeIdShort")
-            Log.d(TAG, "IME ID (full): $imeIdFull")
-            Log.d(TAG, "IME ID (from system): ${inputMethodInfo?.id}")
-            Log.d(TAG, "Using IME ID: $imeId")
-            Log.d(TAG, "IME found in system: ${inputMethodInfo != null}")
-            
-            val prefString = SettingsManager.getCustomInputStyles(this)
-            Log.d(TAG, "Custom input styles pref string: $prefString")
-            
-            val subtypes = AdditionalSubtypeUtils.createAdditionalSubtypesArray(
-                prefString,
-                assets,
-                this
-            )
-            
-            Log.d(TAG, "Created ${subtypes.size} additional subtypes")
-            subtypes.forEachIndexed { index, subtype ->
-                Log.d(TAG, "Subtype $index: locale=${subtype.localeString()}, nameResId=${subtype.nameResId}, extraValue=${subtype.extraValue}")
-            }
-            
-            if (subtypes.isNotEmpty() && inputMethodInfo != null) {
-                // Note: setAdditionalInputMethodSubtypes is deprecated but still works on most Android versions
-                // The subtypes will appear in the IME picker but may need to be enabled manually by the user
-                setAdditionalInputMethodSubtypesCompat(imm, imeId, subtypes)
-                Log.d(TAG, "Successfully called setAdditionalInputMethodSubtypes with ${subtypes.size} subtypes")
-                
-                // Send broadcast to notify system of IME subtype changes (if supported)
-                try {
-                    val intent = Intent("android.view.InputMethod.SUBTYPE_CHANGED").apply {
-                        setPackage("android")
-                        putExtra("imeId", imeId)
-                    }
-                    sendBroadcast(intent)
-                    Log.d(TAG, "Sent SUBTYPE_CHANGED broadcast")
-                } catch (e: Exception) {
-                    Log.w(TAG, "Could not send SUBTYPE_CHANGED broadcast", e)
-                }
-                
-                // Try to explicitly enable the additional subtypes after a delay
-                // This ensures the system has processed the registration first
-                Handler(Looper.getMainLooper()).postDelayed({
-                    try {
-                        // Re-fetch InputMethodInfo to get updated subtype list
-                        val updatedInfo = imm.getInputMethodList().firstOrNull { 
-                            it.packageName == packageName && 
-                            it.serviceName == PhysicalKeyboardInputMethodService::class.java.name
-                        }
-                        
-                        if (updatedInfo != null) {
-                            // Get all subtypes from InputMethodInfo (including base from method.xml and additional)
-                            val allSubtypes = mutableListOf<android.view.inputmethod.InputMethodSubtype>()
-                            for (i in 0 until updatedInfo.subtypeCount) {
-                                allSubtypes.add(updatedInfo.getSubtypeAt(i))
-                            }
-                            
-                            // Get current system locales to filter out removed ones
-                            val currentSystemLocales = getSystemEnabledLocales()
-                            val systemLanguageCodes = currentSystemLocales.map { locale ->
-                                locale.split("_").first().lowercase()
-                            }.toSet()
-                            
-                            // Filter ALL subtypes (base + additional) to keep only visible, valid input styles.
-                            val validSubtypes = allSubtypes.filter { subtype ->
-                                AdditionalSubtypeUtils.shouldKeepSubtype(
-                                    this,
-                                    assets,
-                                    subtype,
-                                    currentSystemLocales,
-                                    systemLanguageCodes
-                                )
-                            }
-                            
-                            // Convert to hash codes for setExplicitlyEnabledInputMethodSubtypes
-                            val validEnabledHashCodes = validSubtypes.map { it.hashCode() }.toIntArray()
-                            
-                            // Always update enabled subtypes, even if empty (to disable removed ones)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                imm.setExplicitlyEnabledInputMethodSubtypes(
-                                    updatedInfo.id,
-                                    validEnabledHashCodes
-                                )
-                                val removedBase = allSubtypes.count { !AdditionalSubtypeUtils.isAdditionalSubtype(it) } -
-                                        validSubtypes.count { !AdditionalSubtypeUtils.isAdditionalSubtype(it) }
-                                val removedAdditional = subtypes.size - validSubtypes.count { AdditionalSubtypeUtils.isAdditionalSubtype(it) }
-                                Log.d(TAG, "Updated enabled subtypes: ${validEnabledHashCodes.size} valid (removed ${removedBase} base, ${removedAdditional} additional)")
-                            } else {
-                                Log.d(TAG, "Skipping explicit subtype enable: requires Android 14+")
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Could not explicitly enable subtypes", e)
-                        e.printStackTrace()
-                    }
-                }, 500) // Wait 500ms for system to process registration
-            } else {
-                // Even when there are no additional subtypes, we should still filter enabled subtypes
-                // to remove base subtypes corresponding to removed system locales
-                if (inputMethodInfo != null) {
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        try {
-                            val updatedInfo = imm.getInputMethodList().firstOrNull { 
-                                it.packageName == packageName && 
-                                it.serviceName == PhysicalKeyboardInputMethodService::class.java.name
-                            }
-                            
-                            if (updatedInfo != null) {
-                                // Get all subtypes from InputMethodInfo (base subtypes from method.xml)
-                                val allSubtypes = mutableListOf<android.view.inputmethod.InputMethodSubtype>()
-                                for (i in 0 until updatedInfo.subtypeCount) {
-                                    allSubtypes.add(updatedInfo.getSubtypeAt(i))
-                                }
-                                
-                                val currentSystemLocales = getSystemEnabledLocales()
-                                val systemLanguageCodes = currentSystemLocales.map { locale ->
-                                    locale.split("_").first().lowercase()
-                                }.toSet()
-                                
-                                // Filter to keep only visible subtypes with valid system locales.
-                                val validSubtypes = allSubtypes.filter { subtype ->
-                                    AdditionalSubtypeUtils.shouldKeepSubtype(
-                                        this,
-                                        assets,
-                                        subtype,
-                                        currentSystemLocales,
-                                        systemLanguageCodes
-                                    )
-                                }
-                                
-                                val validEnabledHashCodes = validSubtypes.map { it.hashCode() }.toIntArray()
-                                
-                                // Always update to disable removed subtypes
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                    imm.setExplicitlyEnabledInputMethodSubtypes(
-                                        updatedInfo.id,
-                                        validEnabledHashCodes
-                                    )
-                                    Log.d(TAG, "Filtered base subtypes: kept ${validEnabledHashCodes.size}, removed ${allSubtypes.size - validSubtypes.size}")
-                                } else {
-                                    Log.d(TAG, "Skipping base subtype filter update: requires Android 14+")
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Could not filter enabled subtypes", e)
-                        }
-                    }, 500)
-                }
-                
-                if (subtypes.isEmpty()) {
-                    Log.d(TAG, "No subtypes to register")
-                } else {
-                    Log.w(TAG, "Cannot register subtypes: InputMethodInfo not found")
-                }
-            }
-            
-            // Refresh subtype caches if needed
-            refreshSubtypeCaches()
-            
-            // Force a small delay to ensure system processes the registration
-            Handler(Looper.getMainLooper()).postDelayed({
-                try {
-                    val verifyInfo = imm.getInputMethodList().firstOrNull { 
-                        it.packageName == packageName && 
-                        it.serviceName == PhysicalKeyboardInputMethodService::class.java.name
-                    }
-                    if (verifyInfo != null) {
-                        // Check all subtypes (enabled and disabled)
-                        val allSubtypes = imm.getEnabledInputMethodSubtypeList(verifyInfo, true)
-                        Log.d(TAG, "Verification: ${allSubtypes.size} total subtypes found after registration")
-                        allSubtypes.forEachIndexed { index, subtype ->
-                            val isAdditional = AdditionalSubtypeUtils.isAdditionalSubtype(subtype)
-                            Log.d(TAG, "Subtype $index: locale=${subtype.localeString()}, isAdditional=$isAdditional, extraValue=${subtype.extraValue}")
-                        }
-                        
-                        // Also try to get subtypes directly from InputMethodInfo
-                        try {
-                            val subtypeCount = verifyInfo.subtypeCount
-                            Log.d(TAG, "InputMethodInfo reports $subtypeCount subtypes")
-                            for (i in 0 until subtypeCount) {
-                                val subtype = verifyInfo.getSubtypeAt(i)
-                                val isAdditional = AdditionalSubtypeUtils.isAdditionalSubtype(subtype)
-                                Log.d(TAG, "InputMethodInfo subtype $i: locale=${subtype.localeString()}, isAdditional=$isAdditional, extraValue=${subtype.extraValue}")
-                            }
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Error getting subtypes from InputMethodInfo", e)
-                        }
-                    } else {
-                        Log.w(TAG, "IME not found in system list for verification")
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error verifying subtype registration", e)
-                }
-            }, 1000)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error registering additional subtypes", e)
-            e.printStackTrace()
-        }
-    }
-    
-    /**
-     * Refreshes subtype caches after registration.
-     * This ensures getEnabledInputMethodSubtypeList reflects the new subtypes.
-     */
-    private fun refreshSubtypeCaches() {
-        try {
-            val imm = getSystemService(InputMethodManager::class.java)
-            // Force refresh by getting the enabled subtypes list
-            val inputMethodInfo = imm.getInputMethodList().firstOrNull { 
-                it.id == packageName + "/" + PhysicalKeyboardInputMethodService::class.java.name 
-            }
-            if (inputMethodInfo != null) {
-                val enabledSubtypes = imm.getEnabledInputMethodSubtypeList(inputMethodInfo, true)
-                Log.d(TAG, "Refreshed subtype caches, ${enabledSubtypes.size} enabled subtypes")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error refreshing subtype caches", e)
-        }
-    }
-    
-    /**
-     * Finds a subtype by locale.
-     */
-    private fun findSubtypeByLocale(locale: String): android.view.inputmethod.InputMethodSubtype? {
-        return try {
-            val imm = getSystemService(InputMethodManager::class.java)
-            val inputMethodInfo = imm.getInputMethodList().firstOrNull { 
-                it.id == packageName + "/" + PhysicalKeyboardInputMethodService::class.java.name 
-            }
-            if (inputMethodInfo != null) {
-                val enabledSubtypes = imm.getEnabledInputMethodSubtypeList(inputMethodInfo, true)
-                AdditionalSubtypeUtils.findSubtypeByLocale(enabledSubtypes.toTypedArray(), locale)
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error finding subtype by locale: $locale", e)
-            null
-        }
-    }
-    
-    /**
-     * Finds a subtype by locale and keyboard layout set.
-     */
-    private fun findSubtypeByLocaleAndKeyboardLayoutSet(
-        locale: String,
-        layoutName: String
-    ): android.view.inputmethod.InputMethodSubtype? {
-        return try {
-            val imm = getSystemService(InputMethodManager::class.java)
-            val inputMethodInfo = imm.getInputMethodList().firstOrNull { 
-                it.id == packageName + "/" + PhysicalKeyboardInputMethodService::class.java.name 
-            }
-            if (inputMethodInfo != null) {
-                val enabledSubtypes = imm.getEnabledInputMethodSubtypeList(inputMethodInfo, true)
-                AdditionalSubtypeUtils.findSubtypeByLocaleAndKeyboardLayoutSet(
-                    enabledSubtypes.toTypedArray(),
-                    locale,
-                    layoutName
-                )
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error finding subtype by locale and layout: $locale:$layoutName", e)
-            null
-        }
-    }
-    
-    /**
-     * Gets the list of system-enabled locales.
-     * Returns locales in format "en_US", "it_IT", etc.
-     */
-    private fun getSystemEnabledLocales(): Set<String> {
-        val locales = mutableSetOf<String>()
-        try {
-            val config = resources.configuration
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                // Android N+ (API 24+)
-                val localeList = config.locales
-                for (i in 0 until localeList.size()) {
-                    val locale = localeList[i]
-                    val localeStr = formatLocaleStringForSystem(locale)
-                    if (localeStr.isNotEmpty()) {
-                        locales.add(localeStr)
-                    }
-                }
-            } else {
-                // Pre-Android N
-                @Suppress("DEPRECATION")
-                val locale = config.locale
-                val localeStr = formatLocaleStringForSystem(locale)
-                if (localeStr.isNotEmpty()) {
-                    locales.add(localeStr)
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error getting system locales", e)
-        }
-        return locales
-    }
-    
-    /**
-     * Formats a Locale object to "en_US" format.
-     */
-    private fun formatLocaleStringForSystem(locale: Locale): String {
-        val language = locale.language
-        val country = locale.country
-        return if (country.isNotEmpty()) {
-            "${language}_$country"
-        } else {
-            language
-        }
-    }
-    
-    /**
-     * Gets the locale from an IME subtype.
-     * Falls back to the current subtype, then Italian if no subtype is available.
-     */
-    private fun getLocaleFromSubtype(subtypeOverride: InputMethodSubtype? = null): Locale {
-        val imm = getSystemService(InputMethodManager::class.java)
-        val subtype = subtypeOverride ?: imm.currentInputMethodSubtype
-        val localeString = subtype?.localeString() ?: "it-IT"
-        return try {
-            AdditionalSubtypeUtils.localeFromSubtypeString(localeString)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to parse locale from subtype: $localeString", e)
-            Locale.ITALIAN
-        }
-    }
-
     private fun showAddSubstitutionDialog(word: String) {
         val replacement = word.trim()
         if (replacement.isBlank()) return
-        val languageCode = getLocaleFromSubtype().language.ifBlank { "it" }
+        val languageCode = imeSubtypeRegistry.getLocaleFromSubtype().language.ifBlank { "it" }
         try {
             val intent = Intent(this, AddSubstitutionActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -4911,16 +4168,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             Log.e(TAG, "Failed to open add-substitution dialog", e)
         }
     }
-
-    private fun getAdditionalSuggestionLocalesForActiveInputStyle(): List<Locale> {
-        val imm = getSystemService(InputMethodManager::class.java)
-        val subtypeLocale = imm.currentInputMethodSubtype?.localeString()
-            ?: getLocaleFromSubtype().toLanguageTag()
-        return AutoCorrector.resolveActiveAdditionalSuggestionLocales(
-            context = this,
-            subtypeLocale = subtypeLocale
-        )
-    }
     
     /**
      * Called when the user switches IME subtypes (languages).
@@ -4928,28 +4175,16 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
      */
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: android.view.inputmethod.InputMethodSubtype) {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
-        
-        // Dictionaries load after unlock, for the subtype current at that time.
-        if (::suggestionController.isInitialized && !directBootLocked) {
-            val newLocale = getLocaleFromSubtype(newSubtype)
-            suggestionController.updateLocale(newLocale)
-            if (!inputContextState.shouldDisableSuggestions) {
-                suggestionController.readInitialContext(currentInputConnection)
-            }
-            if (Log.isLoggable(TAG, Log.DEBUG)) {
-                Log.d(TAG, "IME subtype changed, updating locale to: ${newLocale.language}")
-            }
-        }
-        
-        val layoutToUse = AdditionalSubtypeUtils.resolveInputStyleLayout(assets, this, newSubtype)
-
-        val currentLayout = SettingsManager.getKeyboardLayout(this)
-        if (layoutToUse != currentLayout) {
-            Log.d(TAG, "Switching layout for locale ${newSubtype.localeString()}: $layoutToUse (was: $currentLayout)")
-            switchToLayout(layoutToUse, showToast = false)
-        } else {
-            switchToLayout(layoutToUse, showToast = false)
-        }
+        imeSubtypeRegistry.handleCurrentInputMethodSubtypeChanged(
+            newSubtype = newSubtype,
+            suggestionControllerReady = ::suggestionController.isInitialized,
+            directBootLocked = directBootLocked,
+            shouldDisableSuggestions = inputContextState.shouldDisableSuggestions,
+            currentInputConnection = { currentInputConnection },
+            onUpdateSuggestionLocale = { locale -> suggestionController.updateLocale(locale) },
+            onReadInitialSuggestionContext = { ic -> suggestionController.readInitialContext(ic) },
+            onSwitchLayout = { layoutToUse -> switchToLayout(layoutToUse, showToast = false) }
+        )
     }
     
     override fun onWindowHidden() {
@@ -4993,14 +4228,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Only locale changes require subtype registration. Physical-keyboard connect/disconnect
         // also changes Configuration and must not restart the active editor session.
         Log.d(TAG, "System locales changed, re-registering IME subtypes")
-        Handler(Looper.getMainLooper()).postDelayed({
-            // First, remove system locales without dictionary that are no longer in system
-            // (only when configuration changes, not when manually adding styles)
-            AdditionalSubtypeUtils.removeSystemLocalesWithoutDictionary(this)
-            // Then, auto-add new system locales without dictionary
-            AdditionalSubtypeUtils.autoAddSystemLocalesWithoutDictionary(this)
-            registerAdditionalSubtypes()
-        }, 500) // Small delay to ensure system has processed locale changes
+        imeSubtypeRegistry.scheduleLocaleChangeSubtypesSync()
     }
     
     /**
@@ -5016,8 +4244,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     ) {
         val perfStart = ImePerfLogger.mark()
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        lastEditorSelectionStart = newSelStart
-        lastEditorSelectionEnd = newSelEnd
+        val selectionUpdate = editorSession.onSelectionUpdated(
+            oldSelStart = oldSelStart,
+            oldSelEnd = oldSelEnd,
+            newSelStart = newSelStart,
+            newSelEnd = newSelEnd
+        )
         val pickerCommitIndex =
             if (newSelStart == newSelEnd) pendingEmojiSearchCommitCursors.indexOf(newSelStart) else -1
         val pickerCommitArrived = pickerCommitIndex >= 0
@@ -5034,7 +4266,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             emojiSearchExternalSelectionEnd = newSelEnd
         }
         // Typing moves the cursor forward by a character or two; anything else loses the word context.
-        if (newSelStart != newSelEnd || newSelStart < oldSelStart || newSelStart - oldSelStart > 2) {
+        if (selectionUpdate.shouldInvalidateWordContext) {
             rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.invalidateWordContext()
         }
         liveSpeechEditor?.let { editor ->
@@ -5046,20 +4278,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         
         val state = inputContextState
-        val cursorPositionChanged = (oldSelStart != newSelStart) || (oldSelEnd != newSelEnd)
-        val collapsedSelection = newSelStart == newSelEnd
-        editorHasActiveSelection = !collapsedSelection
+        val cursorPositionChanged = selectionUpdate.cursorPositionChanged
+        val collapsedSelection = selectionUpdate.collapsedSelection
         if (cursorPositionChanged && ::candidatesBarController.isInitialized) {
             candidatesBarController.resetSuggestionActionMode()
         }
-        val forwardByOne = oldSelStart == oldSelEnd &&
-            newSelEnd == newSelStart &&
-            newSelStart == oldSelStart + 1
-        val shouldSkipForCommit = skipNextSelectionUpdateAfterCommit && collapsedSelection && forwardByOne
-        // Clear the flag so subsequent cursor moves are always processed.
-        if (skipNextSelectionUpdateAfterCommit) {
-            skipNextSelectionUpdateAfterCommit = false
-        }
+        val forwardByOne = selectionUpdate.forwardByOne
+        val shouldSkipForCommit = selectionUpdate.shouldSkipForCommit
 
         if (
             symPage == 4 &&
@@ -5185,6 +4410,25 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val configuration: AccidentalKeyPressFilter.Configuration
     )
 
+    /** Resolves the active [HardwareAdapter] for a physical key event via [HardwareAdapterRegistry]. */
+    private fun resolveHardwareAdapter(event: KeyEvent?): HardwareAdapter {
+        if (event == null || dispatchingSoftwareKeyboardKey || dispatchingClicksAccessibilityKeyEvent) {
+            return hardwareAdapterRegistry.adapterFor(HardwareDeviceProfile.GENERIC)
+        }
+        if (event.deviceId < 0 || event.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0) {
+            return hardwareAdapterRegistry.adapterFor(HardwareDeviceProfile.GENERIC)
+        }
+        val device = InputDevice.getDevice(event.deviceId)
+            ?: return hardwareAdapterRegistry.adapterFor(HardwareDeviceProfile.GENERIC)
+        if (device.isVirtual) {
+            return hardwareAdapterRegistry.adapterFor(HardwareDeviceProfile.GENERIC)
+        }
+        val profile = hardwareAdapterRegistry.profileForId(
+            DeviceSpecific.resolveInputProfile(event, physicalKeyboardProfileOverride).profileId
+        )
+        return hardwareAdapterRegistry.adapterFor(profile)
+    }
+
     private fun accidentalKeyInput(keyCode: Int, event: KeyEvent?): AccidentalKeyInput {
         val device = event
             ?.takeIf { it.deviceId >= 0 }
@@ -5223,7 +4467,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             SettingsManager.ClicksPowerButtonMode.TOGGLE_EMOJI_PICKER -> true
             SettingsManager.ClicksPowerButtonMode.TAB -> false
             SettingsManager.ClicksPowerButtonMode.NATIVE,
-            null -> resolved.isModifier
+            null -> resolved.isModifier ||
+                (event != null && resolveHardwareAdapter(event).isLayerModifierKey(keyCode, event.scanCode))
         }
         return AccidentalKeyInput(
             resolution = resolved.copy(isModifier = isConfiguredModifier),
@@ -5703,7 +4948,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             if (!symChar.isNullOrEmpty()) {
                 val inputConnection = currentInputConnection
                 val committed = handleBoundaryTextBeforeCommit(symChar, inputConnection) ||
-                    inputConnection?.commitText(symChar, 1) == true
+                    commitTextThroughEditorSession(symChar, inputConnection)
                 if (committed) modifierStateController.consumeShiftOneShot()
                 updateStatusBarText()
                 return true
@@ -6094,7 +5339,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             !symLayoutController.isSymActive() && event != null && !event.isCtrlPressed && !ctrlPressed && !ctrlLatchActive && !ctrlOneShot &&
             !altActiveNow) {
             if (event.repeatCount == 0) {
-                ic.commitText(SettingsManager.getPhysicalKeyboardCurrencySymbol(this), 1)
+                commitTextThroughEditorSession(SettingsManager.getPhysicalKeyboardCurrencySymbol(this), ic)
                 modifierStateController.consumeShiftOneShot()
                 updateStatusBarText()
             }
@@ -6518,395 +5763,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     fun removeAltKeyMapping(keyCode: Int) {
         alternateCharacterManager.removeAltKeyMapping(keyCode)
     }
-    
-    /**
-     * Updates additional IME subtypes from SharedPreferences.
-     * This must be called from within the IME service process.
-     */
-    private fun updateAdditionalSubtypes() {
-        try {
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            val packageName = packageName
-            val serviceName = PhysicalKeyboardInputMethodService::class.java.name
-            
-            val imeInfo = imm.enabledInputMethodList.find {
-                it.packageName == packageName && 
-                it.serviceName == serviceName
-            } ?: run {
-                Log.w(TAG, "IME not found, cannot update additional subtypes")
-                return
-            }
-            
-            val imeId = imeInfo.id
-            val additionalSubtypes = SettingsManager.getAdditionalImeSubtypes(this)
-            
-            Log.d(TAG, "Updating additional subtypes from IME service: ${additionalSubtypes.joinToString(", ")}")
-            
-            if (additionalSubtypes.isEmpty()) {
-                // Clear additional subtypes
-                setAdditionalInputMethodSubtypesCompat(imm, imeId, emptyArray())
-                Log.d(TAG, "Cleared additional subtypes")
-                return
-            }
-            
-            // Build subtypes
-            val subtypes = additionalSubtypes.map { langCode ->
-                val localeTag = getLocaleTagForLanguage(langCode)
-                val nameResId = getSubtypeNameResourceId(langCode)
-                InputMethodSubtype.InputMethodSubtypeBuilder()
-                    .setSubtypeNameResId(nameResId)
-                    .setSubtypeLocale(localeTag)
-                    .setSubtypeMode("keyboard")
-                    .setSubtypeExtraValue("noSuggestions=true")
-                    .build()
-            }
-            
-            setAdditionalInputMethodSubtypesCompat(imm, imeId, subtypes.toTypedArray())
-            Log.d(TAG, "Updated ${subtypes.size} additional subtypes from IME service")
-            
-            // Verify
-            val verifySubtypes = imm.getEnabledInputMethodSubtypeList(imeInfo, true)
-            Log.d(TAG, "Verification: Android reports ${verifySubtypes.size} enabled subtypes after update")
-            verifySubtypes.forEach { subtype ->
-                val name = try {
-                    if (subtype.nameResId != 0) {
-                        getString(subtype.nameResId)
-                    } else {
-                        "N/A"
-                    }
-                } catch (e: Exception) {
-                    "Error: ${e.message}"
-                }
-                Log.d(TAG, "  - locale: ${subtype.localeString()}, name: $name")
-            }
-            
-        } catch (e: Exception) {
-            Log.e(TAG, "Error updating additional subtypes from IME service", e)
-        }
-    }
-    
-    private fun getLocaleTagForLanguage(languageCode: String): String {
-        val localeMap = mapOf(
-            "ru" to "ru_RU",
-            "pt" to "pt_PT",
-            "de" to "de_DE",
-            "da" to "da_DK",
-            "no" to "no_NO",
-            "nb" to "nb_NO",
-            "nn" to "nn_NO",
-            "fr" to "fr_FR",
-            "es" to "es_ES",
-            "pl" to "pl_PL",
-            "it" to "it_IT",
-            "en" to "en_US"
-        )
-        return localeMap[languageCode.lowercase()] ?: languageCode
-    }
-    
-    private fun getSubtypeNameResourceId(languageCode: String): Int {
-        val resourceName = "input_method_name_$languageCode"
-        return resources.getIdentifier(resourceName, "string", packageName)
-            .takeIf { it != 0 } ?: R.string.input_method_name
-    }
-
-    private fun handleNativeImeTrackpadMotion(event: MotionEvent, origin: String): Boolean {
-        if (!isNativeImeTrackpadProviderActive()) {
-            return false
-        }
-        if (!DeviceSpecific.isTitan2Device()) {
-            return false
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) {
-            return false
-        }
-
-        val deviceName = InputDevice.getDevice(event.deviceId)?.name.orEmpty()
-        val isTrackpadEvent = event.isFromSource(InputDevice.SOURCE_TOUCHPAD) ||
-            deviceName.equals("touchPad", ignoreCase = true)
-        if (!isTrackpadEvent) {
-            return false
-        }
-
-        Log.d(
-            TRACKPAD_DEBUG_TAG,
-            "NativeMotion[$origin]: action=${motionActionName(event.actionMasked)} source=${event.source}(0x${event.source.toString(16)}) deviceId=${event.deviceId} device='$deviceName' x=${event.x} y=${event.y}"
-        )
-
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                val xRange = nativeImeTrackpadAxisRange(event, MotionEvent.AXIS_X)
-                nativeTrackpadGestureStart = NativeTrackpadGestureStart(
-                    x = event.x,
-                    y = event.y,
-                    xRange = xRange,
-                    origin = origin,
-                    actionName = motionActionName(event.actionMasked),
-                    deviceId = event.deviceId,
-                    source = event.source,
-                    eventTimeUptimeMs = event.eventTime
-                )
-                DebugCaptureStore.recordRawTrackpadEvent(
-                    provider = SettingsManager.TRACKPAD_PROVIDER_NATIVE_IME,
-                    origin = origin,
-                    phase = "down",
-                    action = motionActionName(event.actionMasked),
-                    outcome = "start",
-                    startX = event.x,
-                    startY = event.y,
-                    x = event.x,
-                    y = event.y,
-                    deltaX = 0f,
-                    deltaY = 0f,
-                    threshold = nativeImeTrackpadSuggestionSwipeThreshold(),
-                    deviceId = event.deviceId,
-                    source = event.source,
-                    eventTimeUptimeMs = event.eventTime
-                )
-                nativeTrackpadLastX = event.x
-                nativeTrackpadLastY = event.y
-                nativeTrackpadLastEventTimeUptimeMs = event.eventTime
-                nativeTrackpadGestureHandled = false
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                nativeTrackpadGestureStart ?: NativeTrackpadGestureStart(
-                    x = event.x,
-                    y = event.y,
-                    xRange = nativeImeTrackpadAxisRange(event, MotionEvent.AXIS_X),
-                    origin = origin,
-                    actionName = motionActionName(event.actionMasked),
-                    deviceId = event.deviceId,
-                    source = event.source,
-                    eventTimeUptimeMs = event.eventTime
-                ).also { nativeTrackpadGestureStart = it }
-                for (index in 0 until event.historySize) {
-                    val historicalX = event.getHistoricalX(0, index)
-                    val historicalY = event.getHistoricalY(0, index)
-                    nativeTrackpadLastX = historicalX
-                    nativeTrackpadLastY = historicalY
-                    nativeTrackpadLastEventTimeUptimeMs = event.getHistoricalEventTime(index)
-                }
-                nativeTrackpadLastX = event.x
-                nativeTrackpadLastY = event.y
-                nativeTrackpadLastEventTimeUptimeMs = event.eventTime
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                val start = nativeTrackpadGestureStart
-                if (start != null && !nativeTrackpadGestureHandled) {
-                    handleNativeImeTrackpadSwipeCandidate(
-                        start = start,
-                        x = nativeTrackpadLastX,
-                        y = nativeTrackpadLastY,
-                        phase = "up",
-                        eventTimeUptimeMs = nativeTrackpadLastEventTimeUptimeMs.takeIf { it > 0L } ?: event.eventTime
-                    )
-                }
-                nativeTrackpadGestureStart = null
-                nativeTrackpadGestureHandled = false
-                nativeTrackpadLastEventTimeUptimeMs = 0L
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                nativeTrackpadGestureStart = null
-                nativeTrackpadGestureHandled = false
-                nativeTrackpadLastEventTimeUptimeMs = 0L
-                return true
-            }
-            else -> return false
-        }
-    }
-
-    private fun handleNativeImeTrackpadSwipeCandidate(
-        start: NativeTrackpadGestureStart,
-        x: Float,
-        y: Float,
-        phase: String,
-        eventTimeUptimeMs: Long
-    ): Boolean {
-        val deltaX = x - start.x
-        val deltaY = y - start.y
-        val upwardDistance = -deltaY
-        val leftwardDistance = -deltaX
-        val suggestionThreshold = nativeImeTrackpadSuggestionSwipeThreshold()
-        val deleteThreshold = nativeImeTrackpadDeleteSwipeThreshold()
-        val durationMs = (eventTimeUptimeMs - start.eventTimeUptimeMs).coerceAtLeast(1L)
-        val upVelocity = upwardDistance / durationMs
-        val leftVelocity = leftwardDistance / durationMs
-        val verticalEnough = upwardDistance >= suggestionThreshold
-        val mostlyVertical = kotlin.math.abs(deltaX) < upwardDistance / 4f
-        val verticalFastEnough = upVelocity >= NATIVE_TRACKPAD_MIN_SWIPE_VELOCITY_PX_PER_MS
-        val leftEnough = leftwardDistance >= deleteThreshold
-        val mostlyHorizontal = kotlin.math.abs(deltaY) < leftwardDistance / 4f
-        val horizontalFastEnough = leftVelocity >= NATIVE_TRACKPAD_MIN_SWIPE_VELOCITY_PX_PER_MS
-        Log.d(
-            TRACKPAD_DEBUG_TAG,
-            "Native candidate[$phase]: startX=${start.x}, startY=${start.y}, x=$x, y=$y, dx=$deltaX, dy=$deltaY, up=$upwardDistance, left=$leftwardDistance, suggestionThreshold=$suggestionThreshold, deleteThreshold=$deleteThreshold, duration=${durationMs}ms, upVelocity=$upVelocity, leftVelocity=$leftVelocity, verticalEnough=$verticalEnough, mostlyVertical=$mostlyVertical, verticalFastEnough=$verticalFastEnough, leftEnough=$leftEnough, mostlyHorizontal=$mostlyHorizontal, horizontalFastEnough=$horizontalFastEnough"
-        )
-        val candidateThreshold = if (leftwardDistance > upwardDistance) deleteThreshold else suggestionThreshold
-        val direction = when {
-            verticalEnough && mostlyVertical && verticalFastEnough -> NativeTrackpadSwipeDirection.UP
-            leftEnough &&
-                mostlyHorizontal &&
-                horizontalFastEnough &&
-                SettingsManager.getSwipeToDelete(this) &&
-                SettingsManager.getSwipeToDeleteProvider(this) == SettingsManager.SWIPE_TO_DELETE_PROVIDER_NATIVE_IME -> NativeTrackpadSwipeDirection.LEFT
-            else -> {
-                DebugCaptureStore.recordRawTrackpadEvent(
-                    provider = SettingsManager.TRACKPAD_PROVIDER_NATIVE_IME,
-                    origin = start.origin,
-                    phase = phase,
-                    action = start.actionName,
-                    outcome = "candidate",
-                    startX = start.x,
-                    startY = start.y,
-                    x = x,
-                    y = y,
-                    deltaX = deltaX,
-                    deltaY = deltaY,
-                    threshold = candidateThreshold,
-                    deviceId = start.deviceId,
-                    source = start.source,
-                    eventTimeUptimeMs = eventTimeUptimeMs
-                )
-                return false
-            }
-        }
-
-        val now = System.currentTimeMillis()
-        if (now - nativeTrackpadGestureAtMs < 250L) {
-            DebugCaptureStore.recordRawTrackpadEvent(
-                provider = SettingsManager.TRACKPAD_PROVIDER_NATIVE_IME,
-                origin = start.origin,
-                phase = phase,
-                action = start.actionName,
-                outcome = "debounced",
-                startX = start.x,
-                startY = start.y,
-                x = x,
-                y = y,
-                deltaX = deltaX,
-                deltaY = deltaY,
-                threshold = when (direction) {
-                    NativeTrackpadSwipeDirection.UP -> suggestionThreshold
-                    NativeTrackpadSwipeDirection.LEFT -> deleteThreshold
-                },
-                deviceId = start.deviceId,
-                source = start.source,
-                eventTimeUptimeMs = eventTimeUptimeMs
-            )
-            nativeTrackpadGestureHandled = true
-            return true
-        }
-        nativeTrackpadGestureAtMs = now
-        nativeTrackpadGestureHandled = true
-
-        when (direction) {
-            NativeTrackpadSwipeDirection.UP -> {
-                val third = TrackpadCoordinateMapper.third(start.x, start.xRange)
-                Log.d(
-                    TRACKPAD_DEBUG_TAG,
-                    "Native swipe accepted[$phase]: direction=UP startX=${start.x}, startY=${start.y}, x=$x, y=$y, dx=$deltaX, dy=$deltaY, duration=${durationMs}ms, velocity=$upVelocity, xRange=${start.xRange.min}..${start.xRange.max}, third=$third"
-                )
-                KeyboardEventTracker.notifySyntheticGestureKeyEvent(
-                    provider = SettingsManager.TRACKPAD_PROVIDER_NATIVE_IME,
-                    origin = start.origin,
-                    phase = phase,
-                    action = start.actionName,
-                    direction = direction.name.lowercase(),
-                    outcome = "accepted_suggestion_$third",
-                    startX = start.x,
-                    startY = start.y,
-                    x = x,
-                    y = y,
-                    deltaX = deltaX,
-                    deltaY = deltaY,
-                    threshold = suggestionThreshold,
-                    deviceId = start.deviceId,
-                    source = start.source,
-                    eventTimeUptimeMs = eventTimeUptimeMs
-                )
-                acceptSuggestionAtIndex(third)
-            }
-            NativeTrackpadSwipeDirection.LEFT -> {
-                Log.d(
-                    TRACKPAD_DEBUG_TAG,
-                    "Native swipe accepted[$phase]: direction=LEFT startX=${start.x}, startY=${start.y}, x=$x, y=$y, dx=$deltaX, dy=$deltaY, duration=${durationMs}ms, velocity=$leftVelocity"
-                )
-                KeyboardEventTracker.notifySyntheticGestureKeyEvent(
-                    provider = SettingsManager.TRACKPAD_PROVIDER_NATIVE_IME,
-                    origin = start.origin,
-                    phase = phase,
-                    action = start.actionName,
-                    direction = direction.name.lowercase(),
-                    outcome = "accepted_delete",
-                    startX = start.x,
-                    startY = start.y,
-                    x = x,
-                    y = y,
-                    deltaX = deltaX,
-                    deltaY = deltaY,
-                    threshold = deleteThreshold,
-                    deviceId = start.deviceId,
-                    source = start.source,
-                    eventTimeUptimeMs = eventTimeUptimeMs
-                )
-                deleteWordFromNativeTrackpadSwipe()
-            }
-        }
-        return true
-    }
-
-    private fun nativeImeTrackpadSuggestionSwipeThreshold(): Float {
-        return SettingsManager.getTrackpadSuggestionSwipeThreshold(this)
-    }
-
-    private fun nativeImeTrackpadDeleteSwipeThreshold(): Float {
-        return SettingsManager.getTrackpadDeleteSwipeThreshold(this)
-    }
-
-    private fun nativeImeTrackpadAxisRange(event: MotionEvent, axis: Int): TrackpadAxisRange {
-        val inputDevice = InputDevice.getDevice(event.deviceId)
-        val motionRange = inputDevice?.getMotionRange(axis, event.source)
-            ?: inputDevice?.getMotionRange(axis)
-        val detectedRange = motionRange?.let { TrackpadAxisRange(it.min, it.max) }
-        if (detectedRange?.isValid == true) {
-            return detectedRange
-        }
-
-        val fallbackMax = when (axis) {
-            MotionEvent.AXIS_X -> trackpadDecorMotionView?.width?.takeIf { it > 0 }
-                ?: resources.displayMetrics.widthPixels
-            MotionEvent.AXIS_Y -> trackpadDecorMotionView?.height?.takeIf { it > 0 }
-                ?: resources.displayMetrics.heightPixels
-            else -> 1
-        }.toFloat()
-        return TrackpadAxisRange(0f, fallbackMax.coerceAtLeast(1f))
-    }
-
-    private fun motionActionName(action: Int): String {
-        return when (action) {
-            MotionEvent.ACTION_DOWN -> "ACTION_DOWN"
-            MotionEvent.ACTION_UP -> "ACTION_UP"
-            MotionEvent.ACTION_MOVE -> "ACTION_MOVE"
-            MotionEvent.ACTION_CANCEL -> "ACTION_CANCEL"
-            MotionEvent.ACTION_SCROLL -> "ACTION_SCROLL"
-            else -> "ACTION_$action"
-        }
-    }
-
-    private fun deleteWordFromNativeTrackpadSwipe() {
-        val ic = currentInputConnection
-        if (ic == null) {
-            Log.w(TRACKPAD_DEBUG_TAG, "Native swipe-to-delete ignored: no InputConnection")
-            return
-        }
-        if (TextSelectionHelper.deleteLastWord(ic)) {
-            Log.d(TRACKPAD_DEBUG_TAG, "Native swipe-to-delete deleted previous word")
-        } else {
-            Log.d(TRACKPAD_DEBUG_TAG, "Native swipe-to-delete found nothing to delete")
-        }
-    }
 
     private fun acceptSuggestionAtIndex(third: Int) {
         val visibleSuggestions = visibleSuggestionStrings()
@@ -7013,21 +5869,5 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             NotificationHelper.triggerHapticFeedback(this)
             Log.d(TAG, "Suggestion '$suggestion' inserted successfully (committed=$committed)")
         }
-    }
-
-    private data class NativeTrackpadGestureStart(
-        val x: Float,
-        val y: Float,
-        val xRange: TrackpadAxisRange,
-        val origin: String,
-        val actionName: String,
-        val deviceId: Int,
-        val source: Int,
-        val eventTimeUptimeMs: Long
-    )
-
-    private enum class NativeTrackpadSwipeDirection {
-        UP,
-        LEFT
     }
 }

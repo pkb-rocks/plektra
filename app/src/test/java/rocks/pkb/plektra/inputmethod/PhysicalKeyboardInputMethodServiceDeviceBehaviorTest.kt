@@ -140,6 +140,36 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun mp01MicKey_staysRawWhileAltIsHeldWhenRebound() {
+        val altMeta = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setPhysicalKeyboardProfileOverride(context, "mp01")
+        try {
+            setField(service, "physicalKeyboardProfileOverride", "mp01")
+            setField(service, "mp01MicButtonMode", SettingsManager.Mp01MicButtonMode.SHIFT)
+            getField<AlternateCharacterManager>(service, "alternateCharacterManager")
+                .reloadModifierAndDeviceSymMappings()
+
+            service.onKeyDown(
+                KeyEvent.KEYCODE_ALT_LEFT,
+                keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_LEFT, 6_400L, 6_400L, altMeta)
+            )
+            pressKey(667, 6_460L, altMeta)
+            service.onKeyUp(
+                KeyEvent.KEYCODE_ALT_LEFT,
+                keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_LEFT, 6_400L, 6_600L)
+            )
+
+            val modifier = modifierController()
+            assertFalse(modifier.shiftOneShot)
+            assertFalse(modifier.shiftPressed)
+            assertEquals(listOf("."), recorder.committedTexts)
+        } finally {
+            SettingsManager.setPhysicalKeyboardProfileOverride(context, "auto")
+        }
+    }
+
+    @Test
     fun mp01MicKey_reboundModeIsIgnoredWhenMp01IsNotActive() {
         DeviceSpecific.setBuildFingerprintForTests(
             brand = "unihertz",

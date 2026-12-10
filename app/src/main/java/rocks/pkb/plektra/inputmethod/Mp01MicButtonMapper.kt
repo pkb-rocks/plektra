@@ -6,15 +6,18 @@ import rocks.pkb.plektra.SettingsManager.Mp01MicButtonMode
 /** Turns the Minimal Phone microphone key into a held modifier when it is rebound. */
 internal class Mp01MicButtonMapper {
     private var heldMode: Mp01MicButtonMode? = null
+    private var rawPress = false
 
     fun map(
         keyCode: Int,
         event: KeyEvent?,
         isMp01: Boolean,
-        mode: Mp01MicButtonMode
+        mode: Mp01MicButtonMode,
+        altActive: Boolean = false
     ): DeviceSpecific.RemappedHardwareEvent {
         if (!isMp01) {
             heldMode = null
+            rawPress = false
             return DeviceSpecific.RemappedHardwareEvent(keyCode, event)
         }
         if (keyCode != KEYCODE_MIC) {
@@ -26,6 +29,14 @@ internal class Mp01MicButtonMapper {
         }
 
         val isUp = event?.action == KeyEvent.ACTION_UP
+        if (!isUp && (event?.repeatCount ?: 0) == 0) {
+            rawPress = altActive && mode != Mp01MicButtonMode.ALT
+        }
+        if (rawPress) {
+            heldMode = null
+            if (isUp) rawPress = false
+            return DeviceSpecific.RemappedHardwareEvent(keyCode, event)
+        }
         val activeMode = if (isUp) heldMode ?: mode else mode
         if (isUp) {
             heldMode = null
@@ -45,6 +56,7 @@ internal class Mp01MicButtonMapper {
 
     fun reset() {
         heldMode = null
+        rawPress = false
     }
 
     companion object {

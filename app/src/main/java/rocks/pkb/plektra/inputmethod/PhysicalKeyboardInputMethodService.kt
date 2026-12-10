@@ -5134,9 +5134,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             event = profileEvent.event,
             isMp01 = mp01MicButtonMode != SettingsManager.Mp01MicButtonMode.SPEECH &&
                 isMinimalPhoneHardwareActive(),
-            mode = mp01MicButtonMode
+            mode = mp01MicButtonMode,
+            altActive = isAltActiveForMp01MicKey(event)
         )
     }
+
+    private fun isAltActiveForMp01MicKey(event: KeyEvent?): Boolean =
+        event?.isAltPressed == true || altLatchActive || altOneShot
 
     private fun remapClicksPowerEvent(
         remapped: DeviceSpecific.RemappedHardwareEvent,
@@ -5246,6 +5250,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             null -> resolved.isModifier || (
                 keyCode == KEYCODE_MIC &&
                     mp01MicButtonMode != SettingsManager.Mp01MicButtonMode.SPEECH &&
+                    (mp01MicButtonMode == SettingsManager.Mp01MicButtonMode.ALT ||
+                        !isAltActiveForMp01MicKey(event)) &&
                     isMinimalPhoneHardwareActive()
                 )
         }

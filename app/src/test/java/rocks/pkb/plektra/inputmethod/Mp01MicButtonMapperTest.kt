@@ -84,6 +84,48 @@ class Mp01MicButtonMapperTest {
     }
 
     @Test
+    fun altActiveKeepsMicKeyRawSoItsAltMappingCanRun() {
+        listOf(Mp01MicButtonMode.SHIFT, Mp01MicButtonMode.CTRL, Mp01MicButtonMode.SYM).forEach { mode ->
+            val down = event(KeyEvent.ACTION_DOWN, MIC)
+            val letter = event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_K)
+            val up = event(KeyEvent.ACTION_UP, MIC)
+
+            val downResult = mapper.map(MIC, down, isMp01 = true, mode = mode, altActive = true)
+            val letterResult = mapper.map(KeyEvent.KEYCODE_K, letter, isMp01 = true, mode = mode, altActive = true)
+            val upResult = mapper.map(MIC, up, isMp01 = true, mode = mode, altActive = false)
+
+            assertEquals(MIC, downResult.keyCode)
+            assertSame(down, downResult.event)
+            assertSame(letter, letterResult.event)
+            assertEquals(MIC, upResult.keyCode)
+            assertSame(up, upResult.event)
+        }
+    }
+
+    @Test
+    fun micKeyBoundToAltStaysAModifierWhileAltIsActive() {
+        val down = mapper.map(
+            MIC,
+            event(KeyEvent.ACTION_DOWN, MIC),
+            isMp01 = true,
+            mode = Mp01MicButtonMode.ALT,
+            altActive = true
+        )
+
+        assertEquals(KeyEvent.KEYCODE_ALT_LEFT, down.keyCode)
+    }
+
+    @Test
+    fun micKeyActsAsModifierAgainAfterARawPress() {
+        mapper.map(MIC, event(KeyEvent.ACTION_DOWN, MIC), isMp01 = true, mode = Mp01MicButtonMode.SHIFT, altActive = true)
+        mapper.map(MIC, event(KeyEvent.ACTION_UP, MIC), isMp01 = true, mode = Mp01MicButtonMode.SHIFT, altActive = false)
+
+        val down = mapper.map(MIC, event(KeyEvent.ACTION_DOWN, MIC), isMp01 = true, mode = Mp01MicButtonMode.SHIFT)
+
+        assertEquals(KeyEvent.KEYCODE_SHIFT_LEFT, down.keyCode)
+    }
+
+    @Test
     fun resetDropsHeldModifier() {
         mapper.map(MIC, event(KeyEvent.ACTION_DOWN, MIC), isMp01 = true, mode = Mp01MicButtonMode.CTRL)
         mapper.reset()

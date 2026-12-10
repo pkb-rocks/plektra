@@ -22,7 +22,7 @@ const {createHash}=require('node:crypto');
  }
  for(const channel of ['stable','nightly']){
   const files=fs.readdirSync(path.join(root,'exports',channel,'visuals')).filter(f=>f.endsWith('.png'));assert.equal(files.length,21);
-  for(const file of files){const m=await sharp(path.join(root,'exports',channel,'visuals',file)).metadata();assert.equal(m.width,1100);assert.equal(m.height,file==='16-software-keyboard.png'?600:830);}
+  for(const file of files){const m=await sharp(path.join(root,'exports',channel,'visuals',file)).metadata();assert.equal(m.width,1100);assert.equal(m.height,file==='16-software-keyboard.png'?600:830);const rgb=await sharp(path.join(root,'exports',channel,'visuals',file)).extract({left:0,top:0,width:1,height:1}).removeAlpha().raw().toBuffer();assert.deepEqual([...rgb],[163,166,170]);}
  }
  for(const name of ['r6-config-full','r5-config-suggestions','r5-config-leds','r5-slim']){
   const cropFile=assets.find(p=>p.includes('/titan-2-elite-'+name+'-bar-')),

@@ -44,6 +44,7 @@ import kotlin.math.max
 import kotlin.math.min
 import android.content.res.AssetManager
 import rocks.pkb.plektra.inputmethod.SubtypeCycler
+import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonConfig
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonRegistry
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonHost
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarAnimator
@@ -144,8 +145,20 @@ class VariationBarView(
     private var lastInputConnectionUsed: android.view.inputmethod.InputConnection? = null
     private var lastIsStaticContent: Boolean? = null
     private var lastVariationAreaVisible: Boolean? = null
+    private data class SideButtonsSignature(
+        val enabledButtons: List<StatusBarButtonConfig>,
+        val fixedButtonWidth: Int,
+        val fixedButtonHeight: Int,
+        val outerButtonExtra: Int,
+        val spacingBetweenButtons: Int,
+        val themeSignature: Int,
+        val leftChildCount: Int,
+        val rightChildCount: Int
+    )
+
     private var lastThemeSignature: Int? = null
     private var lastGeometrySignature: List<Any>? = null
+    private var lastSideButtonsSignature: SideButtonsSignature? = null
     private var lastSnapshot: StatusBarController.StatusSnapshot? = null
     private var pressedView: View? = null
     private var longPressHandler: Handler? = null
@@ -187,6 +200,7 @@ class VariationBarView(
             swipeIndicator?.background = createSwipeIndicatorDrawable()
             applyHeight()
             lastThemeSignature = null
+            lastSideButtonsSignature = null
         }
 
     fun ensureView(): FrameLayout {
@@ -364,12 +378,27 @@ class VariationBarView(
     }
 
     fun hideImmediate() {
+        val alreadyHidden = currentVariationsRow == null &&
+            variationButtons.isEmpty() &&
+            lastSideButtonsSignature == null &&
+            !shouldShowSwipeHint &&
+            (wrapper == null || wrapper?.visibility == View.GONE) &&
+            (container == null || container?.visibility == View.GONE) &&
+            (overlay == null || overlay?.visibility == View.GONE) &&
+            (swipeIndicator == null || swipeIndicator?.visibility == View.GONE) &&
+            (emptyHintView == null || emptyHintView?.visibility == View.GONE) &&
+            (leftButtonsContainer == null || leftButtonsContainer?.childCount == 0) &&
+            (buttonsContainer == null || buttonsContainer?.childCount == 0)
+        if (alreadyHidden) {
+            return
+        }
         currentVariationsRow?.let { row ->
             (row.parent as? ViewGroup)?.removeView(row)
         }
         currentVariationsRow = null
         variationButtons.clear()
         buttonHost?.detachAll()
+        lastSideButtonsSignature = null
         hideSwipeIndicator(immediate = true)
         hideSwipeHintImmediate()
         shouldShowSwipeHint = false
@@ -387,6 +416,7 @@ class VariationBarView(
         val overlayView = overlay
 
         buttonHost?.detachAll()
+        lastSideButtonsSignature = null
         hideSwipeIndicator(immediate = true)
         hideSwipeHintImmediate()
         shouldShowSwipeHint = false
@@ -661,63 +691,97 @@ class VariationBarView(
         lastThemeSignature = themeSignature
         lastGeometrySignature = geometrySignature
         
-        // Create a single callbacks object with all available callbacks.
-        // Each button factory will extract only the callbacks it needs.
-        val statusBarCallbacks = StatusBarCallbacks(
-            onClipboardRequested = onClipboardRequested,
-            onSpeechRecognitionRequested = onSpeechRecognitionRequested,
-            onEmojiPickerRequested = onEmojiPickerRequested,
-            onLanguageSwitchRequested = onLanguageSwitchRequested,
-            onHamburgerMenuRequested = onHamburgerMenuRequested,
-            onMinimalUiToggleRequested = onMinimalUiToggleRequested,
-            onSoftwareKeyboardModeToggleRequested = onSoftwareKeyboardModeToggleRequested,
-            onKeypadRequested = onKeypadRequested,
-            onOpenSettings = { openSettings() },
-            onSymbolsPageRequested = onSymbolsPageRequested,
-            onUndoRequested = onUndoRequested,
-            onRedoRequested = onRedoRequested,
-            onHapticFeedback = { NotificationHelper.triggerHapticFeedback(context) }
+        val buttonsContainerView = buttonsContainer ?: return
+        val leftContainer = leftButtonsContainer
+        val sideButtonsSignature = SideButtonsSignature(
+            enabledButtons = enabledButtons,
+            fixedButtonWidth = fixedButtonWidth,
+            fixedButtonHeight = fixedButtonHeight,
+            outerButtonExtra = outerButtonExtra,
+            spacingBetweenButtons = spacingBetweenButtons,
+            themeSignature = themeSignature,
+            leftChildCount = leftContainer?.childCount ?: 0,
+            rightChildCount = buttonsContainerView.childCount
         )
-        
-        // Generic function to create and add any button type.
-        // The factory handles all button-specific logic (callbacks, state, etc.)
-        fun createAndAddButton(
-            buttonId: StatusBarButtonId,
-            container: LinearLayout,
-            isLastInGroup: Boolean,
-            outerEdge: StatusBarButtonPosition?
-        ) {
-            val host = buttonHost ?: return
-            val actualButtonWidth = fixedButtonWidth + if (outerEdge != null) outerButtonExtra else 0
-            val hosted = host.getOrCreateButton(
-                buttonId,
-                fixedButtonHeight,
-                statusBarCallbacks,
-                actualButtonWidth,
-                fixedButtonHeight
-            ) ?: return
-            host.setOuterEdge(buttonId, outerEdge)
-            val params = LinearLayout.LayoutParams(actualButtonWidth, fixedButtonHeight).apply {
-                marginEnd = if (isLastInGroup) 0 else spacingBetweenButtons
-            }
-            hosted.container.visibility = View.VISIBLE
-            hosted.container.alpha = 1f
-            hosted.button.visibility = View.VISIBLE
-            hosted.button.alpha = 1f
-            hosted.container.layoutParams = params
-            container.addView(hosted.container)
+        val rebuildSideButtons = sideButtonsSignature != lastSideButtonsSignature
 
-            if (buttonId == StatusBarButtonId.Clipboard) {
-                host.updateClipboardCount(snapshot.clipboardCount)
+        if (rebuildSideButtons) {
+            // Create a single callbacks object with all available callbacks.
+            // Each button factory will extract only the callbacks it needs.
+            val statusBarCallbacks = StatusBarCallbacks(
+                onClipboardRequested = onClipboardRequested,
+                onSpeechRecognitionRequested = onSpeechRecognitionRequested,
+                onEmojiPickerRequested = onEmojiPickerRequested,
+                onLanguageSwitchRequested = onLanguageSwitchRequested,
+                onHamburgerMenuRequested = onHamburgerMenuRequested,
+                onMinimalUiToggleRequested = onMinimalUiToggleRequested,
+                onSoftwareKeyboardModeToggleRequested = onSoftwareKeyboardModeToggleRequested,
+                onKeypadRequested = onKeypadRequested,
+                onOpenSettings = { openSettings() },
+                onSymbolsPageRequested = onSymbolsPageRequested,
+                onUndoRequested = onUndoRequested,
+                onRedoRequested = onRedoRequested,
+                onHapticFeedback = { NotificationHelper.triggerHapticFeedback(context) }
+            )
+            
+            // Generic function to create and add any button type.
+            // The factory handles all button-specific logic (callbacks, state, etc.)
+            fun createAndAddButton(
+                buttonId: StatusBarButtonId,
+                container: LinearLayout,
+                isLastInGroup: Boolean,
+                outerEdge: StatusBarButtonPosition?
+            ) {
+                val host = buttonHost ?: return
+                val actualButtonWidth = fixedButtonWidth + if (outerEdge != null) outerButtonExtra else 0
+                val hosted = host.getOrCreateButton(
+                    buttonId,
+                    fixedButtonHeight,
+                    statusBarCallbacks,
+                    actualButtonWidth,
+                    fixedButtonHeight
+                ) ?: return
+                host.setOuterEdge(buttonId, outerEdge)
+                val params = LinearLayout.LayoutParams(actualButtonWidth, fixedButtonHeight).apply {
+                    marginEnd = if (isLastInGroup) 0 else spacingBetweenButtons
+                }
+                hosted.container.visibility = View.VISIBLE
+                hosted.container.alpha = 1f
+                hosted.button.visibility = View.VISIBLE
+                hosted.button.alpha = 1f
+                hosted.container.layoutParams = params
+                container.addView(hosted.container)
+
+                if (buttonId == StatusBarButtonId.Clipboard) {
+                    host.updateClipboardCount(snapshot.clipboardCount)
+                }
             }
-        }
-        
-        // Build left side buttons
-        leftButtonsContainer?.removeAllViews()
-        val leftButtons = enabledButtons.filter { it.position == StatusBarButtonPosition.LEFT }
-        leftButtons.forEachIndexed { index, config ->
-            val isLast = index == leftButtons.lastIndex
-            leftButtonsContainer?.let { createAndAddButton(config.id, it, isLast, if (index == 0) StatusBarButtonPosition.LEFT else null) }
+            
+            // Build left side buttons
+            leftContainer?.removeAllViews()
+            val leftButtons = enabledButtons.filter { it.position == StatusBarButtonPosition.LEFT }
+            leftButtons.forEachIndexed { index, config ->
+                val isLast = index == leftButtons.lastIndex
+                leftContainer?.let { createAndAddButton(config.id, it, isLast, if (index == 0) StatusBarButtonPosition.LEFT else null) }
+            }
+
+            // Build right side buttons
+            buttonsContainerView.removeAllViews()
+            val rightButtons = enabledButtons.filter { it.position == StatusBarButtonPosition.RIGHT }
+                .sortedBy { it.order }
+            rightButtons.forEachIndexed { index, config ->
+                val isLast = index == rightButtons.lastIndex
+                createAndAddButton(config.id, buttonsContainerView, isLast, if (isLast) StatusBarButtonPosition.RIGHT else null)
+            }
+
+            lastSideButtonsSignature = sideButtonsSignature.copy(
+                leftChildCount = leftContainer?.childCount ?: 0,
+                rightChildCount = buttonsContainerView.childCount
+            )
+        } else {
+            leftContainer?.alpha = 1f
+            buttonsContainerView.alpha = 1f
+            buttonHost?.updateClipboardCount(snapshot.clipboardCount)
         }
 
         val addCandidate = snapshot.addWordCandidate
@@ -750,16 +814,6 @@ class VariationBarView(
             button.visibility = View.VISIBLE
             variationButtons.add(button)
             variationsRow.addView(button)
-        }
-
-        // Build right side buttons
-        val buttonsContainerView = buttonsContainer ?: return
-        buttonsContainerView.removeAllViews()
-        val rightButtons = enabledButtons.filter { it.position == StatusBarButtonPosition.RIGHT }
-            .sortedBy { it.order }
-        rightButtons.forEachIndexed { index, config ->
-            val isLast = index == rightButtons.lastIndex
-            createAndAddButton(config.id, buttonsContainerView, isLast, if (isLast) StatusBarButtonPosition.RIGHT else null)
         }
 
         KeyboardBarRowGeometry.bind(containerView,

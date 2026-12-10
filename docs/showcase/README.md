@@ -16,7 +16,7 @@ npm --prefix docs/showcase run render
 npm --prefix docs/showcase run verify
 ```
 
-`render` creates all 21 images for both channels in landscape and portrait formats, plus SVGs and contact sheets. Visual-only PNGs are embedded in the READMEs; landscape PNGs remain the complete presentation slides. Portrait images, SVGs, crops, composed frames and contact sheets are ignored build outputs. Rendering does not create PDFs.
+`render` creates all 21 images for both channels in landscape and portrait formats, plus SVGs and contact sheets. Visual-only PNGs use a neutral grey background and dark labels for contrast on both light and dark README pages; landscape PNGs remain the complete presentation slides. Portrait images, SVGs, crops, composed frames and contact sheets are ignored build outputs. Rendering does not create PDFs.
 
 The renderer uses the recorded inputs under `raw/`, processed frames and display geometry under `frames/`, the presentation catalog under `sources/`, and branding from `../branding/`. It does not connect to a device. Private capture-session backups and original full photographs stay local.
 

@@ -110,7 +110,7 @@ class TypingTrainingReminderWorker(context: Context, params: WorkerParameters) :
                 context.getString(R.string.typing_training_reminder_text_practise)
             }
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.plektra_open_monochrome_24)
                 .setContentTitle(context.getString(R.string.typing_training_reminder_title))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

@@ -156,6 +156,7 @@ class StatusBarButtonHost(
 
     fun updateButton(id: StatusBarButtonId, state: ButtonState) {
         val hosted = hostedButtons[id] ?: return
+        if (buttonStates[hosted.button] == state) return
         buttonStates[hosted.button] = state
         registry.updateButton(id, hosted.button, state)
         applyTheme(hosted.button, resolveThemeHeight(hosted), state)
@@ -243,8 +244,9 @@ class StatusBarButtonHost(
         val height = view.layoutParams?.height?.takeIf { it > 0 }
             ?: view.height.takeIf { it > 0 }
             ?: fallbackHeight?.takeIf { it > 0 }
+        val effectiveState = state ?: buttonStates[view]
         if (height != null) {
-            val active = state is ButtonState.MinimalUiState && state.isActive
+            val active = effectiveState is ButtonState.MinimalUiState && effectiveState.isActive
             val normalColor = recordingColors[view] ?: if (active) theme.pressedColor else theme.normalColor
             val background = StatusBarButtonStyles.createButtonDrawable(
                 heightPx = height,
@@ -260,7 +262,6 @@ class StatusBarButtonHost(
                 fallbackLeft = outerEdges[view] == StatusBarButtonPosition.LEFT,
                 fallbackRight = outerEdges[view] == StatusBarButtonPosition.RIGHT)
         }
-        val effectiveState = state ?: buttonStates[view]
         when (view) {
             is ImageView -> {
                 val modifierIcons = view.drawable as? rocks.pkb.plektra.inputmethod.statusbar.button.ModifierIconsDrawable

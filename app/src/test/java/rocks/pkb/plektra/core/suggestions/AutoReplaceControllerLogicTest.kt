@@ -905,6 +905,55 @@ class AutoReplaceControllerLogicTest {
         }
     }
 
+    @Test
+    fun cachedNeuralCandidateReplacesOnSpaceOnlyWhenEnabledAndConfident() {
+        val context = RuntimeEnvironment.getApplication()
+        for ((enabled, confidence) in listOf(true to 0.95, false to 0.95, true to 0.30)) {
+            val repository = FakeDictionaryRepository().apply { isReady = true }
+            var cacheReads = 0
+            val controller = AutoReplaceController(
+                repository = repository,
+                suggestionEngine = SuggestionEngine(repository),
+                settingsProvider = {
+                    SuggestionSettings(
+                        textReplacementsEnabled = false,
+                        autoReplaceOnSpaceEnter = true,
+                        compoundAutocorrectEnabled = enabled,
+                        neuralLmRerankEnabled = true,
+                        maxAutoReplaceDistance = 1
+                    )
+                },
+                wordAnalyzer = object : WordAnalyzer {
+                    override fun analyzeWord(word: String, session: AnalysisSessionContext, maxCandidates: Int): WordAnalysisResult =
+                        error("A cached neural result must not trigger synchronous inference")
+                },
+                cachedCompoundAnalysisProvider = { typed ->
+                    cacheReads++
+                    WordAnalysisResult(
+                        typed = typed,
+                        verdict = WordVerdict.LIKELY_TYPO,
+                        candidates = listOf(
+                            WordCorrectionCandidate("arbeitsplatz", 1, 1.0, confidence, CandidateOrigin.LM_RERANKED)
+                        )
+                    )
+                }
+            )
+            val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
+            tracker.setWord("arbeitsplatx")
+            val inputConnection = FakeInputConnection(context, "arbeitsplatx")
+            val result = controller.handleBoundary(
+                keyCode = KeyEvent.KEYCODE_SPACE,
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE),
+                tracker = tracker,
+                inputConnection = inputConnection
+            )
+            val shouldReplace = enabled && confidence >= ConsumerDecisionThresholds.DEFAULT.autoReplaceMinConfidence
+            assertEquals(shouldReplace, result.replaced)
+            assertEquals(if (shouldReplace) "arbeitsplatz " else "arbeitsplatx ", inputConnection.text)
+            assertEquals(if (enabled) 1 else 0, cacheReads)
+        }
+    }
+
     private class FakeInputConnection(
         context: Context,
         initialText: String

@@ -319,7 +319,7 @@ object NotificationHelper {
                     displayName
                 )
             )
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.plektra_open_monochrome_24)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

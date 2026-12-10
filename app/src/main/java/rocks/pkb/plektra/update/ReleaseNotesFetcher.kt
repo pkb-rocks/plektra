@@ -35,42 +35,39 @@ data class ReleaseNotesSummary(
                 },
                 highlights = when (language) {
                     "de" -> listOf(
-                        "Die neu gestalteten Einstellungen sind durchsuchbar, direkt verlinkbar und zuverlässiger navigierbar.",
-                        "Plektra passt sich sauberer an das gerundete Display des Titan 2 Elite an. Clicks-Tastaturen erhalten eigene Steuerungen und zuverlässigere Eingabe.",
-                        "Die Bildschirmtastatur bietet eigene Themes, Presets, Software-Modifier, Zahlenreihe und bessere Barrierefreiheit."
+                        "Die Nightly enthält ein lokales deutsch-englisches ONNX-Modell für aktivierte Vorschläge und automatische Korrektur. Vorhandene Schalter bleiben unverändert.",
+                        "Das neue Tipptraining bietet Übungstexte, Tastenkalibrierung und freiwilliges, verschlüsseltes Teilen von Sitzungen.",
+                        "Textbausteine unterstützen dynamische Platzhalter wie {date}, {time} und {clipboard}."
                     )
                     "it" -> listOf(
-                        "Le impostazioni ridisegnate sono ricercabili, collegabili direttamente e più affidabili da navigare.",
-                        "Plektra si adatta meglio al display arrotondato del Titan 2 Elite. Le tastiere Clicks ricevono controlli dedicati e un input più affidabile.",
-                        "La tastiera su schermo offre temi, preset, modificatori software, riga numerica e accessibilità migliorata."
+                        "La Nightly include un modello ONNX locale tedesco-inglese per suggerimenti e correzione automatica già attivi. Le impostazioni esistenti restano invariate.",
+                        "Il nuovo allenamento di digitazione offre testi di pratica, calibrazione dei tasti e condivisione crittografata facoltativa delle sessioni.",
+                        "Gli snippet supportano segnaposto dinamici come {date}, {time} e {clipboard}."
                     )
                     else -> listOf(
-                        "Redesigned Settings are searchable, directly linkable, and more reliable to navigate.",
-                        "Plektra fits the Titan 2 Elite’s rounded display more cleanly. Clicks keyboards gain dedicated controls and more reliable input.",
-                        "The on-screen keyboard adds custom themes, presets, software modifiers, a number row, and better accessibility."
+                        "Nightly includes an offline German-English ONNX model for enabled suggestions and automatic correction. Existing feature switches remain unchanged.",
+                        "Guided typing training adds practice texts, key calibration, and optional encrypted session sharing.",
+                        "Text snippets now support dynamic placeholders such as {date}, {time}, and {clipboard}."
                     )
                 },
                 improvements = when (language) {
                     "de" -> listOf(
-                        "Snippets, Emoji- und Symbol-Shortcodes sowie feinere Satzzeichenregeln beschleunigen wiederkehrende Eingaben.",
-                        "Vorschläge können mehrere Wörterbücher und lokal gelernte nächste Wörter verwenden.",
-                        "Neue Sprachressourcen, darunter Griechisch, ergänzen aktualisierte Unicode- und Emoji-Daten."
+                        "Überarbeitete Keyboard- und Settings-Engine mit kompakteren und zweispaltigen Ansichten sowie konfigurierbaren Release-Erinnerungen.",
+                        "T2E-Tastaturbeleuchtung kann dem Display folgen; rumänischer Wörterbuchimport und verbesserte Tastaturleiste, Suchfelder und Quick Launcher."
                     )
                     "it" -> listOf(
-                        "Snippet, shortcode per emoji e simboli e regole di punteggiatura più precise velocizzano l'inserimento ricorrente.",
-                        "I suggerimenti possono usare più dizionari e sequenze di parole successive apprese localmente.",
-                        "Nuove risorse linguistiche, incluso il greco, accompagnano dati Unicode ed emoji aggiornati."
+                        "Motore tastiera e impostazioni rinnovati con viste compatte e a due colonne e promemoria di rilascio configurabili.",
+                        "La retroilluminazione T2E può seguire il display; aggiunti importazione del dizionario rumeno e miglioramenti a barra, ricerca e Quick Launcher."
                     )
                     else -> listOf(
-                        "Snippets, emoji and symbol shortcodes, and refined punctuation rules speed up recurring input.",
-                        "Suggestions can use multiple dictionaries and locally learned next-word sequences.",
-                        "New language resources, including Greek, accompany updated Unicode and emoji data."
+                        "Refactored keyboard and settings engines with compact and two-column layouts plus configurable release reminders.",
+                        "T2E keyboard backlight can follow the display; adds Romanian dictionary import and refinements to the keyboard bar, search fields, and Quick Launcher."
                     )
                 },
                 bugFixes = when (language) {
-                    "de" -> listOf("Candidate- und Emoji-Oberflächen reagieren zuverlässiger; Importe, Backup-Archive und eigene Tippgeräusche werden strenger geprüft.")
-                    "it" -> listOf("Le superfici dei candidati e delle emoji sono più affidabili; importazioni, archivi di backup e suoni personalizzati vengono convalidati con maggiore rigore.")
-                    else -> listOf("Candidate and emoji surfaces are more reliable; imports, backup archives, and custom typing sounds receive stricter validation.")
+                    "de" -> listOf("Korrekturen bei Satzanfang, Leerzeichen, Vorschlagsübernahme, benutzerdefinierten Varianten und Backup-Wiederherstellung.")
+                    "it" -> listOf("Correzioni per inizio frase, spazi, accettazione dei suggerimenti, varianti personalizzate e ripristino dei backup.")
+                    else -> listOf("Fixes for sentence-start handling, spacing, suggestion acceptance refresh, custom variations, and backup restore.")
                 },
                 docsUrl = when (language) {
                     "de" -> "https://pkb.rocks/de/"

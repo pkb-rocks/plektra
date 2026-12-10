@@ -25,5 +25,13 @@ data class SuggestionSettings(
     val useEditTypeRanking: Boolean = false,
     val frenchPunctuationSpacing: Boolean = false,
     val commaSpace: Boolean = false,
-    val autoSpacePunctuation: String = rocks.pkb.plektra.core.Punctuation.DEFAULT_AUTO_SPACE
+    val autoSpacePunctuation: String = rocks.pkb.plektra.core.Punctuation.DEFAULT_AUTO_SPACE,
+    /** Offer German compound/subword repair candidates in the suggestion bar (0% silent damage). */
+    val compoundSuggestionsEnabled: Boolean = true,
+    /** Feature-flagged silent auto-replace for German compound subword repairs (off by default per WS-R4). */
+    val compoundAutocorrectEnabled: Boolean = false,
+    /** Phase-2 on-device ONNX KV-Cache LM reranking & next-word prediction (off by default until Gate-3 MediaTek QA). */
+    val neuralLmRerankEnabled: Boolean = false,
+    /** Phase-2 policy for confidence-gated 2- and 3-word sequences in Slot 2. */
+    val multiWordSlotPolicy: MultiWordSlotPolicy = MultiWordSlotPolicy()
 )

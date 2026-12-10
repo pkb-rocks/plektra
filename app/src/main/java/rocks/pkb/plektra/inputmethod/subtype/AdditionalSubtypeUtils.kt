@@ -34,6 +34,19 @@ object AdditionalSubtypeUtils {
         "no_NO", "es_ES", "pt_PT", "ru_RU", "sr_RS", "uk_UA", "ug_CN"
     )
 
+    private data class CustomLocaleMappingCacheKey(
+        val path: String,
+        val exists: Boolean,
+        val lastModified: Long,
+        val length: Long
+    )
+
+    private val localeMappingCacheLock = Any()
+    @Volatile
+    private var assetLocaleLayoutMappingCache: Map<String, String>? = null
+    @Volatile
+    private var customLocaleLayoutMappingCache: Pair<CustomLocaleMappingCacheKey, Map<String, String>>? = null
+
     fun InputMethodSubtype.localeString(): String =
         languageTag.takeIf { it.isNotBlank() }
             ?: legacyLocaleString()
@@ -439,44 +452,79 @@ object AdditionalSubtypeUtils {
 
         // First, try custom file if context is provided
         if (context != null) {
-            try {
-                val customMappingFile = java.io.File(context.filesDir, "locale_layout_mapping.json")
-                if (customMappingFile.exists() && customMappingFile.canRead()) {
-                    val jsonString = customMappingFile.readText()
-                    val json = JSONObject(jsonString)
-                    if (json.has(locale)) {
-                        val layout = json.getString(locale)
-                        if (layout.isNotEmpty()) {
-                            return layout
-                        }
-                    }
-                    if (languageOnly.isNotEmpty() && json.has(languageOnly)) {
-                        val layout = json.getString(languageOnly)
-                        if (layout.isNotEmpty()) {
-                            return layout
-                        }
+            val customMap = loadCustomLocaleLayoutMapping(context)
+            customMap[locale]?.let { return it }
+            if (languageOnly.isNotEmpty()) {
+                customMap[languageOnly]?.let { return it }
+            }
+        }
+
+        // Fallback to assets
+        val assetMap = loadAssetLocaleLayoutMapping(assets)
+        return assetMap[locale]
+            ?: languageOnly.takeIf { it.isNotEmpty() }?.let { assetMap[it] }
+            ?: "qwerty"
+    }
+
+    private fun parseLocaleLayoutMappingJson(jsonString: String): Map<String, String> {
+        val json = JSONObject(jsonString)
+        val result = HashMap<String, String>(json.length())
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = json.optString(key, "")
+            if (value.isNotEmpty()) {
+                result[key] = value
+            }
+        }
+        return java.util.Collections.unmodifiableMap(result)
+    }
+
+    private fun loadCustomLocaleLayoutMapping(context: Context): Map<String, String> {
+        val customMappingFile = java.io.File(context.filesDir, "locale_layout_mapping.json")
+        val exists = customMappingFile.exists() && customMappingFile.canRead()
+        val key = CustomLocaleMappingCacheKey(
+            path = customMappingFile.path,
+            exists = exists,
+            lastModified = if (exists) customMappingFile.lastModified() else 0L,
+            length = if (exists) customMappingFile.length() else 0L
+        )
+        customLocaleLayoutMappingCache?.let { (cachedKey, cachedMap) ->
+            if (cachedKey == key) return cachedMap
+        }
+        if (!exists) {
+            val empty = emptyMap<String, String>()
+            synchronized(localeMappingCacheLock) {
+                customLocaleLayoutMappingCache = key to empty
+            }
+            return empty
+        }
+        return try {
+            val parsed = parseLocaleLayoutMappingJson(customMappingFile.readText())
+            synchronized(localeMappingCacheLock) {
+                customLocaleLayoutMappingCache = key to parsed
+            }
+            parsed
+        } catch (e: Exception) {
+            Log.w(TAG, "Error reading custom locale-layout mapping, falling back to assets", e)
+            emptyMap()
+        }
+    }
+
+    private fun loadAssetLocaleLayoutMapping(assets: AssetManager): Map<String, String> {
+        assetLocaleLayoutMappingCache?.let { return it }
+        return synchronized(localeMappingCacheLock) {
+            assetLocaleLayoutMappingCache ?: try {
+                assets.open("common/locale_layout_mapping.json").use { input ->
+                    val jsonString = input.bufferedReader().use { it.readText() }
+                    parseLocaleLayoutMappingJson(jsonString).also {
+                        assetLocaleLayoutMappingCache = it
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Error reading custom locale-layout mapping, falling back to assets", e)
+                Log.w(TAG, "Error loading layout mapping from assets, defaulting to qwerty", e)
+                emptyMap()
             }
-        }
-        
-        // Fallback to assets
-        return try {
-            assets.open("common/locale_layout_mapping.json").use { input ->
-                val jsonString = input.bufferedReader().use { it.readText() }
-                val json = JSONObject(jsonString)
-                val exact = json.optString(locale, "")
-                when {
-                    exact.isNotEmpty() -> exact
-                    languageOnly.isNotEmpty() -> json.optString(languageOnly, "qwerty")
-                    else -> "qwerty"
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error loading layout for locale $locale, defaulting to qwerty", e)
-            "qwerty"
         }
     }
     

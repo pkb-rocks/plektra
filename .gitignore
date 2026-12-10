@@ -1,12 +1,8 @@
 *.iml
 .gradle
 /local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+/.idea/
+/.vscode/
 .DS_Store
 /build
 /captures
@@ -51,3 +47,7 @@ __pycache__/
 
 # Debug-install backups with app data and credentials (scripts/debug_device.py)
 /.local-work/device-backups/
+
+# Neural model weight blobs (never commit ONNX weights to Git)
+*.onnx
+*.onnx.data

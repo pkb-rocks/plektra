@@ -41,7 +41,8 @@ internal object KeyboardBarTypography {
     @Synchronized
     private fun reference(context: Context, minSp: Int, baseMaxSp: Int): ReferenceSize {
         val metrics = context.resources.displayMetrics
-        val key = ReferenceKey(minSp, baseMaxSp, metrics.density, metrics.scaledDensity,
+        val scaledDensity = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, metrics)
+        val key = ReferenceKey(minSp, baseMaxSp, metrics.density, scaledDensity,
             context.resources.configuration.fontScale)
         return references[key] ?: run {
             val view = TextView(context)
@@ -72,8 +73,16 @@ internal object KeyboardBarTypography {
         scale: Float = scale(view.context)
     ) {
         val base = reference(view.context, minSp, baseMaxSp)
+        val targetMaxPx = (base.maximum * normalize(scale)).roundToInt().coerceAtLeast(base.minimum + 1)
+        if (TextViewCompat.getAutoSizeTextType(view) == TextViewCompat.AUTO_SIZE_TEXT_TYPE_UNIFORM &&
+            TextViewCompat.getAutoSizeMinTextSize(view) == base.minimum &&
+            TextViewCompat.getAutoSizeMaxTextSize(view) == targetMaxPx &&
+            TextViewCompat.getAutoSizeStepGranularity(view) == 1
+        ) {
+            return
+        }
         TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-            view, base.minimum, preferredMaxPx(view.context, minSp, baseMaxSp, scale),
+            view, base.minimum, targetMaxPx,
             1, TypedValue.COMPLEX_UNIT_PX
         )
     }

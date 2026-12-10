@@ -114,3 +114,23 @@ and their manifests. Conversion and serialization scripts live under `scripts/`.
 Provenance note: the maintained dictionary pipeline and current maintainer-provided sources point
 mainly to Leipzig/Wortschatz frequency data. Some older bundled entries predate the current
 documentation trail, so their exact upstream corpus IDs are not fully reconstructed here.
+
+## Plektra Base Neural Language Model (`R05a` DE+EN 27M INT8) & Tatoeba Corpus
+
+- Model: Plektra Base Neural Language Model (`R05a_27M_stateless_int8.onnx` + `tokenizer.json`)
+- Model license: GNU General Public License, Version 3 (`GPL-3.0-only`)
+- Model SHA-256 (`R05a_27M_stateless_int8.onnx`): `73c44ab802c4151608eefd5aa3da25909bdd4ac2c192074cc56b1ca4e42d9cf7`
+- Tokenizer SHA-256 (`tokenizer.json`): `4c638b7d6e6b56d07d629112476e0920dd679a441c982827e23c3bb5b4efe4cf`
+- Corresponding Source (training, filtering, tokenizer, ONNX export & quantization scripts): `tools/lm_training/`
+- Upstream training corpus: **Tatoeba** (https://tatoeba.org/) — German and English sentences (`999,670` link-cleaned sentences)
+- Upstream corpus license: Creative Commons Attribution 2.0 France (`CC BY 2.0 FR`), copyright Tatoeba contributors (https://tatoeba.org/en/terms_of_use)
+
+The compact 26.75M-parameter Llama-style causal language model and 8k DE+EN byte-level BPE tokenizer are trained from scratch exclusively on Tatoeba German and English sentences (no third-party pretrained weights). Direct Nightly APKs may bundle the quantized INT8 model and tokenizer under `assets/models/plektra_lm/`, and the standalone model bundle is also published as a release artifact.
+
+## ONNX Runtime
+
+- Project: ONNX Runtime (`com.microsoft.onnxruntime:onnxruntime-android`)
+- Source repository: https://github.com/microsoft/onnxruntime
+- License: MIT License (copyright Microsoft Corporation)
+
+Used for offline, on-device execution of the Plektra neural language model under the suggestion latency budget.

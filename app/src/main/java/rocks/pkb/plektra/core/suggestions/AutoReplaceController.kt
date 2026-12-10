@@ -17,7 +17,12 @@ class AutoReplaceController(
     private val exactReplacementProvider: ((String, Char?) -> String?)? = null,
     private val accentPromotionAllowed: (String, Boolean) -> Boolean = { word, personalized ->
         repository.getExactWordFrequency(word, personalized) == 0
-    }
+    },
+    private val wordAnalyzer: WordAnalyzer? = null,
+    private val localeProvider: () -> Locale = { Locale.GERMAN },
+    private val keyboardLayoutProvider: () -> String = { "qwertz" },
+    private val contextSnapshotProvider: () -> Pair<String, String> = { "ime-autoreplace" to "" },
+    private val cachedCompoundAnalysisProvider: (String) -> WordAnalysisResult? = { null }
 ) {
     private fun triggerFromBoundaryChar(boundaryChar: Char?): DebugCaptureStore.AutoCorrectionTrigger {
         return when (boundaryChar) {
@@ -468,42 +473,106 @@ class AutoReplaceController(
         val isExactKnownWord = repository.getExactWordFrequency(lookupWord, settings.personalizationEnabled) > 0
         val hasExactPrimaryCase = primaryDictionaryHasExactCase(lookupWord, settings.personalizationEnabled)
 
-        // Only auto-replace if word is NOT known (i.e., it's a typo/unknown word)
-        // Don't replace valid words with other valid words, even if they have higher frequency
-        val isSafeCandidate = isSafeAutoReplaceCandidate(
+        // 1. Evaluate legacy candidate safety FIRST so an unsafe legacy candidate cannot block a safe compound repair.
+        val isSafeLegacyCandidate = isSafeAutoReplaceCandidate(
             input = word,
             lookupWord = lookupWord,
             candidate = top,
             settings = settings,
             isOrthographicVariant = isOrthographicVariant
         )
-
-        val shouldReplace = top != null
+        val legacyShouldReplace = top != null
             && (!isOrthographicVariant || promoteAccent)
-            && (!isKnownWord || (isCaseVariant && !hasExactPrimaryCase) || (isOrthographicVariant && !isExactKnownWord)) // Allow case/orthographic fixes
-            && !isRejected // Don't auto-correct if user has rejected this word
-            && isSafeCandidate
-            && lookupWord.length >= minWordLength // Minimum word length check on root
+            && (!isKnownWord || (isCaseVariant && !hasExactPrimaryCase) || (isOrthographicVariant && !isExactKnownWord))
+            && !isRejected
+            && isSafeLegacyCandidate
+            && lookupWord.length >= minWordLength
             && (top.candidate.length <= (word.length * maxLengthRatio).toInt() ||
-                hasSingleRepeatedCharInsertion(word, top.candidate)) // Max length ratio check on full text
+                hasSingleRepeatedCharInsertion(word, top.candidate))
+
+        // 2. Compound analysis when enabled by the active settings:
+        // Reuse any already-completed off-main-thread contextual/ONNX analysis first (0 ms);
+        // otherwise run strictly synchronous Phase-1 fastpath (allowNeuralRerank = false) so
+        // native ONNX inference NEVER blocks an IME key event.
+        val compoundAnalysis = if (
+            !legacyShouldReplace &&
+            settings.compoundAutocorrectEnabled &&
+            wordAnalyzer != null &&
+            !isKnownWord &&
+            !isRejected
+        ) {
+            cachedCompoundAnalysisProvider(lookupWord) ?: run {
+                val (sessionId, boundedContext) = contextSnapshotProvider()
+                wordAnalyzer?.analyzeWord(
+                    word = lookupWord,
+                    session = AnalysisSessionContext(
+                        sessionId = sessionId,
+                        locale = localeProvider(),
+                        precedingText = boundedContext,
+                        priority = AnalysisPriority.IME_INTERACTIVE,
+                        usePersonalization = settings.personalizationEnabled,
+                        keyboardLayout = keyboardLayoutProvider(),
+                        allowNeuralRerank = false
+                    ),
+                    maxCandidates = 3
+                )
+            }
+        } else {
+            null
+        }
+        if (compoundAnalysis?.verdict == WordVerdict.VALID_COMPOUND) {
+            val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
+            return ReplaceResult(false, boundaryCommitted)
+        }
+
+        val compoundTop: SuggestionResult? = if (!legacyShouldReplace && compoundAnalysis != null) {
+            val bestCand = compoundAnalysis.candidates.firstOrNull()
+            val safeRoot = compoundAnalysis.safeAutoReplaceCandidate()
+            val allowedByDistance = bestCand != null && bestCand.distance <= settings.maxAutoReplaceDistance
+            val allowedByAccent = bestCand != null &&
+                (bestCand.origin != CandidateOrigin.ORTHOGRAPHIC_VARIANT || settings.accentMatching)
+            if (safeRoot != null && bestCand != null && allowedByDistance && allowedByAccent) {
+                val finalCandidate = if (apostropheSplit != null) {
+                    recomposeApostropheCandidate(apostropheSplit, safeRoot)
+                } else {
+                    safeRoot
+                }
+                finalCandidate?.let {
+                    SuggestionResult(
+                        candidate = it,
+                        distance = bestCand.distance,
+                        score = bestCand.score,
+                        source = SuggestionSource.MAIN,
+                        kind = SuggestionKind.CURRENT_WORD
+                    )
+                }
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+
+        val effectiveTop = if (legacyShouldReplace) top else compoundTop
+        val shouldReplace = effectiveTop != null
 
 	        if (shouldReplace) {
-	            val replacement = applyCasing(top!!.candidate, word)
+	            val replacement = applyCasing(effectiveTop!!.candidate, word)
 	            if (replacement == word) {
 	                DebugCaptureStore.recordAutoCorrectionAttempt(
 	                    before = word,
 	                    trigger = trigger,
-	                    source = top.source.name,
-	                    after = top.candidate,
+	                    source = effectiveTop.source.name,
+	                    after = effectiveTop.candidate,
 	                    outcome = DebugCaptureStore.AutoCorrectionOutcome.SKIPPED,
 	                    reason = "same_replacement",
-	                    distance = top.distance,
-	                    kind = top.kind.name
+	                    distance = effectiveTop.distance,
+	                    kind = effectiveTop.kind.name
 	                )
 	                val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
 	                return ReplaceResult(false, boundaryCommitted)
 	            }
-	            val source = top.source.name
+	            val source = effectiveTop.source.name
 	            inputConnection.beginBatchEdit()
             inputConnection.deleteSurroundingText(word.length, 0)
             val shouldAppendBoundary = boundaryChar != null &&
@@ -531,8 +600,8 @@ class AutoReplaceController(
                 after = replacement,
                 trigger = trigger,
                 source = source,
-                distance = top.distance,
-                kind = top.kind.name
+                distance = effectiveTop.distance,
+                kind = effectiveTop.kind.name
             )
             Log.d("AutoReplaceController", "Committed text '${replacement + committedSuffix}', markAutoSpace=${boundaryCommitted && boundaryChar == ' '}")
             return ReplaceResult(true, true, replacement)
@@ -546,7 +615,7 @@ class AutoReplaceController(
             top.kind != SuggestionKind.CURRENT_WORD -> "not_current_word"
             !isOrthographicVariant && !isCaseVariant && top.distance <= 0 -> "not_edit_distance"
             word.all { it.isLowerCase() } && isAcronymLike(top.candidate) -> "acronym_candidate"
-            !isSafeCandidate -> "unsafe_shape"
+            !isSafeLegacyCandidate -> "unsafe_shape"
             lookupWord.length < minWordLength -> "word_too_short"
             top.candidate.length > (word.length * maxLengthRatio).toInt() &&
                 !hasSingleRepeatedCharInsertion(word, top.candidate) -> "candidate_too_long"

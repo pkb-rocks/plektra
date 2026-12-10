@@ -88,6 +88,7 @@ object ClicksFirmwareVersionReader {
             }
 
             @Deprecated("Used on Android 12 and older")
+            @Suppress("DEPRECATION")
             override fun onCharacteristicRead(
                 gatt: BluetoothGatt,
                 characteristic: BluetoothGattCharacteristic,

@@ -38,7 +38,8 @@ class AdditionalSubtypeUtilsLayoutTest {
         }
         val subtypes = AdditionalSubtypeUtils.createAdditionalSubtypesArray("ug:uyghur", context.assets, context)
         assertEquals(1, subtypes.size)
-        assertEquals("ug", AdditionalSubtypeUtils.localeFromSubtypeString(subtypes[0].locale).language)
+        val subtypeLocale = subtypes[0].languageTag.ifEmpty { @Suppress("DEPRECATION") subtypes[0].locale }
+        assertEquals("ug", AdditionalSubtypeUtils.localeFromSubtypeString(subtypeLocale).language)
         assertEquals("uyghur", AdditionalSubtypeUtils.resolveInputStyleLayout(context.assets, context, subtypes[0]))
     }
 

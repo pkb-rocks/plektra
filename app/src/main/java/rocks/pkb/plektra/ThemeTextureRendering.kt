@@ -232,5 +232,7 @@ internal class ThemeTextureDrawable(
     override fun setAlpha(alpha: Int) { opacity = alpha.coerceIn(0, 255); invalidateSelf() }
     override fun getAlpha() = opacity
     override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
-    @Suppress("DEPRECATION") override fun getOpacity() = PixelFormat.TRANSLUCENT
+    @Deprecated("Deprecated in Drawable")
+    @Suppress("DEPRECATION")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
 }

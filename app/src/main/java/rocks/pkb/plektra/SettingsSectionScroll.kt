@@ -387,9 +387,9 @@ private fun DotTrack(count: Int, indicator: () -> Float, side: FanSide, modifier
             val neck = minOf(headR, tailR) * (1f - 0.75f * stretch)
             val path = androidx.compose.ui.graphics.Path().apply {
                 moveTo(x - tailR, tailY)
-                quadraticBezierTo(x - neck, midY, x - headR, headY)
+                quadraticTo(x - neck, midY, x - headR, headY)
                 lineTo(x + headR, headY)
-                quadraticBezierTo(x + neck, midY, x + tailR, tailY)
+                quadraticTo(x + neck, midY, x + tailR, tailY)
                 close()
             }
             drawPath(path, active)

@@ -44,6 +44,10 @@ object LayoutMappingRepository {
     private var currentLayout: Map<Int, LayoutMapping> = defaultLayout
     private var altMappings: Map<Int, String> = emptyMap()
 
+    @Volatile
+    internal var layoutRevision: Long = 0L
+        private set
+
     var supportsAutoCapitalization: Boolean = true
         private set
 
@@ -62,6 +66,7 @@ object LayoutMappingRepository {
         currentLayout = layout
         altMappings = altMappingsOf(layout)
         supportsAutoCapitalization = supportsAutoCapitalization(layout)
+        layoutRevision++
     }
 
     /**

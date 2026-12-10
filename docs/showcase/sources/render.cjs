@@ -219,7 +219,8 @@ async function contents(card,box,portrait){
        if(!portrait){
          const visualDir=path.join(root,'exports',channel,'visuals');fs.mkdirSync(visualDir,{recursive:true});
          const visualY=card.layout==='theme-gallery'?250:130,visualHeight=card.layout==='theme-gallery'?600:830;
-         const visual=`<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="${visualHeight}" viewBox="770 ${visualY} 1100 ${visualHeight}"><rect x="770" y="${visualY}" width="1100" height="${visualHeight}" fill="${channel==='nightly'?'#CFDDE7':'#F4F1E9'}"/>${artwork}</svg>`;
+         const readmeArtwork=artwork.replace(/(<text\b[^>]*\bfill=")[^"]+("[^>]*>)/g,'$1#242729$2');
+         const visual=`<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="${visualHeight}" viewBox="770 ${visualY} 1100 ${visualHeight}"><rect x="770" y="${visualY}" width="1100" height="${visualHeight}" fill="#A3A6AA"/>${readmeArtwork}</svg>`;
          const visualPath=path.join(visualDir,card.id+'.svg');fs.writeFileSync(visualPath,visual);
          execFileSync('rsvg-convert',['-o',path.join(visualDir,card.id+'.png'),visualPath]);
        }

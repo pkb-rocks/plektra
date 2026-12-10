@@ -191,6 +191,17 @@ android {
         versionName = ciVersionName ?: defaultVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Default to arm64-v8a so direct APKs stay under 50 MB instead of shipping 4 ABIs of ONNX Runtime.
+        // Override with -PPLEKTRA_ABI_FILTERS=x86_64 or arm64-v8a,armeabi-v7a,x86_64 when needed.
+        val abiFiltersProp = providers.gradleProperty("PLEKTRA_ABI_FILTERS").orNull
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: listOf("arm64-v8a")
+        ndk {
+            abiFilters += abiFiltersProp
+        }
         buildConfigField("String", "GITHUB_REPOSITORY", "\"$githubRepository\"")
         buildConfigField("String", "APK_VARIANT", "\"full\"")
         buildConfigField("boolean", "ENABLE_ACCESSIBILITY_SERVICE", "true")
@@ -451,6 +462,28 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // Optional git-ignored bundled base LM assets for direct Nightly builds (never bundled in Stable or F-Droid).
+    val bundledLmDirProp = providers.gradleProperty("PLEKTRA_BUNDLED_LM_DIR").orNull
+    val bundledNightlyLmDir = if (!isFdroidBuild) {
+        if (!bundledLmDirProp.isNullOrBlank()) file(bundledLmDirProp) else rootProject.file(".local-work/bundled_lm")
+    } else {
+        null
+    }
+    val hasBundledNightlyLm = bundledNightlyLmDir != null &&
+        file("${bundledNightlyLmDir.path}/models/plektra_lm/tokenizer.json").isFile &&
+        (file("${bundledNightlyLmDir.path}/models/plektra_lm")
+            .listFiles { f -> f.isFile && f.name.endsWith(".onnx") }
+            ?.isNotEmpty() == true)
+    if (hasBundledNightlyLm && bundledNightlyLmDir != null) {
+        logger.lifecycle("Bundling Nightly ONNX base LM assets from: ${bundledNightlyLmDir.path}")
+        sourceSets {
+            getByName("nightly").assets.srcDir(bundledNightlyLmDir)
+            getByName("nightlyNoAccessibility").assets.srcDir(bundledNightlyLmDir)
+            getByName("playNightly").assets.srcDir(bundledNightlyLmDir)
+        }
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
@@ -520,7 +553,20 @@ listOf("stable", "stableNoAccessibility", "nightly", "nightlyNoAccessibility", "
                 bundled("Noto Color Emoji font", "vendored:noto-emoji:v2026-09-24-unicode18_0", "https://github.com/googlefonts/noto-emoji", "OFL-1.1"),
                 bundled("Flux Keyboard kaomoji collection", "vendored:flux-keyboard-kaomoji:2.0.0", "https://github.com/Flux-Sniffer-Mods/Flux-Keyboard", "GPL-3.0-or-later"),
                 bundled("Leipzig Corpora frequency data", "vendored:leipzig-corpora", "https://corpora.uni-leipzig.de/", "CC-BY-3.0")
-            )
+            ) + if (nightlyFlavor && !gradleBooleanProperty("PLEKTRA_FDROID_BUILD")) {
+                val lmDirProp = providers.gradleProperty("PLEKTRA_BUNDLED_LM_DIR").orNull
+                val lmDir = if (!lmDirProp.isNullOrBlank()) file(lmDirProp) else rootProject.file(".local-work/bundled_lm")
+                val lmPresent = file("${lmDir.path}/models/plektra_lm/tokenizer.json").isFile &&
+                    (file("${lmDir.path}/models/plektra_lm").listFiles { f -> f.isFile && f.name.endsWith(".onnx") }?.isNotEmpty() == true)
+                if (lmPresent) {
+                    listOf(
+                        bundled("Plektra Base Neural Language Model (R05a DE+EN 27M INT8)", "plektra:lm:r05a-de-en-27m-int8", "https://github.com/pkb-rocks/plektra", "GPL-3.0-only"),
+                        bundled("Tatoeba Corpus (DE+EN training data for R05a)", "upstream:tatoeba-corpus", "https://tatoeba.org/", "CC-BY-2.0")
+                    )
+                } else emptyList()
+            } else {
+                emptyList()
+            }
             val components = libraries + bundledAssets
             val bom = linkedMapOf<String, Any>(
                 "bomFormat" to "CycloneDX",
@@ -590,10 +636,14 @@ dependencies {
     // Kotlinx Serialization for dictionary optimization
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-cbor:1.6.3")
+    // On-device ONNX Runtime; direct Nightlies stage the open model outside Git.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.0")
     // Shizuku for ADB shell access
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     testImplementation(libs.junit)
+    // Desktop JVM ONNX Runtime for host unit tests & real Kotlin ONNX benchmarks
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.23.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.11.0")
     testImplementation(libs.robolectric)
     testImplementation("org.mockito:mockito-core:$mockitoVersion")

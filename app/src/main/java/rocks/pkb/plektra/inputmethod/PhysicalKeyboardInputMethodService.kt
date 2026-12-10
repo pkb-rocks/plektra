@@ -363,6 +363,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val accidentalKeyPressFilter = AccidentalKeyPressFilter()
     private val physicalKeyResolver = PhysicalKeyResolver()
     private val clicksPowerButtonEventMapper = ClicksPowerButtonEventMapper()
+    private val mp01MicButtonMapper = Mp01MicButtonMapper()
+    private var mp01MicButtonMode = SettingsManager.Mp01MicButtonMode.SPEECH
     private val hardwareAdapterRegistry = HardwareAdapterRegistry()
     private val editorSession = EditorSession(
         target = AndroidInputConnectionTarget { currentInputConnection },
@@ -2003,6 +2005,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (lockedAtCreate) directBootSurfaceMode = SettingsManager.resolveEffectiveSoftwareKeyboardMode(this)
         clearAltOnSpaceEnabled = SettingsManager.getClearAltOnSpace(this)
         physicalKeyboardProfileOverride = SettingsManager.getPhysicalKeyboardProfileOverride(this)
+        mp01MicButtonMode = SettingsManager.getMp01MicButtonMode(this)
 
         // Clear legacy nav mode notification since we now rely on the status icon only.
         NotificationHelper.cancelNavModeNotification(this)
@@ -2622,9 +2625,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             } else if (key == SettingsManager.KEY_IME_SWITCHER_IN_BAR) {
                 invalidateRenderedStatusSnapshot()
                 updateStatusBarText()
+            } else if (key == SettingsManager.KEY_MP01_MIC_BUTTON_MODE) {
+                mp01MicButtonMode = SettingsManager.getMp01MicButtonMode(this)
+                mp01MicButtonMapper.reset()
             } else if (key == "physical_keyboard_profile_override") {
                 Log.d(TAG, "Physical keyboard profile override changed, reloading Device SYM and Alt modifier mappings...")
                 physicalKeyboardProfileOverride = SettingsManager.getPhysicalKeyboardProfileOverride(this)
+                mp01MicButtonMapper.reset()
                 alternateCharacterManager.reloadModifierAndDeviceSymMappings()
                 Handler(Looper.getMainLooper()).post {
                     updateStatusBarText()
@@ -3133,6 +3140,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         clicksPowerShiftTapFilter.reset()
         accidentalKeyPressFilter.reset()
         clicksPowerButtonEventMapper.reset()
+        mp01MicButtonMapper.reset()
         expansionAssetScope.cancel()
         super.onDestroy()
         pendingInputDeviceModeRefresh?.let { uiHandler.removeCallbacks(it) }
@@ -3215,6 +3223,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         SettingsManager.initializeNavModeMappingsFile(this)
         clearAltOnSpaceEnabled = SettingsManager.getClearAltOnSpace(this)
         physicalKeyboardProfileOverride = SettingsManager.getPhysicalKeyboardProfileOverride(this)
+        mp01MicButtonMode = SettingsManager.getMp01MicButtonMode(this)
         applyImeCaptionBarVisibility()
         updateModifierTapLatchSettings()
         typingSoundPlayer.reload()
@@ -4385,6 +4394,21 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         )
     }
 
+    private fun remapProfileEvent(keyCode: Int, event: KeyEvent?): DeviceSpecific.RemappedHardwareEvent {
+        val profileEvent = DeviceSpecific.remapHardwareKeyEvent(keyCode, event, physicalKeyboardProfileOverride)
+        return mp01MicButtonMapper.map(
+            keyCode = profileEvent.keyCode,
+            event = profileEvent.event,
+            isMp01 = mp01MicButtonMode != SettingsManager.Mp01MicButtonMode.SPEECH &&
+                isMinimalPhoneHardwareActive(),
+            mode = mp01MicButtonMode,
+            altActive = isAltActiveForMp01MicKey(event)
+        )
+    }
+
+    private fun isAltActiveForMp01MicKey(event: KeyEvent?): Boolean =
+        event?.isAltPressed == true || altLatchActive || altOneShot
+
     private fun remapClicksPowerEvent(
         remapped: DeviceSpecific.RemappedHardwareEvent,
         event: KeyEvent?
@@ -4510,7 +4534,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             SettingsManager.ClicksPowerButtonMode.TAB -> false
             SettingsManager.ClicksPowerButtonMode.NATIVE,
             null -> resolved.isModifier ||
-                (event != null && resolveHardwareAdapter(event).isLayerModifierKey(keyCode, event.scanCode))
+                (event != null && resolveHardwareAdapter(event).isLayerModifierKey(keyCode, event.scanCode)) ||
+                (
+                    keyCode == KEYCODE_MIC &&
+                        mp01MicButtonMode != SettingsManager.Mp01MicButtonMode.SPEECH &&
+                        (mp01MicButtonMode == SettingsManager.Mp01MicButtonMode.ALT ||
+                            !isAltActiveForMp01MicKey(event)) &&
+                        isMinimalPhoneHardwareActive()
+                    )
         }
         return AccidentalKeyInput(
             resolution = resolved.copy(isModifier = isConfiguredModifier),
@@ -4632,7 +4663,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 return true
             }
         }
-        val profileEvent = DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
+        val profileEvent = remapProfileEvent(keyCode_, event_)
         val remapped = remapClicksPowerEvent(profileEvent, event_)
         traceRemap("long_press", keyCode_, event_, remapped)
         if (remapped.consume) return true
@@ -4662,7 +4693,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onKeyDown(keyCode_: Int, event_: KeyEvent?): Boolean {
-        val profileEvent = DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
+        val profileEvent = remapProfileEvent(keyCode_, event_)
         if (!replayingProtectedNumberKey) {
             KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
         }
@@ -5533,7 +5564,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onKeyUp(keyCode_: Int, event_: KeyEvent?): Boolean {
-        val profileEvent = DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
+        val profileEvent = remapProfileEvent(keyCode_, event_)
         if (!replayingProtectedNumberKey) {
             KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
         }

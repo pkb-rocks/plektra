@@ -203,15 +203,16 @@ object SuggestionButtonHandler {
     // Never retry an edit rejected at a known position or guess a replacement range.
     private fun appendCompletionWithoutOffsets(editor: InputConnection, prefix: String, word: String): Boolean {
         if (word.length <= prefix.length || !word.startsWith(prefix)) return false
-        val window = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            editor.getSurroundingText(prefix.length, 1, 0)
-        } else null
-        if (window != null && (window.offset >= 0 || window.selectionStart != window.selectionEnd ||
-                window.selectionStart !in 0..window.text.length)) return false
+        val confirmedEmptySelection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val window = editor.getSurroundingText(prefix.length, 1, 0)
+            if (window != null && (window.offset >= 0 || window.selectionStart != window.selectionEnd ||
+                    window.selectionStart !in 0..window.text.length)) return false
+            window != null
+        } else false
         if (editor.getExtractedText(ExtractedTextRequest().apply { hintMaxChars = 1 }, 0) != null) return false
         // Null can also mean that an existing selection is hidden from the IME.
         val selected = editor.getSelectedText(0)
-        if (selected == null && window == null || !selected.isNullOrEmpty()) return false
+        if (selected == null && !confirmedEmptySelection || !selected.isNullOrEmpty()) return false
         val before = editor.getTextBeforeCursor(prefix.length + 1, 0)?.toString() ?: return false
         if (!before.endsWith(prefix) || (before.length > prefix.length &&
                 !Punctuation.isWordBoundary(before.first(), null, prefix.first()))) return false

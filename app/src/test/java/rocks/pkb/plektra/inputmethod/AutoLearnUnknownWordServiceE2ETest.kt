@@ -5,9 +5,10 @@ import android.os.Binder
 import android.os.Looper
 import android.text.InputType
 import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.SurroundingText
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,6 +26,7 @@ import org.robolectric.annotation.Config
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.core.InputContextState
 import rocks.pkb.plektra.core.suggestions.DictionaryRepository
+import rocks.pkb.plektra.core.suggestions.ReplacementEditor
 import rocks.pkb.plektra.core.suggestions.SuggestionController
 import rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage
 import rocks.pkb.plektra.core.suggestions.UserDictionaryStore
@@ -38,7 +40,7 @@ class AutoLearnUnknownWordServiceE2ETest {
     private lateinit var context: Context
     private lateinit var serviceController: ServiceController<PhysicalKeyboardInputMethodService>
     private lateinit var service: PhysicalKeyboardInputMethodService
-    private lateinit var editor: EditorBuffer
+    private lateinit var editor: ReplacementEditor
     private var eventTime = 1_000L
 
     @Before
@@ -53,7 +55,7 @@ class AutoLearnUnknownWordServiceE2ETest {
 
         serviceController = Robolectric.buildService(PhysicalKeyboardInputMethodService::class.java).create()
         service = serviceController.get()
-        editor = EditorBuffer(context)
+        editor = ReplacementEditor(context)
         val info = EditorInfo().apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             packageName = "plektra.test"
@@ -108,6 +110,24 @@ class AutoLearnUnknownWordServiceE2ETest {
     }
 
     @Test
+    fun editorWithoutOffsetsKeepsComposedLettersAndLearnsTheWord() {
+        // Both composing and committed text must reach the same Editable.
+        editor = object : ReplacementEditor(context) {
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? = null
+            override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
+        }
+        field("mInputConnection", editor)
+        field("mStartedInputConnection", editor)
+
+        typeKeys("$WORD $WORD $WORD ok ", msPerKey = 0)
+
+        assertEquals("$WORD $WORD $WORD ok ", editor.text.lowercase())
+        assertEquals(editor.text.length, editor.field.selectionStart)
+        assertEquals(editor.field.selectionStart, editor.field.selectionEnd)
+        assertTrue(learned())
+    }
+
+    @Test
     fun removedAutoLearnedWordIsNotLearnedAgain() {
         typeKeys("$WORD $WORD $WORD ok ")
         assertTrue(learned())
@@ -152,6 +172,7 @@ class AutoLearnUnknownWordServiceE2ETest {
 
         typeKeys("$WORD $WORD $WORD $WORD ok")
 
+        assertEquals("$WORD $WORD $WORD $WORD ok", editor.text.lowercase())
         assertFalse(learned())
     }
 
@@ -236,36 +257,6 @@ class AutoLearnUnknownWordServiceE2ETest {
             }
         }
         error(name)
-    }
-
-    private class EditorBuffer(context: Context) : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder()
-        val text: String get() = buffer.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = buffer.takeLast(n)
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
-        override fun getSelectedText(flags: Int): CharSequence? = null
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            buffer.setLength((buffer.length - beforeLength).coerceAtLeast(0))
-            return true
-        }
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
-        }
-        override fun sendKeyEvent(event: KeyEvent): Boolean {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DEL -> deleteSurroundingText(1, 0)
-                    KeyEvent.KEYCODE_SPACE -> buffer.append(' ')
-                    else -> event.unicodeChar.takeIf { it != 0 }?.let { buffer.append(it.toChar()) }
-                }
-            }
-            return true
-        }
-        override fun beginBatchEdit(): Boolean = true
-        override fun endBatchEdit(): Boolean = true
-        override fun finishComposingText(): Boolean = true
     }
 
     private companion object {

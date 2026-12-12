@@ -397,6 +397,94 @@ class SuggestionControllerReplacementReadinessTest {
             "Fahrradreifenwechselterimn" to "Fahrradreifenwechseltermin")
     }
 
+    @Test
+    fun blockedLeadingRepairRetainsVetoDespiteUnblockedFullWord() {
+        checkMixedVeto("Handballspielzeut", "Handballspielzeut", expectRerank = false)
+    }
+
+    @Test
+    fun unprotectedCorrectionStillReachesModelAndReplacesAtSpace() {
+        checkMixedVeto("Schulzeot", "Schulzeit", expectRerank = true)
+    }
+
+    private fun checkMixedVeto(typed: String, expected: String, expectRerank: Boolean) {
+        val german = FakeDictionaryRepository().apply {
+            isReady = true
+            for (part in listOf("Hand", "Ball", "Spiel", "Zeit")) addTestEntry(part, 255)
+            addTestEntry("Handballspielzelt", 1)
+            addTestEntry("Schulzeit", 185)
+            addTestEntry("Schulzelt", 5)
+        }
+        val foreign = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("meeting", 140)
+        }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val model = object : ContextLanguageModelReranker {
+            override val isReady = true
+            override fun rerankCandidates(
+                session: AnalysisSessionContext, typed: String,
+                candidates: List<WordCorrectionCandidate>, deadlineMs: Long
+            ): List<WordCorrectionCandidate> {
+                entered.countDown()
+                if (!expectRerank) release.await(3, TimeUnit.SECONDS)
+                return candidates
+            }
+        }
+        val controller = SuggestionController(
+            context, context.assets,
+            settingsProvider = {
+                SuggestionSettings(
+                    textReplacementsEnabled = false, autoReplaceOnSpaceEnter = true,
+                    compoundSuggestionsEnabled = true, compoundAutocorrectEnabled = true,
+                    neuralLmRerankEnabled = true
+                )
+            },
+            onSuggestionsUpdated = {},
+            currentLocale = Locale.GERMAN,
+            activeSuggestionLocalesProvider = { listOf(Locale.GERMAN, Locale.ENGLISH, Locale.FRENCH) },
+            dictionaryRepositoryFactory = { _, _, _, locale, _ ->
+                if (locale.language == "de") german else foreign
+            },
+            contextLmReranker = model
+        ).also { controllers.add(it) }
+        val input = ReplacementEditor(context, "meeting")
+        controller.onCharacterCommitted("meeting", input)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).committed)
+        input.appendFromEditor(typed)
+        controller.onCharacterCommitted(typed, input)
+        val coordinator = controller.epochCoordinator
+        val epoch = coordinator.currentEpoch
+        val main = shadowOf(Looper.getMainLooper())
+        try {
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (coordinator.lastCommittedEpoch < epoch && System.nanoTime() < until) {
+                if (!expectRerank && entered.count == 0L) {
+                    // Hold inference across the fallback without relying on wall-clock timing.
+                    main.idleFor(coordinator.computeDeadlineMs + 1, TimeUnit.MILLISECONDS)
+                } else {
+                    main.idle()
+                }
+                Thread.sleep(5)
+            }
+            assertEquals(epoch, coordinator.lastCommittedEpoch)
+            val strip = controller.currentSuggestions().map { it.candidate }
+            val boundary = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+            assertTrue(boundary.committed)
+            assertEquals("meeting $expected ", input.text)
+            assertEquals(typed != expected, boundary.replaced)
+            assertEquals(expectRerank, entered.count == 0L)
+            if (!expectRerank) {
+                assertTrue("Mixed candidates missing: $strip", strip.containsAll(
+                    listOf("Handballspielzeit", "Handballspielzelt")
+                ))
+            }
+        } finally {
+            release.countDown()
+        }
+    }
+
     private fun checkCompoundSwitch(
         primary: Locale,
         secondary: Locale,

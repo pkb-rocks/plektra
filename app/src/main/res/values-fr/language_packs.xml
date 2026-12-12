@@ -24,6 +24,9 @@
     <string name="installed_dictionaries_tab_dictionaries">Dictionnaires</string>
     <string name="installed_dictionaries_tab_models">Modèles de langue</string>
     <string name="installed_models_empty">Aucun modèle disponible pour le moment.</string>
+    <string name="installed_models_manifest_error">Impossible de charger la liste des modèles de langue</string>
+    <string name="installed_models_languages">Langues : %1$s</string>
+    <string name="installed_models_license">Licence : %1$s</string>
     <string name="installed_models_bundled_badge">Intégré</string>
     <string name="installed_models_download_invalid_format">Pack de langue non valide</string>
     <string name="installed_models_uninstall_confirm_title">Supprimer le modèle de langue</string>

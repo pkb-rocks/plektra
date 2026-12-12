@@ -95,7 +95,7 @@ class SuggestionController(
     )
     val epochCoordinator: SuggestionEpochCoordinator = SuggestionEpochCoordinator()
     // A slow rerank can exhaust the strip deadline and discard the entire local analysis,
-    // including its replacement veto. Keep the local order for protected German compounds.
+    // including its replacement veto. The leading candidate alone can establish that veto.
     private val compoundReranker = object : ContextLanguageModelReranker by contextLmReranker {
         override fun rerankCandidates(
             session: AnalysisSessionContext,
@@ -104,7 +104,7 @@ class SuggestionController(
             deadlineMs: Long
         ): List<WordCorrectionCandidate> {
             if (session.priority == AnalysisPriority.IME_INTERACTIVE && session.locale.language == "de" &&
-                candidates.all { it.autoReplaceBlocked }
+                candidates.firstOrNull()?.autoReplaceBlocked == true
             ) return candidates
             return contextLmReranker.rerankCandidates(session, typed, candidates, deadlineMs)
         }

@@ -199,7 +199,9 @@ internal object KeyboardBarRowGeometry {
                 val surfaces = row?.surfaces.orEmpty().filter { it.visibility == View.VISIBLE && it.width > 0 }.mapNotNull {
                     val style = (it.getTag(R.id.keyboard_bar_surface_geometry) as? Surface)?.style ?: return@mapNotNull null
                     val rect = Rect(0, 0, it.width, it.height).also { rect -> chrome.offsetDescendantRectToMyCoords(it, rect) }
-                    rocks.pkb.plektra.inputmethod.KeyboardBarGeometry.OuterSurface(RectF(rect), style.radius, style.borderWidth / 2f)
+                    rocks.pkb.plektra.inputmethod.KeyboardBarGeometry.OuterSurface(
+                        RectF(rect), style.radius, style.borderWidth / 2f, actionView = it as? android.widget.TextView
+                    )
                 }.sortedBy { it.bounds.left }
                 val candidate = if (canvasRow != null) VisibleRow(bounds.top + canvasRow.top.toInt(),
                     bounds.top + canvasRow.bottom.toInt(), canvasRow.radius,

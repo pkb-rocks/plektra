@@ -219,6 +219,114 @@ class ImeChromeInsetsTest {
         }
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun eliteCurvedLedDoesNotStealAnActiveSuggestionAndRemainsTouchableWhenItClears() {
+        val (controller, chrome) = eliteBar(suggestions = true)
+        val words = snapshot().copy(suggestions = listOf("again", "against", "age"))
+        // A connected editor keeps the prediction row reserved between words.
+        val editor = android.view.inputmethod.BaseInputConnection(chrome, true)
+        fun render(state: StatusBarController.StatusSnapshot) {
+            controller.updateStatusBars(state, "", editor, null)
+            measureEliteBar(chrome)
+        }
+        render(words)
+        val width = chrome.width.toFloat()
+        val height = chrome.contentBottom.toFloat()
+        val region = chrome.geometry.ledRegionCopy(width, height)
+        val (x, y) = firstPoint(region, chrome.width / 2, chrome.contentBottom) { x, y ->
+            chrome.geometry.ledBelongsToOuterKey(width, height, x, y) &&
+                chrome.geometry.contains(width, height, x, y)
+        }
+        var ledDowns = 0
+        requireNotNull(chrome.indicatorView).setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) ledDowns++
+            true
+        }
+        sendTouch(chrome, x, y)
+        assertEquals(0, ledDowns)
+        render(snapshot())
+        assertEquals(height, chrome.contentBottom.toFloat(), 0f)
+        assertTrue(chrome.geometry.ledTouchContains(width, height, x, y))
+        sendTouch(chrome, x, y)
+        assertEquals(1, ledDowns)
+        render(words)
+        sendTouch(chrome, x, y)
+        assertEquals(1, ledDowns)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun eliteLedOnlyAcceptsTouchesOnVisibleArcsButLeavesTheEditorAndCaptionAlone() {
+        val (controller, chrome) = eliteBar(suggestions = false)
+        controller.updateStatusBars(snapshot(), "", null, null)
+        measureEliteBar(chrome)
+        val content = requireNotNull(controller.renderedContentInWindow())
+        val origin = IntArray(2).also(chrome::getLocationInWindow)
+        val insets = android.inputmethodservice.InputMethodService.Insets().apply {
+            touchableRegion = android.graphics.Region()
+        }
+        ImeInsetsPolicy.applyRenderedContentInsets(insets, content.bounds, chrome.height, content.curvedLeds)
+        val reserved = requireNotNull(chrome.ledOnlyReservedHeightPx)
+        assertEquals(origin[1] + chrome.contentBottom - reserved, insets.contentTopInsets)
+        val local = chrome.geometry.ledRegionCopy(chrome.width.toFloat(), chrome.contentBottom.toFloat())
+        val (x, y) = firstPoint(local, chrome.width / 2, chrome.contentBottom - reserved) { _, _ -> true }
+        val screenY = origin[1] + y.toInt()
+        assertTrue(insets.touchableRegion.contains(origin[0] + x.toInt(), screenY))
+        assertTrue(!insets.touchableRegion.contains(origin[0] + chrome.width / 2, screenY))
+        assertTrue(!insets.touchableRegion.contains(origin[0] + 50, origin[1] + chrome.contentBottom + 2))
+        var downs = 0
+        requireNotNull(chrome.indicatorView).setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) downs++
+            true
+        }
+        sendTouch(chrome, x, y)
+        assertEquals(1, downs)
+    }
+
+    private fun eliteBar(suggestions: Boolean): Pair<CandidatesBarController, ImeChromeLayout> {
+        titan2Elite()
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE)
+        SettingsManager.setTitan2EliteRoundedCornerInsetsEnabled(activity, true)
+        SettingsManager.setModifierIndicators(activity, setOf(SettingsManager.MODIFIER_INDICATOR_BOTTOM_STRIP))
+        SettingsManager.setStatusBarVariationsEnabled(activity, false)
+        SettingsManager.setStatusBarSlotsLeft(activity, emptyList())
+        SettingsManager.setStatusBarSlotsRight(activity, emptyList())
+        SettingsManager.setSuggestionsEnabled(activity, suggestions)
+        val controller = CandidatesBarController(activity)
+        val chrome = controller.getInputView() as ImeChromeLayout
+        activity.setContentView(chrome)
+        activity.window.decorView.apply {
+            measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 1080, 1200)
+        }
+        return controller to chrome
+    }
+
+    private fun measureEliteBar(chrome: ImeChromeLayout) {
+        dispatchImeInsets(chrome, captionVisible = true, radius = 100)
+        chrome.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        chrome.layout(0, 0, chrome.measuredWidth, chrome.measuredHeight)
+    }
+
+    private fun firstPoint(
+        region: android.graphics.Region, width: Int, height: Int, matches: (Float, Float) -> Boolean
+    ): Pair<Float, Float> {
+        for (y in 1 until height) for (x in 1 until width) {
+            if (region.contains(x, y) && matches(x + 0.5f, y + 0.5f)) return (x + 0.5f) to (y + 0.5f)
+        }
+        error("No LED gesture point in $width x $height within ${region.bounds}")
+    }
+
+    private fun sendTouch(chrome: ImeChromeLayout, x: Float, y: Float) {
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_CANCEL)) {
+            val event = android.view.MotionEvent.obtain(0, 0, action, x, y, 0)
+            try { chrome.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+    }
+
     private fun controller() = StatusBarController(activity, clipboardHistoryManager = ClipboardHistoryManager(activity))
 
     private fun chrome(captionVisible: Boolean, radius: Int = 0, navigationBottom: Int = 0): ImeChromeLayout =

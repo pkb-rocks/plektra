@@ -3342,11 +3342,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (!isFullscreenMode && ::candidatesBarController.isInitialized) {
             // Content and touch geometry come from the same attached, visible child. Neither
             // a requested surface nor Android's cached candidates-started flag is sufficient.
-            ImeInsetsPolicy.applyRenderedContentInsets(
-                outInsets,
-                candidatesBarController.visibleBoundsInWindow(),
-                decor.height
-            )
+            val content = candidatesBarController.renderedContentInWindow()
+            ImeInsetsPolicy.applyRenderedContentInsets(outInsets, content?.bounds, decor.height, content?.curvedLeds)
         }
     }
 

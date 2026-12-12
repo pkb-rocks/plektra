@@ -3,6 +3,7 @@ package rocks.pkb.plektra.inputmethod
 import android.content.Context
 import android.content.res.AssetManager
 import android.graphics.Rect
+import android.graphics.Region
 import android.view.KeyEvent
 import android.view.View
 import android.widget.LinearLayout
@@ -323,19 +324,38 @@ class CandidatesBarController(
             visibleBounds.height() > 0
     }
 
-    /** Visible child bounds in IME-window coordinates; absent content owns no input region. */
-    fun visibleBoundsInWindow(): Rect? {
+    internal data class RenderedContent(val bounds: Rect, val curvedLeds: Region?)
+
+    fun visibleBoundsInWindow(): Rect? = renderedContentInWindow()?.bounds
+
+    /** Reserve only the straight strip for app layout. Higher LED arcs also receive touches,
+     * but the transparent centre between them belongs to the underlying editor. */
+    internal fun renderedContentInWindow(): RenderedContent? {
         val view = listOf(inputStatusBar.getLayout(), candidatesStatusBar.getLayout())
             .firstOrNull { it.isActuallyRendered() } ?: return null
         val bounds = Rect()
         if (!view.getLocalVisibleRect(bounds)) return null
-        if (view is ImeChromeLayout) view.ledOnlyReservedHeightPx?.let { stripHeight ->
-            if (!bounds.intersect(0, view.contentBottom - stripHeight, view.width, view.contentBottom)) return null
-        }
         val location = IntArray(2)
         view.getLocationInWindow(location)
+        var curves: Region? = null
+        if (view is ImeChromeLayout) view.ledOnlyReservedHeightPx?.let { stripHeight ->
+            val geometry = view.geometry
+            val indicator = view.indicatorView
+            if (indicator != null && indicator.isShown && geometry.followDisplayContour && geometry.ledRadii != null) {
+                val clip = Rect()
+                if (indicator.getLocalVisibleRect(clip)) {
+                    view.offsetDescendantRectToMyCoords(indicator, clip)
+                    curves = geometry.ledRegionCopy(view.width.toFloat(), view.contentBottom.toFloat()).apply {
+                        op(clip, Region.Op.INTERSECT)
+                        op(bounds, Region.Op.INTERSECT)
+                        translate(location[0], location[1])
+                    }
+                }
+            }
+            if (!bounds.intersect(0, view.contentBottom - stripHeight, view.width, view.contentBottom)) return null
+        }
         bounds.offset(location[0], location[1])
-        return bounds
+        return RenderedContent(bounds, curves)
     }
 
     fun setSlimModeActive(active: Boolean) {

@@ -21,7 +21,13 @@ import kotlin.math.hypot
 
 /** Shared display boundary and the surfaces and rails owned by the outer row slots. */
 internal class KeyboardBarGeometry(private val context: Context) {
-    data class OuterSurface(val bounds: RectF, val radius: Float, val borderHalfWidth: Float = 0f)
+    data class OuterSurface(
+        val bounds: RectF,
+        val radius: Float,
+        val borderHalfWidth: Float = 0f,
+        // A reused suggestion slot may lose its action without a change of bounds.
+        val actionView: android.view.View? = null
+    )
     private var dirty = true
     private var preferencesDirty = true
     private var preparedWidth = Float.NaN
@@ -302,14 +308,19 @@ internal class KeyboardBarGeometry(private val context: Context) {
         return Path(exclusion!!)
     }
 
-    fun ledContains(width: Float, height: Float, x: Float, y: Float): Boolean {
+    private fun ledHitRegion(width: Float, height: Float): Region {
         prepare(width, height)
         if (ledRegion == null) ledRegion = Region().apply {
             touchRegionBuildCount++
             setPath(ledExclusionPath(width, height), Region(0, 0, width.toInt(), height.toInt()))
         }
-        return ledRegion!!.contains(kotlin.math.floor(x).toInt(), kotlin.math.floor(y).toInt())
+        return requireNotNull(ledRegion)
     }
+
+    fun ledRegionCopy(width: Float, height: Float): Region = Region(ledHitRegion(width, height))
+
+    fun ledContains(width: Float, height: Float, x: Float, y: Float): Boolean =
+        ledHitRegion(width, height).contains(kotlin.math.floor(x).toInt(), kotlin.math.floor(y).toInt())
 
     /**
      * Rails beside an outer key lie inside that key's slot and extend its touch area,
@@ -318,6 +329,11 @@ internal class KeyboardBarGeometry(private val context: Context) {
     fun ledBelongsToOuterKey(width: Float, height: Float, x: Float, y: Float): Boolean {
         if (!ledsVisible || !followDisplayContour) return false
         val surface = (if (x < width / 2f) leftSurface else rightSurface) ?: return false
+        surface.actionView?.let {
+            if (!it.isEnabled || it.visibility != android.view.View.VISIBLE || (!it.isClickable && !it.isLongClickable)) {
+                return false
+            }
+        }
         return surface.bounds.contains(x, y) && ledContains(width, height, x, y)
     }
 

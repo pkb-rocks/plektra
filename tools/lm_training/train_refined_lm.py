@@ -18,6 +18,7 @@ import unicodedata
 from pathlib import Path
 
 import torch
+from package_model import training_source
 from sanitize_and_export_onnx import export_clean_int8, scan_file_for_leaks, sha256_file
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 from torch.utils.data import DataLoader
@@ -82,6 +83,8 @@ def load_external_blocklists(extra_eval_files: list[Path]) -> tuple[set[str], se
     fourgrams: set[tuple[str, ...]] = set()
     sids: set[int] = set()
     for p in extra_eval_files:
+        if not p.is_file() or not p.read_bytes().strip():
+            raise ValueError(f"Missing or empty exclusion file: {p.name}")
         with p.open("r", encoding="utf-8") as f:
             for line in f:
                 if not line.strip():
@@ -99,8 +102,13 @@ def load_external_blocklists(extra_eval_files: list[Path]) -> tuple[set[str], se
                     if val:
                         norms.add(norm_key(val))
                         fourgrams.update(word_4grams(val))
-                if "context" in row and "gold" in row:
-                    full = f"{row['context']} {row['gold']}"
+                answers = set(row.get("acceptable_targets", []))
+                if row.get("task") == "rerank":
+                    answers.update([row["gold"], row["typed"], *row["distractors"]])
+                elif "gold" in row:
+                    answers.add(row["gold"])
+                for target in answers:
+                    full = f"{row['context']} {target}"
                     norms.add(norm_key(full))
                     fourgrams.update(word_4grams(full))
     return authors, norms, fourgrams, sids
@@ -142,6 +150,8 @@ def parse_tatoeba_full(bz2_path: Path, lang_code: str) -> list[dict]:
             parts = line.rstrip("\n").split("\t")
             if len(parts) < 4:
                 continue
+            if parts[1] != LANG_META[lang_code]["iso3"]:
+                raise ValueError(f"Unexpected language column in {bz2_path.name}")
             sid_str, _, text, author = parts[0], parts[1], parts[2], parts[3]
             if not sid_str.isdigit():
                 continue
@@ -407,7 +417,8 @@ def main() -> None:
     ap.add_argument("--pause-at", type=int)
     ap.add_argument("--train-only", action="store_true")
     add_device_arguments(ap)
-    ap.add_argument("--extra-eval-blocklist", type=Path, nargs="*", default=[])
+    ap.add_argument("--eval-dir", type=Path, required=True, help="Held-out files from build_heldout.py")
+    ap.add_argument("--extra-eval-blocklist", type=Path, nargs="+", default=[])
     ap.add_argument("--vocab-size", type=int, default=8192)
     ap.add_argument("--max-docs-per-lang", type=int, default=650_000)
     ap.add_argument("--compound-upsample", type=float, default=2.0)
@@ -419,7 +430,7 @@ def main() -> None:
     ap.add_argument("--eval-every", type=int, default=600)
     ap.add_argument("--lr", type=float, default=6e-4)
     ap.add_argument("--seed", type=int, default=20261212)
-    ap.add_argument("--quant-mode", choices=["matmul_nolmhead", "embed_and_lmhead_fp32"], default="matmul_nolmhead")
+    ap.add_argument("--quant-mode", choices=["matmul_nolmhead", "weight_only_down", "embed_and_lmhead_fp32"], default="weight_only_down")
     args = ap.parse_args()
 
     langs = [x.strip().lower() for x in args.languages.split(",") if x.strip()]
@@ -434,6 +445,7 @@ def main() -> None:
         ap.error("Invalid learning rate, vocabulary or sampling settings")
     if args.pause_at is not None and not (0 < args.pause_at < args.max_steps and args.pause_at % args.eval_every == 0):
         ap.error("--pause-at must be an evaluation boundary before --max-steps")
+    source = training_source(Path(__file__).name)
     device, dtype = select_device(args.device, args.precision)
     run_dir = args.out_root / args.model_id
     if args.resume != (run_dir / "resume.pt").is_file():
@@ -441,7 +453,10 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"[{args.model_id}] Languages={langs}, vocab={args.vocab_size}, max_steps={args.max_steps}", flush=True)
-    ext_authors, ext_norms, ext_4grams, ext_sids = load_external_blocklists(args.extra_eval_blocklist)
+    excluded = [Path(__file__).with_name("plektra_public_regression_v2.jsonl")]
+    excluded.extend(args.eval_dir / f"tatoeba_heldout_{lang}_en.jsonl" for lang in langs if lang != "en")
+    excluded.extend(args.extra_eval_blocklist)
+    ext_authors, ext_norms, ext_4grams, ext_sids = load_external_blocklists(excluded)
     print(f"[{args.model_id}] External blocklist: authors={len(ext_authors)}, norms={len(ext_norms)}, 4grams={len(ext_4grams)}", flush=True)
 
     # Parse full Tatoeba files
@@ -572,9 +587,9 @@ def main() -> None:
 
     # Train Kotlin-compatible tokenizer strictly on train split
     tok_dir = run_dir / "tokenizer"
-    print(f"[{args.model_id}] Training {args.vocab_size}-vocab Kotlin-compatible BPE tokenizer...", flush=True)
     tok_json = tok_dir / "tokenizer.json"
     if not args.resume:
+        print(f"[{args.model_id}] Training {args.vocab_size}-vocab byte-level BPE tokenizer...", flush=True)
         train_kotlin_bpe_tokenizer(tok_train_texts, tok_dir, vocab_size=args.vocab_size)
     del by_lang_clean, clean_edges, tok_train_texts, cs_texts, rows, kept
     digest = hashlib.sha256()
@@ -583,13 +598,14 @@ def main() -> None:
     raw_files = [args.raw_dir / f"{LANG_META[lang]['iso3']}_sentences_detailed.tsv.bz2" for lang in langs]
     raw_files.append(args.raw_dir / "links.tar.bz2")
     run_spec = {
+        "source": source, "precision": str(dtype),
         "version": 1, "languages": langs, "seed": args.seed, "max_steps": args.max_steps,
         "max_docs": args.max_docs_per_lang, "lr": args.lr, "batch_size": args.batch_size,
         "grad_accum": args.grad_accum, "eval_every": args.eval_every, "vocab_size": args.vocab_size,
         "codeswitch_ratio": args.codeswitch_ratio, "compound_upsample": args.compound_upsample,
         "fr_diacritic_upsample": args.fr_diacritic_upsample,
         "inputs": {f.name: sha256_file(f) for f in raw_files},
-        "eval_exclusions": [sha256_file(p) for p in args.extra_eval_blocklist],
+        "eval_exclusions": [sha256_file(p) for p in excluded],
         "train_texts_sha256": digest.hexdigest(), "tokenizer_sha256": sha256_file(tok_json),
     }
     tokenizer = PreTrainedTokenizerFast.from_pretrained(tok_dir)
@@ -630,7 +646,7 @@ def main() -> None:
     n_params = sum(p.numel() for p in model.parameters())
     tokens_per_step = args.batch_size * args.grad_accum * 128
     print(
-        f"[{args.model_id}] Training {n_params/1e6:.2f}M Llama on {device} ({dtype}) | "
+        f"[{args.model_id}] Training {n_params/1e6:.2f}M Llama on {backend_name(device)} ({dtype}) | "
         f"train_blocks={len(train_ds):,} ({train_ds.total_tokens:,} tok), "
         f"steps={args.max_steps} ({args.max_steps * tokens_per_step:,} tok total)",
         flush=True,
@@ -653,13 +669,13 @@ def main() -> None:
         "best_dev_ppl": best_dev_ppl, "validation": val_ppls,
     }
     summary_path = run_dir / "summary.json"
-    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    (run_dir / "training.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     if args.train_only:
         return
 
     print(f"[{args.model_id}] Best val PPLs: {val_ppls}. Exporting sanitized INT8 ONNX...", flush=True)
 
-    # Build 100-prompt multilingual parity list from held-out val rows!
+    # Use up to 100 prefixes from validation sentences in the requested languages.
     parity_prompts: list[str] = []
     per_lang_p = max(25, 100 // len(langs))
     for l in langs:
@@ -686,13 +702,17 @@ def main() -> None:
         "best_dev_ppl": round(best_dev_ppl, 3),
         **val_ppls,
         "onnx_parity": export_res["parity"],
+        "onnx_sha256": export_res["contract"]["sha256"],
+        "quantization": args.quant_mode,
         "onnx_contract_valid": export_res["contract"]["all_seq_shapes_valid"],
         "onnx_leak_count": export_res["contract"]["leak_count"],
         "onnx_size_mib": export_res["contract"]["size_mib"],
     }
 
     summary["metrics"] = metrics
-    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    staged = summary_path.with_suffix(".tmp")
+    staged.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    staged.replace(summary_path)
     print(json.dumps(metrics), flush=True)
 
 

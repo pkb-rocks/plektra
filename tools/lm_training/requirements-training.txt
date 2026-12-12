@@ -1,0 +1,8 @@
+# Tested with Python 3.12. Install PyTorch separately for the selected accelerator.
+numpy==2.5.5
+onnx==1.23.2
+onnxruntime==1.32.0
+onnxscript==0.7.2
+psutil==7.2.2
+tokenizers==0.23.3
+transformers==5.27.1

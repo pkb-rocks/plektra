@@ -49,7 +49,7 @@ def assign_author_bucket(author: str, seed: int = SPLIT_SEED) -> str:
 
 
 def load_eval_blocklist(paths: list[Path]) -> tuple[set[str], set[str]]:
-    """Collect author usernames & norm keys from prediction-bench-v2 dev/val/sealed_test so we never leak them."""
+    """Exclude authors and normalized texts in additional local evaluation sets."""
     authors: set[str] = set()
     norms: set[str] = set()
     for p in paths:
@@ -74,6 +74,8 @@ def parse_eval_bucket_rows(raw_dir: Path, iso3: str, lang: str, pbv2_authors: se
             parts = line.rstrip("\n").split("\t")
             if len(parts) < 4:
                 continue
+            if parts[1] != iso3:
+                raise ValueError(f"Unexpected language column in {bz2_path.name}")
             sid_str, _, raw_text, author = parts[0], parts[1], parts[2], parts[3]
             if not sid_str.isdigit():
                 continue

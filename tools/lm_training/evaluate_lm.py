@@ -18,10 +18,11 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 import psutil
-from sanitize_and_export_onnx import verify_onnx_contract
+import tokenizers
+from sanitize_and_export_onnx import sha256_file, verify_onnx_contract
 from tokenizers import Tokenizer
 
-REG_PATH = Path(__file__).with_name("plektra_public_regression_v1.jsonl")
+REG_PATH = Path(__file__).with_name("plektra_public_regression_v2.jsonl")
 CLEAN_WORD_RE = re.compile(r"^[^\W\d_]+(?:'[^\W\d_]+)?$", re.UNICODE)
 
 
@@ -193,6 +194,7 @@ def eval_heldout_ppl(sess: ort.InferenceSession, tok: KotlinParityTokenizer, hel
         for txt in texts:
             ids = tok.encode(txt)
             if len(ids) < 2:
+                failed_docs += 1
                 continue
             if len(ids) > 255:
                 raise ValueError("Held-out sentence exceeds the model context")
@@ -243,7 +245,9 @@ def eval_regression_suite(sess: ort.InferenceSession, tok: KotlinParityTokenizer
     etype_stats: dict[str, dict] = {}
     nw_stats: dict[str, dict] = {}
     score_lats: list[float] = []
-    rerank3_lats: list[float] = []
+    rerank_times: dict[int, list[float]] = {}
+    possible_words = {piece.strip().lower() for piece in tok.id_to_decoded.values()
+                      if piece.startswith(" ") and len(piece.strip()) >= 2 and CLEAN_WORD_RE.match(piece.strip())}
 
     def init_rec(should_change: bool) -> dict:
         return {
@@ -277,7 +281,7 @@ def eval_regression_suite(sess: ort.InferenceSession, tok: KotlinParityTokenizer
             cand_scores = {}
             cand_bscores = {}
             failed = False
-            for w in cands[:3]:
+            for w in list(dict.fromkeys(cands))[:3]:
                 lp_w, blp_w, lat_w = score_word_onnx(sess, tok, c["context"], w)
                 if lp_w is None or blp_w is None:
                     failed = True
@@ -288,7 +292,7 @@ def eval_regression_suite(sess: ort.InferenceSession, tok: KotlinParityTokenizer
             if failed:
                 rec["failures"].append({"id": c["id"], "reason": "cand_unscoreable"})
                 continue
-            rerank3_lats.append((time.perf_counter() - t_case0) * 1000.0)
+            rerank_times.setdefault(1 + len(cand_scores), []).append((time.perf_counter() - t_case0) * 1000.0)
             for target_rec in (rec, et_rec):
                 target_rec["scored"] += 1
                 if c["should_change"]:
@@ -341,13 +345,17 @@ def eval_regression_suite(sess: ort.InferenceSession, tok: KotlinParityTokenizer
                         target_rec["no_false_autoreplace_boundary"] += 1
 
         elif c["task"] == "next_word":
-            rec = nw_stats.setdefault(cat, {"n": 0, "top1": 0, "top3": 0, "emitted_any": 0, "samples": []})
+            rec = nw_stats.setdefault(cat, {"n": 0, "top1": 0, "top3": 0, "emitted_any": 0, "reachable": 0, "unreachable_ids": [], "samples": []})
             rec["n"] += 1
             preds, lat_n = predict_next_words_onnx(sess, tok, c["context"], limit=3)
             if lat_n > 0:
                 score_lats.append(lat_n)
             pred_words = [w for w, _ in preds]
             targets_lower = {t.lower() for t in c["acceptable_targets"]}
+            if possible_words & targets_lower:
+                rec["reachable"] += 1
+            else:
+                rec["unreachable_ids"].append(c["id"])
             if pred_words:
                 rec["emitted_any"] += 1
                 if pred_words[0].lower() in targets_lower:
@@ -403,11 +411,11 @@ def eval_regression_suite(sess: ort.InferenceSession, tok: KotlinParityTokenizer
             "top1": round(r["top1"] / n, 4),
             "top3": round(r["top3"] / n, 4),
             "coverage": round(r["emitted_any"] / n, 4),
+            "reachable_cases": r["reachable"], "unreachable_ids": r["unreachable_ids"],
             "samples": r["samples"][:4],
         }
 
     score_lats.sort()
-    rerank3_lats.sort()
     return {
         "rerank": summary_rerank,
         "by_error_type": summary_by_etype,
@@ -415,10 +423,24 @@ def eval_regression_suite(sess: ort.InferenceSession, tok: KotlinParityTokenizer
         "latency": {
             "single_pass_p50_ms": round(statistics.median(score_lats), 2) if score_lats else None,
             "single_pass_p95_ms": round(score_lats[min(len(score_lats) - 1, int(0.95 * len(score_lats)))], 2) if score_lats else None,
-            "rerank3_p50_ms": round(statistics.median(rerank3_lats), 2) if rerank3_lats else None,
-            "rerank3_p95_ms": round(rerank3_lats[min(len(rerank3_lats) - 1, int(0.95 * len(rerank3_lats)))], 2) if rerank3_lats else None,
+            "rerank_by_inference_count": {
+                str(count): {"n": len(times), "p50_ms": round(statistics.median(times), 2),
+                             "p95_ms": round(float(np.percentile(times, 95)), 2)}
+                for count, times in sorted(rerank_times.items())
+            },
         },
     }
+
+
+def verified_exclusions(meta: dict, heldout_paths: list[Path]) -> bool:
+    training = meta.get("training", {})
+    if "languages" not in training:
+        # The earlier author split assigns prolific contributors to training.
+        return False
+    excluded = set(training.get("eval_exclusions", []))
+    if not all(sha256_file(p) in excluded for p in [REG_PATH, *heldout_paths]):
+        raise ValueError("Evaluation files differ from recorded training exclusions")
+    return True
 
 
 def evaluate_model_files(
@@ -431,8 +453,16 @@ def evaluate_model_files(
     proc = psutil.Process(os.getpid())
     rss_before = proc.memory_info().rss
 
-    contract = verify_onnx_contract(onnx_path)
     tok = KotlinParityTokenizer(tok_path)
+    contract = verify_onnx_contract(onnx_path, expected_vocab=tok.vocab_size)
+    hashes = {"onnxSha256": contract["sha256"], "tokenizerSha256": sha256_file(tok_path)}
+    manifest = onnx_path.parent / "model_meta.json"
+    if manifest.is_file():
+        meta = json.loads(manifest.read_bytes())
+        if meta["languages"] != languages or any(meta.get(k) != v for k, v in hashes.items()):
+            raise ValueError("Check model, tokenizer and language IDs against model_meta.json")
+    else:
+        raise ValueError("Place model_meta.json next to the exported ONNX model")
 
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = 2
@@ -447,13 +477,26 @@ def evaluate_model_files(
     heldout_paths = [] if eval_dir is None else [
         eval_dir / f"tatoeba_heldout_{lang}_en.jsonl" for lang in languages if lang != "en"
     ]
+    verified = verified_exclusions(meta, heldout_paths)
     ppl = eval_heldout_ppl(sess, tok, heldout_paths, max_docs_per_stratum=120)
+    if eval_dir is not None:
+        required = {f"tatoeba_{lang}_general" for lang in languages}
+        if "de" in languages:
+            required.add("tatoeba_de_long_compounds")
+        if "fr" in languages:
+            required.add("tatoeba_fr_accents_apostrophes")
+        if missing := required - ppl.keys():
+            raise ValueError(f"Missing held-out groups: {sorted(missing)}")
     reg = eval_regression_suite(sess, tok, languages)
 
     del sess
     return {
         "name": name,
         "languages": languages,
+        **hashes,
+        "regression_sha256": sha256_file(REG_PATH),
+        "heldout_sha256": {p.name: sha256_file(p) for p in heldout_paths},
+        "runtime": {"onnxruntime": ort.__version__, "tokenizers": tokenizers.__version__, "numpy": np.__version__},
         "onnx_bytes": onnx_path.stat().st_size,
         "onnx_mib": round(onnx_path.stat().st_size / (1024 * 1024), 2),
         "load_ms": round(load_ms, 2),
@@ -461,7 +504,9 @@ def evaluate_model_files(
         "contract_valid": contract["all_seq_shapes_valid"],
         "leak_count": contract["leak_count"],
         "output_decl": contract["outputs"][0]["dims"],
-        "heldout_ppl": ppl,
+        "evaluation_split": "excluded_from_training" if verified else "possible_training_overlap",
+        "heldout_ppl": ppl if verified else {},
+        "comparison_ppl": {} if verified else ppl,
         "regression": reg,
     }
 
@@ -478,8 +523,10 @@ def main():
     result = evaluate_model_files("_".join(languages), args.onnx, args.tokenizer, languages, args.eval_dir)
     if not result["contract_valid"] or result["leak_count"] or not result["regression"]["rerank"]:
         raise ValueError("Failed model contract, export paths or missing evaluation cases")
-    if any(v["failed_docs"] or v["bpc"] is None for v in result["heldout_ppl"].values()):
+    if any(v["failed_docs"] or v["bpc"] is None for v in (result["heldout_ppl"] or result["comparison_ppl"]).values()):
         raise ValueError("Unable to score held-out texts")
+    if any(v["n"] != v["scored"] for v in result["regression"]["rerank"].values()):
+        raise ValueError("Missing or failed candidate scores")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
     print(args.out.name, result["regression"]["latency"])

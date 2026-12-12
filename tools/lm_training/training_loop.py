@@ -75,6 +75,11 @@ def fit(model, tokenizer, train_loader, dev_loader, device, args, run_dir: Path,
         checkpoint = torch.load(resume_path, map_location="cpu", weights_only=True)
         if checkpoint["spec"] != run_spec:
             raise ValueError("Input files, tokenizer or training parameters differ from the checkpoint")
+        precision = next(model.parameters()).dtype
+        saved_precision = next(iter(checkpoint["model"].values())).dtype
+        if saved_precision != precision:
+            previous = {torch.float32: "fp32", torch.bfloat16: "bf16"}.get(saved_precision, saved_precision)
+            raise ValueError(f"Checkpoint uses {saved_precision}. Resume with --precision {previous}.")
         model.load_state_dict(checkpoint["model"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         scheduler.load_state_dict(checkpoint["scheduler"])

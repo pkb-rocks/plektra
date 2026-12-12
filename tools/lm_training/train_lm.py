@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Controlled domain-adaptation training script for Plektra Gate 2 (Apple M5 MPS / CPU).
+"""Controlled domain-adaptation training script for Plektra Gate 2 (ROCm, CUDA, MPS or CPU).
 
 Enforces:
 - Strict split guard (only 'train' split allowed for training; 'dev' for loss monitoring).
@@ -21,6 +21,7 @@ from pathlib import Path
 
 import psutil
 import torch
+from training_device import add_device_arguments, backend_name, select_device
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, get_cosine_schedule_with_warmup
 
@@ -123,7 +124,9 @@ def main() -> None:
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--langs", type=str, default="de,en")
+    add_device_arguments(parser)
     args = parser.parse_args()
+    device, dtype = select_device(args.device, args.precision)
 
     if args.pilot:
         args.max_steps = min(args.max_steps, 40)
@@ -133,8 +136,6 @@ def main() -> None:
     torch.manual_seed(args.seed)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    dtype = torch.bfloat16 if device.type == "mps" else torch.float32
 
     t0 = time.perf_counter()
     tokenizer = AutoTokenizer.from_pretrained(
@@ -274,6 +275,9 @@ def main() -> None:
     )
 
     summary = {
+        "backend": backend_name(device),
+        "precision": str(dtype),
+        "torch_version": str(torch.__version__),
         "run_id": args.run_id,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "hypothesis": args.hypothesis,

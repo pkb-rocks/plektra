@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""
-Clean, leak-free ONNX export, dynamic INT8 quantization, metadata sanitization,
-and comprehensive multilingual parity verification for Plektra Llama-style CausalLMs.
-
-Key fixes over legacy train_multilang_lm.py export:
-1. Full-sequence dynamic logits contract: input [1, seq_len] -> output [1, seq_len, vocab_size]
-   verified at seq_len in {1, 2, 6, 15, 64}.
-2. Strips ALL PyTorch/dynamo stack traces, fx_node metadata, doc_strings, and local paths
-   from model/graph/node/value_info/function protobuf fields, verified by raw-byte scan.
-3. Supports two quantization modes:
-   - 'matmul_nolmhead' (default, ~27 MiB): excludes ONLY the final lm_head MatMul node,
-     allowing the shared tied embedding table to quantize cleanly to UINT8 (~4.2 MiB vs 16.8 MiB).
-   - 'embed_and_lmhead_fp32' (~39 MiB): excludes both Gather embedding and lm_head MatMul.
-4. Evaluates parity vs PyTorch FP32 across 100+ target-language + English prompts (not just 10 EN).
-"""
+"""Export stateless language models and verify them against the training checkpoint."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +7,7 @@ import hashlib
 import json
 import re
 import statistics
+import tempfile
 import time
 from pathlib import Path
 
@@ -55,7 +42,7 @@ def scan_file_for_leaks(path: Path) -> list[str]:
     data = path.read_bytes()
     hits: list[str] = []
     for pat in LEAK_PATTERNS:
-        for m in re.finditer(rb"[\x20-\x7e]{0,60}" + pat + rb"[\x20-\x7e]{0,100}", data):
+        for m in re.finditer(pat, data):
             s = m.group(0).decode("utf-8", errors="replace").strip()
             if s not in hits:
                 hits.append(s)
@@ -193,6 +180,45 @@ class LogitsWrapper(torch.nn.Module):
         return self.m(input_ids=input_ids, use_cache=False).logits
 
 
+def quantize_down_projections(source: Path, dest: Path) -> None:
+    """Keep FFN outputs in float. Compress only the weights for these outlier-sensitive layers."""
+    m = onnx.load(source)
+    graph = m.graph
+    layers = [w for w in graph.initializer if list(w.dims) == [1408, 512]
+              and w.data_type == onnx.TensorProto.FLOAT]
+    if len(layers) != 8:
+        raise ValueError(f"Expected eight FFN down projections, found {len(layers)}")
+    for w in layers:
+        values = onnx.numpy_helper.to_array(w)
+        scales = np.maximum(np.max(np.abs(values), axis=0) / 127, np.finfo(np.float32).tiny)
+        compressed = np.clip(np.rint(values / scales), -127, 127).astype(np.int8)
+        inputs = [w.name + suffix for suffix in ("_int8", "_step", "_origin")]
+        for param, name in zip((compressed, scales, np.zeros_like(scales, dtype=np.int8)), inputs):
+            graph.initializer.append(onnx.numpy_helper.from_array(param, name))
+        graph.node.insert(0, onnx.helper.make_node(
+            "DequantizeLinear", inputs=inputs, outputs=[w.name], name=w.name + "_unpack", axis=1))
+        graph.initializer.remove(w)
+    onnx.checker.check_model(m)
+    onnx.save(m, dest)
+
+
+
+def log_probs(values: np.ndarray) -> np.ndarray:
+    if not np.isfinite(values).all():
+        raise ValueError("Non-finite model output")
+    shifted = values.astype(np.float64) - np.max(values, axis=-1, keepdims=True)
+    return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
+
+
+def parity_accepted(result: dict) -> bool:
+    # Preserve next-token decisions and the sum used to rank a complete word.
+    # Limit p95 score error to one third of the 1.8-nat reference margin.
+    return (result["positions"] > result["num_prompts"] >= 12 and result["word_scores"] >= 12
+            and min(result["top1_agreement"], result["all_top1_agreement"]) >= 0.90
+            and result["kl_div_mean"] <= 0.01 and result["word_score_error_p95"] <= 0.60
+            and result["prefix_kl_mean"] <= 0.01)
+
+
 def evaluate_parity(
     pt_model: LlamaForCausalLM,
     tokenizer: PreTrainedTokenizerFast,
@@ -207,69 +233,80 @@ def evaluate_parity(
     sess = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=["CPUExecutionProvider"])
     load_ms = (time.perf_counter() - t_load0) * 1000.0
 
-    # Warmup
-    warm_ids = tokenizer.encode(prompts[0], add_special_tokens=False) or [1, 2]
-    _ = sess.run(["logits"], {"input_ids": np.array([warm_ids], dtype=np.int64)})
-
-    top1_hits = 0
-    top3_overlaps = []
-    max_abs_diffs = []
-    mean_abs_diffs = []
-    kl_divs = []
-    lats = []
-
+    final_hits, all_hits, positions = 0, 0, 0
+    overlaps, kls, scores, prefix_kls, lats = [], [], [], [], []
     with torch.no_grad():
-        for p in prompts:
-            ids = tokenizer.encode(p, add_special_tokens=False)
-            if not ids:
+        for prompt in prompts:
+            ids = tokenizer.encode(prompt, add_special_tokens=False)
+            if not 2 <= len(ids) <= 256:
                 continue
-            t_in = torch.tensor([ids], dtype=torch.long)
-            pt_logits = pt_model(input_ids=t_in, use_cache=False).logits[0, -1].numpy().astype(np.float64)
+            batch = np.array([ids], dtype=np.int64)
+            reference = pt_model(input_ids=torch.from_numpy(batch), use_cache=False).logits[0].numpy()
             t0 = time.perf_counter()
-            ort_logits = sess.run(["logits"], {"input_ids": np.array([ids], dtype=np.int64)})[0][0, -1].astype(np.float64)
+            output = sess.run(["logits"], {"input_ids": batch})[0][0]
             lats.append((time.perf_counter() - t0) * 1000.0)
+            if reference.shape != output.shape:
+                raise ValueError("Every input position must have a matching logit row")
+            reference, output = log_probs(reference), log_probs(output)
+            same = reference.argmax(-1) == output.argmax(-1)
+            final_hits += int(same[-1])
+            all_hits += int(same.sum())
+            positions += len(ids)
+            top = np.argsort(-reference[-1])[:3]
+            overlaps.append(len(set(top) & set(np.argsort(-output[-1])[:3])) / 3)
+            kls.extend((np.exp(reference) * (reference - output)).sum(axis=-1).tolist())
 
-            pt_top3 = list(np.argsort(-pt_logits)[:3])
-            ort_top3 = list(np.argsort(-ort_logits)[:3])
-            if pt_top3[0] == ort_top3[0]:
-                top1_hits += 1
-            top3_overlaps.append(len(set(pt_top3) & set(ort_top3)) / 3.0)
-            diff = np.abs(pt_logits - ort_logits)
-            max_abs_diffs.append(float(np.max(diff)))
-            mean_abs_diffs.append(float(np.mean(diff)))
+            # Score the last complete word from all preceding token positions.
+            prefix = prompt.rstrip().rsplit(" ", 1)
+            if len(prefix) != 2:
+                continue
+            ctx = tokenizer.encode(prefix[0], add_special_tokens=False)
+            if not 0 < len(ctx) < len(ids) or ids[:len(ctx)] != ctx:
+                continue
+            at = np.arange(len(ctx) - 1, len(ids) - 1)
+            word = ids[len(ctx):]
+            scores.append(abs(float((reference[at, word] - output[at, word]).sum())))
+            # Dynamic ranges may depend on the suffix. Measure the effect at the boundary.
+            short = sess.run(["logits"], {"input_ids": batch[:, :len(ctx)]})[0][0, -1]
+            before, after = log_probs(short), output[len(ctx) - 1]
+            prefix_kls.append(float(np.sum(np.exp(before) * (before - after))))
 
-            # KL(PT || ORT)
-            p_pt = np.exp(pt_logits - np.max(pt_logits))
-            p_pt /= np.sum(p_pt)
-            p_ort = np.exp(ort_logits - np.max(ort_logits))
-            p_ort /= np.sum(p_ort)
-            kl = float(np.sum(p_pt * (np.log(np.clip(p_pt, 1e-12, 1.0)) - np.log(np.clip(p_ort, 1e-12, 1.0)))))
-            kl_divs.append(kl)
-
-    lats_sorted = sorted(lats)
-    n = len(top3_overlaps)
-    return {
-        "num_prompts": n,
-        "load_ms": round(load_ms, 2),
-        "top1_agreement": round(top1_hits / max(1, n), 4),
-        "top3_overlap_at_3": round(sum(top3_overlaps) / max(1, n), 4),
-        "max_abs_logit_diff_mean": round(sum(max_abs_diffs) / max(1, n), 5),
-        "mean_abs_logit_diff": round(sum(mean_abs_diffs) / max(1, n), 5),
-        "kl_div_mean": round(sum(kl_divs) / max(1, n), 6),
-        "cpu_p50_ms": round(statistics.median(lats_sorted), 2),
-        "cpu_p95_ms": round(lats_sorted[min(len(lats_sorted) - 1, int(0.95 * len(lats_sorted)))], 2),
+    if not scores:
+        raise ValueError("No complete words in parity sample")
+    result = {
+        "num_prompts": len(lats), "word_scores": len(scores), "positions": positions,
+        "load_ms": round(load_ms, 2), "top1_agreement": final_hits / len(lats),
+        "all_top1_agreement": all_hits / positions,
+        "top3_overlap_at_3": statistics.mean(overlaps),
+        "kl_div_mean": statistics.mean(kls), "prefix_kl_mean": statistics.mean(prefix_kls),
+        "word_score_error_p95": float(np.percentile(scores, 95)),
+        "cpu_p50_ms": round(statistics.median(lats), 2),
+        "cpu_p95_ms": round(float(np.percentile(lats, 95)), 2),
         "size_mib": round(onnx_path.stat().st_size / (1024 * 1024), 2),
     }
+    result["passed"] = parity_accepted(result)
+    return result
 
 
 def export_clean_int8(
     ckpt_dir: Path,
     out_onnx: Path,
-    quant_mode: str = "matmul_nolmhead",
+    quant_mode: str = "weight_only_down",
     parity_prompts: list[str] | None = None,
-    keep_fp32: bool = False,
 ) -> dict:
     out_onnx.parent.mkdir(parents=True, exist_ok=True)
+    if not parity_prompts:
+        raise ValueError("Parity prompts required before export")
+    with tempfile.TemporaryDirectory(dir=out_onnx.parent) as tmp:
+        staged = Path(tmp) / out_onnx.name
+        result = _export(ckpt_dir, staged, quant_mode, parity_prompts)
+        if not result["parity"]["passed"]:
+            raise ValueError(f"Quantization parity failed: {result['parity']}")
+        staged.replace(out_onnx)
+        return result
+
+
+def _export(ckpt_dir: Path, out_onnx: Path, quant_mode: str, parity_prompts: list[str]) -> dict:
     fp32_raw = out_onnx.parent / "_tmp_fp32_raw.onnx"
     int8_raw = out_onnx.parent / "_tmp_int8_raw.onnx"
 
@@ -291,9 +328,12 @@ def export_clean_int8(
     onnx_prog.save(str(fp32_raw))
 
     m_fp32 = onnx.load(str(fp32_raw))
-    if quant_mode == "matmul_nolmhead":
+    if quant_mode in ("matmul_nolmhead", "weight_only_down"):
         matmul_nodes = [n.name for n in m_fp32.graph.node if n.op_type in ("MatMul", "Gemm")]
         exclude = [matmul_nodes[-1]] if matmul_nodes else []
+        if quant_mode == "weight_only_down":
+            down = {w.name for w in m_fp32.graph.initializer if list(w.dims) == [1408, 512]}
+            exclude.extend(n.name for n in m_fp32.graph.node if n.op_type == "MatMul" and n.input[1] in down)
     elif quant_mode == "embed_and_lmhead_fp32":
         exclude = [
             n.name
@@ -311,6 +351,10 @@ def export_clean_int8(
         nodes_to_exclude=exclude,
     )
 
+    if quant_mode == "weight_only_down":
+        mixed = out_onnx.parent / "_mixed.onnx"
+        quantize_down_projections(int8_raw, mixed)
+        int8_raw = mixed
     sanitize_info = sanitize_onnx_model(int8_raw, out_onnx)
     contract = verify_onnx_contract(out_onnx, expected_vocab=len(tokenizer))
     if not contract["all_seq_shapes_valid"]:
@@ -318,14 +362,7 @@ def export_clean_int8(
     if contract["leak_count"]:
         raise ValueError("ONNX still contains local paths")
 
-    parity = None
-    if parity_prompts:
-        parity = evaluate_parity(model, tokenizer, out_onnx, parity_prompts)
-
-    int8_raw.unlink(missing_ok=True)
-    if not keep_fp32:
-        fp32_raw.unlink(missing_ok=True)
-        Path(str(fp32_raw) + ".data").unlink(missing_ok=True)
+    parity = evaluate_parity(model, tokenizer, out_onnx, parity_prompts)
 
     return {
         "quant_mode": quant_mode,
@@ -347,7 +384,7 @@ def main() -> None:
     p_exp = sub.add_parser("export")
     p_exp.add_argument("--checkpoint", type=Path, required=True)
     p_exp.add_argument("--output", type=Path, required=True)
-    p_exp.add_argument("--quant-mode", choices=["matmul_nolmhead", "embed_and_lmhead_fp32"], default="matmul_nolmhead")
+    p_exp.add_argument("--quant-mode", choices=["matmul_nolmhead", "weight_only_down", "embed_and_lmhead_fp32"], default="weight_only_down")
     p_exp.add_argument("--report", type=Path, default=None)
 
     args = ap.parse_args()

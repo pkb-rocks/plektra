@@ -15,6 +15,7 @@ from pathlib import Path
 
 import psutil
 import torch
+from training_device import add_device_arguments, backend_name, select_device
 from torch.utils.data import DataLoader
 from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast, get_cosine_schedule_with_warmup
 
@@ -42,14 +43,13 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--seed", type=int, default=20261209)
     parser.add_argument("--eval-every", type=int, default=750)
+    add_device_arguments(parser)
     args = parser.parse_args()
+    device, dtype = select_device(args.device, args.precision)
 
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     args.out_dir.mkdir(parents=True, exist_ok=True)
-
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    dtype = torch.bfloat16 if device.type == "mps" else torch.float32
 
     tokenizer = PreTrainedTokenizerFast.from_pretrained(args.tokenizer_dir)
     config = LlamaConfig(
@@ -159,6 +159,9 @@ def main() -> None:
     )
 
     summary = {
+        "backend": backend_name(device),
+        "precision": str(dtype),
+        "torch_version": str(torch.__version__),
         "run_id": args.run_id,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "hypothesis": args.hypothesis,

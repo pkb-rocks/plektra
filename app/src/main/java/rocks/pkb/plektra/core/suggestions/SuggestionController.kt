@@ -24,6 +24,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import rocks.pkb.plektra.core.Punctuation
+import rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker
 import rocks.pkb.plektra.inputmethod.AutoCorrector
 import rocks.pkb.plektra.inputmethod.NotificationHelper
 
@@ -742,7 +743,10 @@ class SuggestionController(
             boundaryCharOverride = boundaryChar
         )
         // A refused edit leaves the word at the cursor. Do not teach it as a completed word.
-        if (!result.committed) return result
+        if (!result.committed) {
+            DeferredPunctuationSpaceTracker.restoreAfterRejection()
+            return result
+        }
         val completedWord = result.replacement ?: wordBeforeBoundary
         if (result.replaced) {
             pendingAddUserWord = addWordCandidateFor(result.replacement)

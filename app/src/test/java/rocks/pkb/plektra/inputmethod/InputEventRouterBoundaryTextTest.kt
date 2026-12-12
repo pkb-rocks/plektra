@@ -1,8 +1,7 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.content.Context
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
+import rocks.pkb.plektra.core.suggestions.ReplacementEditor
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.core.AutoCorrectionManager
 import rocks.pkb.plektra.core.AutoSpaceTracker
@@ -44,7 +43,7 @@ class InputEventRouterBoundaryTextTest {
     @Test
     fun generatedPunctuationUsesLegacyCorrectionBeforeCommittingBoundary() {
         listOf('?', '!', ':', ',', '.', ';').forEach { boundary ->
-            val inputConnection = FakeInputConnection(context, "teh")
+            val inputConnection = ReplacementEditor(context, "teh")
 
             val handled = router.handleBoundaryText(
                 context = context,
@@ -62,9 +61,32 @@ class InputEventRouterBoundaryTextTest {
     }
 
     @Test
+    fun frenchSpacingDoesNotRetryARefusedCommitOrDropPunctuationWithoutAnOffset() {
+        SettingsManager.setFrenchPunctuationSpacing(context, true)
+        SettingsManager.setFrenchPunctuationOnlyFrenchLayouts(context, false)
+        for (canLocate in listOf(true, false)) {
+            val attempts = mutableListOf<String>()
+            val editor = object : ReplacementEditor(context, "Bonjour ") {
+                override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) =
+                    if (canLocate) super.getSurroundingText(beforeLength, afterLength, flags) else null
+                override fun getExtractedText(request: android.view.inputmethod.ExtractedTextRequest?, flags: Int) =
+                    if (canLocate) super.getExtractedText(request, flags) else null
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    attempts.add(text.toString())
+                    if (canLocate && attempts.size == 1) return false
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+            assertTrue(router.handleBoundaryText(context, "?", editor, false, false, autoCorrectionManager, {}))
+            assertEquals(listOf(if (canLocate) "\u202f?" else "?"), attempts)
+            assertEquals(if (canLocate) "Bonjour " else "Bonjour ?", editor.text)
+        }
+    }
+
+    @Test
     fun apostrophesAndNonBoundaryTextStayOnCharacterPath() {
         listOf("'", "’", "a", "🙂").forEach { text ->
-            val inputConnection = FakeInputConnection(context, "teh")
+            val inputConnection = ReplacementEditor(context, "teh")
 
             val handled = router.handleBoundaryText(
                 context = context,
@@ -78,29 +100,6 @@ class InputEventRouterBoundaryTextTest {
 
             assertFalse("Expected '$text' to stay on the character path", handled)
             assertEquals("teh", inputConnection.text)
-        }
-    }
-
-    private class FakeInputConnection(
-        context: Context,
-        initialText: String
-    ) : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder(initialText)
-
-        val text: String
-            get() = buffer.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = buffer.takeLast(n)
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val deleteStart = (buffer.length - beforeLength).coerceAtLeast(0)
-            buffer.delete(deleteStart, buffer.length)
-            return true
-        }
-
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
         }
     }
 }

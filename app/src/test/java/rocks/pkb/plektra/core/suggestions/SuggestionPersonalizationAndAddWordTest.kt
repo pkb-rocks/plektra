@@ -275,13 +275,13 @@ class SuggestionPersonalizationAndAddWordTest {
         listOf('/' to KeyEvent.KEYCODE_SLASH, '(' to KeyEvent.KEYCODE_9, '"' to KeyEvent.KEYCODE_APOSTROPHE,
             '[' to KeyEvent.KEYCODE_LEFT_BRACKET).forEach { (char, keyCode) ->
             typeWord(controller, "ich")
-            controller.onBoundaryKey(keyCode, null, textBeforeCursor("ich"), char)
+            assertTrue(controller.onBoundaryKey(keyCode, null, boundaryEditor(), char).committed)
             assertTrue("after $char", controller.currentSuggestions().isEmpty())
         }
         listOf('.' to KeyEvent.KEYCODE_PERIOD, '!' to KeyEvent.KEYCODE_1, '?' to KeyEvent.KEYCODE_SLASH,
             '\n' to KeyEvent.KEYCODE_ENTER).forEach { (char, keyCode) ->
             typeWord(controller, "ich")
-            controller.onBoundaryKey(keyCode, null, textBeforeCursor("ich"), char)
+            assertTrue(controller.onBoundaryKey(keyCode, null, boundaryEditor(), char).committed)
             assertEquals("after $char", listOf("hello", "ich", "help"), waitForSuggestionCandidates("hello", "ich", "help").map { it.candidate })
         }
     }
@@ -1622,14 +1622,23 @@ class SuggestionPersonalizationAndAddWordTest {
         ).also { controllers.add(it) }
     }
 
+    private var typedWord = ""
+
+    private fun boundaryEditor(): ReplacementEditor {
+        val editor = ReplacementEditor(context, typedWord)
+        typedWord = ""
+        return editor
+    }
+
     private fun typeWord(controller: SuggestionController, word: String) {
+        typedWord = word
         word.forEach { ch ->
             controller.onCharacterCommitted(ch.toString(), null)
         }
     }
 
     private fun pressSpace(controller: SuggestionController) {
-        controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, null)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, boundaryEditor()).committed)
     }
 
     private fun pressPeriod(controller: SuggestionController) {
@@ -1637,7 +1646,7 @@ class SuggestionPersonalizationAndAddWordTest {
             .getEvents(charArrayOf('.'))
             ?.firstOrNull { it.action == KeyEvent.ACTION_DOWN }
             ?: KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PERIOD)
-        controller.onBoundaryKey(KeyEvent.KEYCODE_PERIOD, event, null)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_PERIOD, event, boundaryEditor()).committed)
     }
 
     private fun waitForFirstPrediction(vararg words: String): List<SuggestionResult> {

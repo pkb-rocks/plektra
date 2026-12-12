@@ -7,7 +7,7 @@ import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.inputmethod.AutoCorrector
 import rocks.pkb.plektra.inputmethod.DebugCaptureStore
 import rocks.pkb.plektra.inputmethod.NotificationHelper
-import rocks.pkb.plektra.core.AutoSpaceTracker
+import rocks.pkb.plektra.SettingsManager
 
 class AutoCorrectionManager(
     private val context: Context
@@ -48,24 +48,9 @@ class AutoCorrectionManager(
             return false
         }
 
-        val charsToDelete = if (lastChars.endsWith(correction.correctedWord)) {
-            correction.correctedWord.length
-        } else {
-            var deleteCount = correction.correctedWord.length
-            var i = textBeforeCursor.length - 1
-            while (i >= 0 &&
-                i >= textBeforeCursor.length - deleteCount - 1 &&
-                (textBeforeCursor[i].isWhitespace() ||
-                        textBeforeCursor[i] in rocks.pkb.plektra.core.Punctuation.BOUNDARY)
-            ) {
-                deleteCount++
-                i--
-            }
-            deleteCount
-        }
-
-        inputConnection.deleteSurroundingText(charsToDelete, 0)
-        inputConnection.commitText(correction.originalWord, 1)
+        val trailing = lastChars.takeLastWhile { it.isWhitespace() }
+        val suffix = correction.correctedWord + trailing
+        if (replaceBeforeCursor(inputConnection, suffix, correction.originalWord) == null) return false
         AutoCorrector.undoLastCorrection()
         onStatusBarUpdate()
         Log.d(TAG, "Auto-correction undone: '${correction.correctedWord}' → '${correction.originalWord}'")
@@ -121,7 +106,7 @@ class AutoCorrectionManager(
 
         fun commitCommaSpaceIfEnabled(): Boolean {
             return commitBoundary &&
-                rocks.pkb.plektra.SettingsManager.getCommaSpace(context) &&
+                SettingsManager.getCommaSpace(context) &&
                 Punctuation.commitCommaSpace(inputConnection, boundaryChar)
         }
 
@@ -137,12 +122,12 @@ class AutoCorrectionManager(
         if (isPunctuationBoundary && AutoSpaceTracker.isPending()) {
             val bracketSet = "()[]{}"
             if (
-                rocks.pkb.plektra.SettingsManager.getCommaSpace(context) &&
+                SettingsManager.getCommaSpace(context) &&
                 Punctuation.commitCommaSpace(inputConnection, boundaryChar)
             ) {
                 return true
             }
-            if (boundaryChar in rocks.pkb.plektra.SettingsManager.getAutoSpacePunctuation(context)) {
+            if (boundaryChar in SettingsManager.getAutoSpacePunctuation(context)) {
                 val applied = AutoSpaceTracker.replaceAutoSpaceWithPunctuation(
                     inputConnection,
                     boundaryChar.toString()
@@ -169,14 +154,16 @@ class AutoCorrectionManager(
         if (correctedWord == wordToReplace) {
             return commitCommaSpaceIfEnabled()
         }
-        val boundaryAtEnd = textBeforeCursor?.lastOrNull() == boundaryChar
-        var deleteCount = wordToReplace.length
-        if (commitBoundary && boundaryAtEnd) {
-            deleteCount += 1
-        }
-
-        inputConnection.deleteSurroundingText(deleteCount, 0)
-        inputConnection.commitText(correctedWord, 1)
+        val boundaryAtEnd = commitBoundary && textBeforeCursor?.lastOrNull() == boundaryChar
+        val expected = if (boundaryAtEnd) wordToReplace + boundaryChar else wordToReplace
+        val output = Punctuation.withBoundary(
+            correctedWord,
+            boundaryChar.takeIf { commitBoundary },
+            SettingsManager.shouldApplyFrenchPunctuationSpacing(context),
+            SettingsManager.getCommaSpace(context)
+        )
+        if (replaceBeforeCursor(inputConnection, expected, output) == null) return false
+        if (output.endsWith(' ')) AutoSpaceTracker.markAutoSpace() else AutoSpaceTracker.clear()
         val trigger = when {
             isSpaceBoundary -> DebugCaptureStore.AutoCorrectionTrigger.SPACE
             isEnterBoundary -> DebugCaptureStore.AutoCorrectionTrigger.ENTER
@@ -186,31 +173,6 @@ class AutoCorrectionManager(
         
         // Trigger haptic feedback when autocorrection occurs
         NotificationHelper.triggerHapticFeedback(context)
-
-        if (commitBoundary) {
-            val skipSpace = correctedWord.endsWith("'") && isSpaceBoundary
-            when {
-                isSpaceBoundary && !skipSpace -> {
-                    inputConnection.commitText(" ", 1)
-                    AutoSpaceTracker.markAutoSpace()
-                    Log.d(TAG, "AutoCorrection marked auto-space")
-                }
-                isEnterBoundary -> inputConnection.commitText("\n", 1)
-                isPunctuationBoundary -> {
-                    if (
-                        !rocks.pkb.plektra.SettingsManager.shouldApplyFrenchPunctuationSpacing(context) ||
-                        !Punctuation.commitFrenchSpacedPunctuation(inputConnection, boundaryChar)
-                    ) {
-                        if (
-                            !rocks.pkb.plektra.SettingsManager.getCommaSpace(context) ||
-                            !Punctuation.commitCommaSpace(inputConnection, boundaryChar)
-                        ) {
-                            inputConnection.commitText(boundaryChar.toString(), 1)
-                        }
-                    }
-                }
-            }
-        }
 
         onStatusBarUpdate()
         return true

@@ -2,8 +2,7 @@ package rocks.pkb.plektra.core
 
 import android.content.Context
 import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
+import rocks.pkb.plektra.core.suggestions.ReplacementEditor
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.inputmethod.AutoCorrector
 import org.junit.Assert.assertEquals
@@ -36,7 +35,7 @@ class AutoCorrectionManagerTest {
         SettingsManager.saveCustomAutoCorrections(context, "fr", mapOf("ct" to "c'était"))
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("fr"))
         AutoCorrector.loadCorrections(context.assets, context)
-        val inputConnection = FakeInputConnection(context, "Ct")
+        val inputConnection = ReplacementEditor(context, "Ct")
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -56,7 +55,7 @@ class AutoCorrectionManagerTest {
     fun boundaryKeyAppliesBundledFrenchTwoLetterSubstitution() {
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("fr"))
         AutoCorrector.loadCorrections(context.assets, context)
-        val inputConnection = FakeInputConnection(context, "Ct")
+        val inputConnection = ReplacementEditor(context, "Ct")
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -78,7 +77,7 @@ class AutoCorrectionManagerTest {
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("fr"))
         SettingsManager.setFrenchPunctuationSpacing(context, true)
         AutoCorrector.loadCorrections(context.assets, context)
-        val inputConnection = FakeInputConnection(context, "Ct")
+        val inputConnection = ReplacementEditor(context, "Ct")
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
             keyCode = KeyEvent.KEYCODE_UNKNOWN,
@@ -96,9 +95,50 @@ class AutoCorrectionManagerTest {
     }
 
     @Test
+    fun declinedSpacingCannotDeleteExistingTextOrScheduleAnotherSpace() {
+        for ((original, mark) in listOf("Hi " to ',', "Hi ," to ',', "Hi " to '?', "Hi" to '!')) {
+            val editor = object : ReplacementEditor(context, original) {
+                var attempts = 0
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    attempts++
+                    return false
+                }
+            }
+            val accepted = if (mark == ',') Punctuation.commitCommaSpace(editor, mark)
+                else Punctuation.commitFrenchSpacedPunctuation(editor, mark)
+            assertEquals(false, accepted)
+            assertEquals(1, editor.attempts)
+            assertEquals(original, editor.text)
+            assertEquals(false, AutoSpaceTracker.isPending())
+        }
+    }
+
+    @Test
+    fun declinedLegacyCorrectionDoesNotLoseTheWordOrCreateUndo() {
+        SettingsManager.saveCustomAutoCorrections(context, "fr", mapOf("ct" to "c'était"))
+        SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("fr"))
+        AutoCorrector.loadCorrections(context.assets, context)
+        AutoCorrector.acceptLastCorrection()
+        val editor = object : ReplacementEditor(context, "Ct") {
+            val attempts = mutableListOf<String>()
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                attempts.add(text.toString())
+                return false
+            }
+        }
+        val handled = AutoCorrectionManager(context).handleBoundaryKey(
+            KeyEvent.KEYCODE_SPACE, null, editor, true, true, { error("Unexpected refresh") }
+        )
+        assertEquals(false, handled)
+        assertEquals(listOf("C'était "), editor.attempts)
+        assertEquals("Ct", editor.text)
+        assertEquals(null, AutoCorrector.getLastCorrection())
+    }
+
+    @Test
     fun commaSpaceAddsTrailingSpaceWithoutAutoCorrect() {
         SettingsManager.setCommaSpace(context, true)
-        val inputConnection = FakeInputConnection(context, "Hi")
+        val inputConnection = ReplacementEditor(context, "Hi")
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
             keyCode = KeyEvent.KEYCODE_COMMA,
@@ -117,7 +157,7 @@ class AutoCorrectionManagerTest {
     @Test
     fun commaSpaceReplacesPrecedingSpace() {
         SettingsManager.setCommaSpace(context, true)
-        val inputConnection = FakeInputConnection(context, "Hi ")
+        val inputConnection = ReplacementEditor(context, "Hi ")
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
             keyCode = KeyEvent.KEYCODE_COMMA,
@@ -136,7 +176,7 @@ class AutoCorrectionManagerTest {
     @Test
     fun commaSpaceDoesNotDuplicateAlreadyCommittedComma() {
         SettingsManager.setCommaSpace(context, true)
-        val inputConnection = FakeInputConnection(context, "Hi,")
+        val inputConnection = ReplacementEditor(context, "Hi,")
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
             keyCode = KeyEvent.KEYCODE_COMMA,
@@ -155,7 +195,7 @@ class AutoCorrectionManagerTest {
     @Test
     fun commaSpaceCleansSpaceBeforeAlreadyCommittedComma() {
         SettingsManager.setCommaSpace(context, true)
-        val inputConnection = FakeInputConnection(context, "Hi ,")
+        val inputConnection = ReplacementEditor(context, "Hi ,")
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
             keyCode = KeyEvent.KEYCODE_COMMA,
@@ -174,7 +214,7 @@ class AutoCorrectionManagerTest {
     @Test
     fun commaSpaceDoesNotAffectPeriod() {
         SettingsManager.setCommaSpace(context, true)
-        val inputConnection = FakeInputConnection(context, "Hi")
+        val inputConnection = ReplacementEditor(context, "Hi")
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
             keyCode = KeyEvent.KEYCODE_PERIOD,
@@ -192,7 +232,7 @@ class AutoCorrectionManagerTest {
 
     @Test
     fun pendingAutoSpaceBeforeColonThenParenKeepsSmileySpacingByDefault() {
-        val inputConnection = FakeInputConnection(context, "text ")
+        val inputConnection = ReplacementEditor(context, "text ")
         AutoSpaceTracker.markAutoSpace()
 
         val colonHandled = AutoCorrectionManager(context).handleBoundaryKey(
@@ -230,7 +270,7 @@ class AutoCorrectionManagerTest {
             context,
             SettingsManager.getAutoSpacePunctuation(context) + ":"
         )
-        val inputConnection = FakeInputConnection(context, "text ")
+        val inputConnection = ReplacementEditor(context, "text ")
         AutoSpaceTracker.markAutoSpace()
 
         val colonHandled = AutoCorrectionManager(context).handleBoundaryKey(
@@ -262,7 +302,7 @@ class AutoCorrectionManagerTest {
     @Test
     fun pendingAutoSpaceBeforeSelectedClosingParen_movesSpaceAfterParen() {
         SettingsManager.setAutoSpacePunctuation(context, ")")
-        val inputConnection = FakeInputConnection(context, "da wären wir ")
+        val inputConnection = ReplacementEditor(context, "da wären wir ")
         AutoSpaceTracker.markAutoSpace()
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
@@ -283,7 +323,7 @@ class AutoCorrectionManagerTest {
     @Test
     fun pendingAutoSpaceBeforeOpeningQuote_keepsSpaceBeforeQuote() {
         SettingsManager.setAutoSpacePunctuation(context, "\"")
-        val inputConnection = FakeInputConnection(context, "Ceci est un guillemet ")
+        val inputConnection = ReplacementEditor(context, "Ceci est un guillemet ")
         AutoSpaceTracker.markAutoSpace()
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
@@ -307,7 +347,7 @@ class AutoCorrectionManagerTest {
     @Test
     fun pendingAutoSpaceBeforeClosingQuote_movesSpaceAfterQuote() {
         SettingsManager.setAutoSpacePunctuation(context, "\"")
-        val inputConnection = FakeInputConnection(context, "\"bonjour ")
+        val inputConnection = ReplacementEditor(context, "\"bonjour ")
         AutoSpaceTracker.markAutoSpace()
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
@@ -328,7 +368,7 @@ class AutoCorrectionManagerTest {
     @Test
     fun attachedStrayQuote_doesNotTurnFollowingOpeningQuoteIntoClosingQuote() {
         SettingsManager.setAutoSpacePunctuation(context, "\"")
-        val inputConnection = FakeInputConnection(context, "Erster Versuch\" Zweiter Versuch ")
+        val inputConnection = ReplacementEditor(context, "Erster Versuch\" Zweiter Versuch ")
         AutoSpaceTracker.markAutoSpace()
 
         val handled = AutoCorrectionManager(context).handleBoundaryKey(
@@ -347,32 +387,5 @@ class AutoCorrectionManagerTest {
         assertEquals(false, handled)
         assertEquals("Erster Versuch\" Zweiter Versuch \"", inputConnection.text)
         assertEquals(false, AutoSpaceTracker.isPending())
-    }
-
-    private class FakeInputConnection(
-        context: Context,
-        initialText: String
-    ) : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder(initialText)
-
-        val text: String
-            get() = buffer.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
-            return buffer.takeLast(n)
-        }
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val deleteStart = (buffer.length - beforeLength).coerceAtLeast(0)
-            buffer.delete(deleteStart, buffer.length)
-            return true
-        }
-
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
-        }
-
-        override fun finishComposingText(): Boolean = true
     }
 }

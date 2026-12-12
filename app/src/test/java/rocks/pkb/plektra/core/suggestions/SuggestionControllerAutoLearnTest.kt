@@ -17,6 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker
 import rocks.pkb.plektra.inputmethod.AutoCorrector
 
 @RunWith(RobolectricTestRunner::class)
@@ -178,6 +179,28 @@ class SuggestionControllerAutoLearnTest {
         input.replaceTail("zorblax ".length, "hello ")
         input.type(controller, "n")
         assertNull(count("zorblax"))
+    }
+
+    @Test
+    fun declinedCorrectionDoesNotLeaveSpaceAfterMissingPunctuation() {
+        autoReplace = true
+        SettingsManager.setSpaceAfterPunctuation(context, "!")
+        val controller = newController()
+        val editor = object : ReplacementEditor(context, "didnt") {
+            val attempts = mutableListOf<String>()
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                attempts.add(text.toString())
+                return attempts.size > 1 && super.commitText(text, newCursorPosition)
+            }
+        }
+        DeferredPunctuationSpaceTracker.startField(null)
+        DeferredPunctuationSpaceTracker.prepareForTextCommit(context, editor, "!")
+        assertTrue(DeferredPunctuationSpaceTracker.isPending())
+        assertFalse(controller.onBoundaryKey(KeyEvent.KEYCODE_UNKNOWN, null, editor, '!').committed)
+        assertFalse(DeferredPunctuationSpaceTracker.prepareForTextCommit(context, editor, "x"))
+        assertTrue(editor.commitText("x", 1))
+        assertEquals(listOf("didn't!", "x"), editor.attempts)
+        assertEquals("didntx", editor.text)
     }
 
     @Test

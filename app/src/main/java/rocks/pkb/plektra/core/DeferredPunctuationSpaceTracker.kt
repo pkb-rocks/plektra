@@ -48,6 +48,8 @@ object DeferredPunctuationSpaceTracker {
     @Volatile
     private var pendingAfter: Char? = null
 
+    private var previousAfter: Char? = null
+
     /** Off in fields where a space after "." or "@" would break what is typed: see [appliesTo]. */
     @Volatile
     private var enabled: Boolean = true
@@ -96,6 +98,7 @@ object DeferredPunctuationSpaceTracker {
             return false
         }
 
+        previousAfter = retainedSpaceBefore(text)
         val hadPending = pending
         val after = pendingAfter
         // Numbers, times and decimals (1,000  12:30  3.14) stay together
@@ -107,9 +110,7 @@ object DeferredPunctuationSpaceTracker {
         }
         var insertedSpace = false
         if (hadPending && first !in NO_SPACE_BEFORE) {
-            inputConnection.commitText(" ", 1)
-            pending = false
-            insertedSpace = true
+            insertedSpace = inputConnection.commitText(" ", 1)
         }
 
         val configured = SettingsManager.getSpaceAfterPunctuation(context)
@@ -132,9 +133,18 @@ object DeferredPunctuationSpaceTracker {
         return before.length == 2 && before[0].isDigit() && before[1] == punctuation
     }
 
+    /** A refused adjacent mark must not cancel the space from an earlier accepted mark. */
+    internal fun retainedSpaceBefore(text: CharSequence): Char? =
+        pendingAfter.takeIf { text.isNotEmpty() && text[0] in NO_SPACE_BEFORE }
+
+    internal fun restoreAfterRejection(retained: Char? = previousAfter) {
+        pendingAfter = retained
+        pending = retained != null
+        previousAfter = null
+    }
+
     fun clear() {
-        pending = false
-        pendingAfter = null
+        restoreAfterRejection(null)
     }
 
     fun onTextCommitted(context: Context, text: CharSequence) {

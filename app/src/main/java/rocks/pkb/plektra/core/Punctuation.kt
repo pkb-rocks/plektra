@@ -1,5 +1,7 @@
 package rocks.pkb.plektra.core
 
+import android.view.inputmethod.InputConnection
+
 /**
  * Centralized punctuation sets. Apostrophes are intentionally excluded from boundary handling.
  */
@@ -45,56 +47,66 @@ object Punctuation {
         return !normalized.isLetterOrDigit()
     }
 
-    fun commitFrenchSpacedPunctuation(
-        inputConnection: android.view.inputmethod.InputConnection,
-        punctuation: Char
-    ): Boolean {
-        if (punctuation !in FRENCH_SPACED_PUNCTUATION) return false
-
-        val before = inputConnection.getTextBeforeCursor(16, 0)?.toString().orEmpty()
-        val existingSpaceCount = before.takeLastWhile { it == ' ' || it == '\u00A0' || it == NARROW_NO_BREAK_SPACE }.length
-        val prefix = before.dropLast(existingSpaceCount)
-        if (prefix.isEmpty() || prefix.last().isWhitespace()) {
-            return false
+    internal fun withBoundary(
+        replacement: String,
+        boundary: Char?,
+        frenchSpacing: Boolean,
+        commaSpace: Boolean
+    ): String {
+        return when {
+            boundary == null -> replacement
+            boundary == ' ' && (replacement.endsWith("'") || replacement.endsWith(' ')) -> replacement
+            frenchSpacing && boundary in FRENCH_SPACED_PUNCTUATION ->
+                replacement.trimEnd(' ', '\u00A0', NARROW_NO_BREAK_SPACE) +
+                    NARROW_NO_BREAK_SPACE + boundary
+            commaSpace && boundary == COMMA_SPACE_PUNCTUATION ->
+                replacement.trimEnd(' ').removeSuffix(",").trimEnd(' ') + ", "
+            else -> replacement + boundary
         }
-
-        if (existingSpaceCount > 0) {
-            inputConnection.deleteSurroundingText(existingSpaceCount, 0)
-        }
-        inputConnection.commitText("$NARROW_NO_BREAK_SPACE$punctuation", 1)
-        AutoSpaceTracker.clear()
-        return true
     }
 
-    fun commitCommaSpace(
-        inputConnection: android.view.inputmethod.InputConnection,
-        punctuation: Char
-    ): Boolean {
-        if (punctuation != COMMA_SPACE_PUNCTUATION) return false
+    fun commitFrenchSpacedPunctuation(inputConnection: InputConnection, punctuation: Char): Boolean =
+        tryFrenchSpacing(inputConnection, punctuation) == true
 
+    /** Null leaves ordinary punctuation to the caller. False means the editor refused the edit. */
+    internal fun tryFrenchSpacing(inputConnection: InputConnection, punctuation: Char): Boolean? {
+        if (punctuation !in FRENCH_SPACED_PUNCTUATION) return null
         val before = inputConnection.getTextBeforeCursor(16, 0)?.toString().orEmpty()
-        if (before.endsWith("$punctuation ")) {
-            AutoSpaceTracker.markAutoSpace()
-            return true
+        val spaces = before.takeLastWhile { it == ' ' || it == '\u00A0' || it == NARROW_NO_BREAK_SPACE }
+        val prefix = before.dropLast(spaces.length)
+        if (prefix.isEmpty() || prefix.last().isWhitespace()) return null
+        val output = "$NARROW_NO_BREAK_SPACE$punctuation"
+        val committed = if (spaces.isEmpty()) {
+            inputConnection.commitText(output, 1)
+        } else {
+            replaceSpacing(inputConnection, spaces, output, punctuation.toString())
         }
-        if (before.endsWith(punctuation)) {
-            val beforeComma = before.dropLast(1)
-            val preCommaSpaceCount = beforeComma.takeLastWhile { it == ' ' }.length
-            if (preCommaSpaceCount > 0) {
-                inputConnection.deleteSurroundingText(preCommaSpaceCount + 1, 0)
-                inputConnection.commitText("$punctuation ", 1)
-            } else {
-                inputConnection.commitText(" ", 1)
+        if (committed) AutoSpaceTracker.clear()
+        return committed
+    }
+
+    private fun replaceSpacing(editor: InputConnection, suffix: String, formatted: String, plain: String): Boolean =
+        when (tryReplaceBeforeCursor(editor, suffix, formatted)) {
+            is CursorEdit.Accepted -> true
+            CursorEdit.Rejected -> false
+            CursorEdit.Unavailable -> editor.commitText(plain, 1)
+        }
+
+    fun commitCommaSpace(inputConnection: InputConnection, punctuation: Char): Boolean {
+        if (punctuation != COMMA_SPACE_PUNCTUATION) return false
+        val before = inputConnection.getTextBeforeCursor(16, 0)?.toString().orEmpty()
+        val existingComma = before.endsWith(punctuation)
+        val spaces = before.removeSuffix(",").takeLastWhile { it == ' ' }
+        val committed = when {
+            before.endsWith(", ") -> true
+            spaces.isNotEmpty() -> {
+                val suffix = if (existingComma) "$spaces," else spaces
+                replaceSpacing(inputConnection, suffix, ", ", if (existingComma) " " else ", ")
             }
-            AutoSpaceTracker.markAutoSpace()
-            return true
+            existingComma -> inputConnection.commitText(" ", 1)
+            else -> inputConnection.commitText(", ", 1)
         }
-        val existingSpaceCount = before.takeLastWhile { it == ' ' }.length
-        if (existingSpaceCount > 0) {
-            inputConnection.deleteSurroundingText(existingSpaceCount, 0)
-        }
-        inputConnection.commitText("$punctuation ", 1)
-        AutoSpaceTracker.markAutoSpace()
-        return true
+        if (committed) AutoSpaceTracker.markAutoSpace()
+        return committed
     }
 }

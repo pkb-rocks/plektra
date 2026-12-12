@@ -1220,14 +1220,12 @@ class InputEventRouter(
             suggestionController?.onContextReset()
             return true
         }
-        if (
-            isPunctuation &&
-            SettingsManager.shouldApplyFrenchPunctuationSpacing(context) &&
-            inputConnection != null &&
-            rocks.pkb.plektra.core.Punctuation.commitFrenchSpacedPunctuation(inputConnection, typedChar)
-        ) {
-            suggestionController?.onContextReset()
-            return true
+        if (isPunctuation && inputConnection != null && SettingsManager.shouldApplyFrenchPunctuationSpacing(context)) {
+            rocks.pkb.plektra.core.Punctuation.tryFrenchSpacing(inputConnection, typedChar)?.let { accepted ->
+                if (accepted) suggestionController?.onContextReset()
+                else DeferredPunctuationSpaceTracker.restoreAfterRejection()
+                return true
+            }
         }
 
         // Handle suggestions on boundary keys/punctuation (if suggestions enabled)
@@ -1286,13 +1284,16 @@ class InputEventRouter(
             return true
         }
 
-        if (
-            SettingsManager.shouldApplyFrenchPunctuationSpacing(context) &&
-            rocks.pkb.plektra.core.Punctuation.commitFrenchSpacedPunctuation(input, boundaryChar)
-        ) {
-            suggestionController?.onContextReset()
-            updateStatusBar()
-            return true
+        if (SettingsManager.shouldApplyFrenchPunctuationSpacing(context)) {
+            rocks.pkb.plektra.core.Punctuation.tryFrenchSpacing(input, boundaryChar)?.let { accepted ->
+                if (accepted) {
+                    suggestionController?.onContextReset()
+                    updateStatusBar()
+                } else {
+                    DeferredPunctuationSpaceTracker.restoreAfterRejection()
+                }
+                return true
+            }
         }
 
         val controller = suggestionController

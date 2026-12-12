@@ -62,6 +62,7 @@ object VariationButtonHandler {
         // End a pending multi-tap composition before inspecting the current selection.
         listener?.beforeVariationEdit()
         val boundary = variation.singleOrNull()?.let(Punctuation::normalizeApostrophe)?.takeIf { it in Punctuation.BOUNDARY }
+        val retainedSpace = DeferredPunctuationSpaceTracker.retainedSpaceBefore(variation)
         var spacePrepared = false
         if (boundary != null && listener != null) {
             var boundaryAccepted: Boolean? = null
@@ -76,6 +77,7 @@ object VariationButtonHandler {
             }
             if (listener.onBoundaryTextRequested(boundary.toString(), tracked) || boundaryAccepted != null) {
                 if (boundaryAccepted == true) listener.onVariationSelected(variation)
+                else DeferredPunctuationSpaceTracker.restoreAfterRejection(retainedSpace)
                 return@OnClickListener
             }
         }
@@ -101,6 +103,7 @@ object VariationButtonHandler {
             }
         }
         if (committed) listener?.onVariationSelected(variation)
+        else if (boundary != null) DeferredPunctuationSpaceTracker.restoreAfterRejection(retainedSpace)
     }
 
     /** Keep the tracker's quote and spacing rules, but replace its space in one editor commit. */

@@ -66,6 +66,27 @@ class SuggestionControllerNextWordTest {
     }
 
     @Test
+    fun declinedCommaAndSpaceDoNotTeachTheUnfinishedWord() {
+        val controller = newController(SuggestionSettings(commaSpace = true, autoReplaceOnSpaceEnter = false))
+        typeWord(controller, "hello")
+        pressSpace(controller)
+        typeWord(controller, "next")
+        val attempts = mutableListOf<String>()
+        val editor = object : ReplacementEditor(RuntimeEnvironment.getApplication(), "hello next") {
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                attempts.add(text.toString())
+                return false
+            }
+        }
+        val result = controller.onBoundaryKey(KeyEvent.KEYCODE_COMMA, null, editor, ',')
+        controller.flushNextWordLearningForTests()
+        assertTrue(store.predict("de-DE", "hello", 3).isEmpty())
+        assertEquals(false, result.committed)
+        assertEquals(listOf(", "), attempts)
+        assertEquals("hello next", editor.text)
+    }
+
+    @Test
     fun learnsBigramAndPredictsAfterSpace() {
         val controller = newController()
 
@@ -879,7 +900,16 @@ class SuggestionControllerNextWordTest {
         ).also { controllers.add(it) }
     }
 
+    private var typedWord = ""
+
+    private fun boundaryEditor(): ReplacementEditor {
+        val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), typedWord)
+        typedWord = ""
+        return editor
+    }
+
     private fun typeWord(controller: SuggestionController, word: String) {
+        typedWord = word
         word.forEach { ch ->
             controller.onCharacterCommitted(ch.toString(), null)
         }
@@ -901,15 +931,15 @@ class SuggestionControllerNextWordTest {
     }
 
     private fun pressSpace(controller: SuggestionController) {
-        controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, null)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, boundaryEditor()).committed)
     }
 
     private fun pressSemicolon(controller: SuggestionController) {
-        controller.onBoundaryKey(KeyEvent.KEYCODE_SEMICOLON, keyEvent(KeyEvent.KEYCODE_SEMICOLON), null)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SEMICOLON, keyEvent(KeyEvent.KEYCODE_SEMICOLON), boundaryEditor()).committed)
     }
 
     private fun pressPeriod(controller: SuggestionController) {
-        controller.onBoundaryKey(KeyEvent.KEYCODE_PERIOD, keyEvent(KeyEvent.KEYCODE_PERIOD), null)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_PERIOD, keyEvent(KeyEvent.KEYCODE_PERIOD), boundaryEditor()).committed)
     }
 
     private fun keyEvent(keyCode: Int): KeyEvent {

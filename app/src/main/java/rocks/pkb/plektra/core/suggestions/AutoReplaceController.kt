@@ -1,11 +1,10 @@
 package rocks.pkb.plektra.core.suggestions
 
-import android.os.Build
 import android.view.KeyEvent
-import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.core.AutoSpaceTracker
 import rocks.pkb.plektra.core.Punctuation
+import rocks.pkb.plektra.core.replaceBeforeCursor
 import android.util.Log
 import java.text.Normalizer
 import java.util.Locale
@@ -263,66 +262,6 @@ class AutoReplaceController(
         return analysis.verdict == WordVerdict.VALID_COMPOUND && analysis.exactSegments.size >= 2
     }
 
-    private fun replacementStart(editor: InputConnection, expected: String): Int? {
-        fun locate(text: CharSequence, offset: Int, start: Int, end: Int): Int? {
-            if (start != end || offset < 0 || end !in expected.length..text.length ||
-                offset > Int.MAX_VALUE - end
-            ) return null
-            val from = end - expected.length
-            if (text.subSequence(from, end).toString() != expected) return null
-            return offset + from
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val window = editor.getSurroundingText(expected.length, 0, 0)
-            if (window != null && window.selectionStart != window.selectionEnd) return null
-            if (window != null && window.offset >= 0) {
-                return locate(window.text, window.offset, window.selectionStart, window.selectionEnd)
-            }
-        }
-        val snapshot = editor.getExtractedText(ExtractedTextRequest().apply {
-            hintMaxChars = maxOf(128, expected.length)
-            hintMaxLines = 1
-        }, 0) ?: return null
-        if (snapshot.partialStartOffset > 0) return null
-        return locate(snapshot.text ?: return null, snapshot.startOffset, snapshot.selectionStart, snapshot.selectionEnd)
-    }
-
-    /** Mark existing text without deleting it. Only an accepted commit establishes undo state. */
-    private fun replaceBeforeCursor(
-        editor: InputConnection,
-        expected: String,
-        output: String,
-        requiredStart: Int? = null
-    ): Int? {
-        editor.beginBatchEdit()
-        try {
-            val start = replacementStart(editor, expected) ?: return null
-            if (requiredStart != null && start != requiredStart) return null
-            if (!editor.setComposingRegion(start, start + expected.length)) return null
-            return try {
-                if (editor.commitText(output, 1)) start else null
-            } finally {
-                editor.finishComposingText()
-            }
-        } finally {
-            editor.endBatchEdit()
-        }
-    }
-
-    private fun withBoundary(replacement: String, boundary: Char?, settings: SuggestionSettings): String {
-        return when {
-            boundary == null -> replacement
-            boundary == ' ' && (replacement.endsWith("'") || replacement.endsWith(' ')) -> replacement
-            settings.frenchPunctuationSpacing && boundary in Punctuation.FRENCH_SPACED_PUNCTUATION ->
-                replacement.trimEnd(' ', '\u00A0', Punctuation.NARROW_NO_BREAK_SPACE) +
-                    Punctuation.NARROW_NO_BREAK_SPACE + boundary
-            settings.commaSpace && boundary == Punctuation.COMMA_SPACE_PUNCTUATION ->
-                replacement.trimEnd(' ').removeSuffix(",").trimEnd(' ') + ", "
-            else -> replacement + boundary
-        }
-    }
-
     fun handleBoundary(
         keyCode: Int,
         event: KeyEvent?,
@@ -347,17 +286,11 @@ class AutoReplaceController(
         }
 
         fun commitBoundary(connection: InputConnection, boundary: Char, settings: SuggestionSettings): Boolean {
-            if (
-                settings.frenchPunctuationSpacing &&
-                Punctuation.commitFrenchSpacedPunctuation(connection, boundary)
-            ) {
-                return true
+            if (settings.frenchPunctuationSpacing) {
+                Punctuation.tryFrenchSpacing(connection, boundary)?.let { return it }
             }
-            if (
-                settings.commaSpace &&
-                Punctuation.commitCommaSpace(connection, boundary)
-            ) {
-                return true
+            if (settings.commaSpace && boundary == Punctuation.COMMA_SPACE_PUNCTUATION) {
+                return Punctuation.commitCommaSpace(connection, boundary)
             }
             return when (boundary) {
                 ' ' -> ensureTrailingSpace(connection).also { committed ->
@@ -435,7 +368,9 @@ class AutoReplaceController(
         val wordLower = word.lowercase()
 
         fun commitReplacement(replacement: String, source: String, distance: Int, kind: String): ReplaceResult {
-            val output = withBoundary(replacement, boundaryChar, settings)
+            val output = Punctuation.withBoundary(
+                replacement, boundaryChar, settings.frenchPunctuationSpacing, settings.commaSpace
+            )
             val start = replaceBeforeCursor(inputConnection, word, output)
             tracker.reset()
             if (start == null) return ReplaceResult(false, false)

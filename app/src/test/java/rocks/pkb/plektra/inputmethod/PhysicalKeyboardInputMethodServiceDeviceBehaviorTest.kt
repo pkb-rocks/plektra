@@ -3895,6 +3895,40 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun declinedAdjacentMarkPreservesSpaceAfterAnAcceptedPeriod() {
+        SettingsManager.setRawModeApp(service, "rocks.pkb.plektra.test", true)
+        SettingsManager.setSpaceAfterPunctuation(service, ".")
+        focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        val listener = checkNotNull(getField<CandidatesBarController>(service, "candidatesBarController")
+            .onVariationSelectedListener)
+        recorder.textBeforeCursor = "Test"
+        val view = android.view.View(service)
+        for (text in listOf(".", "!", "\"")) {
+            recorder.commitResult = text != "!"
+            VariationButtonHandler.createStaticVariationClickListener(text, inputConnection, service, listener).onClick(view)
+        }
+        assertEquals("Test. \"", recorder.textBeforeCursor)
+        assertEquals(listOf(".", " ", "\""), recorder.committedTexts)
+    }
+
+    @Test
+    fun declinedRawPeriodDoesNotInsertASpaceBeforeTheNextQuote() {
+        SettingsManager.setRawModeApp(service, "rocks.pkb.plektra.test", true)
+        SettingsManager.setSpaceAfterPunctuation(service, ".")
+        focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+        val listener = checkNotNull(getField<CandidatesBarController>(service, "candidatesBarController")
+            .onVariationSelectedListener)
+        recorder.textBeforeCursor = "Test"
+        val view = android.view.View(service)
+        recorder.commitResult = false
+        VariationButtonHandler.createStaticVariationClickListener(".", inputConnection, service, listener).onClick(view)
+        recorder.commitResult = true
+        VariationButtonHandler.createStaticVariationClickListener("\"", inputConnection, service, listener).onClick(view)
+        assertEquals("Test\"", recorder.textBeforeCursor)
+        assertEquals(listOf("\""), recorder.committedTexts)
+    }
+
+    @Test
     fun rawMultilineStaticQuoteFollowsTheDeferredSpaceAfterAPeriod() {
         SettingsManager.setRawModeApp(service, "rocks.pkb.plektra.test", true)
         SettingsManager.setSpaceAfterPunctuation(service, ".")

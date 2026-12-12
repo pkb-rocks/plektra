@@ -28,6 +28,8 @@ class GermanCompoundAnalyzer(
 ) : WordAnalyzer {
 
     companion object {
+        private const val BOUNDARY_HEAD_LIMIT = 2
+        private const val MAX_EDIT_BONUS = 1.4
         private val candidateOrder = compareByDescending<WordCorrectionCandidate> { it.score }
             .thenBy { it.distance }.thenBy { it.word }
 
@@ -103,7 +105,7 @@ class GermanCompoundAnalyzer(
                 if (diffs.size == 1) {
                     val c1 = typed[diffs[0]]
                     val c2 = cand[diffs[0]]
-                    if ((c1 to c2) in UMLAUT_PAIRS) return 1.4
+                    if ((c1 to c2) in UMLAUT_PAIRS) return MAX_EDIT_BONUS
                     val p1 = coords[c1]
                     val p2 = coords[c2]
                     if (p1 != null && p2 != null) {
@@ -203,8 +205,27 @@ class GermanCompoundAnalyzer(
         val nextStartIdx: Int,
         val score: Double,
         val segments: List<String>,
-        val rawPrefix: String
-    )
+        val rawPrefix: String,
+        val linked: Boolean
+    ) {
+        fun repairScore(frequency: Int, distance: Int, proximity: Double, headLength: Int): Double {
+            val parts = segments.size + 1
+            val mean = (score + log10(frequency.toDouble() + 1.0)) / parts
+            val shortPenalty = if (headLength <= 4 && parts >= 3) 0.8 else 0.0
+            return mean * 1.45 - 3.6 * distance + proximity - 0.20 * (parts - 1) - shortPenalty
+        }
+
+        // Bound an unsearched one-edit head without another lookup. The dictionary
+        // scales frequencies to 1600 and an insertion adds at most one character.
+        fun repairCeiling(word: String): Double {
+            val tailLength = word.length - nextStartIdx
+            val direct = repairScore(1600, 1, MAX_EDIT_BONUS, tailLength + 1)
+            // Path A also scores inferred -igung heads independently of frequency.
+            return if (tailLength >= 8 && word.startsWith("ig", word.length - 5)) {
+                maxOf(direct, score / segments.size - 1.0)
+            } else direct
+        }
+    }
 
     private data class SuffixAnchor(
         val leftEndIdx: Int,
@@ -330,21 +351,22 @@ class GermanCompoundAnalyzer(
             }
         }
 
-        // Before the worker publishes, only a deep intact prefix warrants comparing
-        // a competing one-edit head with the legacy whole word. Reuse the same scoring
-        // below, but never offer candidates or run the expensive fallbacks at a boundary.
-        val boundaryPrefixes = if (session.recognitionOnly) {
-            val deep = prefixAnchors.values.filter { it.segments.size >= 3 }
-            if (low.length < 7 || deep.isEmpty()) {
-                return WordAnalysisResult(nfcWord, WordVerdict.AMBIGUOUS, latencyMs = (System.nanoTime() - startNs) / 1e6)
-            }
-            deep.sortedByDescending { it.nextStartIdx }.take(2)
+        // A plausible unfinished noun vetoes even a competing whole-word hit.
+        val completion = if (isGerman && prefixAnchors.isNotEmpty()) {
+            completeCompound(nfcWord, low, prefixAnchors.values, primaryRepo, usePersonalization)
         } else null
 
-        // A plausible unfinished noun is also evidence against silently changing
-        // the tail at a word boundary, even when the suggestion bar is disabled.
-        val completion = if (isGerman && !session.recognitionOnly) {
-            completeCompound(nfcWord, low, prefixAnchors.values, primaryRepo, usePersonalization)
+        val boundaryPrefixes = if (session.recognitionOnly) {
+            val deep = prefixAnchors.values.filter { it.segments.size >= 3 }
+            if (completion != null || low.length < 7 || deep.isEmpty()) {
+                return WordAnalysisResult(
+                    nfcWord, WordVerdict.AMBIGUOUS, autoReplaceBlocked = completion != null,
+                    latencyMs = (System.nanoTime() - startNs) / 1e6
+                )
+            }
+            // A possible linking element may actually begin the head. Search
+            // unlinked starts first and retain omitted alternatives for the veto.
+            deep.sortedWith(compareBy<PrefixAnchor> { it.linked }.thenByDescending { it.nextStartIdx })
         } else null
 
         // 3. Candidate generation: Extended Full-Word SymSpell + German Teilwort-SymSpell
@@ -458,7 +480,8 @@ class GermanCompoundAnalyzer(
 
         // Closed-compound subword repair for German (words >= 7 chars)
         if (isGerman && low.length >= 7) {
-            val prefixes = boundaryPrefixes ?: prefixAnchors.values.sortedByDescending { it.nextStartIdx }.take(12)
+            val prefixes = boundaryPrefixes?.take(BOUNDARY_HEAD_LIMIT)
+                ?: prefixAnchors.values.sortedByDescending { it.nextStartIdx }.take(12)
             val suffixes = if (session.recognitionOnly) {
                 emptyList()
             } else {
@@ -505,10 +528,7 @@ class GermanCompoundAnalyzer(
                         if (termLow.length == 3 && effFreq < 120) continue
                         val prox = editProximityBonus(rem, termLow, dist, session.keyboardLayout)
                         val repaired = pref.rawPrefix + termLow
-                        val nParts = pref.segments.size + 1
-                        val meanLf = (pref.score + log10(effFreq.toDouble() + 1.0)) / nParts
-                        val shortPartPenalty = if (termLow.length <= 4 && nParts >= 3) 0.8 else 0.0
-                        val score = meanLf * 1.45 - 3.6 * dist + prox - 0.20 * (nParts - 1) - shortPartPenalty
+                        val score = pref.repairScore(effFreq, dist, prox, termLow.length)
                         registerCandidate(repaired, dist, score, CandidateOrigin.COMPOUND_PREFIX_ANCHORED, pref.segments + termLow)
                     }
                 }
@@ -580,9 +600,12 @@ class GermanCompoundAnalyzer(
             runAnchoredRepairs(maxDistCap = 1)
             if (session.recognitionOnly) {
                 val leading = candMap.values.minWithOrNull(candidateOrder)
+                val unresolved = boundaryPrefixes.orEmpty().drop(BOUNDARY_HEAD_LIMIT).any { omitted ->
+                    leading == null || omitted.repairCeiling(low) >= leading.score
+                }
                 return WordAnalysisResult(
                     nfcWord, WordVerdict.AMBIGUOUS,
-                    autoReplaceBlocked = leading?.autoReplaceBlocked == true,
+                    autoReplaceBlocked = unresolved || leading?.autoReplaceBlocked == true,
                     latencyMs = (System.nanoTime() - startNs) / 1e6
                 )
             }
@@ -634,6 +657,9 @@ class GermanCompoundAnalyzer(
         }
 
         var ranked = candMap.values.sortedWith(candidateOrder)
+        val localMargin = 0.45
+        val guardedConfidence = 0.70
+        var closeCompounds = emptySet<String>()
 
         // Margin guard: if top-1 and the best competing *keyboard-plausible* runner-up are nearly tied
         // in Phase 1 (no LM), downgrade confidence below silent auto-replace to avoid OOV damage.
@@ -642,8 +668,15 @@ class GermanCompoundAnalyzer(
             val plausibleRunnerUp = ranked.drop(1).firstOrNull { it.keyboardPlausible }
             if (plausibleRunnerUp != null) {
                 val margin = topCand.score - plausibleRunnerUp.score
-                if (topCand.origin != CandidateOrigin.ORTHOGRAPHIC_VARIANT && margin < 0.45 && topCand.confidence >= 0.78) {
-                    ranked = listOf(topCand.copy(confidence = 0.70)) + ranked.drop(1)
+                if (topCand.origin != CandidateOrigin.ORTHOGRAPHIC_VARIANT && margin < localMargin) {
+                    if (session.allowNeuralRerank && isGerman && topCand.keyboardPlausible && topCand.segments.size > 1) {
+                        closeCompounds = ranked.take(maxCandidates).filter {
+                            it.keyboardPlausible && it.segments.size > 1 && topCand.score - it.score < localMargin
+                        }.mapTo(mutableSetOf()) { it.word }
+                    }
+                    if (topCand.confidence >= thresholds.autoReplaceMinConfidence) {
+                        ranked = listOf(topCand.copy(confidence = guardedConfidence)) + ranked.drop(1)
+                    }
                 }
             }
         }
@@ -661,6 +694,19 @@ class GermanCompoundAnalyzer(
             val budgetLeft = (SuggestionEpochCoordinator.DEFAULT_COMPUTE_DEADLINE_MS - elapsedMs).toLong()
             if (budgetLeft > 4L) {
                 ranked = reranker.rerankCandidates(session, nfcWord, ranked, budgetLeft).take(maxCandidates)
+                // Confidence measures improvement over the typo and can saturate for both repairs.
+                // Keep the model order, but require a clear lead to lift the local compound guard.
+                val minCompoundConfidenceGap = 0.025
+                val winner = ranked.firstOrNull()
+                if (winner != null && winner.word in closeCompounds &&
+                    winner.confidence >= thresholds.autoReplaceMinConfidence && ranked.drop(1).any {
+                        it.word in closeCompounds && it.keyboardPlausible &&
+                            it.confidence >= thresholds.autoReplaceMinConfidence &&
+                            abs(winner.confidence - it.confidence) < minCompoundConfidenceGap
+                    }
+                ) {
+                    ranked = listOf(winner.copy(confidence = guardedConfidence)) + ranked.drop(1)
+                }
             }
         }
 
@@ -869,7 +915,7 @@ class GermanCompoundAnalyzer(
                     if (prev == null || curSegs.size < prev.segments.size ||
                         (curSegs.size == prev.segments.size && score > prev.score)
                     ) {
-                        anchors[start] = PrefixAnchor(start, score, curSegs, wordLower.substring(0, start))
+                        anchors[start] = PrefixAnchor(start, score, curSegs, wordLower.substring(0, start), fuge.isNotEmpty())
                     }
                 }
                 for (end in (start + minSegmentLength)..n) {

@@ -246,6 +246,13 @@ class CandidatesBarController(
             candidatesStatusBar.onSoftwareKeyboardNonShiftInteraction = value
         }
 
+    var beforeDirectSoftwareEdit: (() -> Unit)? = null
+        set(value) {
+            field = value
+            inputStatusBar.beforeDirectSoftwareEdit = value
+            candidatesStatusBar.beforeDirectSoftwareEdit = value
+        }
+
     var onSoftwareKeyboardTextInput: ((String, InputConnection?, StatusBarController.StatusSnapshot) -> Boolean)? = null
         set(value) {
             field = value

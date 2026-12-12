@@ -195,6 +195,8 @@ class StatusBarController(
 
     var onSoftwareKeyboardNonShiftInteraction: (() -> Unit)? = null
 
+    var beforeDirectSoftwareEdit: (() -> Unit)? = null
+
     var onSoftwareKeyboardTextInput: ((String, android.view.inputmethod.InputConnection?, StatusSnapshot) -> Boolean)? = null
 
     var onSoftwareKeyboardBoundaryTextInput: ((String, android.view.inputmethod.InputConnection?) -> Boolean)? = null
@@ -530,6 +532,8 @@ class StatusBarController(
                 get() = this@StatusBarController.onSoftwareKeyboardShiftTapped
             override val onSoftwareKeyboardNonShiftInteraction: (() -> Unit)?
                 get() = this@StatusBarController.onSoftwareKeyboardNonShiftInteraction
+            override val beforeDirectSoftwareEdit: (() -> Unit)?
+                get() = this@StatusBarController.beforeDirectSoftwareEdit
             override val onSoftwareKeyboardTextInput: ((String, InputConnection?, StatusSnapshot) -> Boolean)?
                 get() = this@StatusBarController.onSoftwareKeyboardTextInput
             override val onSoftwareKeyboardBoundaryTextInput: ((String, InputConnection?) -> Boolean)?
@@ -1415,6 +1419,7 @@ class StatusBarController(
         val view = clipboardHistoryView ?: ClipboardHistoryView(context, manager) {
             onSymCloseRequested?.invoke()
         }.also { clipboardHistoryView = it }
+        view.beforePaste = beforeDirectSoftwareEdit
         view.themeOverride = activeThemeColors()
         if (view.parent !== container && !swappingKeyboardContainerChildren) {
             withKeyboardContainerSwap {

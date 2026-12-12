@@ -25,6 +25,84 @@ class CompoundSuggestionRegressionTest {
     private val session = AnalysisSessionContext("strip", Locale.GERMAN, includeCompoundCompletion = true)
 
     @Test
+    fun nearTiedCompoundRepairsStayVisibleWithoutSilentReplacement() {
+        for (runnerConfidence in listOf(0.96, 0.95)) {
+            val result = analyzeModelChoice(runnerConfidence)
+            assertEquals(listOf("Handballspielzeug", "Handballspielzeit"), result.candidates.map { it.word })
+            assertTrue(result.shouldOfferInSuggestionBar())
+            assertNull(result.safeAutoReplaceCandidate())
+        }
+    }
+
+    @Test
+    fun clearModelPreferenceCanResolveCloseCompoundRepairs() {
+        val result = analyzeModelChoice(0.81)
+        assertEquals("Handballspielzeug", result.safeAutoReplaceCandidate())
+    }
+
+    @Test
+    fun saturatedConfidenceDoesNotDisableDistinctLocalCompoundsOrWholeWords() {
+        val clear = analyzeModelChoice(0.96, timeFrequency = 1)
+        assertEquals("Handballspielzeug", clear.safeAutoReplaceCandidate())
+        val wholeWords = analyzeModelChoice(0.96, wholeWords = true)
+        assertEquals("Handballspielzeug", wholeWords.safeAutoReplaceCandidate())
+    }
+
+    @Test
+    fun tiedWeakRepairsDoNotGainPermissionFromTwoSaturatedScores() {
+        val result = analyzeModelChoice(0.96, timeFrequency = 5, otherFrequency = 5, prefixFrequency = 5)
+        assertEquals(2, result.candidates.size)
+        assertNull(result.safeAutoReplaceCandidate())
+    }
+
+    private fun analyzeModelChoice(
+        runnerConfidence: Double,
+        timeFrequency: Int = 121,
+        otherFrequency: Int = 84,
+        prefixFrequency: Int = 95,
+        wholeWords: Boolean = false
+    ): WordAnalysisResult {
+        val dictionary = FakeDictionaryRepository().apply {
+            isReady = true
+            if (wholeWords) {
+                addTestEntry("Handballspielzeit", timeFrequency)
+                addTestEntry("Handballspielzeug", 84)
+            } else {
+                addTestEntry("Handball", prefixFrequency)
+                addTestEntry("Spielzeit", timeFrequency)
+                addTestEntry("Spielzeug", otherFrequency)
+            }
+        }
+        var modelCalled = false
+        val model = object : ContextLanguageModelReranker {
+            override val isReady = true
+            override fun rerankCandidates(
+                session: AnalysisSessionContext,
+                typed: String,
+                candidates: List<WordCorrectionCandidate>,
+                deadlineMs: Long
+            ): List<WordCorrectionCandidate> {
+                modelCalled = true
+                assertEquals(2, candidates.size)
+                if (timeFrequency == 121) {
+                    assertEquals("Handballspielzeit", candidates.first().word)
+                    assertEquals(0.70, candidates.first().confidence, 0.001)
+                }
+                return candidates.sortedByDescending { it.word == "Handballspielzeug" }.map {
+                    it.copy(
+                        origin = CandidateOrigin.LM_RERANKED,
+                        confidence = if (it.word == "Handballspielzeug") 0.96 else runnerConfidence
+                    )
+                }
+            }
+        }
+        val checker = GermanCompoundAnalyzer({ dictionary }, lmRerankerProvider = { model })
+        val result = checker.analyzeWord("Handballspielzeut", session.copy(precedingText = "meeting"))
+        assertTrue(modelCalled)
+        return result
+    }
+
+    @Test
     fun repairsAfterThreeIntactPartsAreSuggestionsOnly() {
         val expected = "Fahrradreifenwechseltermin"
         assertFalse(german.isKnownWord(expected))

@@ -218,6 +218,11 @@ class AlternateCharacterManager(
 
     fun hasPendingPress(keyCode: Int): Boolean = pressDeviceIds.containsKey(keyCode)
 
+    /** A later edit makes the cursor ambiguous. A held key can still use its verified anchor. */
+    fun invalidateCursorFallback() {
+        cursorFallbackKey = null
+    }
+
     fun addAltKeyMapping(keyCode: Int, character: String) {
         altModifierMappings[keyCode] = character
     }

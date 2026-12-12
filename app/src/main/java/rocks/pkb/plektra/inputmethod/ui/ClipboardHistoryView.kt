@@ -41,6 +41,7 @@ class ClipboardHistoryView(
     private val titleText: TextView
     private var closeButton: ImageView? = null
     private var activeContextMenu: PopupMenu? = null
+    var beforePaste: (() -> Unit)? = null
     private var currentInputConnection: InputConnection? = null
     private val entryHeightPx: Int
     private var pendingPinChange: Pair<Long, Boolean>? = null
@@ -362,6 +363,7 @@ class ClipboardHistoryView(
     }
 
     private fun onEntryClicked(entry: ClipboardHistoryEntry) {
+        beforePaste?.invoke()
         clipboardHistoryManager.pasteEntry(entry.id, currentInputConnection)
     }
 

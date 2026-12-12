@@ -513,11 +513,19 @@ class SuggestionController(
                 mergeSuggestionResults(primary, extraSuggestions, activeSettings.maxSuggestions, localeSnapshot)
             }
             val deadline = SystemClock.uptimeMillis() + epochCoordinator.computeDeadlineMs
-            // Only the strip can use this snapshot. Never cache it as an auto-replacement decision.
-            val fallbackSlots = AtomicReference(merged)
-            val fallback = Runnable { publishWord(fallbackSlots.get(), null) }
-            cursorHandler.postAtTime(fallback, deadline)
             val dictionaries = listOf(localeSnapshot to primaryRepository) + extraRepositories
+            val german = dictionaries.firstOrNull { (locale, repo) -> locale.language == "de" && repo.isReady }
+            val analyzeCompounds = activeSettings.compoundSuggestionsEnabled && wordSnapshot.length >= 7 && german != null
+            // A missed deadline must not trigger the same compound search again on the input thread.
+            val withheld = if (analyzeCompounds) {
+                WordAnalysisResult(wordSnapshot, WordVerdict.AMBIGUOUS, autoReplaceBlocked = true)
+            } else null
+            val deadlineResult = AtomicReference(merged to withheld)
+            val fallback = Runnable {
+                val (slots, veto) = deadlineResult.get()
+                publishWord(slots, veto)
+            }
+            cursorHandler.postAtTime(fallback, deadline)
             val neural = activeSettings.neuralLmRerankEnabled && contextLmReranker.isReady
             val languages = if (neural) {
                 correctionLocales(wordSnapshot, boundedContextSnapshot, dictionaries, merged)
@@ -525,13 +533,10 @@ class SuggestionController(
             var compoundAnalysis: WordAnalysisResult? = null
             // The previous word selects the model, not the dictionary that can
             // complete the current word after a language switch.
-            val german = dictionaries.firstOrNull { (locale, repo) -> locale.language == "de" && repo.isReady }
             val unknown = wordSnapshot.length >= 3 && dictionaries.none { (_, repo) ->
                 repo.isReady && repo.getExactWordFrequency(wordSnapshot, personalizedSnapshot) > 0
             }
-            val local = if (activeSettings.compoundSuggestionsEnabled && wordSnapshot.length >= 7 &&
-                unknown && german != null
-            ) {
+            val local = if (analyzeCompounds && unknown && german != null) {
                 val others = dictionaries.filter { it.first != german.first && it.second.isReady }
                 val displayOnly = german.first != localeSnapshot || languages.first() != german.first
                 val refined = kotlinx.coroutines.withTimeoutOrNull(epochCoordinator.computeDeadlineMs) {
@@ -592,7 +597,13 @@ class SuggestionController(
                                 includeCompoundCompletion = merged.none { it.distance == 0 },
                                 onLocalCandidates = { candidates, completion ->
                                     val slots = combine(eligible(candidates, completion))
-                                    if (SystemClock.uptimeMillis() <= deadline) fallbackSlots.set(slots)
+                                    // Keep ordinary whole-word corrections available when a lower
+                                    // ranked compound happened to be present in the same list.
+                                    val first = candidates.firstOrNull()
+                                    val veto = if (completion != null || first?.autoReplaceBlocked == true ||
+                                        (first != null && first.segments.size > 1)
+                                    ) withheld else null
+                                    if (SystemClock.uptimeMillis() <= deadline) deadlineResult.set(slots to veto)
                                 }
                             ),
                             primaryRepository = german.second,

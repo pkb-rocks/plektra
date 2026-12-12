@@ -257,6 +257,7 @@ class AutoReplaceController(
                 sessionId = "ime-secondary-de",
                 locale = Locale.GERMAN,
                 usePersonalization = personalized,
+                keyboardLayout = keyboardLayoutProvider(),
                 allowNeuralRerank = false,
                 recognitionOnly = true
             ),

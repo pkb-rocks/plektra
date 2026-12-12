@@ -105,6 +105,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         val onSoftwareKeyboardKeyStroke: ((Int, String) -> Boolean)?
         val onSoftwareKeyboardShiftTapped: (() -> Unit)?
         val onSoftwareKeyboardNonShiftInteraction: (() -> Unit)?
+        val beforeDirectSoftwareEdit: (() -> Unit)? get() = null
         val onSoftwareKeyboardTextInput: ((String, InputConnection?, StatusBarController.StatusSnapshot) -> Boolean)?
         val onSoftwareKeyboardBoundaryTextInput: ((String, InputConnection?) -> Boolean)?
         val onSoftwareKeyboardPageChoice: ((String) -> Unit)?
@@ -503,6 +504,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
                 if (searchTarget != null && searchTarget.handleSearchBackspace()) {
                     return
                 }
+                host.beforeDirectSoftwareEdit?.invoke()
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
             }
@@ -989,6 +991,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
             if (rowIndex == 2) {
                 rowLayout.addView(
                     createSoftwareSymbolControl("", keyHeight, fixedKeyWidth, iconRes = R.drawable.backspace_24) {
+                        host.beforeDirectSoftwareEdit?.invoke()
                         inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
                         inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
                     },
@@ -1018,6 +1021,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         )
         row4.addView(
             createSoftwareSymbolControl(",", keyHeight, fixedKeyWidth) {
+                host.beforeDirectSoftwareEdit?.invoke()
                 inputConnection?.commitText(",", 1)
             },
             LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginEnd = keySpacing }
@@ -1028,6 +1032,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         )
         row4.addView(
             createSoftwareSymbolControl(".", keyHeight, fixedKeyWidth) {
+                host.beforeDirectSoftwareEdit?.invoke()
                 inputConnection?.commitText(".", 1)
             },
             LinearLayout.LayoutParams(fixedKeyWidth, keyHeight).apply { marginEnd = keySpacing }
@@ -1040,6 +1045,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         )
         row4.addView(
             createSoftwareSymbolControl("", keyHeight, fixedKeyWidth, iconRes = R.drawable.keyboard_return_24) {
+                host.beforeDirectSoftwareEdit?.invoke()
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
             },
@@ -1111,6 +1117,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         inputConnection: InputConnection?
     ): TextView {
         val view = createSoftwareSymbolControl(label, height, 0, onClick = {
+            host.beforeDirectSoftwareEdit?.invoke()
             inputConnection?.commitText(" ", 1)
         })
         var downX = 0f
@@ -1157,6 +1164,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPressRunnable)
                     if (!moved && !longPressTriggered && abs(event.x - downX) < step) {
+                        host.beforeDirectSoftwareEdit?.invoke()
                         inputConnection?.commitText(" ", 1)
                     }
                     true

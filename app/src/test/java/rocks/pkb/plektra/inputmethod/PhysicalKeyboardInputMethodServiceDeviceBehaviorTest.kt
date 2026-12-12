@@ -873,6 +873,34 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun bouncedShiftEnterRemainsSuppressedWhenAnotherKeyboardReleasesEnter() {
+        configureSearchComposer()
+        SettingsManager.setBounceKeysEnabled(service, true)
+        SettingsManager.setBounceKeysEnterEnabled(service, true)
+        SettingsManager.setBounceKeysDelayMs(service, 100)
+        val enter = KeyEvent.KEYCODE_ENTER
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        fun event(device: Int, action: Int, down: Long, time: Long, repeats: Int = 0): KeyEvent =
+            KeyEvent(down, time, action, enter, repeats,
+                if (time < 3350L) KeyEvent.META_SHIFT_ON else 0, device, 28)
+        service.onKeyDown(shift, keyEvent(KeyEvent.ACTION_DOWN, shift, 3000L, 3000L))
+        assertTrue(service.onKeyDown(enter, event(41, KeyEvent.ACTION_DOWN, 3100L, 3100L)))
+        assertTrue(service.onKeyUp(enter, event(41, KeyEvent.ACTION_UP, 3100L, 3120L)))
+        assertTrue(service.onKeyDown(enter, event(41, KeyEvent.ACTION_DOWN, 3150L, 3150L)))
+        assertTrue(service.onKeyDown(enter, event(42, KeyEvent.ACTION_DOWN, 3290L, 3290L)))
+        assertTrue(service.onKeyUp(enter, event(42, KeyEvent.ACTION_UP, 3290L, 3320L)))
+        service.onKeyUp(shift, keyEvent(KeyEvent.ACTION_UP, shift, 3000L, 3350L))
+        assertTrue(service.onKeyDown(enter, event(41, KeyEvent.ACTION_DOWN, 3150L, 3650L, 1)))
+        assertTrue(service.onKeyUp(enter, event(41, KeyEvent.ACTION_UP, 3150L, 3700L)))
+        assertEquals(listOf("\n", "\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+
+        assertTrue(service.onKeyDown(enter, event(41, KeyEvent.ACTION_DOWN, 3900L, 3900L)))
+        assertTrue(service.onKeyUp(enter, event(41, KeyEvent.ACTION_UP, 3900L, 3920L)))
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+    }
+
+    @Test
     fun holdingEnterOnDefaultSearchPressesTheActionOnlyOnce() {
         focusNewField(RecordingInputConnection(), inputType = InputType.TYPE_CLASS_TEXT,
             packageName = "search.test", imeOptions = EditorInfo.IME_ACTION_SEARCH)
@@ -917,7 +945,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         bar.onSoftwareKeyboardNonShiftInteraction!!.invoke()
         assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection, snapshot.copy(shiftOneShot = false)))
         assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
-        assertFalse(getField<Boolean>(service, "consumeEnterUntilKeyUp"))
+        assertTrue(getField<Set<*>>(service, "consumedEnterKeys").isEmpty())
     }
 
     @Test
@@ -957,7 +985,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertEquals(listOf("\n"), recorder.committedTexts)
         assertTrue(recorder.editorActions.isEmpty())
         assertTrue(recorder.sentKeyEvents.isEmpty())
-        assertFalse(getField<Boolean>(service, "consumeEnterUntilKeyUp"))
+        assertTrue(getField<Set<*>>(service, "consumedEnterKeys").isEmpty())
         modifierController().clearShiftState(resetPressedState = true)
         modifierController().altOneShot = true
         setField(service, "clearAltOnSpaceEnabled", true)
@@ -1019,23 +1047,102 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertEquals("😄☕€", field.text.toString())
     }
 
-    private fun startGermanMultiTapWithoutOffsets(): android.widget.EditText {
+    private fun startGermanMultiTapWithoutOffsets(holdA: Boolean = false): android.widget.EditText {
         useLayout("german_multitap_qwertz")
         val field = android.widget.EditText(RuntimeEnvironment.getApplication())
         inputConnection = object : android.view.inputmethod.InputConnectionWrapper(
             checkNotNull(field.onCreateInputConnection(EditorInfo())), false
         ) {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? =
+                if (holdA) null else super.getTextBeforeCursor(n, flags)
             override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
             override fun getExtractedText(request: android.view.inputmethod.ExtractedTextRequest?, flags: Int) = null
         }
         setField(service, "mInputConnection", inputConnection)
         setField(service, "mStartedInputConnection", inputConnection)
         inputConnection.commitText("Test", 1)
-        pressKey(KeyEvent.KEYCODE_A, 3000L)
+        if (holdA) {
+            holdGermanMultiTapA()
+        } else {
+            pressKey(KeyEvent.KEYCODE_A, 3000L)
+        }
         assertEquals("Testa", field.text.toString())
         assertEquals(4, android.view.inputmethod.BaseInputConnection.getComposingSpanStart(field.text))
         assertTrue(getField<MultiTapController>(service, "multiTapController").state.active)
         return field
+    }
+
+    private fun holdGermanMultiTapA() {
+        SettingsManager.setLongPressModifier(service, "shift")
+        SettingsManager.setLongPressThreshold(service, 50L)
+        val a = KeyEvent.KEYCODE_A
+        service.onKeyDown(a, keyEvent(KeyEvent.ACTION_DOWN, a, 3000L, 3000L))
+        assertTrue(getField<AlternateCharacterManager>(service, "alternateCharacterManager").hasPendingPress(a))
+    }
+
+    private fun checkHeldAAfterTimer(field: android.widget.EditText, expected: String) {
+        val a = KeyEvent.KEYCODE_A
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(60, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(expected, field.text.toString())
+        service.onKeyUp(a, keyEvent(KeyEvent.ACTION_UP, a, 3000L, 3070L))
+        assertEquals(expected, field.text.toString())
+    }
+
+    @Test
+    fun softLetterWhileHardwareAIsHeldPreservesBothLettersWithoutReadableText() {
+        val field = startGermanMultiTapWithoutOffsets(holdA = true)
+        SoftwareKeyboardHarness().tap("b")
+        assertEquals("Testab", field.text.toString())
+        checkHeldAAfterTimer(field, "Testab")
+    }
+
+    @Test
+    fun softLetterWhileHardwareAIsHeldStillAllowsVerifiedShiftAtTheOriginalAnchor() {
+        useLayout("german_multitap_qwertz")
+        val field = android.widget.EditText(RuntimeEnvironment.getApplication())
+        inputConnection = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+        setField(service, "mInputConnection", inputConnection)
+        setField(service, "mStartedInputConnection", inputConnection)
+        inputConnection.commitText("Test", 1)
+        holdGermanMultiTapA()
+        SoftwareKeyboardHarness().tap("b")
+        assertEquals("Testab", field.text.toString())
+        checkHeldAAfterTimer(field, "TestAb")
+    }
+
+    @Test
+    fun heldHardwareAWithoutAnotherEditStillShiftsInAnUnreadableEditor() {
+        val field = startGermanMultiTapWithoutOffsets(holdA = true)
+        checkHeldAAfterTimer(field, "TestA")
+    }
+
+    @Test
+    fun symbolFallbackWhileHardwareAIsHeldKeepsTheInsertedSymbol() {
+        val field = startGermanMultiTapWithoutOffsets(holdA = true)
+        val bar = getField<CandidatesBarController>(service, "candidatesBarController")
+        assertFalse(bar.onSoftwareKeyboardBoundaryTextInput!!.invoke("€", inputConnection))
+        inputConnection.commitText("€", 1)
+        assertEquals("Testa€", field.text.toString())
+        checkHeldAAfterTimer(field, "Testa€")
+    }
+
+    @Test
+    fun directSymbolControlWhileHardwareAIsHeldKeepsThePeriod() {
+        val field = startGermanMultiTapWithoutOffsets(holdA = true)
+        val bar = getField<CandidatesBarController>(service, "candidatesBarController")
+        getField<StatusBarController>(bar, "inputStatusBar").beforeDirectSoftwareEdit!!.invoke()
+        inputConnection.commitText(".", 1)
+        assertEquals("Testa.", field.text.toString())
+        checkHeldAAfterTimer(field, "Testa.")
+    }
+
+    @Test
+    fun emojiPickerWhileHardwareAIsHeldKeepsTheWholeEmoji() {
+        val field = startGermanMultiTapWithoutOffsets(holdA = true)
+        val bar = getField<CandidatesBarController>(service, "candidatesBarController")
+        bar.onEmojiPickerCommittingText!!.invoke("😄") { inputConnection.commitText("😄", 1) }
+        assertEquals("Testa😄", field.text.toString())
+        checkHeldAAfterTimer(field, "Testa😄")
     }
 
     @Test
@@ -3391,7 +3498,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertTrue(recorder.editorActions.isEmpty())
         assertTrue(recorder.committedTexts.isEmpty())
         assertFalse(modifierController().altPhysicallyPressed)
-        assertFalse(getField<Boolean>(service, "consumeEnterUntilKeyUp"))
+        assertTrue(getField<Set<*>>(service, "consumedEnterKeys").isEmpty())
         service.onKeyUp(key, clicksKey(key, KeyEvent.ACTION_UP))
         pressKey(KeyEvent.KEYCODE_ENTER, 3500L)
         assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)

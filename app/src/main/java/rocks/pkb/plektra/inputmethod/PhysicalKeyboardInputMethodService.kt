@@ -194,7 +194,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var lastLayoutToastTime: Long = 0
     private var suppressNextLayoutReload: Boolean = false
     private var activeKeyboardLayoutName: String = "qwerty"
-    private var consumeEnterUntilKeyUp: Boolean = false
+    private data class EnterKey(val deviceId: Int, val scanCode: Int)
+    private fun enterKey(event: KeyEvent?) =
+        EnterKey(event?.deviceId ?: android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, event?.scanCode ?: 0)
+
+    // Each keyboard owns its key-up, even if a different Enter is pressed in the meantime.
+    private val consumedEnterKeys = mutableSetOf<EnterKey>()
     private val consumedLanguageSwitchKeys = mutableSetOf<Int>()
     // Keys whose Sym+C/V/X/A edit action ran: their repeats and release must not type.
     private val consumedSymEditKeys = mutableSetOf<Int>()
@@ -529,6 +534,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         generation: Long = editorSession.activeGeneration
     ): Boolean {
         val ic = inputConnection ?: return false
+        alternateCharacterManager.invalidateCursorFallback()
         if (ic === currentInputConnection) {
             return editorSession.commitText(text, generation) == EditExecutionResult.Executed
         }
@@ -1018,6 +1024,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (before?.isLetterOrDigit() == true) formatted = " $formatted"
         val after = connection.getTextAfterCursor(1, 0)?.firstOrNull()
         if (after == null || after.isLetterOrDigit()) formatted += " "
+        finishHardwareTapBeforeEdit()
         if (editorSession.commitText(formatted, generation) == EditExecutionResult.Executed) {
             suggestionController.onContextReset()
         }
@@ -1412,7 +1419,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         consumeCtrlState: Boolean
     ): Boolean {
         // Touch Enter is an atomic tap and has no corresponding hardware key-up.
-        if (event != null) consumeEnterUntilKeyUp = true
+        if (event != null) consumedEnterKeys.add(enterKey(event))
         return when (resolveAppEnterSendStrategy(info)) {
             SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION -> {
                 // An explicit per-app choice also uses a custom or send-like action that the
@@ -1512,7 +1519,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 }
                 if (manualShiftOneShot || isShiftModifierActive(event)) {
                     // Releasing Shift while Enter is still down must never turn a repeat into Send.
-                    if (event != null) consumeEnterUntilKeyUp = true
+                    if (event != null) consumedEnterKeys.add(enterKey(event))
                     return commitEnterNewline(keyCode, ic, event, "app_shift_enter_newline")
                 }
                 return performConfiguredAppEnterSend(
@@ -1535,7 +1542,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             if (shifted && (event == null || manualShiftOneShot) && !ctrlActiveForEnter &&
                 info != null && info.inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
             ) {
-                if (event != null) consumeEnterUntilKeyUp = true
+                if (event != null) consumedEnterKeys.add(enterKey(event))
                 return commitEnterNewline(keyCode, ic, event, "shift_enter_newline")
             }
             return false
@@ -1547,7 +1554,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         } else {
             performEnterEditorAction(keyCode, actionId, ic, event)
         }
-        if (handled && event != null) consumeEnterUntilKeyUp = true
+        if (handled && event != null) consumedEnterKeys.add(enterKey(event))
         return handled
     }
 
@@ -1951,16 +1958,16 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     ): Boolean {
         val ic = inputConnection ?: return false
         val tapResult = multiTapController.handleTap(keyCode, mapping, useUppercase, ic, deviceId)
-        if (tapResult.handled && allowLongPress) {
-            tapResult.committedText?.let { committedText ->
-                alternateCharacterManager.scheduleLongPressOnly(keyCode, ic, committedText, deviceId)
-            }
-        }
         if (tapResult.handled) {
             if (SettingsManager.isSuggestionDebugLoggingEnabled(this)) {
                 Log.d(TAG, "multiTap commit text='${tapResult.committedText}' replaced=${tapResult.replacedInWindow}")
             }
             tapResult.committedText?.let { committedText ->
+                if (allowLongPress) {
+                    alternateCharacterManager.scheduleLongPressOnly(keyCode, ic, committedText, deviceId)
+                } else {
+                    alternateCharacterManager.invalidateCursorFallback()
+                }
                 // Only an accepted edit produces a selection update.
                 markSelectionUpdateSkipAfterCommit()
                 if (tapResult.replacedInWindow) {
@@ -2071,7 +2078,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         inputEventRouter = InputEventRouter(this, navModeController).apply {
             editorSession = this@PhysicalKeyboardInputMethodService.editorSession
             isPrimaryEditorConnection = { ic -> ic === currentInputConnection }
-            onCommitText = { markSelectionUpdateSkipAfterCommit() }
+            onCommitText = {
+                alternateCharacterManager.invalidateCursorFallback()
+                markSelectionUpdateSkipAfterCommit()
+            }
         }
         typingSoundPlayer = TypingSoundPlayer(this).apply { reload() }
         textInputController = TextInputController(
@@ -2170,7 +2180,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 updateStatusBarText()
             },
             onCommitted = {
-                multiTapController.finalizeCycle()
+                finishHardwareTapBeforeEdit()
                 markSelectionUpdateSkipAfterCommit()
                 suggestionController.onContextReset()
                 suggestionController.readInitialContext(currentInputConnection)
@@ -2208,6 +2218,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             showAddSubstitutionDialog(word)
         }
         candidatesBarController.onSuggestionCommitted = {
+            alternateCharacterManager.invalidateCursorFallback()
             if (shiftLayerLatched || altModifierLayerLatched) {
                 shiftLayerLatched = false
                 altModifierLayerLatched = false
@@ -2257,7 +2268,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
         // Register listener for variation selection (both controllers)
         val variationListener = object : VariationButtonHandler.OnVariationSelectedListener {
-            override fun beforeVariationEdit() = multiTapController.finalizeCycle()
+            override fun beforeVariationEdit() = finishHardwareTapBeforeEdit()
             override fun activeVariationLayout() = activeKeyboardLayoutName
 
             override fun onBoundaryTextRequested(
@@ -2286,6 +2297,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
         // Register listener for cursor movement (both controllers)
         val cursorListener = {
+            alternateCharacterManager.invalidateCursorFallback()
             if (shiftLayerLatched || altModifierLayerLatched) {
                 shiftLayerLatched = false
                 altModifierLayerLatched = false
@@ -2360,6 +2372,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
         candidatesBarController.onEmojiPickerCommittingText = { text, commit ->
+            finishHardwareTapBeforeEdit()
             // A pick while the picker stays open moves the app's caret; that is not the user leaving
             // the search, so the next keys still type into it. Picks faster than the app reports its
             // selection follow the previous pick's caret.
@@ -2390,10 +2403,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             updateStatusBarText()
         }
         candidatesBarController.onUndoRequested = {
+            finishHardwareTapBeforeEdit()
             variationInteractedDuringHold = true
             sendCtrlShortcut(KeyEvent.KEYCODE_Z)
         }
         candidatesBarController.onRedoRequested = {
+            finishHardwareTapBeforeEdit()
             variationInteractedDuringHold = true
             sendCtrlShortcut(KeyEvent.KEYCODE_Y)
         }
@@ -2428,6 +2443,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         candidatesBarController.onSoftwareKeyboardNonShiftInteraction = {
             modifierStateController.registerNonModifierKey()
         }
+        candidatesBarController.beforeDirectSoftwareEdit = ::finishHardwareTapBeforeEdit
         candidatesBarController.onSoftwareKeyboardTextInput = { text, inputConnection, snapshot ->
             handleSoftwareKeyboardTextInput(text, inputConnection ?: currentInputConnection, snapshot)
         }
@@ -2437,7 +2453,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         candidatesBarController.onSoftwareKeyboardBoundaryTextInput = { text, inputConnection ->
             // The symbol surface commits directly if boundary handling declines the key.
-            multiTapController.finalizeCycle()
+            finishHardwareTapBeforeEdit()
             handleBoundaryTextBeforeCommit(text, inputConnection)
         }
         candidatesBarController.onMinimalUiToggleRequested = {
@@ -2527,6 +2543,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             candidatesBarController.openSymKeyCustomization(page, keyCode)
         }
         candidatesBarController.onSymPageKeyTapped = { keyCode ->
+            finishHardwareTapBeforeEdit()
             symLayoutController.handlePagedTouchTap(
                 keyCode,
                 currentInputConnection,
@@ -2952,6 +2969,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             shiftPressed || modifierStateController.shiftPhysicallyPressed || shiftLayerLatched || shifted
     }
 
+    private fun finishHardwareTapBeforeEdit() {
+        alternateCharacterManager.invalidateCursorFallback()
+        multiTapController.finalizeCycle()
+    }
+
     private fun handleSoftwareKeyboardTextInput(
         text: String,
         inputConnection: InputConnection?,
@@ -2962,7 +2984,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
         // Without cursor offsets the last hardware tap is still composing. Finish it
         // before any software text, punctuation, space or Enter can replace it.
-        multiTapController.finalizeCycle()
+        finishHardwareTapBeforeEdit()
 
         // Before first unlock the plain text pipeline owns all boundaries.
         if (text == "\n" && !directBootLocked) {
@@ -3208,7 +3230,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (!softwareModifierActive) {
             return false
         }
-        multiTapController.finalizeCycle()
+        finishHardwareTapBeforeEdit()
         val (downHandled, upHandled) = try {
             dispatchingSoftwareKeyboardKey = true
             dispatchSoftwareKeyboardSyntheticKey(keyCode, KeyEvent.ACTION_DOWN) to
@@ -4608,6 +4630,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     override fun cancelClicksKeys(deviceId: Int?) {
         clicksDelivery.cancel(deviceId) { down ->
             val code = down.keyCode
+            if (code == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.remove(enterKey(down))
             if (clicksPowerShiftTapFilter.shouldConsumeKeyUp(code, down) != null ||
                 bounceKeyFilter.shouldConsumeKeyUp(code, down) != null
             ) return@cancel
@@ -4622,6 +4645,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     private fun cancelDeviceKeys(deviceId: Int) {
+        consumedEnterKeys.removeAll { it.deviceId == deviceId }
         alternateCharacterManager.cancelDevicePresses(deviceId) {}
         multiTapController.cancelDevice(deviceId)
         clicksPowerButtonEventMapper.resetDevice(deviceId) { code ->
@@ -4897,7 +4921,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
-        if (keyCode == KeyEvent.KEYCODE_ENTER && consumeEnterUntilKeyUp) return true
+        if (keyCode == KeyEvent.KEYCODE_ENTER && enterKey(event) in consumedEnterKeys) return true
         // Handle long press even when the keyboard is hidden but we still have a valid InputConnection.
         val inputConnection = currentInputConnection
         if (inputConnection == null) {
@@ -4963,8 +4987,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val event = remapped.event
         if (keyCode == KeyEvent.KEYCODE_ENTER) {
             // Keep repeats on the action chosen for this press, even if a modifier was released.
-            if ((event?.repeatCount ?: 0) == 0) consumeEnterUntilKeyUp = false
-            if (consumeEnterUntilKeyUp) return true
+            val enter = enterKey(event)
+            if ((event?.repeatCount ?: 0) == 0) consumedEnterKeys.remove(enter)
+            else if (enter in consumedEnterKeys) return true
         }
         clicksPowerShiftTapFilter.shouldConsumeKeyDown(
             isClicksPowerKeyboard = DeviceSpecific.resolveInputProfile(
@@ -4986,7 +5011,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         bounceKeyFilter.shouldConsumeKeyDown(this, keyCode, event)?.let { suppressed ->
             // The filter ignores Android repeats. A suppressed Enter must never become a send action.
-            if (keyCode == KeyEvent.KEYCODE_ENTER) consumeEnterUntilKeyUp = true
+            if (keyCode == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.add(enterKey(event))
             traceKeyDecision(
                 "down", "bounce_keys", "suppressed", keyCode, suppressed.category.debugName,
                 deltaMs = suppressed.deltaMs, thresholdMs = suppressed.thresholdMs
@@ -5085,7 +5110,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             )
         ) {
             // A successful pick closes the panel while Enter can still repeat.
-            if (keyCode == KeyEvent.KEYCODE_ENTER) consumeEnterUntilKeyUp = true
+            if (keyCode == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.add(enterKey(event))
             onEmojiSearchKeyUsed(
                 event,
                 ctrlShortcut = emojiSearchCtrlActive,
@@ -5130,7 +5155,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             ::textExpansionController.isInitialized &&
             textExpansionController.handleKeyDown(keyCode)
         ) {
-            if (keyCode == KeyEvent.KEYCODE_ENTER) consumeEnterUntilKeyUp = true
+            if (keyCode == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.add(enterKey(event))
             return true
         }
 
@@ -5448,7 +5473,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             (keyCode == KeyEvent.KEYCODE_ENTER &&
                     (event.isAltPressed || altPhysicallyPressed))
         ) {
-            consumeEnterUntilKeyUp = true
+            consumedEnterKeys.add(enterKey(event))
             cycleLayoutForAltEnter()
             return true
         }
@@ -5819,8 +5844,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
-        if (keyCode == KeyEvent.KEYCODE_ENTER && consumeEnterUntilKeyUp) {
-            consumeEnterUntilKeyUp = false
+        if (keyCode == KeyEvent.KEYCODE_ENTER && consumedEnterKeys.remove(enterKey(event))) {
             bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
             return true
         }

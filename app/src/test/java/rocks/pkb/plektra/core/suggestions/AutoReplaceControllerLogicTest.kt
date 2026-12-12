@@ -1332,6 +1332,121 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
+    fun immediateSpaceChecksUnlinkedHeadAndBoundsUnsearchedLinkingVariants() {
+        fun checkHead(tail: String, whole: String, frequency: Int, expected: String, head: String? = null) {
+            val prefix = "Handballspiel"
+            val dictionary = FakeDictionaryRepository().apply {
+                isReady = true
+                for (part in listOf("Hand", "Ball", "Spiel")) addTestEntry(part, 255)
+                if (head != null) addTestEntry(head, 255)
+                addTestEntry(prefix + whole, frequency)
+            }
+            val lookups = mutableListOf<String>()
+            val repo = object : DictionaryRepository by dictionary {
+                override fun symSpellLookupExtended(
+                    term: String, maxSuggestions: Int, usePersonalization: Boolean,
+                    includeSuffixIndex: Boolean, maxEditDistance: Int
+                ): List<SymSpell.SuggestItem> {
+                    assertEquals(1, maxEditDistance)
+                    lookups.add(term)
+                    return dictionary.symSpellLookup(term, maxSuggestions, usePersonalization)
+                        .filter { it.distance <= maxEditDistance }
+                }
+            }
+            val engine = SuggestionEngine(repo, Locale.GERMAN)
+            val typed = prefix + tail
+            assertEquals(prefix + whole, engine.suggest(typed, limit = 1, useKeyboardProximity = false).single().candidate)
+            val controller = AutoReplaceController(
+                repo, engine,
+                settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true, compoundAutocorrectEnabled = true) },
+                wordAnalyzer = GermanCompoundAnalyzer({ repo }, lmRerankerProvider = { error("No model on space") }),
+                localeProvider = { Locale.GERMAN }
+            )
+            val tracker = CurrentWordTracker({}, {}).apply { setWord(typed) }
+            val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), typed)
+            val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, editor)
+            assertTrue(result.committed)
+            assertEquals("tail=$tail, frequency=$frequency", "$prefix$expected ", editor.text)
+            assertEquals(tail != expected, result.replaced)
+            assertTrue("Missing unlinked head: $lookups", tail in lookups)
+            assertTrue("Too many searches: $lookups", lookups.size <= 3)
+        }
+
+        // -e/-er must not displace Ersatz. With -e/-en and -e/-es a weak whole
+        // word cannot settle a truncated search, but a clear winner still can.
+        checkHead("ersstz", "ersitz", 1, "ersstz", "Ersatz")
+        checkHead("endspuel", "endspiel", 1, "endspuel")
+        checkHead("endspuel", "endspiel", 255, "endspiel")
+        checkHead("essxn", "essen", 1, "essxn")
+        // A single -s competes with the unlinked start, so both fit the budget.
+        checkHead("sueg", "sieg", 1, "sieg")
+    }
+
+    @Test
+    fun secondaryGermanUsesActiveKeyboardLayoutForImmediateVeto() {
+        val english = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("handballspielwelt", 180)
+        }
+        val german = FakeDictionaryRepository().apply {
+            isReady = true
+            for (part in listOf("Hand", "Ball", "Spiel", "Zelt")) addTestEntry(part, 255)
+            addTestEntry("Handballspielwelt", 1)
+        }
+        val typed = "Handballspielxelt"
+        for (layout in listOf("qwerty", "qwertz")) {
+            val controller = AutoReplaceController(
+                english, SuggestionEngine(english, Locale.ENGLISH),
+                settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true, useKeyboardProximity = false) },
+                wordAnalyzer = GermanCompoundAnalyzer({ english }, { listOf(german) }),
+                localeProvider = { Locale.ENGLISH },
+                keyboardLayoutProvider = { layout },
+                secondaryGermanRepositoryProvider = { german }
+            )
+            val tracker = CurrentWordTracker({}, {}).apply { setWord(typed) }
+            val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), typed)
+            val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, editor)
+            assertTrue(result.committed)
+            assertEquals(layout, layout == "qwertz", result.replaced)
+            assertEquals(layout, if (layout == "qwerty") "$typed " else "Handballspielwelt ", editor.text)
+        }
+    }
+
+    @Test
+    fun immediateSpaceProtectsUnfinishedCompoundBeforeWholeWordCorrection() {
+        val dictionary = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Bundes", 111)
+            addTestEntry("Stadtplan", 180)
+            addTestEntry("Bundesstaat", 116)
+        }
+        val repo = object : DictionaryRepository by dictionary {
+            override fun symSpellLookupExtended(
+                term: String, maxSuggestions: Int, usePersonalization: Boolean,
+                includeSuffixIndex: Boolean, maxEditDistance: Int
+            ): List<SymSpell.SuggestItem> = error("No fuzzy repair needed for a shallow prefix")
+        }
+        for (repairs in listOf(false, true)) {
+            val controller = AutoReplaceController(
+                repo, SuggestionEngine(repo, Locale.GERMAN),
+                settingsProvider = {
+                    SuggestionSettings(autoReplaceOnSpaceEnter = true, compoundAutocorrectEnabled = repairs)
+                },
+                wordAnalyzer = GermanCompoundAnalyzer({ repo }),
+                localeProvider = { Locale.GERMAN }
+            )
+            for ((typed, expected) in listOf("Bundesstadt" to "Bundesstadt", "Bundesstaxt" to "Bundesstaat")) {
+                val tracker = CurrentWordTracker({}, {}).apply { setWord(typed) }
+                val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), typed)
+                val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, editor)
+                assertTrue(result.committed)
+                assertEquals(typed != expected, result.replaced)
+                assertEquals("$expected ", editor.text)
+            }
+        }
+    }
+
+    @Test
     fun aggressiveRerankingCannotCommitUnfinishedOrDeepCompoundRepairs() {
         val context = RuntimeEnvironment.getApplication()
         val repo = FakeDictionaryRepository().apply {

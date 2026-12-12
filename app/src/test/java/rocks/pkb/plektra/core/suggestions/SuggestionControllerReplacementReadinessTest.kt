@@ -499,10 +499,82 @@ class SuggestionControllerReplacementReadinessTest {
         checkCompoundDeadline(timeout = true, switchEditor = true)
     }
 
-    private fun checkCompoundDeadline(timeout: Boolean, switchEditor: Boolean = false) {
+    @Test
+    fun timeoutVetoesEvenACompoundAboveTheLocalReplacementThreshold() {
+        checkCompoundDeadline(timeout = true, typed = "Handballspielzeut")
+    }
+
+    @Test
+    fun deadlineDuringLocalLookupDoesNotRunTheRepairAgainOnSpace() {
+        val dictionary = FakeDictionaryRepository().apply {
+            isReady = true
+            for (part in listOf("Handball", "Spiel", "Zeit", "Zelt")) addTestEntry(part, 255)
+        }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val headLookups = java.util.concurrent.atomic.AtomicInteger()
+        val repo = object : DictionaryRepository by dictionary {
+            override fun symSpellLookupExtended(
+                term: String, maxSuggestions: Int, usePersonalization: Boolean,
+                includeSuffixIndex: Boolean, maxEditDistance: Int
+            ): List<SymSpell.SuggestItem> {
+                if (term == "zeut" && headLookups.incrementAndGet() == 1) {
+                    entered.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                }
+                return dictionary.symSpellLookupExtended(
+                    term, maxSuggestions, usePersonalization, includeSuffixIndex, maxEditDistance
+                )
+            }
+        }
+        val publications = mutableListOf<List<SuggestionResult>>()
+        val controller = SuggestionController(
+            context, context.assets,
+            onSuggestionsUpdated = { publications += it },
+            settingsProvider = {
+                SuggestionSettings(
+                    textReplacementsEnabled = false, autoReplaceOnSpaceEnter = true,
+                    compoundSuggestionsEnabled = true, compoundAutocorrectEnabled = true
+                )
+            },
+            currentLocale = Locale.GERMAN,
+            dictionaryRepositoryFactory = { _, _, _, _, _ -> repo }
+        ).also { controllers.add(it) }
+        val typed = "Handballspielzeut"
+        val input = ReplacementEditor(context, typed)
+        try {
+            controller.onCharacterCommitted(typed, input)
+            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            publications.clear()
+            shadowOf(Looper.getMainLooper()).idleFor(controller.epochCoordinator.computeDeadlineMs + 1, TimeUnit.MILLISECONDS)
+            assertEquals(1, publications.size)
+            val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+            assertTrue(result.committed)
+            assertFalse(result.replaced)
+            assertEquals("$typed ", input.text)
+            assertEquals(1, headLookups.get())
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun timeoutPreservesWinningWholeWordDespiteWeakerCompound() {
+        checkCompoundDeadline(timeout = true, typed = "Bundesstaxt", expected = "Bundesstaat")
+    }
+
+    private fun checkCompoundDeadline(
+        timeout: Boolean,
+        switchEditor: Boolean = false,
+        typed: String = "Handballspielzeot",
+        expected: String = typed
+    ) {
         val german = FakeDictionaryRepository().apply {
             isReady = true
             for (part in listOf("Handball", "Spiel", "Zeit", "Zelt")) addTestEntry(part, 255)
+            addTestEntry("Bundes", 111)
+            addTestEntry("Stadt", 158)
+            addTestEntry("Bundesstaat", 116)
         }
         val foreign = FakeDictionaryRepository().apply {
             isReady = true
@@ -550,14 +622,18 @@ class SuggestionControllerReplacementReadinessTest {
         val input = ReplacementEditor(context, "meeting")
         controller.onCharacterCommitted("meeting", input)
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).committed)
-        val typed = "Handballspielzeot"
         input.appendFromEditor(typed)
         controller.onCharacterCommitted(typed, input)
         val main = shadowOf(Looper.getMainLooper())
         val epoch = controller.epochCoordinator
         try {
             assertTrue(entered.await(2, TimeUnit.SECONDS))
-            assertTrue(local.containsAll(listOf("Handballspielzeit", "Handballspielzelt")))
+            if (expected != typed) {
+                assertEquals(expected, local.first())
+                assertTrue("Missing competing compound: $local", "Bundesstadt" in local)
+            } else {
+                assertTrue(local.containsAll(listOf("Handballspielzeit", "Handballspielzelt")))
+            }
             published.clear()
             if (switchEditor) editor++
             if (timeout) {
@@ -583,8 +659,9 @@ class SuggestionControllerReplacementReadinessTest {
             assertEquals(listOf(if (timeout) local else local.reversed()), published)
             if (timeout) {
                 val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
-                assertFalse(result.replaced)
-                assertEquals("meeting $typed ", input.text)
+                assertTrue(result.committed)
+                assertEquals(expected != typed, result.replaced)
+                assertEquals("meeting $expected ", input.text)
             }
         }
     }

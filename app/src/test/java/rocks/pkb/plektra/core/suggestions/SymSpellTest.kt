@@ -92,6 +92,17 @@ class SymSpellTest {
     }
 
     @Test
+    fun suffixIndexRetainsAllTermsSharingRepeatedDeletes() {
+        val symSpell = SymSpell(prefixLength = 4)
+        // No prefix deletes. Dropping either t in "tton" yields the same suffix key.
+        symSpell.loadSerialized(mapOf("button" to 10, "mutton" to 30, "sutton" to 20), emptyMap())
+        assertTrue(symSpell.lookup("cutxon").isEmpty())
+        val results = symSpell.lookup("cutxon", includeSuffixIndex = true)
+        assertEquals(listOf("mutton", "sutton", "button"), results.map { it.term })
+        assertTrue(results.all { it.distance == 2 })
+    }
+
+    @Test
     fun testLoadSerialized() {
         val symSpell = SymSpell(maxEditDistance = 2, prefixLength = 7)
         

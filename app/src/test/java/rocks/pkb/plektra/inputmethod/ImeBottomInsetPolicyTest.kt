@@ -18,6 +18,11 @@ class ImeBottomInsetPolicyTest {
         assertEquals(96, ImeBottomInsetPolicy.resolve(0, 96, 64, 0, false, HALF))
         assertEquals(96, ImeBottomInsetPolicy.resolve(0, 96, 64, 0, false, NONE))
     }
+    @Test fun aTallerCaptionClearsTheControlsOnlyWhileVisible() {
+        assertEquals(144, ImeBottomInsetPolicy.resolve(96, 96, 64, 0, false, NONE, captionBar = 144))
+        assertEquals(0, ImeBottomInsetPolicy.resolve(0, 96, 64, 0, true, NONE, captionBar = 144))
+        assertEquals(32, ImeBottomInsetPolicy.resolve(0, 96, 64, 0, true, HALF, captionBar = 144))
+    }
     @Test fun navigationAndCutoutRemainProtected() {
         for (clearance in listOf(HALF, NONE)) {
             assertEquals(120, ImeBottomInsetPolicy.resolve(120, 96, 64, 0, true, clearance))

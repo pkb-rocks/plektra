@@ -277,14 +277,21 @@ internal class KeyboardBarGeometry(private val context: Context) {
     fun ledSectionPath(width: Float, height: Float, segment: ModifierLedSegment): Path {
         prepare(width, height)
         return railSections.getOrPut(segment) {
-            val measure = PathMeasure(ledRailPath(width, height, segment), false)
+            val rail = ledRailPath(width, height, segment)
+            if (!followDisplayContour) return@getOrPut rail
+            // A curved rail runs from the outer edge towards the centre. Split it between
+            // the keys on that side and row so an inactive neighbour cannot paint over Ctrl.
+            val left = segment.x < 0.5f
+            val sections = ledLayout.segments.filter { it.y == segment.y && (it.x < 0.5f) == left }
+                .sortedBy { if (left) it.x else -it.x }
+            if (sections.size == 1) return@getOrPut rail
+            val measure = PathMeasure(rail, false)
             val divider = (context.resources.displayMetrics.density + ledStrokeWidth(segment)) / 2f
-            val range = if (followDisplayContour && ledLayout == ModifierLedLayouts.TITAN_2_ELITE &&
-                segment.x >= 0.5f && segment.y > 0.5f) {
-                if (segment.state == rocks.pkb.plektra.inputmethod.ui.ModifierLedState.SHIFT)
-                    0f to measure.length / 2f - divider else measure.length / 2f + divider to measure.length
-            } else 0f to measure.length
-            Path().also { measure.getSegment(range.first, range.second, it, true) }
+            val index = sections.indexOf(segment)
+            val length = measure.length / sections.size
+            val from = index * length + if (index == 0) 0f else divider
+            val to = (index + 1) * length - if (index == sections.lastIndex) 0f else divider
+            Path().also { measure.getSegment(from, to, it, true) }
         }
     }
 
@@ -419,7 +426,9 @@ internal class KeyboardBarGeometry(private val context: Context) {
         return Path().apply {
             for (left in listOf(true, false)) {
                 val occupied = Path()
-                sideRails(left).forEach { segment ->
+                val rails = if (followDisplayContour) sideRails(left)
+                    else ledLayout.segments.filter { (it.x < 0.5f) == left }
+                rails.forEach { segment ->
                     val rail = Path()
                     Paint().apply {
                         style = Paint.Style.STROKE

@@ -1,6 +1,11 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,7 +15,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.clipboard.ClipboardHistoryManager
 
@@ -159,6 +166,57 @@ class ImeChromeInsetsTest {
         titan2Elite()
         SettingsManager.setTitan2EliteRoundedCornerInsetsEnabled(activity, false)
         assertNull(chrome(captionVisible = false, radius = 60).bottomCornerRadiiPx)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun titan2CtrlAndAltRemainDistinctWhenTheCaptionChanges() {
+        DeviceSpecific.setBuildFingerprintForTests(
+            brand = "unihertz", manufacturer = "unihertz", model = "Titan 2",
+            device = "titan2", product = "titan2"
+        )
+        verifyCtrlAndAlt(radius = 48)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun eliteCtrlAndAltRemainVisibleOnFirstRenderAndAfterCaptionChanges() {
+        titan2Elite()
+        verifyCtrlAndAlt(radius = 100)
+    }
+
+    private fun verifyCtrlAndAlt(radius: Int) {
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE)
+        SettingsManager.setHideImeCaptionBar(activity, true)
+        SettingsManager.setTitan2EliteRoundedCornerInsetsEnabled(activity, true)
+        SettingsManager.setModifierIndicators(activity, setOf(SettingsManager.MODIFIER_INDICATOR_BOTTOM_STRIP))
+        SettingsManager.setStatusBarVariationsEnabled(activity, true)
+        SettingsManager.setSuggestionsEnabled(activity, false)
+        val controller = controller()
+        val chrome = controller.getOrCreateLayout() as ImeChromeLayout
+        activity.setContentView(chrome)
+        controller.update(snapshot().copy(ctrlPhysicallyPressed = true, altLatchActive = true))
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        val (active, locked) = controller.modifierIndicatorColors()
+        var barHeight: Int? = null
+        for (caption in listOf(true, false, true)) {
+            dispatchImeInsets(chrome, captionVisible = caption, radius = radius, captionHeight = 144)
+            chrome.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            chrome.layout(0, 0, chrome.measuredWidth, chrome.measuredHeight)
+            assertEquals(if (caption) 144 else 0, chrome.paddingBottom)
+            if (barHeight == null) barHeight = chrome.contentBottom
+            assertEquals("The caption must not stretch the keys", barHeight, chrome.contentBottom)
+            val bitmap = Bitmap.createBitmap(chrome.width, chrome.height, Bitmap.Config.ARGB_8888)
+            chrome.draw(Canvas(bitmap))
+            val pixels = IntArray(chrome.width * chrome.contentBottom)
+            bitmap.getPixels(pixels, 0, chrome.width, 0, 0, chrome.width, chrome.contentBottom)
+            bitmap.recycle()
+            assertTrue("Fn/Ctrl must be visible above caption=$caption", active in pixels)
+            assertTrue("Alt must be visible above caption=$caption", locked in pixels)
+        }
     }
 
     private fun controller() = StatusBarController(activity, clipboardHistoryManager = ClipboardHistoryManager(activity))

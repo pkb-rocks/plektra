@@ -91,6 +91,63 @@ class KeyboardBarConfigurationTest {
         assertEquals(0, controller.getLayout()!!.layoutParams.height)
     }
 
+    @Test fun activeHardwareEditorKeepsItsHeightAcrossEmptyPredictionsAndSymChords() {
+        SettingsManager.setSuggestionsEnabled(context, true)
+        SettingsManager.setExperimentalSuggestionsEnabled(context, true)
+        SettingsManager.setModifierIndicators(context, emptySet())
+        val editor = RecordingConnection()
+        val word = snapshot().copy(suggestions = listOf("again", "against", "age"))
+        for (mode in StatusBarController.Mode.entries) {
+            for (arrangement in rocks.pkb.plektra.KeyboardBarArrangement.entries) {
+                KeyboardBarConfiguration.setArrangement(context, arrangement)
+                SettingsManager.setStatusBarVariationsEnabled(context, true)
+                val controller = StatusBarController(context, mode)
+                controller.update(word, inputConnection = editor.connection)
+                val root = controller.getLayout()!!
+                val height = measuredHeight(root)
+                assertTrue(height > 0)
+                assertTrue("again" in visibleLabels(root))
+                for (state in listOf(snapshot().copy(symPhysicallyPressed = true), snapshot(), word)) {
+                    controller.update(state, inputConnection = editor.connection)
+                    assertEquals(View.VISIBLE, root.visibility)
+                    assertEquals("$mode $arrangement", height, measuredHeight(root))
+                    assertEquals(state == word, "again" in visibleLabels(root))
+                }
+            }
+        }
+    }
+
+    @Test fun suggestionsOnlyRowClearsActionsAndRespectsFieldAndProfileVisibility() {
+        SettingsManager.setSuggestionsEnabled(context, true)
+        SettingsManager.setExperimentalSuggestionsEnabled(context, true)
+        SettingsManager.setStatusBarVariationsEnabled(context, false)
+        SettingsManager.setModifierIndicators(context, emptySet())
+        val editor = RecordingConnection()
+        val controller = StatusBarController(context, StatusBarController.Mode.INPUT_VIEW)
+        fun update(state: StatusBarController.StatusSnapshot) =
+            controller.update(state, inputConnection = editor.connection)
+        update(snapshot())
+        val root = controller.getLayout()!!
+        assertEquals(View.VISIBLE, root.visibility)
+        val height = measuredHeight(root)
+        assertTrue(height > 0)
+        val word = snapshot().copy(suggestions = listOf("again", "against", "age"))
+        update(word)
+        val tiles = slotViews(root, word.suggestions)
+        assertEquals(height, measuredHeight(root))
+        update(snapshot())
+        assertEquals(height, measuredHeight(root))
+        assertTrue(tiles.none { it.isClickable || it.isLongClickable })
+        assertFalse("again" in visibleLabels(root))
+        update(word.copy(shouldDisableSuggestions = true))
+        assertEquals(View.GONE, root.visibility)
+        update(word)
+        assertEquals(View.VISIBLE, root.visibility)
+        SettingsManager.setSuggestionsEnabled(context, false)
+        update(word)
+        assertEquals(View.GONE, root.visibility)
+    }
+
     @Test fun actionsFirstMovesSnippetRowBelowActionsAndKeepsIndicatorsLast() {
         SettingsManager.setStatusBarVariationsEnabled(context, true)
         KeyboardBarConfiguration.setArrangement(context, rocks.pkb.plektra.KeyboardBarArrangement.ACTIONS_FIRST)

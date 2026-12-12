@@ -119,6 +119,7 @@ if [[ "$variant" == "full" && "$service_present" == false ]]; then
 fi
 
 python3 "$root_dir/scripts/check-apk-native-alignment.py" "$gradle_apk"
+python3 "$root_dir/scripts/ci-onnx-jni.py" --apkanalyzer "$apkanalyzer" "$gradle_apk"
 
 cp -- "$gradle_apk" "$output_apk"
 shasum -a 256 "$output_apk" >"${output_apk}.sha256"

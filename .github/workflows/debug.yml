@@ -98,6 +98,7 @@ jobs:
             --package rocks.pkb.plektra.nightly \
             --version-name '${{ steps.nightly_meta.outputs.full_version }}' \
             --version-code '${{ steps.nightly_meta.outputs.version_code }}'
+          python3 scripts/ci-onnx-jni.py --apkanalyzer "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" app/build/outputs/apk/nightly/release/app-nightly-release.apk
 
       - name: Compute checksums
         run: sha256sum app/build/outputs/apk/nightly/release/app-nightly-release.apk | tee app/build/outputs/apk/nightly/release/app-nightly-release.apk.sha256

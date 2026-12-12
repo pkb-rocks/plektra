@@ -91,9 +91,13 @@ class SymSpell(
             val pKey = term.take(prefixLength)
             prefixMap.getOrPut(pKey) { ArrayList() }.add(term)
             val sKey = term.takeLast(prefixLength)
-            suffixMap.getOrPut(sKey) { ArrayList() }.let { b -> if (!b.contains(term)) b.add(term) }
+            // Each dictionary key occurs once, and deletes are shorter than the full suffix.
+            suffixMap.getOrPut(sKey) { ArrayList() }.add(term)
             generateDeletes(sKey, maxEditDistance) { delete ->
-                suffixMap.getOrPut(delete) { ArrayList() }.let { b -> if (!b.contains(term)) b.add(term) }
+                // All deletes of this term are emitted together. A repeated delete can only
+                // match the last entry, even in a bucket shared by thousands of words.
+                val bucket = suffixMap.getOrPut(delete) { ArrayList() }
+                if (bucket.lastOrNull() != term) bucket.add(term)
             }
         }
         val snapshot = LongWordIndexSnapshot(prefixMap, suffixMap)

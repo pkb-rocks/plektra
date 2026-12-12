@@ -329,8 +329,8 @@ class CandidatesBarController(
             .firstOrNull { it.isActuallyRendered() } ?: return null
         val bounds = Rect()
         if (!view.getLocalVisibleRect(bounds)) return null
-        (view as? ImeChromeLayout)?.ledOnlyReservedHeightPx?.let { stripHeight ->
-            bounds.top = maxOf(bounds.top, bounds.bottom - stripHeight)
+        if (view is ImeChromeLayout) view.ledOnlyReservedHeightPx?.let { stripHeight ->
+            if (!bounds.intersect(0, view.contentBottom - stripHeight, view.width, view.contentBottom)) return null
         }
         val location = IntArray(2)
         view.getLocationInWindow(location)

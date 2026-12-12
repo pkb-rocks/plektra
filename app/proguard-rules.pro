@@ -24,5 +24,9 @@
 # Keep org.json classes (though they're in Android SDK, better safe than sorry)
 -keep class org.json.** { *; }
 
+# ONNX Runtime constructs output tensors via JNI on the first prediction.
+# https://onnxruntime.ai/docs/build/android.html
+-keep class ai.onnxruntime.** { *; }
+
 # Keep BuildConfig for runtime checks if needed
 -keep class rocks.pkb.plektra.BuildConfig { *; }

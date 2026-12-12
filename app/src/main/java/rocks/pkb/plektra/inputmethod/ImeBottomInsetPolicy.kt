@@ -36,10 +36,11 @@ internal object ImeBottomInsetPolicy {
         mandatoryGestures: Int,
         cutout: Int,
         compactCaptionArea: Boolean,
-        compactClearance: CompactGestureClearance = CompactGestureClearance.HALF
+        compactClearance: CompactGestureClearance = CompactGestureClearance.HALF,
+        captionBar: Int = 0
     ): Int {
         val gestureClearance = when {
-            !compactCaptionArea -> gestures
+            !compactCaptionArea -> maxOf(gestures, captionBar)
             compactClearance == CompactGestureClearance.NONE -> 0
             else -> (mandatoryGestures + 1) / 2
         }

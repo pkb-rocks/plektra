@@ -9,7 +9,6 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.View
-import rocks.pkb.plektra.inputmethod.ImeChromeLayout
 import rocks.pkb.plektra.inputmethod.KeyboardBarGeometry
 
 /** Draws the prepared surface; color changes do not rebuild its geometry. */
@@ -48,17 +47,9 @@ internal class CurvedCornerButtonDrawable(
     override fun onStateChange(state: IntArray): Boolean { invalidateSelf(); return true }
 
     private fun prepareSurface() {
-        var ancestor = view.parent
-        while (ancestor != null && ancestor !is ImeChromeLayout) ancestor = ancestor.parent
-        val chrome = ancestor as? ImeChromeLayout
-        geometry = chrome?.geometry ?: standaloneGeometry
-        val width = chrome?.width?.toFloat() ?: view.width.toFloat()
-        val height = chrome?.height?.toFloat() ?: view.height.toFloat()
+        val (frameGeometry, width, height, x, y) = KeyboardBarRowGeometry.canvasFrame(view, standaloneGeometry)
+        geometry = frameGeometry
         geometry.prepare(width, height)
-        val location = IntArray(2).also(view::getLocationInWindow)
-        val origin = IntArray(2).also { chrome?.getLocationInWindow(it) }
-        val x = if (chrome != null) (location[0] - origin[0]).toFloat() else 0f
-        val y = if (chrome != null) (location[1] - origin[1]).toFloat() else 0f
         val key = listOf<Any>(geometry, geometry.revision, x, y, view.width, view.height)
         if (key == frameKey) return
         frameKey = key; originX = x; originY = y

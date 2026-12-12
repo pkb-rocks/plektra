@@ -5,8 +5,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.View
@@ -15,8 +13,8 @@ import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.T2eCornerCalibration
-import rocks.pkb.plektra.T2eCornerGeometry
 import rocks.pkb.plektra.inputmethod.StatusBarController
+import rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry
 import kotlin.math.roundToInt
 
 /**
@@ -30,8 +28,6 @@ class LedStatusView(
         internal const val CONTOUR_LED_STROKE_DP = 1.4f
         internal const val CONTOUR_LED_GAP_DP = 2.2f
         internal const val CONTOUR_BUTTON_GAP_DP = 2.2f
-        private const val CONTOUR_EDGE_PADDING_DP = 1f
-        private const val SEGMENT_DIVIDER_DP = 1f
         private const val LED_CONTENT_HEIGHT_DP = 5.5f
         private const val LED_TOP_PADDING_DP = LED_ZONE_HEIGHT_DP - LED_CONTENT_HEIGHT_DP
         private val LED_COLOR_GRAY_OFF = Color.argb(100, 17, 17, 17)
@@ -74,6 +70,7 @@ class LedStatusView(
             if (field == value) return
             field = value
             container?.compactOnly = value
+            invalidateGeometry()
         }
     private val ledsByState = mutableMapOf<ModifierLedState, MutableList<View>>()
     private val segmentsByView = mutableMapOf<View, ModifierLedSegment>()
@@ -96,14 +93,6 @@ class LedStatusView(
             rebuildSegments()
         }
 
-    var contourIntegrated: Boolean = false
-        set(value) {
-            if (field == value) return
-            field = value
-            rebuildSegments()
-            container?.invalidate()
-        }
-
     internal var barGeometry = rocks.pkb.plektra.inputmethod.KeyboardBarGeometry(context)
         set(value) { field = value; invalidateGeometry() }
 
@@ -114,7 +103,9 @@ class LedStatusView(
         barGeometry.ledLayout = layout
         barGeometry.ledContentHeight = ledHeight.toFloat()
         barGeometry.ledTopPadding = topPadding.toFloat()
-        barGeometry.followDisplayContour = followDisplayContour
+        // Only the two-row Elite profile wraps around adjacent keys. Regular profiles
+        // keep four independent positions below the row, even on a rounded display.
+        barGeometry.followDisplayContour = followDisplayContour && (compactOnly || layout == ModifierLedLayouts.TITAN_2_ELITE)
         val frame = geometryFrame()
         barGeometry.prepare(frame.width, frame.height)
         val key = listOf(barGeometry, barGeometry.revision, frame)
@@ -126,19 +117,8 @@ class LedStatusView(
         }
     }
 
-    private data class GeometryFrame(val width: Float, val height: Float, val x: Float, val y: Float)
-
-    private fun geometryFrame(): GeometryFrame {
-        val view = container ?: return GeometryFrame(0f, 0f, 0f, 0f)
-        var ancestor = view.parent
-        while (ancestor != null && ancestor !is rocks.pkb.plektra.inputmethod.ImeChromeLayout) ancestor = ancestor.parent
-        val chrome = ancestor as? rocks.pkb.plektra.inputmethod.ImeChromeLayout
-            ?: return GeometryFrame(view.width.toFloat(), view.height.toFloat(), 0f, 0f)
-        val location = IntArray(2).also(view::getLocationInWindow)
-        val origin = IntArray(2).also(chrome::getLocationInWindow)
-        return GeometryFrame(chrome.width.toFloat(), chrome.height.toFloat(),
-            (location[0] - origin[0]).toFloat(), (location[1] - origin[1]).toFloat())
-    }
+    private fun geometryFrame() = container?.let { KeyboardBarRowGeometry.canvasFrame(it, barGeometry) }
+        ?: KeyboardBarRowGeometry.CanvasFrame(barGeometry, 0f, 0f, 0f, 0f)
 
     var onLongPressListener: (() -> Unit)? = null
     var themeOverride: KeyboardThemeColors? = null
@@ -226,7 +206,6 @@ class LedStatusView(
                     super.draw(canvas)
                     return
                 }
-                val density = context.resources.displayMetrics.density
                 paint.strokeWidth = barGeometry.ledStrokeWidth(segment)
                 val frame = geometryFrame()
                 val section = barGeometry.ledSectionPath(frame.width, frame.height, segment)
@@ -345,7 +324,7 @@ class LedStatusView(
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val measuredWidth = resolveSize(suggestedMinimumWidth, widthMeasureSpec)
             val calibration = T2eCornerCalibration.read(context)
-            val curveHeight = if (followDisplayContour) cornerRadiiPx?.let {
+            val curveHeight = if (barGeometry.followDisplayContour) cornerRadiiPx?.let {
                 kotlin.math.ceil(maxOf(it.first, it.second) * calibration.size).toInt()
             } ?: 0 else 0
             val calibrationClearance = if (cornerRadiiPx != null)

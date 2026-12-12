@@ -31,7 +31,7 @@ internal object KeyboardBarRowGeometry {
         val location = IntArray(2).also(view::getLocationInWindow)
         val origin = IntArray(2).also { chrome?.getLocationInWindow(it) }
         return CanvasFrame(chrome?.geometry ?: standalone, chrome?.width?.toFloat() ?: view.width.toFloat(),
-            chrome?.height?.toFloat() ?: view.height.toFloat(),
+            chrome?.contentBottom?.toFloat() ?: view.height.toFloat(),
             if (chrome != null) (location[0] - origin[0]).toFloat() else 0f,
             if (chrome != null) (location[1] - origin[1]).toFloat() else 0f)
     }

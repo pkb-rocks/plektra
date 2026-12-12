@@ -1010,6 +1010,7 @@ class StatusBarController(
                         gestures = navAndGestures.bottom,
                         mandatoryGestures = lastMandatoryGesturesBottom,
                         cutout = cutout.bottom,
+                        captionBar = if (Build.VERSION.SDK_INT >= 34) insets.getInsets(WindowInsetsCompat.Type.captionBar()).bottom else 0,
                         compactCaptionArea = compactCaptionArea,
                         compactClearance = ImeCaptionBarDefaults.compactClearance(fullSoftwareKeyboardModeForInsets)
                     )
@@ -1751,10 +1752,16 @@ class StatusBarController(
             null
         }
         val experimentalEnabled = SettingsManager.isExperimentalSuggestionsEnabled(context)
-        val suggestionsAvailable = barPresentation.suggestions && !snapshot.shouldDisableSuggestions &&
-            (experimentalEnabled || isFullSoftwareKeyboardMode || snapshot.speechPreviewActive) &&
+        val suggestionsAllowed = barPresentation.suggestions && !snapshot.shouldDisableSuggestions &&
+            (experimentalEnabled || isFullSoftwareKeyboardMode || snapshot.speechPreviewActive)
+        val suggestionsAvailable = suggestionsAllowed &&
             (snapshot.suggestions.isNotEmpty() || !effectiveAddWordCandidate.isNullOrBlank())
-        val hasSuggestionRow = expansionActive || suggestionsAvailable
+        // Keep the editor at the same height while typing numbers, SYM chords or waiting for
+        // predictions. An explicitly opened hardware panel replaces the bar as a whole.
+        val reserveEmptyRow = if (isFullSoftwareKeyboardMode) barPresentation.suggestions
+            else presentation.visibility == SurfaceVisibility.BAR_ONLY && inputConnection != null &&
+                suggestionsAllowed && experimentalEnabled
+        val hasSuggestionRow = expansionActive || suggestionsAvailable || reserveEmptyRow
         fullSuggestionsBar?.onCursorMovedListener = onCursorMovedListener
         variationBarView?.forceVariationAreaVisible = barPresentation.actions
         variationBarView?.setSymModeActive(barSymMode)
@@ -1894,7 +1901,7 @@ class StatusBarController(
                 }
                 else -> null
             },
-            reserveEmptyRow = isFullSoftwareKeyboardMode && suggestionsEnabledSetting,
+            reserveEmptyRow = reserveEmptyRow,
             displayOnly = snapshot.speechPreviewActive && !expansionActive && sharedVariations.isEmpty(),
             continuousPreview = snapshot.speechPreviewActive && !expansionActive && sharedVariations.isEmpty() &&
                 rocks.pkb.plektra.inputmethod.speech.SpeechSettings.continuousPreview(context),
@@ -1915,7 +1922,6 @@ class StatusBarController(
                 !ledStatusView.compactOnly &&
                 activeLedLayout == ModifierLedLayouts.TITAN_2_ELITE &&
                 SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
-        ledStatusView.contourIntegrated = contourIntegratedIndicators
         (statusBarLayout as? ImeChromeLayout)?.contourIntegratedIndicators =
             contourIntegratedIndicators
         val shouldShowSoftwareKeyboard =

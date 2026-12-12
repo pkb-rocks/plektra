@@ -9,19 +9,20 @@ import androidx.core.view.WindowInsetsCompat
 
 /**
  * Dispatches IME window insets to the keyboard chrome as on a gesture-navigation device: a 96 px
- * stable gesture zone, 64 px of it mandatory, and a 96 px caption bar while it is visible.
+ * stable gesture zone, 64 px of it mandatory, and a caption bar (96 px by default) while visible.
  */
 internal fun dispatchImeInsets(
     chrome: ImeChromeLayout,
     captionVisible: Boolean,
     radius: Int = 0,
-    navigationBottom: Int = 0
+    navigationBottom: Int = 0,
+    captionHeight: Int = 96
 ): ImeChromeLayout {
     val platform = WindowInsets.Builder()
         .setInsetsIgnoringVisibility(WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 0, navigationBottom))
         .setInsetsIgnoringVisibility(WindowInsets.Type.systemGestures(), android.graphics.Insets.of(0, 0, 0, 96))
         .setInsets(WindowInsets.Type.mandatorySystemGestures(), android.graphics.Insets.of(0, 0, 0, 64))
-        .setInsets(WindowInsets.Type.captionBar(), android.graphics.Insets.of(0, 0, 0, if (captionVisible) 96 else 0))
+        .setInsets(WindowInsets.Type.captionBar(), android.graphics.Insets.of(0, 0, 0, if (captionVisible) captionHeight else 0))
         .setVisible(WindowInsets.Type.captionBar(), captionVisible)
         // The builder writes into a shared empty corner set; set both corners every time.
         .setRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT, radius, radius, 1200 - radius))

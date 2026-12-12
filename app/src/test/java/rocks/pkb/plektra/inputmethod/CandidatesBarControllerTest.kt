@@ -56,6 +56,27 @@ class CandidatesBarControllerTest {
 
     @Test
     fun attachedAndLaidOutInputViewIsReportedAsRendered() {
+        assertTrue(attachedController().isInputViewActuallyRendered())
+    }
+
+    @Test
+    fun ledOnlyBoundsExcludeTheCaptionAndUnusedSpaceAboveTheStrip() {
+        val controller = attachedController()
+        val chrome = controller.getInputView() as ImeChromeLayout
+        chrome.ledOnlyReservedHeightPx = 12
+        chrome.setPadding(0, 0, 0, 96)
+        chrome.measure(
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY)
+        )
+        chrome.layout(0, 0, 360, 180)
+        val origin = IntArray(2).also(chrome::getLocationInWindow)
+        val bounds = requireNotNull(controller.visibleBoundsInWindow())
+        assertEquals(origin[1] + 72, bounds.top)
+        assertEquals(origin[1] + 84, bounds.bottom)
+    }
+
+    private fun attachedController(): CandidatesBarController {
         val activityController = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = activityController.get()
         val controller = CandidatesBarController(activity)
@@ -72,7 +93,7 @@ class CandidatesBarControllerTest {
         val attachInfo = ReflectionHelpers.getField<Any>(inputView, "mAttachInfo")
         ReflectionHelpers.setField(attachInfo, "mWindowVisibility", View.VISIBLE)
 
-        assertTrue(controller.isInputViewActuallyRendered())
+        return controller
     }
 
     @Test

@@ -37,7 +37,7 @@ internal class ImeContentLayout(context: Context) : LinearLayout(context) {
         val save = canvas.save()
         canvas.clipRect(0, 0, width, height)
         val chrome = chrome()
-        val path = chrome?.geometry?.displayPathRef(chrome.width.toFloat(), chrome.height.toFloat())
+        val path = chrome?.geometry?.displayPathRef(chrome.width.toFloat(), chrome.contentBottom.toFloat())
         if (path != null) {
             getLocationInWindow(position)
             chrome.getLocationInWindow(chromePosition)
@@ -60,7 +60,7 @@ internal class ImeContentLayout(context: Context) : LinearLayout(context) {
         if (chrome != null && event.actionMasked == MotionEvent.ACTION_DOWN) {
             getLocationInWindow(position)
             chrome.getLocationInWindow(chromePosition)
-            if (!chrome.geometry.contains(chrome.width.toFloat(), chrome.height.toFloat(),
+            if (!chrome.geometry.contains(chrome.width.toFloat(), chrome.contentBottom.toFloat(),
                     event.x + position[0] - chromePosition[0], event.y + position[1] - chromePosition[1])) return false
         }
         return super.dispatchTouchEvent(event)

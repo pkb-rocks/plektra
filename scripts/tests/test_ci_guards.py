@@ -16,6 +16,25 @@ def module(name, path):
 
 catalog = module('ci_tests', SCRIPTS / 'ci-tests.py')
 lint = module('check_lint', SCRIPTS / 'check-lint.py')
+onnx = module('ci_onnx_jni', SCRIPTS / 'ci-onnx-jni.py')
+
+
+class OnnxJniGuardTest(unittest.TestCase):
+    def test_requires_defined_jni_overloads_after_minification(self):
+        constructors = [
+            'M d 1\t1\t51\tai.onnxruntime.OnnxTensor <init>(long,long,ai.onnxruntime.TensorInfo)',
+            'M d 1\t1\t127\tai.onnxruntime.TensorInfo <init>(long[],java.lang.String[],int)',
+            'M d 1\t1\t48\tai.onnxruntime.OrtException <init>(int,java.lang.String)',
+        ]
+        onnx.check_constructors(constructors)
+        for missing in constructors:
+            stripped = [
+                'C d 10\t10\t2022\tai.onnxruntime.OnnxTensor',
+                'M d 1\t1\t55\tai.onnxruntime.OnnxTensor <init>(long,long,ai.onnxruntime.TensorInfo,java.nio.Buffer,boolean)',
+                missing.replace('M d ', 'M r '),
+            ] + [line for line in constructors if line != missing]
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, 'Missing ONNX'):
+                onnx.check_constructors(stripped)
 
 
 class CatalogGuardTest(unittest.TestCase):

@@ -150,6 +150,8 @@ jobs:
 
       - name: Check native ELF and APK alignment
         run: python3 scripts/check-apk-native-alignment.py app/build/outputs/apk/stable/release/app-stable-release-unsigned.apk
+      - name: Verify ONNX JNI constructors after R8
+        run: python3 scripts/ci-onnx-jni.py --apkanalyzer "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" app/build/outputs/apk/stable/release/app-stable-release-unsigned.apk
 
   gradle-checks:
     if: always()

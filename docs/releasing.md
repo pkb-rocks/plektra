@@ -131,6 +131,12 @@ Unsigned build helpers also check the ELF LOAD segments and ZIP alignment of all
 packaged 64-bit native libraries. The same check runs on the representative
 release APK in CI. A failing native alignment check blocks delivery.
 
+Both Nightly variants and the representative CI release also check that the
+minified APK retains ONNX Runtime's JNI constructors. During device acceptance,
+type a word and a space with the bundled model active and confirm the next-word
+suggestions appear without restarting the IME. This exercises the native result
+conversion that debug builds with shrinking disabled cannot validate for release.
+
 ## Building and signing Play bundles
 
 Install Google's `bundletool.jar` at

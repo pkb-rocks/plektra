@@ -109,6 +109,9 @@ class AlternateCharacterManager(
     private val longPressActivated = ConcurrentHashMap<Int, Boolean>()
     private val insertedNormalChars = ConcurrentHashMap<Int, String>()
     private val insertedTextAnchors = ConcurrentHashMap<Int, InsertedTextAnchor>()
+    // Only the latest insertion may use the cursor when no absolute range is available.
+    // Releasing a later key does not put an earlier letter back at the cursor.
+    private var cursorFallbackKey: Int? = null
     private val keyPressWasShifted = ConcurrentHashMap<Int, Boolean>()
 
     private var longPressThreshold: Long = 500L
@@ -231,6 +234,7 @@ class AlternateCharacterManager(
         longPressActivated.clear()
         insertedNormalChars.clear()
         insertedTextAnchors.clear()
+        cursorFallbackKey = null
         keyPressWasShifted.clear()
     }
 
@@ -281,6 +285,7 @@ class AlternateCharacterManager(
     }
 
     private fun discardPress(keyCode: Int, reason: String) {
+        if (cursorFallbackKey == keyCode) cursorFallbackKey = null
         pressDeviceIds.remove(keyCode)
         longPressActivated.remove(keyCode)
         longPressRunnables.remove(keyCode)?.let {
@@ -295,6 +300,7 @@ class AlternateCharacterManager(
     private fun beginPress(keyCode: Int, deviceId: Int) {
         // A repeated key-down can arrive without a key-up for the previous insertion.
         if (hasPendingPress(keyCode)) discardPress(keyCode, "new_press")
+        cursorFallbackKey = keyCode
         pressDeviceIds[keyCode] = deviceId
         longPressActivated[keyCode] = false
     }
@@ -376,6 +382,7 @@ class AlternateCharacterManager(
         mappingsOverride: Map<Int, String>? = null,
         defaultHandler: (Int, KeyEvent?) -> Boolean
     ): Boolean {
+        cursorFallbackKey = null
         val altChar = resolveAltText(keyCode, mappingsOverride)
         return if (altChar != null) {
             if (handleMappedBoundary(altChar, inputConnection)) return true
@@ -805,8 +812,8 @@ class AlternateCharacterManager(
      * [followsCursorTypingRules]) and an editor without a readable snapshot go through
      * [commitAtCursor] after deleting the inserted length before the cursor. Without
      * [commitAtCursor] those cases are left unchanged. Nothing is changed when readable
-     * editor state contradicts the insertion; only an editor that offers no readable text
-     * at all gets the deletion unverified.
+     * editor state contradicts the insertion. After another key, only an anchored
+     * replacement is safe, even if the new letter happens to have the same spelling.
      */
     private fun replaceInsertedText(
         keyCode: Int,
@@ -822,7 +829,8 @@ class AlternateCharacterManager(
             return if (commitAtCursor?.invoke() == true) ReplacementOutcome.REPLACED else ReplacementOutcome.UNCHANGED
         }
 
-        return when (val target = resolveInsertedTextTarget(inputConnection, insertedText, anchor)) {
+        val target = resolveInsertedTextTarget(inputConnection, insertedText, anchor, cursorFallbackKey == keyCode)
+        return when (target) {
             InsertedTextTarget.Refuted -> ReplacementOutcome.UNCHANGED
             is InsertedTextTarget.BeforeCursor -> if (commitAtCursor == null) {
                 ReplacementOutcome.UNCHANGED
@@ -867,9 +875,11 @@ class AlternateCharacterManager(
     private fun resolveInsertedTextTarget(
         inputConnection: InputConnection,
         expectedText: String,
-        anchor: InsertedTextAnchor?
+        anchor: InsertedTextAnchor?,
+        allowCursorFallback: Boolean
     ): InsertedTextTarget {
         val snapshot = readEditorSnapshot(inputConnection)
+        if (!allowCursorFallback && (anchor == null || snapshot == null)) return InsertedTextTarget.Refuted
         if (snapshot == null) {
             // Null means unknown; readable text, even empty, has to show the inserted text.
             val before = inputConnection.getTextBeforeCursor(expectedText.length, 0)?.toString()

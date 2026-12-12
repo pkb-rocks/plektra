@@ -2436,6 +2436,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             updateStatusBarText()
         }
         candidatesBarController.onSoftwareKeyboardBoundaryTextInput = { text, inputConnection ->
+            // The symbol surface commits directly if boundary handling declines the key.
+            multiTapController.finalizeCycle()
             handleBoundaryTextBeforeCommit(text, inputConnection)
         }
         candidatesBarController.onMinimalUiToggleRequested = {
@@ -2958,6 +2960,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (liveSpeechEditor != null) cancelSpeechRecognition()
         val ic = inputConnection ?: return false
 
+        // Without cursor offsets the last hardware tap is still composing. Finish it
+        // before any software text, punctuation, space or Enter can replace it.
+        multiTapController.finalizeCycle()
+
         // Before first unlock the plain text pipeline owns all boundaries.
         if (text == "\n" && !directBootLocked) {
             if (altPhysicallyPressed && !isCtrlModifierActive(null) && !symPhysicallyPressed &&
@@ -3202,6 +3208,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (!softwareModifierActive) {
             return false
         }
+        multiTapController.finalizeCycle()
         val (downHandled, upHandled) = try {
             dispatchingSoftwareKeyboardKey = true
             dispatchSoftwareKeyboardSyntheticKey(keyCode, KeyEvent.ACTION_DOWN) to
@@ -4978,6 +4985,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return true
         }
         bounceKeyFilter.shouldConsumeKeyDown(this, keyCode, event)?.let { suppressed ->
+            // The filter ignores Android repeats. A suppressed Enter must never become a send action.
+            if (keyCode == KeyEvent.KEYCODE_ENTER) consumeEnterUntilKeyUp = true
             traceKeyDecision(
                 "down", "bounce_keys", "suppressed", keyCode, suppressed.category.debugName,
                 deltaMs = suppressed.deltaMs, thresholdMs = suppressed.thresholdMs
@@ -5812,6 +5821,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val event = remapped.event
         if (keyCode == KeyEvent.KEYCODE_ENTER && consumeEnterUntilKeyUp) {
             consumeEnterUntilKeyUp = false
+            bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
             return true
         }
         clicksPowerShiftTapFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->

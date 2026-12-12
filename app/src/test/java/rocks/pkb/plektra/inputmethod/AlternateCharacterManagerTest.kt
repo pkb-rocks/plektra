@@ -118,6 +118,7 @@ class AlternateCharacterManagerTest {
      */
     private fun multiTapAfterEmojiLongPress(
         textBeforeCursorAvailable: Boolean,
+        extractedTextAvailable: Boolean = true,
         wire: (AlternateCharacterManager, MultiTapController) -> Unit = { _, _ -> }
     ): String {
         SettingsManager.setLongPressModifier(context, "sym_emoji")
@@ -127,7 +128,10 @@ class AlternateCharacterManagerTest {
         val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
         val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
         wire(manager, controller)
-        val recorder = RecordingInputConnection(textBeforeCursorAvailable = textBeforeCursorAvailable)
+        val recorder = RecordingInputConnection(
+            extractedTextAvailable = extractedTextAvailable,
+            textBeforeCursorAvailable = textBeforeCursorAvailable
+        )
         val inputConnection = recorder.asProxy()
         val mapping = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_A)!!
         val emoji = manager.getSymMappings()[KeyEvent.KEYCODE_A]!!
@@ -154,26 +158,35 @@ class AlternateCharacterManagerTest {
     fun emojiLongPress_endsTheMultiTapCycle_evenWithoutReadableText() {
         val emoji = AlternateCharacterManager(context.assets, prefs, context).getSymMappings()[KeyEvent.KEYCODE_A]
 
-        val text = multiTapAfterEmojiLongPress(textBeforeCursorAvailable = false) { manager, controller ->
-            // The IME wires its multi-tap controller the same way.
-            manager.onLongPressApplied = controller::endCycleFor
+        for (extracted in listOf(true, false)) {
+            val text = multiTapAfterEmojiLongPress(
+                textBeforeCursorAvailable = false,
+                extractedTextAvailable = extracted
+            ) { manager, controller ->
+                // The IME wires its multi-tap controller the same way.
+                manager.onLongPressApplied = controller::endCycleFor
+            }
+            assertEquals(emoji + "a", text)
         }
-
-        assertEquals(emoji + "a", text)
     }
 
     @Test
     fun overlappingKeys_emojiLongPressIsNeverCutByTheNextTap() {
-        // German multi-tap, emoji long press at the default threshold, and an editor that reports
-        // neither extracted text nor text before the cursor. A is held; O goes down 150 ms later.
+        checkUnreadableOverlap(emojiBeforeO = true)
+    }
+
+    @Test
+    fun overlappingKeys_unreadableEditorKeepsBothLettersWhenOIsAlreadyAtTheCursor() {
+        checkUnreadableOverlap(emojiBeforeO = false)
+    }
+
+    private fun checkUnreadableOverlap(emojiBeforeO: Boolean) {
         SettingsManager.setLongPressModifier(context, "sym_emoji")
         LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
         val unsetPrefs = context.getSharedPreferences("alt_sym_manager_tests_default", Context.MODE_PRIVATE)
         unsetPrefs.edit().clear().commit()
         val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
         val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
-        // The IME wires its multi-tap controller the same way.
-        manager.onLongPressApplied = controller::endCycleFor
         val recorder = RecordingInputConnection(extractedTextAvailable = false, textBeforeCursorAvailable = false)
         val inputConnection = recorder.asProxy()
         val mappingA = LayoutMappingRepository.getMapping(KeyEvent.KEYCODE_A)!!
@@ -185,20 +198,61 @@ class AlternateCharacterManagerTest {
             val tap = controller.handleTap(keyCode, mapping, false, inputConnection)
             manager.scheduleLongPressOnly(keyCode, inputConnection, tap.committedText!!)
         }
+        val emoji = checkNotNull(manager.getSymMappings()[KeyEvent.KEYCODE_A])
+        assertEquals(2, emoji.length)
+        assertTrue(Character.isSurrogatePair(emoji[0], emoji[1]))
+        val looper = shadowOf(Looper.getMainLooper())
+        val applied = mutableListOf<Int>()
+        manager.onLongPressApplied = { key ->
+            applied.add(key)
+            controller.endCycleFor(key)
+        }
         press(KeyEvent.KEYCODE_A, mappingA)
-        shadowOf(Looper.getMainLooper()).idleFor(150L, TimeUnit.MILLISECONDS)
+        assertEquals("a", recorder.text)
+        if (emojiBeforeO) {
+            // A is still held, but its own long press has already replaced the letter.
+            looper.idleFor(SettingsManager.getDefaultLongPressThreshold() + 20L, TimeUnit.MILLISECONDS)
+            assertEquals(emoji, recorder.text)
+        } else {
+            looper.idleFor(150L, TimeUnit.MILLISECONDS)
+        }
         press(KeyEvent.KEYCODE_O, mappingO)
-        // A's long press fires; without readable text it takes the last insertion, the o.
-        shadowOf(Looper.getMainLooper()).idleFor(170L, TimeUnit.MILLISECONDS)
+        if (!emojiBeforeO) {
+            assertEquals("ao", recorder.text)
+            // A's timer fires while O is down. Neither letter may be removed.
+            looper.idleFor(170L, TimeUnit.MILLISECONDS)
+            assertEquals("ao", recorder.text)
+            assertTrue(recorder.deleteCalls.isEmpty())
+        }
         manager.handleKeyUp(KeyEvent.KEYCODE_O, symKeyActive = false)
         manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
-        val afterLongPress = recorder.text
-        assertTrue(afterLongPress, afterLongPress.any(Char::isSurrogate))
-        // O again inside its multi-tap window.
+        assertEquals(if (emojiBeforeO) listOf(KeyEvent.KEYCODE_A) else emptyList(), applied)
+        assertEquals(if (emojiBeforeO) emoji + "o" else "ao", recorder.text)
+        // The second O still belongs to the current multi-tap cycle.
         press(KeyEvent.KEYCODE_O, mappingO)
         manager.handleKeyUp(KeyEvent.KEYCODE_O, symKeyActive = false)
+        assertEquals(if (emojiBeforeO) emoji + "ö" else "aö", recorder.text)
+    }
 
-        assertEquals(afterLongPress + "o", recorder.text)
+    @Test
+    fun overlappingKeys_releasingTheNewerKeyDoesNotRestoreAnUnverifiedCursorTarget() {
+        SettingsManager.setLongPressModifier(context, "shift")
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val recorder = RecordingInputConnection()
+        val editor = recorder.asProxy()
+        val normal = mutableListOf<String>()
+        manager.onNormalCharCommitted = { normal.add(it) }
+        manager.onLongPressApplied = { error("The earlier range cannot be verified") }
+        for (key in listOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_O)) {
+            manager.handleKeyWithAltMapping(key, KeyEvent(KeyEvent.ACTION_DOWN, key), false, editor)
+        }
+        manager.handleKeyUp(KeyEvent.KEYCODE_O, false)
+        recorder.extractedTextAvailable = false
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_A, false)
+        assertEquals("ao", recorder.text)
+        assertEquals(listOf("o", "a"), normal)
+        assertTrue(recorder.deleteCalls.isEmpty())
     }
 
     @Test

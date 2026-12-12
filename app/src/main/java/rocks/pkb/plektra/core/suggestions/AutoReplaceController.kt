@@ -263,7 +263,8 @@ class AutoReplaceController(
             primaryRepository = german,
             maxCandidates = 1
         ) ?: return false
-        return analysis.verdict == WordVerdict.VALID_COMPOUND && analysis.exactSegments.size >= 2
+        return analysis.autoReplaceBlocked ||
+            (analysis.verdict == WordVerdict.VALID_COMPOUND && analysis.exactSegments.size >= 2)
     }
 
     fun handleBoundary(
@@ -514,8 +515,8 @@ class AutoReplaceController(
         val checkExistingReplacement = legacyShouldReplace && lookupWord.length >= 6 &&
             (analysisLocale.language == "de" || dutchProtection)
         val compoundAnalysis = if (
-            (!legacyShouldReplace || checkExistingReplacement) &&
-            (settings.compoundAutocorrectEnabled || (dutchProtection && checkExistingReplacement)) &&
+            // Protect an existing correction independently of permission to propose a repair.
+            (checkExistingReplacement || (!legacyShouldReplace && settings.compoundAutocorrectEnabled)) &&
             wordAnalyzer != null &&
             !isKnownWord &&
             !isRejected

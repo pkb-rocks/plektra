@@ -1229,6 +1229,109 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
+    fun primaryGermanProtectsExactCompoundIndependentlyOfRepairSetting() {
+        val dictionary = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Bundes", 111)
+            addTestEntry("Stadt", 158)
+            addTestEntry("Bundesstaat", 116)
+        }
+        val engine = SuggestionEngine(dictionary, Locale.GERMAN)
+        for (repairs in listOf(false, true)) {
+            val controller = AutoReplaceController(
+                dictionary, engine,
+                settingsProvider = {
+                    SuggestionSettings(
+                        autoReplaceOnSpaceEnter = true, maxAutoReplaceDistance = 1,
+                        useKeyboardProximity = false, compoundSuggestionsEnabled = true,
+                        compoundAutocorrectEnabled = repairs
+                    )
+                },
+                wordAnalyzer = GermanCompoundAnalyzer({ dictionary }),
+                localeProvider = { Locale.GERMAN }
+            )
+            for ((typed, expected) in listOf("Bundesstadt" to "Bundesstadt", "Bundesstaxt" to "Bundesstaat")) {
+                val legacy = engine.suggest(typed, limit = 1, useKeyboardProximity = false, useEditTypeRanking = false)
+                assertEquals("Bundesstaat", legacy.single().candidate)
+                assertEquals(1, legacy.single().distance)
+                val tracker = CurrentWordTracker({}, {}).apply { setWord(typed) }
+                val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), typed)
+                val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, editor)
+                assertTrue(result.committed)
+                assertEquals("repairs=$repairs, typed=$typed", "$expected ", editor.text)
+                assertEquals(typed != expected, result.replaced)
+            }
+        }
+    }
+
+    @Test
+    fun immediateSpaceHonorsLeadingDeepRepairWithoutRunningFullAnalysis() {
+        val english = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("meeting", 140)
+        }
+        val french = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("réunion", 140)
+        }
+        for (wholeFrequency in listOf(1, 255)) {
+            val dictionary = FakeDictionaryRepository().apply {
+                isReady = true
+                for (part in listOf("Hand", "Ball", "Spiel", "Zeit")) addTestEntry(part, 255)
+                addTestEntry("Handballspielzelt", wholeFrequency)
+                addTestEntry("Schulzeit", 185)
+                addTestEntry("Schulzelt", 5)
+            }
+            val lookups = mutableListOf<String>()
+            val german = object : DictionaryRepository by dictionary {
+                override fun symSpellLookupExtended(
+                    term: String, maxSuggestions: Int, usePersonalization: Boolean,
+                    includeSuffixIndex: Boolean, maxEditDistance: Int
+                ): List<SymSpell.SuggestItem> {
+                    assertEquals(1, maxEditDistance)
+                    lookups.add(term)
+                    return dictionary.symSpellLookup(term, maxSuggestions, usePersonalization)
+                        .filter { it.distance <= maxEditDistance }
+                }
+            }
+            val analyzer = GermanCompoundAnalyzer(
+                { german }, { listOf(english, french) },
+                lmRerankerProvider = { error("No model access at the word boundary") }
+            )
+            val engine = SuggestionEngine(german, Locale.GERMAN)
+            val controller = AutoReplaceController(
+                german, engine,
+                settingsProvider = {
+                    SuggestionSettings(
+                        textReplacementsEnabled = false, autoReplaceOnSpaceEnter = true,
+                        compoundAutocorrectEnabled = true, neuralLmRerankEnabled = true
+                    )
+                },
+                wordAnalyzer = analyzer,
+                localeProvider = { Locale.GERMAN },
+                contextSnapshotProvider = { "ime" to "meeting " },
+                cachedCompoundAnalysisProvider = { null }
+            )
+            fun checkSpace(typed: String, expected: String) {
+                val tracker = CurrentWordTracker({}, {}).apply { setWord(typed) }
+                val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), "meeting $typed")
+                val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, editor)
+                assertTrue(result.committed)
+                assertEquals("meeting $expected ", editor.text)
+                assertEquals(typed != expected, result.replaced)
+            }
+
+            checkSpace("Schulzeot", "Schulzeit")
+            assertTrue(lookups.isEmpty())
+            val typed = "Handballspielzeut"
+            val legacy = engine.suggest(typed, limit = 1, useKeyboardProximity = false, useEditTypeRanking = false)
+            assertEquals("Handballspielzelt", legacy.single().candidate)
+            checkSpace(typed, if (wholeFrequency == 1) typed else "Handballspielzelt")
+            assertTrue("Unexpected boundary searches: $lookups", lookups.size <= 3 && "zeut" in lookups)
+        }
+    }
+
+    @Test
     fun aggressiveRerankingCannotCommitUnfinishedOrDeepCompoundRepairs() {
         val context = RuntimeEnvironment.getApplication()
         val repo = FakeDictionaryRepository().apply {

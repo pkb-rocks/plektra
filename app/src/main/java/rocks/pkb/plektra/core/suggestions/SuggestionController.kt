@@ -513,7 +513,9 @@ class SuggestionController(
                 mergeSuggestionResults(primary, extraSuggestions, activeSettings.maxSuggestions, localeSnapshot)
             }
             val deadline = SystemClock.uptimeMillis() + epochCoordinator.computeDeadlineMs
-            val fallback = Runnable { publishWord(merged, null) }
+            // Only the strip can use this snapshot. Never cache it as an auto-replacement decision.
+            val fallbackSlots = AtomicReference(merged)
+            val fallback = Runnable { publishWord(fallbackSlots.get(), null) }
             cursorHandler.postAtTime(fallback, deadline)
             val dictionaries = listOf(localeSnapshot to primaryRepository) + extraRepositories
             val neural = activeSettings.neuralLmRerankEnabled && contextLmReranker.isReady
@@ -533,28 +535,14 @@ class SuggestionController(
                 val others = dictionaries.filter { it.first != german.first && it.second.isReady }
                 val displayOnly = german.first != localeSnapshot || languages.first() != german.first
                 val refined = kotlinx.coroutines.withTimeoutOrNull(epochCoordinator.computeDeadlineMs) {
-                    priorityArbiter.runImeInteractive {
-                        val analysis = wordAnalyzer.analyzeWordWithSnapshots(
-                            word = wordSnapshot,
-                            session = AnalysisSessionContext(
-                                sessionId = sessionIdSnapshot,
-                                locale = german.first,
-                                extraLocales = others.map { it.first },
-                                allowNeuralRerank = neural && !displayOnly,
-                                precedingText = boundedContextSnapshot,
-                                priority = AnalysisPriority.IME_INTERACTIVE,
-                                usePersonalization = personalizedSnapshot,
-                                keyboardLayout = layoutSnapshot,
-                                includeCompoundCompletion = merged.none { it.distance == 0 }
-                            ),
-                            primaryRepository = german.second,
-                            extraRepositories = others.map { it.second },
-                            maxCandidates = activeSettings.maxSuggestions
-                        )
-                        val completion = analysis.compoundCompletion?.let {
+                    fun eligible(
+                        candidates: List<WordCorrectionCandidate>,
+                        completionWord: String?
+                    ): List<SuggestionResult> {
+                        val completion = completionWord?.let {
                             SuggestionResult(it, 0, 0.0, SuggestionSource.MAIN)
                         }
-                        val repairs = analysis.candidates
+                        val repairs = candidates
                             .filter { !displayOnly || it.segments.size > 1 }
                             .filter { it.confidence >= ConsumerDecisionThresholds.DEFAULT.suggestMinConfidence }
                             .map { cand ->
@@ -566,15 +554,11 @@ class SuggestionController(
                                     kind = SuggestionKind.CURRENT_WORD
                                 )
                             }
-                        val eligibleCompound = if (completion == null) repairs else listOf(completion) + repairs
-                        // A secondary dictionary may veto a replacement, never authorize one.
-                        compoundAnalysis = when {
-                            !displayOnly -> analysis
-                            eligibleCompound.isNotEmpty() || analysis.verdict == WordVerdict.VALID_COMPOUND ||
-                                analysis.autoReplaceBlocked -> analysis.copy(autoReplaceBlocked = true)
-                            else -> null
-                        }
-                        if (eligibleCompound.isEmpty()) {
+                        return if (completion == null) repairs else listOf(completion) + repairs
+                    }
+
+                    fun combine(eligibleCompound: List<SuggestionResult>): List<SuggestionResult> {
+                        return if (eligibleCompound.isEmpty()) {
                             merged
                         } else {
                             // Explicit dedup union without mixing incompatible raw score scales:
@@ -592,8 +576,42 @@ class SuggestionController(
                             combined.values.toList()
                         }
                     }
+
+                    priorityArbiter.runImeInteractive {
+                        val analysis = wordAnalyzer.analyzeWordWithSnapshots(
+                            word = wordSnapshot,
+                            session = AnalysisSessionContext(
+                                sessionId = sessionIdSnapshot,
+                                locale = german.first,
+                                extraLocales = others.map { it.first },
+                                allowNeuralRerank = neural && !displayOnly,
+                                precedingText = boundedContextSnapshot,
+                                priority = AnalysisPriority.IME_INTERACTIVE,
+                                usePersonalization = personalizedSnapshot,
+                                keyboardLayout = layoutSnapshot,
+                                includeCompoundCompletion = merged.none { it.distance == 0 },
+                                onLocalCandidates = { candidates, completion ->
+                                    val slots = combine(eligible(candidates, completion))
+                                    if (SystemClock.uptimeMillis() <= deadline) fallbackSlots.set(slots)
+                                }
+                            ),
+                            primaryRepository = german.second,
+                            extraRepositories = others.map { it.second },
+                            maxCandidates = activeSettings.maxSuggestions
+                        )
+                        val eligibleCompound = eligible(analysis.candidates, analysis.compoundCompletion)
+                        // A secondary dictionary may veto a replacement, never authorize one.
+                        compoundAnalysis = when {
+                            !displayOnly -> analysis
+                            eligibleCompound.isNotEmpty() || analysis.verdict == WordVerdict.VALID_COMPOUND ||
+                                analysis.autoReplaceBlocked -> analysis.copy(autoReplaceBlocked = true)
+                            else -> null
+                        }
+                        combine(eligibleCompound)
+                    }
                 }
-                refined ?: merged
+                // The scheduled fallback owns publication if analysis timed out.
+                refined ?: return@launch
             } else {
                 merged
             }
@@ -610,7 +628,7 @@ class SuggestionController(
             coroutineContext.ensureActive()
             cursorHandler.post {
                 cursorHandler.removeCallbacks(fallback)
-                if (SystemClock.uptimeMillis() > deadline) publishWord(merged, null)
+                if (SystemClock.uptimeMillis() > deadline) fallback.run()
                 else publishWord(next, compoundAnalysis)
             }
         }
@@ -796,9 +814,11 @@ class SuggestionController(
         if (inputConnection == null) return
         if (!dictionaryRepository.isReady) {
             pendingInitialContextConnection = inputConnection
-            ensureDictionaryLoaded(refreshAfterLoad = true)
+            schedulePrimaryDictionaryLoad(refreshAfterLoad = true)
             return
         }
+        pendingInitialContextConnection = null
+        pendingPrimaryRefreshAfterLoad = false
         publishInitialContext(inputConnection)
     }
 
@@ -1687,9 +1707,13 @@ class SuggestionController(
             loadScope.launch {
                 try {
                     repository.loadIfNeeded()
-                    val shouldRefresh = pendingExtraRefreshAfterLoad
-                    if (shouldRefresh && repository.isReady) {
+                    if (repository.isReady) {
                         cursorHandler.post {
+                            // A subtype switch can promote the same cached dictionary mid-load.
+                            if (repository === dictionaryRepository) {
+                                refreshSuggestionsAfterDictionaryReady(repository)
+                                return@post
+                            }
                             if (!pendingExtraRefreshAfterLoad || !isEnabled()) return@post
                             pendingExtraRefreshAfterLoad = false
                             val word = tracker.currentWord

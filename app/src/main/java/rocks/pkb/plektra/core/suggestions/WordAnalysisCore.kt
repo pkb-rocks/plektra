@@ -130,8 +130,10 @@ data class AnalysisSessionContext(
     /** False on synchronous IME key-event boundaries so ONNX inference never blocks key input. */
     val allowNeuralRerank: Boolean = true,
     val includeCompoundCompletion: Boolean = false,
-    /** Stop after checking exact words and productive compounds at a key boundary. */
-    val recognitionOnly: Boolean = false
+    /** At a key boundary, check exact compounds and veto competing deep repairs without ranking suggestions. */
+    val recognitionOnly: Boolean = false,
+    /** Per-request strip snapshot before a potentially blocking model call. */
+    val onLocalCandidates: ((List<WordCorrectionCandidate>, String?) -> Unit)? = null
 )
 
 /**

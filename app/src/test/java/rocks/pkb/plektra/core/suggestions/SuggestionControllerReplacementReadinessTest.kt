@@ -45,6 +45,83 @@ class SuggestionControllerReplacementReadinessTest {
     }
 
     @Test
+    fun switchingToALoadingSecondaryDictionaryReadsTheActiveEditorWhenReady() {
+        checkPreloadedLanguageSwitch(readyBeforeSwitch = false, changeEditor = false)
+    }
+
+    @Test
+    fun switchingAfterTheSecondaryDictionaryLoadedRefreshesOnlyOnce() {
+        checkPreloadedLanguageSwitch(readyBeforeSwitch = true, changeEditor = false)
+    }
+
+    @Test
+    fun switchingToALoadingSecondaryDictionaryRemembersOnlyTheNewEditor() {
+        checkPreloadedLanguageSwitch(readyBeforeSwitch = false, changeEditor = true)
+    }
+
+    private fun checkPreloadedLanguageSwitch(readyBeforeSwitch: Boolean, changeEditor: Boolean) {
+        val germanWords = FakeDictionaryRepository().apply {
+            isReady = false
+            addTestEntry("Fahrrad", 180)
+            addTestEntry("Reifen", 180)
+            addTestEntry("Wechsel", 180)
+            addTestEntry("Stadtplan", 180)
+        }
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val loaded = CountDownLatch(1)
+        val german = object : DictionaryRepository by germanWords {
+            @Volatile override var isReady = false
+            @Volatile override var isLoadStarted = false
+            override suspend fun loadIfNeeded() {
+                isLoadStarted = true
+                started.countDown()
+                if (!release.await(5, TimeUnit.SECONDS)) return
+                germanWords.isReady = true
+                isReady = true
+                loaded.countDown()
+            }
+        }
+        val english = FakeDictionaryRepository().apply { isReady = true }
+        val seen = mutableListOf<String>()
+        val controller = SuggestionController(
+            context, context.assets,
+            settingsProvider = { SuggestionSettings(starterWordsEnabled = false, compoundSuggestionsEnabled = true) },
+            onSuggestionsUpdated = { list -> list.firstOrNull()?.let { seen.add(it.candidate) } },
+            currentLocale = Locale.ENGLISH,
+            activeSuggestionLocalesProvider = { listOf(Locale.ENGLISH, Locale.GERMAN) },
+            dictionaryRepositoryFactory = { _, _, _, locale, _ -> if (locale.language == "de") german else english }
+        ).also { controllers.add(it) }
+        val main = shadowOf(Looper.getMainLooper())
+        try {
+            controller.preloadDictionary()
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            if (readyBeforeSwitch) {
+                release.countDown()
+                assertTrue(loaded.await(2, TimeUnit.SECONDS))
+                main.idle()
+            }
+            controller.updateLocale(Locale.GERMAN)
+            controller.readInitialContext(ReplacementEditor(context, "Fahrradreifenwechs"))
+            if (changeEditor) {
+                controller.onInputFinished()
+                controller.readInitialContext(ReplacementEditor(context, "Stadtpla"))
+            }
+            release.countDown()
+            assertTrue(loaded.await(2, TimeUnit.SECONDS))
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (seen.isEmpty() && System.nanoTime() < until) {
+                main.idleFor(10, TimeUnit.MILLISECONDS)
+                Thread.sleep(5)
+            }
+            main.idleFor(100, TimeUnit.MILLISECONDS)
+            assertEquals(listOf(if (changeEditor) "Stadtplan" else "Fahrradreifenwechsel"), seen)
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
     fun builtInReplacementDoesNotWaitForDictionaryWhenSuggestionsAreDisabled() {
         val repository = ControlledDictionaryRepository(ready = false, loadFails = false)
         val controller = newController(
@@ -405,6 +482,111 @@ class SuggestionControllerReplacementReadinessTest {
     @Test
     fun unprotectedCorrectionStillReachesModelAndReplacesAtSpace() {
         checkMixedVeto("Schulzeot", "Schulzeit", expectRerank = true)
+    }
+
+    @Test
+    fun slowModelPublishesLocalCompoundOnceWithoutPromotingItAtSpace() {
+        checkCompoundDeadline(timeout = true)
+    }
+
+    @Test
+    fun fastModelCanStillReorderLocalCompounds() {
+        checkCompoundDeadline(timeout = false)
+    }
+
+    @Test
+    fun editorSwitchDiscardsBothLocalFallbackAndLateModelResult() {
+        checkCompoundDeadline(timeout = true, switchEditor = true)
+    }
+
+    private fun checkCompoundDeadline(timeout: Boolean, switchEditor: Boolean = false) {
+        val german = FakeDictionaryRepository().apply {
+            isReady = true
+            for (part in listOf("Handball", "Spiel", "Zeit", "Zelt")) addTestEntry(part, 255)
+        }
+        val foreign = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("meeting", 140)
+        }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        var local = emptyList<String>()
+        val model = object : ContextLanguageModelReranker {
+            override val isReady = true
+            override fun rerankCandidates(
+                session: AnalysisSessionContext, typed: String,
+                candidates: List<WordCorrectionCandidate>, deadlineMs: Long
+            ): List<WordCorrectionCandidate> {
+                calls.incrementAndGet()
+                local = candidates.map { it.word }
+                entered.countDown()
+                if (timeout) release.await(3, TimeUnit.SECONDS)
+                finished.countDown()
+                return candidates.reversed()
+            }
+        }
+        var editor = 1L
+        val published = mutableListOf<List<String>>()
+        val controller = SuggestionController(
+            context, context.assets,
+            settingsProvider = {
+                SuggestionSettings(
+                    textReplacementsEnabled = false, autoReplaceOnSpaceEnter = true,
+                    compoundSuggestionsEnabled = true, compoundAutocorrectEnabled = true,
+                    neuralLmRerankEnabled = true
+                )
+            },
+            onSuggestionsUpdated = { published.add(it.map { item -> item.candidate }) },
+            currentLocale = Locale.GERMAN,
+            activeSuggestionLocalesProvider = { listOf(Locale.GERMAN, Locale.ENGLISH, Locale.FRENCH) },
+            dictionaryRepositoryFactory = { _, _, _, locale, _ ->
+                if (locale.language == "de") german else foreign
+            },
+            editorSessionGenerationProvider = { editor },
+            contextLmReranker = model
+        ).also { controllers.add(it) }
+        val input = ReplacementEditor(context, "meeting")
+        controller.onCharacterCommitted("meeting", input)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).committed)
+        val typed = "Handballspielzeot"
+        input.appendFromEditor(typed)
+        controller.onCharacterCommitted(typed, input)
+        val main = shadowOf(Looper.getMainLooper())
+        val epoch = controller.epochCoordinator
+        try {
+            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            assertTrue(local.containsAll(listOf("Handballspielzeit", "Handballspielzelt")))
+            published.clear()
+            if (switchEditor) editor++
+            if (timeout) {
+                main.idleFor(epoch.computeDeadlineMs + 1, TimeUnit.MILLISECONDS)
+                if (switchEditor) assertTrue(published.isEmpty())
+                else assertEquals(listOf(local), published)
+            }
+        } finally {
+            release.countDown()
+        }
+        assertTrue(finished.await(2, TimeUnit.SECONDS))
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (!timeout && published.isEmpty() && System.nanoTime() < until) {
+            main.idle()
+            Thread.sleep(5)
+        }
+        main.idleFor(200, TimeUnit.MILLISECONDS)
+        assertEquals(1, calls.get())
+        if (switchEditor) {
+            assertTrue(published.isEmpty())
+            assertTrue(controller.currentSuggestions().isEmpty())
+        } else {
+            assertEquals(listOf(if (timeout) local else local.reversed()), published)
+            if (timeout) {
+                val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+                assertFalse(result.replaced)
+                assertEquals("meeting $typed ", input.text)
+            }
+        }
     }
 
     private fun checkMixedVeto(typed: String, expected: String, expectRerank: Boolean) {

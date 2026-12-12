@@ -848,6 +848,31 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun bouncedShiftEnterDoesNotSubmitWhenShiftIsReleasedBeforeARepeat() {
+        configureSearchComposer()
+        SettingsManager.setBounceKeysEnabled(service, true)
+        SettingsManager.setBounceKeysEnterEnabled(service, true)
+        SettingsManager.setBounceKeysDelayMs(service, 100)
+        val enter = KeyEvent.KEYCODE_ENTER
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        service.onKeyDown(shift, keyEvent(KeyEvent.ACTION_DOWN, shift, 3000L, 3000L))
+        service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3100L, 3100L, KeyEvent.META_SHIFT_ON))
+        assertTrue(service.onKeyUp(enter, keyEvent(KeyEvent.ACTION_UP, enter, 3100L, 3120L, KeyEvent.META_SHIFT_ON)))
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3150L, 3150L, KeyEvent.META_SHIFT_ON)))
+        service.onKeyUp(shift, keyEvent(KeyEvent.ACTION_UP, shift, 3000L, 3190L))
+        for (repeat in 1..2) {
+            val event = keyEvent(KeyEvent.ACTION_DOWN, enter, 3150L, 3600L + repeat * 50, repeatCount = repeat)
+            assertTrue(service.onKeyDown(enter, event))
+        }
+        assertTrue(service.onKeyUp(enter, keyEvent(KeyEvent.ACTION_UP, enter, 3150L, 3900L)))
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+
+        pressKey(enter, 4100L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+    }
+
+    @Test
     fun holdingEnterOnDefaultSearchPressesTheActionOnlyOnce() {
         focusNewField(RecordingInputConnection(), inputType = InputType.TYPE_CLASS_TEXT,
             packageName = "search.test", imeOptions = EditorInfo.IME_ACTION_SEARCH)
@@ -992,6 +1017,68 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertEquals("😄☕e", field.text.toString())
         pressKey(KeyEvent.KEYCODE_E, 3300L)
         assertEquals("😄☕€", field.text.toString())
+    }
+
+    private fun startGermanMultiTapWithoutOffsets(): android.widget.EditText {
+        useLayout("german_multitap_qwertz")
+        val field = android.widget.EditText(RuntimeEnvironment.getApplication())
+        inputConnection = object : android.view.inputmethod.InputConnectionWrapper(
+            checkNotNull(field.onCreateInputConnection(EditorInfo())), false
+        ) {
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+            override fun getExtractedText(request: android.view.inputmethod.ExtractedTextRequest?, flags: Int) = null
+        }
+        setField(service, "mInputConnection", inputConnection)
+        setField(service, "mStartedInputConnection", inputConnection)
+        inputConnection.commitText("Test", 1)
+        pressKey(KeyEvent.KEYCODE_A, 3000L)
+        assertEquals("Testa", field.text.toString())
+        assertEquals(4, android.view.inputmethod.BaseInputConnection.getComposingSpanStart(field.text))
+        assertTrue(getField<MultiTapController>(service, "multiTapController").state.active)
+        return field
+    }
+
+    @Test
+    fun softLetterAfterHardwareMultiTapAppendsWithoutReplacingTheComposingLetter() {
+        val field = startGermanMultiTapWithoutOffsets()
+        SoftwareKeyboardHarness().tap("b")
+        assertEquals("Testab", field.text.toString())
+        assertFalse(getField<MultiTapController>(service, "multiTapController").state.active)
+        assertEquals(-1, android.view.inputmethod.BaseInputConnection.getComposingSpanStart(field.text))
+    }
+
+    @Test
+    fun repeatedHardwareTapWithoutOffsetsStillCyclesTheComposingLetter() {
+        val field = startGermanMultiTapWithoutOffsets()
+        pressKey(KeyEvent.KEYCODE_A, 3100L)
+        assertEquals("Testä", field.text.toString())
+    }
+
+    @Test
+    fun softBoundariesFinishHardwareMultiTapBeforeEditingWithoutOffsets() {
+        SettingsManager.setAppEnterBehaviorOverride(service, "chat.test", SettingsManager.ENTER_BEHAVIOR_ENTER_NEWLINE)
+        val bar = getField<CandidatesBarController>(service, "candidatesBarController")
+        val snapshot = StatusBarController.StatusSnapshot(
+            capsLockEnabled = false, shiftPhysicallyPressed = false, shiftOneShot = false,
+            ctrlLatchActive = false, ctrlPhysicallyPressed = false, ctrlOneShot = false,
+            ctrlLatchFromNavMode = false, altLatchActive = false, altPhysicallyPressed = false,
+            altOneShot = false, symPage = 0, shouldDisableSuggestions = true,
+            shouldDisableAutoCorrect = true, activeKeyboardLayoutName = "german_multitap_qwertz"
+        )
+        for (text in listOf(".", " ", "\n", "€")) {
+            focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                "chat.test", EditorInfo.IME_ACTION_SEND)
+            val field = startGermanMultiTapWithoutOffsets()
+            if (text == "€") {
+                // Touch symbols fall back to a direct commit when they are not punctuation.
+                assertFalse(bar.onSoftwareKeyboardBoundaryTextInput!!.invoke(text, inputConnection))
+                inputConnection.commitText(text, 1)
+            } else {
+                assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke(text, inputConnection, snapshot))
+            }
+            assertEquals("Testa$text", field.text.toString())
+            assertFalse(getField<MultiTapController>(service, "multiTapController").state.active)
+        }
     }
 
     @Test

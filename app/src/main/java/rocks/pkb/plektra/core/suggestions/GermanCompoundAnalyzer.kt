@@ -28,6 +28,9 @@ class GermanCompoundAnalyzer(
 ) : WordAnalyzer {
 
     companion object {
+        private val candidateOrder = compareByDescending<WordCorrectionCandidate> { it.score }
+            .thenBy { it.distance }.thenBy { it.word }
+
         private val FUGENLAUTE: List<Pair<String, Double>> = listOf(
             "" to 0.0,
             "s" to 0.25,
@@ -327,13 +330,20 @@ class GermanCompoundAnalyzer(
             }
         }
 
-        if (session.recognitionOnly) {
-            return WordAnalysisResult(nfcWord, WordVerdict.AMBIGUOUS, latencyMs = (System.nanoTime() - startNs) / 1e6)
-        }
+        // Before the worker publishes, only a deep intact prefix warrants comparing
+        // a competing one-edit head with the legacy whole word. Reuse the same scoring
+        // below, but never offer candidates or run the expensive fallbacks at a boundary.
+        val boundaryPrefixes = if (session.recognitionOnly) {
+            val deep = prefixAnchors.values.filter { it.segments.size >= 3 }
+            if (low.length < 7 || deep.isEmpty()) {
+                return WordAnalysisResult(nfcWord, WordVerdict.AMBIGUOUS, latencyMs = (System.nanoTime() - startNs) / 1e6)
+            }
+            deep.sortedByDescending { it.nextStartIdx }.take(2)
+        } else null
 
         // A plausible unfinished noun is also evidence against silently changing
         // the tail at a word boundary, even when the suggestion bar is disabled.
-        val completion = if (isGerman) {
+        val completion = if (isGerman && !session.recognitionOnly) {
             completeCompound(nfcWord, low, prefixAnchors.values, primaryRepo, usePersonalization)
         } else null
 
@@ -425,19 +435,20 @@ class GermanCompoundAnalyzer(
             }
         }
 
+        val fullDistance = if (session.recognitionOnly) 1 else 2
         val fullHits = primaryRepo.symSpellLookupExtended(
             term = normLow,
             maxSuggestions = 6,
             usePersonalization = usePersonalization,
             includeSuffixIndex = isGerman && low.length > 7,
-            maxEditDistance = 2
+            maxEditDistance = fullDistance
         )
         for (hit in fullHits) {
             val resolvedList = primaryRepo.topByNormalized(hit.term, limit = 3, usePersonalization = usePersonalization)
             for (resolved in resolvedList) {
                 val resolvedLow = resolved.word.lowercase(locale)
-                val realDist = damerauDistanceLimited(low, resolvedLow, 2)
-                if (realDist !in 1..2) continue
+                val realDist = damerauDistanceLimited(low, resolvedLow, fullDistance)
+                if (realDist !in 1..fullDistance) continue
                 val eff = primaryRepo.effectiveFrequency(resolved, usePersonalization)
                 val prox = editProximityBonus(low, resolvedLow, realDist, session.keyboardLayout)
                 val score = log10(eff.toDouble() + 1.0) * 1.35 - 4.0 * realDist + prox + 1.8
@@ -447,8 +458,12 @@ class GermanCompoundAnalyzer(
 
         // Closed-compound subword repair for German (words >= 7 chars)
         if (isGerman && low.length >= 7) {
-            val prefixes = prefixAnchors.values.sortedByDescending { it.nextStartIdx }.take(12)
-            val suffixes = findValidSuffixes(low, primaryRepo, extraRepos, locale, usePersonalization)
+            val prefixes = boundaryPrefixes ?: prefixAnchors.values.sortedByDescending { it.nextStartIdx }.take(12)
+            val suffixes = if (session.recognitionOnly) {
+                emptyList()
+            } else {
+                findValidSuffixes(low, primaryRepo, extraRepos, locale, usePersonalization)
+            }
 
             // Hard tail-latency budget for expensive d=2 / dual-segment OOV fallbacks (protects mid-tier ARM64
             // from > 300 ms worst-case spikes on long unknown compounds while never cutting off fast d=1 hits).
@@ -562,8 +577,16 @@ class GermanCompoundAnalyzer(
                 }
             }
 
-            // Escalate only if the cheaper search found no plausible single edit.
             runAnchoredRepairs(maxDistCap = 1)
+            if (session.recognitionOnly) {
+                val leading = candMap.values.minWithOrNull(candidateOrder)
+                return WordAnalysisResult(
+                    nfcWord, WordVerdict.AMBIGUOUS,
+                    autoReplaceBlocked = leading?.autoReplaceBlocked == true,
+                    latencyMs = (System.nanoTime() - startNs) / 1e6
+                )
+            }
+            // Escalate only if the cheaper search found no plausible single edit.
             val hasPlausibleD1 = candMap.values.any { it.distance == 1 && it.keyboardPlausible }
             if (!hasPlausibleD1) {
                 runAnchoredRepairs(maxDistCap = 2)
@@ -610,8 +633,7 @@ class GermanCompoundAnalyzer(
             }
         }
 
-        var ranked = candMap.values
-            .sortedWith(compareByDescending<WordCorrectionCandidate> { it.score }.thenBy { it.distance }.thenBy { it.word })
+        var ranked = candMap.values.sortedWith(candidateOrder)
 
         // Margin guard: if top-1 and the best competing *keyboard-plausible* runner-up are nearly tied
         // in Phase 1 (no LM), downgrade confidence below silent auto-replace to avoid OOV damage.
@@ -634,6 +656,7 @@ class GermanCompoundAnalyzer(
         // Optional Phase-2 pluggable LM reranking (no-op in Phase 1; skipped on synchronous key boundaries)
         val reranker = lmRerankerProvider()
         if (session.allowNeuralRerank && reranker.isReady && ranked.isNotEmpty()) {
+            session.onLocalCandidates?.invoke(ranked, completion.takeIf { session.includeCompoundCompletion })
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
             val budgetLeft = (SuggestionEpochCoordinator.DEFAULT_COMPUTE_DEADLINE_MS - elapsedMs).toLong()
             if (budgetLeft > 4L) {

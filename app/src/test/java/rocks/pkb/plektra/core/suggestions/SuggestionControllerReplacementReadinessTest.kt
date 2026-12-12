@@ -3,8 +3,6 @@ package rocks.pkb.plektra.core.suggestions
 import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.inputmethod.AutoCorrector
 import rocks.pkb.plektra.inputmethod.PhysicalKeyboardInputMethodService
@@ -54,7 +52,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "im")
+        val input = ReplacementEditor(context, "im")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -71,7 +69,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "brb")
+        val input = ReplacementEditor(context, "brb")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -86,7 +84,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "ill")
+        val input = ReplacementEditor(context, "ill")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -101,7 +99,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "didnt")
+        val input = ReplacementEditor(context, "didnt")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -116,7 +114,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = true,
             suggestionsEnabled = true
         )
-        val input = FakeInputConnection(context, "ill")
+        val input = ReplacementEditor(context, "ill")
         "ill".forEach { controller.onCharacterCommitted(it.toString(), input) }
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
@@ -132,7 +130,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "im")
+        val input = ReplacementEditor(context, "im")
 
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).replaced)
         input.appendFromEditor("ill")
@@ -149,7 +147,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "im")
+        val input = ReplacementEditor(context, "im")
 
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).replaced)
         repository.isReady = true
@@ -171,7 +169,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "ill")
+        val input = ReplacementEditor(context, "ill")
 
         val result = reboundController.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -186,7 +184,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "didnt")
+        val input = ReplacementEditor(context, "didnt")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_ENTER, null, input)
 
@@ -203,7 +201,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = false
         )
-        val input = FakeInputConnection(context, "im")
+        val input = ReplacementEditor(context, "im")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -219,7 +217,7 @@ class SuggestionControllerReplacementReadinessTest {
             suggestionsEnabled = true,
             autoReplaceOnSpaceEnter = true
         )
-        val input = FakeInputConnection(context, "im")
+        val input = ReplacementEditor(context, "im")
 
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).replaced)
         assertTrue(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, input))
@@ -243,7 +241,7 @@ class SuggestionControllerReplacementReadinessTest {
                 experimentalSuggestionsEnabled = experimentalEnabled,
                 suggestionsEnabled = normalEnabled
             )
-            val input = FakeInputConnection(context, "didnt")
+            val input = ReplacementEditor(context, "didnt")
 
             val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -263,7 +261,7 @@ class SuggestionControllerReplacementReadinessTest {
             experimentalSuggestionsEnabled = false,
             suggestionsEnabled = true
         )
-        val input = FakeInputConnection(context, "im")
+        val input = ReplacementEditor(context, "im")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -287,7 +285,7 @@ class SuggestionControllerReplacementReadinessTest {
             addTestEntry("word", frequency = 250, source = SuggestionSource.MAIN)
         }
         val controller = newServiceSettingsController(repository)
-        val input = FakeInputConnection(context, "wird")
+        val input = ReplacementEditor(context, "wird")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -305,7 +303,7 @@ class SuggestionControllerReplacementReadinessTest {
             addTestEntry("word", frequency = 250, source = SuggestionSource.MAIN)
         }
         val controller = newServiceSettingsController(repository)
-        val input = FakeInputConnection(context, "wird")
+        val input = ReplacementEditor(context, "wird")
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -364,7 +362,7 @@ class SuggestionControllerReplacementReadinessTest {
             )
             controllers.add(controller)
             fun checkSpace(word: String, expected: String) {
-                val input = FakeInputConnection(context, "We play $word")
+                val input = ReplacementEditor(context, "We play $word")
                 val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
                 assertEquals("repairs=$repairs, languages=$languages", "We play $expected ", input.text)
                 assertTrue(result.committed)
@@ -444,7 +442,7 @@ class SuggestionControllerReplacementReadinessTest {
                 },
                 contextLmReranker = model
             ).also { controllers.add(it) }
-            val input = FakeInputConnection(context, "meeting")
+            val input = ReplacementEditor(context, "meeting")
             controller.onCharacterCommitted("meeting", input)
             assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).committed)
             assertTrue(predicted.await(2, TimeUnit.SECONDS))
@@ -512,7 +510,7 @@ class SuggestionControllerReplacementReadinessTest {
         )
         controllers.add(controller)
         assertTrue(controller.isKnownWordInActiveDictionaries(word))
-        val input = FakeInputConnection(context, sentence)
+        val input = ReplacementEditor(context, sentence)
 
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
@@ -601,38 +599,5 @@ class SuggestionControllerReplacementReadinessTest {
         fun awaitLoadStarted(): Boolean = loadStarted.await(2, TimeUnit.SECONDS)
 
         fun awaitLoadCancellation(): Boolean = loadCancelled.await(2, TimeUnit.SECONDS)
-    }
-
-    private class FakeInputConnection(
-        context: Context,
-        initialText: String
-    ) : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder(initialText)
-
-        val text: String
-            get() = buffer.toString()
-
-        fun appendFromEditor(text: String) {
-            buffer.append(text)
-        }
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = buffer.takeLast(n)
-
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val start = (buffer.length - beforeLength).coerceAtLeast(0)
-            buffer.delete(start, buffer.length)
-            return true
-        }
-
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
-        }
-
-        override fun beginBatchEdit(): Boolean = true
-
-        override fun endBatchEdit(): Boolean = true
     }
 }

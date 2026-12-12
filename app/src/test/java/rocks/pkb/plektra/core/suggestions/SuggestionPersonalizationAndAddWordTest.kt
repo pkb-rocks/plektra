@@ -7,7 +7,6 @@ import android.text.InputType
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.View
-import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
@@ -159,7 +158,7 @@ class SuggestionPersonalizationAndAddWordTest {
         ).also { controllers.add(it) }
         fun complete(word: String): String {
             controller.onInputFinished()
-            val connection = RecordingInputConnection(context, word)
+            val connection = ReplacementEditor(context, word)
             controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, connection, ' ')
             return connection.text
         }
@@ -217,7 +216,7 @@ class SuggestionPersonalizationAndAddWordTest {
     @Test
     fun neutralStartersRemainAfterASpaceFollowingAFullStop() {
         val controller = newController(personalizationProvider = { false }, starterWordsProvider = { true })
-        val editor = RecordingInputConnection(context, "Ich.")
+        val editor = ReplacementEditor(context, "Ich.")
         val starters = listOf("hello", "ich", "help")
         controller.readInitialContext(editor)
         assertEquals(starters, waitForSuggestionCandidates(*starters.toTypedArray()).map { it.candidate })
@@ -235,7 +234,7 @@ class SuggestionPersonalizationAndAddWordTest {
         fakeRepository.isReady = false
         fakeRepository.isLoadStarted = true
         val controller = newController(personalizationProvider = { false }, starterWordsProvider = { true })
-        val editor = RecordingInputConnection(context, "Ich")
+        val editor = ReplacementEditor(context, "Ich")
 
         controller.onBoundaryKey(KeyEvent.KEYCODE_PERIOD, null, editor, '.')
 
@@ -353,7 +352,7 @@ class SuggestionPersonalizationAndAddWordTest {
 
         // Explicit markUsed and auto-replace must not record usage while OFF.
         controller.markUsed("hello")
-        val input = RecordingInputConnection(context, "helo")
+        val input = ReplacementEditor(context, "helo")
         val replaced = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
         assertTrue(replaced.replaced)
         assertEquals("help ", input.text)
@@ -652,7 +651,7 @@ class SuggestionPersonalizationAndAddWordTest {
             )
             val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
             tracker.setWord(input)
-            val connection = RecordingInputConnection(context, input)
+            val connection = ReplacementEditor(context, input)
             return controller.handleBoundary(
                 keyCode = KeyEvent.KEYCODE_SPACE,
                 event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE),
@@ -1315,7 +1314,7 @@ class SuggestionPersonalizationAndAddWordTest {
             nextWordPredictorOverride = NextWordPredictor(store)
         ).also { controllers.add(it) }
 
-        val passwordInput = RecordingInputConnection(context, "topsecret")
+        val passwordInput = ReplacementEditor(context, "topsecret")
         restrictedController.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, passwordInput)
         restrictedController.flushNextWordLearningForTests()
 
@@ -1325,7 +1324,7 @@ class SuggestionPersonalizationAndAddWordTest {
     @Test
     fun pendingAddWordStaysUpdatedDuringCursorMoveDebounceGap() {
         val controller = newController()
-        val input = RecordingInputConnection(context, "ausd")
+        val input = ReplacementEditor(context, "ausd")
 
         typeWord(controller, "ausd")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
@@ -1365,7 +1364,7 @@ class SuggestionPersonalizationAndAddWordTest {
         assertNull(controller.pendingAddWord())
 
         // Changing to a known dictionary word clears immediately instead of offering "+" for it.
-        val knownInput = RecordingInputConnection(context, "hello")
+        val knownInput = ReplacementEditor(context, "hello")
         typeWord(controller, "helx")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
         assertEquals("helx", controller.pendingAddWord())
@@ -1407,7 +1406,7 @@ class SuggestionPersonalizationAndAddWordTest {
             nextWordPredictorOverride = NextWordPredictor(store)
         ).also { controllers.add(it) }
 
-        val input = RecordingInputConnection(context, "ausd")
+        val input = ReplacementEditor(context, "ausd")
         typeWord(controller, "ausd")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
         assertEquals("ausd", controller.pendingAddWord())
@@ -1449,7 +1448,7 @@ class SuggestionPersonalizationAndAddWordTest {
 
         val service = Robolectric.buildService(PhysicalKeyboardInputMethodService::class.java).create().get()
         try {
-            val connection = RecordingInputConnection(context, "ausd")
+            val connection = ReplacementEditor(context, "ausd")
             val editorInfo = EditorInfo().apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_NORMAL
                 packageName = "rocks.pkb.plektra.test"
@@ -1702,27 +1701,5 @@ class SuggestionPersonalizationAndAddWordTest {
             markedUsedWords.add(word)
             delegate.markUsed(word)
         }
-    }
-
-    private class RecordingInputConnection(
-        context: Context,
-        initialText: String
-    ) : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder(initialText)
-        val text: String get() = buffer.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = buffer.takeLast(n)
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val start = (buffer.length - beforeLength).coerceAtLeast(0)
-            buffer.delete(start, buffer.length)
-            return true
-        }
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
-        }
-        override fun beginBatchEdit(): Boolean = true
-        override fun endBatchEdit(): Boolean = true
     }
 }

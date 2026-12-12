@@ -3,8 +3,6 @@ package rocks.pkb.plektra.core.suggestions
 import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Locale
@@ -99,7 +97,7 @@ class SuggestionMergeRankingTest {
             autoReplaceOnSpaceEnter = true,
             onUpdated = { snapshots.add(it) }
         )
-        val input = FakeInputConnection(context)
+        val input = ReplacementEditor(context)
 
         "gestren".forEach { ch ->
             input.commitText(ch.toString(), 1)
@@ -294,33 +292,5 @@ class SuggestionMergeRankingTest {
         }
         shadowOf(Looper.getMainLooper()).idle()
         return snapshots.lastOrNull().orEmpty()
-    }
-
-    private class FakeInputConnection(
-        context: Context
-    ) : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder()
-
-        val text: String
-            get() = buffer.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = buffer.takeLast(n)
-
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val start = (buffer.length - beforeLength).coerceAtLeast(0)
-            buffer.delete(start, buffer.length)
-            return true
-        }
-
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
-        }
-
-        override fun beginBatchEdit(): Boolean = true
-
-        override fun endBatchEdit(): Boolean = true
     }
 }

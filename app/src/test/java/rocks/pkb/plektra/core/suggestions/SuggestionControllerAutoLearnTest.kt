@@ -3,8 +3,6 @@ package rocks.pkb.plektra.core.suggestions
 import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
 import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -180,6 +178,29 @@ class SuggestionControllerAutoLearnTest {
         input.replaceTail("zorblax ".length, "hello ")
         input.type(controller, "n")
         assertNull(count("zorblax"))
+    }
+
+    @Test
+    fun declinedCorrectionDoesNotTeachTheUnfinishedWord() {
+        autoReplace = true
+        val controller = newController()
+        val editor = object : ReplacementEditor(context, "didnt") {
+            var attempts = 0
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                attempts++
+                return false
+            }
+        }
+        val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, editor)
+        assertFalse(result.committed)
+        assertFalse(result.replaced)
+        assertEquals(1, editor.attempts)
+        assertEquals("didnt", editor.text)
+        assertNull(controller.pendingUnknownWordForTests)
+        assertFalse(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, editor))
+        settle()
+        assertNull(count("didnt"))
+        assertNoLearnedWord()
     }
 
     @Test
@@ -398,23 +419,7 @@ class SuggestionControllerAutoLearnTest {
         }
     }
 
-    private inner class TextBuffer : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder()
-        val text: String get() = buffer.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = buffer.takeLast(n)
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            buffer.setLength((buffer.length - beforeLength).coerceAtLeast(0))
-            return true
-        }
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
-        }
-        override fun beginBatchEdit(): Boolean = true
-        override fun endBatchEdit(): Boolean = true
-
+    private inner class TextBuffer : ReplacementEditor(context) {
         /** Types like the keyboard: letters are committed first, boundaries go to the controller. */
         fun type(controller: SuggestionController, text: String) {
             text.forEach { ch ->

@@ -28,6 +28,9 @@ object VariationButtonHandler {
 
         fun beforeVariationEdit() {}
 
+        /** The active subtype may override the layout saved in preferences. */
+        fun activeVariationLayout(): String? = null
+
         fun onBoundaryTextRequested(
             variation: String,
             inputConnection: InputConnection
@@ -59,14 +62,20 @@ object VariationButtonHandler {
         // End a pending multi-tap composition before inspecting the current selection.
         listener?.beforeVariationEdit()
         val boundary = variation.singleOrNull()?.let(Punctuation::normalizeApostrophe)?.takeIf { it in Punctuation.BOUNDARY }
+        var spacePrepared = false
         if (boundary != null && listener != null) {
-            var accepted: Boolean? = null
+            var boundaryAccepted: Boolean? = null
             val tracked = object : InputConnectionWrapper(editor, false) {
-                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
-                    super.commitText(text, newCursorPosition).also { accepted = it }
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    val accepted = super.commitText(text, newCursorPosition)
+                    // The listener can insert a deferred space and leave the punctuation to us.
+                    if (text?.contains(boundary) == true) boundaryAccepted = accepted
+                    else if (text?.toString() == " ") spacePrepared = true
+                    return accepted
+                }
             }
-            if (listener.onBoundaryTextRequested(boundary.toString(), tracked) || accepted != null) {
-                if (accepted == true) listener.onVariationSelected(variation)
+            if (listener.onBoundaryTextRequested(boundary.toString(), tracked) || boundaryAccepted != null) {
+                if (boundaryAccepted == true) listener.onVariationSelected(variation)
                 return@OnClickListener
             }
         }
@@ -77,11 +86,13 @@ object VariationButtonHandler {
             if (!editor.getSelectedText(0).isNullOrEmpty()) {
                 editor.commitText(variation, 1)
             } else {
-                val choices = VariationRepository.loadVariations(context.assets, context)
+                val choices = VariationRepository.loadVariations(
+                    context.assets, context, listener?.activeVariationLayout()
+                )
                 replacePrevious(editor, variation) { base -> variation in choices[base].orEmpty() }
             }
         } else {
-            DeferredPunctuationSpaceTracker.prepareForTextCommit(context, editor, variation)
+            if (!spacePrepared) DeferredPunctuationSpaceTracker.prepareForTextCommit(context, editor, variation)
             if (bracket && !punctuation) AutoSpaceTracker.clear()
             if (punctuation && AutoSpaceTracker.isPending()) {
                 commitPunctuation(editor, variation)

@@ -741,6 +741,8 @@ class SuggestionController(
             inputConnection,
             boundaryCharOverride = boundaryChar
         )
+        // A refused edit leaves the word at the cursor. Do not teach it as a completed word.
+        if (!result.committed) return result
         val completedWord = result.replacement ?: wordBeforeBoundary
         if (result.replaced) {
             pendingAddUserWord = addWordCandidateFor(result.replacement)

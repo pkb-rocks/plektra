@@ -1,9 +1,10 @@
 package rocks.pkb.plektra.core.suggestions
 
-import android.content.Context
 import android.view.KeyEvent
-import android.view.View
 import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.SurroundingText
 import rocks.pkb.plektra.SettingsManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -352,6 +353,160 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
+    fun rejectedReplacementNeverDeletesOrRetriesWithBarePunctuation() {
+        for ((typed, corrected) in listOf("teh" to "the", "problem" to "Problem", "hellp" to "hello")) {
+            for (acceptSecond in listOf(false, true)) {
+                val used = mutableListOf<String>()
+                val dictionary = FakeDictionaryRepository().apply {
+                    isReady = true
+                    addTestEntry(corrected, 240)
+                }
+                val repository = object : DictionaryRepository by dictionary {
+                    override fun markUsed(word: String) { used.add(word) }
+                }
+                val controller = AutoReplaceController(
+                    repository, SuggestionEngine(repository),
+                    settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true) },
+                    exactReplacementProvider = { word, _ -> if (word == "teh") "the" else null }
+                )
+                val attempts = mutableListOf<String>()
+                val editor = object : ReplacementEditor(RuntimeEnvironment.getApplication(), "Ask $typed") {
+                    var deletes = 0
+                    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                        deletes++
+                        return super.deleteSurroundingText(beforeLength, afterLength)
+                    }
+                    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                        attempts.add(text.toString())
+                        return acceptSecond && attempts.size > 1 && super.commitText(text, newCursorPosition)
+                    }
+                }
+                val tracker = CurrentWordTracker({}, {}).apply { setWord(typed) }
+                val result = controller.handleBoundary(KeyEvent.KEYCODE_UNKNOWN, null, tracker, editor, '?')
+
+                assertEquals("Ask $typed", editor.text)
+                assertEquals(0, editor.deletes)
+                assertEquals(listOf("$corrected?"), attempts)
+                assertFalse(result.committed)
+                assertFalse(result.replaced)
+                assertNull(result.replacement)
+                assertTrue(used.isEmpty())
+                assertEquals(-1, BaseInputConnection.getComposingSpanStart(editor.field.text))
+                editor.field.setText("Ask $corrected ")
+                editor.field.setSelection(editor.field.length())
+                assertFalse(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, editor))
+            }
+        }
+    }
+
+    @Test
+    fun undoRequiresOriginalPositionAndNeverDeletesOnRejectedCommit() {
+        val repository = FakeDictionaryRepository().apply { isReady = true }
+        val controller = AutoReplaceController(
+            repository, SuggestionEngine(repository),
+            settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true) },
+            exactReplacementProvider = { _, _ -> "the" }
+        )
+        for (moved in listOf(false, true)) {
+            val attempts = mutableListOf<String>()
+            val editor = object : ReplacementEditor(RuntimeEnvironment.getApplication(), "the Ask teh") {
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    attempts.add(text.toString())
+                    return attempts.size == 1 && super.commitText(text, newCursorPosition)
+                }
+            }
+            val tracker = CurrentWordTracker({}, {}).apply { setWord("teh") }
+            assertTrue(controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, editor).replaced)
+            if (moved) editor.field.setSelection(4)
+            assertFalse(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, editor))
+            assertEquals("the Ask the ", editor.text)
+            assertEquals(if (moved) listOf("the ") else listOf("the ", "teh"), attempts)
+            assertNull(controller.consumeLastUndoOriginalWord())
+            assertFalse(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, editor))
+        }
+    }
+
+    @Test
+    fun replacementUsesAbsoluteWindowOffsetAndRejectsUnsafeRanges() {
+        val repository = FakeDictionaryRepository().apply { isReady = true }
+        val controller = AutoReplaceController(
+            repository, SuggestionEngine(repository),
+            settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true) },
+            exactReplacementProvider = { _, _ -> "the" }
+        )
+        for (mode in listOf("window", "extracted", "unknown", "selected", "stale", "refused")) {
+            val editor = object : ReplacementEditor(RuntimeEnvironment.getApplication(), "Ask teh now") {
+                val regions = mutableListOf<Pair<Int, Int>>()
+                var commits = 0
+                override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText {
+                    val offset = if (mode == "extracted" || mode == "unknown") -1 else 4
+                    return SurroundingText(if (mode == "stale") "ten" else "teh", if (mode == "selected") 1 else 3, 3, offset)
+                }
+                override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
+                    if (mode == "unknown") return null
+                    check(mode == "extracted")
+                    return ExtractedText().apply {
+                        text = " teh now"
+                        startOffset = 3
+                        selectionStart = 4
+                        selectionEnd = 4
+                    }
+                }
+                override fun setComposingRegion(start: Int, end: Int): Boolean {
+                    regions.add(start to end)
+                    return mode != "refused" && super.setComposingRegion(start, end)
+                }
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    commits++
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+            editor.field.setSelection(7)
+            val tracker = CurrentWordTracker({}, {}).apply { setWord("teh") }
+            val result = controller.handleBoundary(KeyEvent.KEYCODE_UNKNOWN, null, tracker, editor, '?')
+            val accepted = mode == "window" || mode == "extracted"
+            assertEquals(mode, accepted, result.replaced)
+            assertEquals(mode, accepted, result.committed)
+            assertEquals(mode, if (accepted) "Ask the? now" else "Ask teh now", editor.text)
+            assertEquals(mode, if (accepted) 1 else 0, editor.commits)
+            assertEquals(mode, if (accepted || mode == "refused") listOf(4 to 7) else emptyList(), editor.regions)
+        }
+    }
+
+    @Test
+    fun formattedBoundaryIsPartOfTheSingleReplacementCommit() {
+        val repository = FakeDictionaryRepository().apply { isReady = true }
+        val controller = AutoReplaceController(
+            repository, SuggestionEngine(repository),
+            settingsProvider = {
+                SuggestionSettings(autoReplaceOnSpaceEnter = true, frenchPunctuationSpacing = true, commaSpace = true)
+            },
+            exactReplacementProvider = { _, _ -> "été" }
+        )
+        for ((boundary, expected) in listOf('?' to "été\u202F?", ',' to "été, ", '\n' to "été\n")) {
+            val editor = object : ReplacementEditor(RuntimeEnvironment.getApplication(), "cet ete") {
+                val attempts = mutableListOf<String>()
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    attempts.add(text.toString())
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+            val tracker = CurrentWordTracker({}, {}).apply { setWord("ete") }
+            val result = controller.handleBoundary(KeyEvent.KEYCODE_UNKNOWN, null, tracker, editor, boundary)
+            assertTrue(result.replaced)
+            assertEquals(listOf(expected), editor.attempts)
+            assertEquals("cet $expected", editor.text)
+            if (boundary == '\n') {
+                assertTrue(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, editor))
+                assertEquals("cet ete", editor.text)
+            } else {
+                assertFalse(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, editor))
+                assertEquals("cet $expected", editor.text)
+            }
+        }
+    }
+
+    @Test
     fun exactReplacementRunsBeforeSuggestionSafetyChecks() {
         val context = RuntimeEnvironment.getApplication()
         val repository = FakeDictionaryRepository().apply {
@@ -374,7 +529,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("Ca")
-        val inputConnection = FakeInputConnection(context, "Ca")
+        val inputConnection = ReplacementEditor(context, "Ca")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -409,7 +564,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("tssst")
-        val inputConnection = FakeInputConnection(context, "tssst")
+        val inputConnection = ReplacementEditor(context, "tssst")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -444,7 +599,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("qu'on")
-        val inputConnection = FakeInputConnection(context, "qu'on")
+        val inputConnection = ReplacementEditor(context, "qu'on")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -478,7 +633,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("derriere")
-        val inputConnection = FakeInputConnection(context, "derriere")
+        val inputConnection = ReplacementEditor(context, "derriere")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -513,7 +668,7 @@ class AutoReplaceControllerLogicTest {
                     accentMatching = true, maxAutoReplaceDistance = 1) })
             val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
             tracker.setWord(input)
-            val connection = FakeInputConnection(context, input)
+            val connection = ReplacementEditor(context, input)
             controller.handleBoundary(KeyEvent.KEYCODE_SPACE,
                 KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), tracker, connection)
             assertEquals("$target ", connection.text)
@@ -538,7 +693,7 @@ class AutoReplaceControllerLogicTest {
             )
             val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
             tracker.setWord(word)
-            val connection = FakeInputConnection(context, word)
+            val connection = ReplacementEditor(context, word)
             val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE,
                 KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), tracker, connection)
             assertFalse(word, result.replaced)
@@ -570,7 +725,7 @@ class AutoReplaceControllerLogicTest {
             })
             val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
             tracker.setWord("cal")
-            val connection = FakeInputConnection(context, "cal")
+            val connection = ReplacementEditor(context, "cal")
             val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE,
                 KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), tracker, connection)
             assertEquals(maxDistance == 1, result.replaced)
@@ -600,7 +755,7 @@ class AutoReplaceControllerLogicTest {
             )
             val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
             tracker.setWord("hellp")
-            val inputConnection = FakeInputConnection(context, "hellp")
+            val inputConnection = ReplacementEditor(context, "hellp")
 
             val result = controller.handleBoundary(
                 keyCode = KeyEvent.KEYCODE_UNKNOWN,
@@ -635,7 +790,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("bonjour")
-        val inputConnection = FakeInputConnection(context, "bonjour")
+        val inputConnection = ReplacementEditor(context, "bonjour")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SEMICOLON,
@@ -668,7 +823,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("hello")
-        val inputConnection = FakeInputConnection(context, "hello")
+        val inputConnection = ReplacementEditor(context, "hello")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_COMMA,
@@ -700,7 +855,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("hello")
-        val inputConnection = FakeInputConnection(context, "hello")
+        val inputConnection = ReplacementEditor(context, "hello")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -747,7 +902,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("Ct")
-        val inputConnection = FakeInputConnection(context, "Ct")
+        val inputConnection = ReplacementEditor(context, "Ct")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -781,7 +936,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("that")
-        val inputConnection = FakeInputConnection(context, "that")
+        val inputConnection = ReplacementEditor(context, "that")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -813,7 +968,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("Und")
-        val inputConnection = FakeInputConnection(context, "Und")
+        val inputConnection = ReplacementEditor(context, "Und")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -847,7 +1002,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("problem")
-        val inputConnection = FakeInputConnection(context, "problem")
+        val inputConnection = ReplacementEditor(context, "problem")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -881,7 +1036,7 @@ class AutoReplaceControllerLogicTest {
         )
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
         tracker.setWord("und")
-        val inputConnection = FakeInputConnection(context, "und")
+        val inputConnection = ReplacementEditor(context, "und")
 
         val result = controller.handleBoundary(
             keyCode = KeyEvent.KEYCODE_SPACE,
@@ -920,7 +1075,7 @@ class AutoReplaceControllerLogicTest {
         for (typed in listOf("john", "bc", "gdf", "blackberry", "teh")) {
             val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
             tracker.setWord(typed)
-            val inputConnection = FakeInputConnection(context, typed)
+            val inputConnection = ReplacementEditor(context, typed)
             val result = controller.handleBoundary(
                 keyCode = KeyEvent.KEYCODE_SPACE,
                 event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE),
@@ -967,7 +1122,7 @@ class AutoReplaceControllerLogicTest {
             )
             val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
             tracker.setWord("arbeitsplatx")
-            val inputConnection = FakeInputConnection(context, "arbeitsplatx")
+            val inputConnection = ReplacementEditor(context, "arbeitsplatx")
             val result = controller.handleBoundary(
                 keyCode = KeyEvent.KEYCODE_SPACE,
                 event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE),
@@ -1005,7 +1160,7 @@ class AutoReplaceControllerLogicTest {
                 }
             )
             val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
-            val connection = FakeInputConnection(context, word)
+            val connection = ReplacementEditor(context, word)
             val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
             assertFalse(word, result.replaced)
             assertEquals("$word ", connection.text)
@@ -1032,7 +1187,7 @@ class AutoReplaceControllerLogicTest {
             for (word in listOf("ziekenhuisbezoek", "arbeidsmarkt")) {
                 assertEquals(1, engine.suggest(word, useKeyboardProximity = false).first().distance)
                 val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
-                val connection = FakeInputConnection(context, word)
+                val connection = ReplacementEditor(context, word)
                 val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
                 assertFalse(word, result.replaced)
                 assertEquals("$word ", connection.text)
@@ -1064,7 +1219,7 @@ class AutoReplaceControllerLogicTest {
             )
             val word = "transcontinental"
             val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
-            val connection = FakeInputConnection(context, word)
+            val connection = ReplacementEditor(context, word)
             assertFalse(repo.hasLongWordIndex)
             controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
             assertTrue(locale.language, analyzed)
@@ -1103,7 +1258,7 @@ class AutoReplaceControllerLogicTest {
                 wordAnalyzer = analyzer, cachedCompoundAnalysisProvider = { analysis }
             )
             val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
-            val connection = FakeInputConnection(context, word)
+            val connection = ReplacementEditor(context, word)
             val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
             assertFalse(word, result.replaced)
             assertEquals("$word ", connection.text)
@@ -1136,39 +1291,10 @@ class AutoReplaceControllerLogicTest {
             val cases = listOf("l’etat" to "l’état", "l'ecole" to "l'école", "s’amuse" to "s’amuse")
             for ((word, expected) in if (primary == de) cases + ("etat" to "Etat") else cases) {
                 val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
-                val connection = FakeInputConnection(context, word)
+                val connection = ReplacementEditor(context, word)
                 controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
                 assertEquals(word, "$expected ", connection.text)
             }
         }
-    }
-
-    private class FakeInputConnection(
-        context: Context,
-        initialText: String
-    ) : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder(initialText)
-
-        val text: String
-            get() = buffer.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
-            return buffer.takeLast(n)
-        }
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val deleteStart = (buffer.length - beforeLength).coerceAtLeast(0)
-            buffer.delete(deleteStart, buffer.length)
-            return true
-        }
-
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
-        }
-
-        override fun beginBatchEdit(): Boolean = true
-
-        override fun endBatchEdit(): Boolean = true
     }
 }

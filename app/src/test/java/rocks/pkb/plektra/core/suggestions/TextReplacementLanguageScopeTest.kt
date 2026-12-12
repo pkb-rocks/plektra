@@ -2,8 +2,6 @@ package rocks.pkb.plektra.core.suggestions
 
 import android.content.Context
 import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,12 +59,12 @@ class TextReplacementLanguageScopeTest {
             extraLocales = emptyList()
         )
 
-        val imInput = FakeInputConnection(context, "im")
+        val imInput = ReplacementEditor(context, "im")
         val imResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput)
         assertFalse(imResult.replaced)
         assertEquals("im ", imInput.text)
 
-        val dontInput = FakeInputConnection(context, "dont")
+        val dontInput = ReplacementEditor(context, "dont")
         val dontResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, dontInput)
         assertTrue(dontResult.replaced)
         assertEquals("don't ", dontInput.text)
@@ -86,12 +84,12 @@ class TextReplacementLanguageScopeTest {
             reposByLanguage = mapOf("de" to germanRepo),
             extraLocales = emptyList()
         )
-        val imInput = FakeInputConnection(context, "im")
+        val imInput = ReplacementEditor(context, "im")
         val imResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput)
         assertFalse(imResult.replaced)
         assertEquals("im ", imInput.text)
 
-        val dontInput = FakeInputConnection(context, "dont")
+        val dontInput = ReplacementEditor(context, "dont")
         val dontResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, dontInput)
         assertFalse(dontResult.replaced)
         assertEquals("dont ", dontInput.text)
@@ -118,12 +116,12 @@ class TextReplacementLanguageScopeTest {
             autoReplaceOnSpaceEnter = true
         )
 
-        val imInput = FakeInputConnection(context, "im")
+        val imInput = ReplacementEditor(context, "im")
         val imResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput)
         assertFalse(imResult.replaced)
         assertEquals("im ", imInput.text)
 
-        val dontInput = FakeInputConnection(context, "dont")
+        val dontInput = ReplacementEditor(context, "dont")
         val dontResult = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, dontInput)
         assertTrue(dontResult.replaced)
         assertEquals("don't ", dontInput.text)
@@ -149,7 +147,7 @@ class TextReplacementLanguageScopeTest {
             autoReplaceOnSpaceEnter = true
         )
 
-        val input = FakeInputConnection(context, "im")
+        val input = ReplacementEditor(context, "im")
         val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
         assertFalse(result.replaced)
@@ -174,15 +172,15 @@ class TextReplacementLanguageScopeTest {
             extraLocales = emptyList()
         )
 
-        val imInput = FakeInputConnection(context, "im")
+        val imInput = ReplacementEditor(context, "im")
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput).replaced)
         assertEquals("I'm ", imInput.text)
 
-        val illInput = FakeInputConnection(context, "ill")
+        val illInput = ReplacementEditor(context, "ill")
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, illInput).replaced)
         assertEquals("I'll ", illInput.text)
 
-        val didntInput = FakeInputConnection(context, "didnt")
+        val didntInput = ReplacementEditor(context, "didnt")
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, didntInput).replaced)
         assertEquals("didn't ", didntInput.text)
     }
@@ -221,20 +219,20 @@ class TextReplacementLanguageScopeTest {
         )
 
         // Bundled English "im" -> "I'm" copied into auto_correct_custom_en must NOT fire in German
-        val imInput = FakeInputConnection(context, "im")
+        val imInput = ReplacementEditor(context, "im")
         assertFalse(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput).replaced)
         assertEquals("im ", imInput.text)
 
         // User-defined rules in de, x-plektra, and en stay effective
-        val mfgInput = FakeInputConnection(context, "mfg")
+        val mfgInput = ReplacementEditor(context, "mfg")
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, mfgInput).replaced)
         assertEquals("Mit freundlichen Grüßen ", mfgInput.text)
 
-        val adrInput = FakeInputConnection(context, "adr")
+        val adrInput = ReplacementEditor(context, "adr")
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, adrInput).replaced)
         assertEquals("Musterstraße 1 ", adrInput.text)
 
-        val brbInput = FakeInputConnection(context, "brb")
+        val brbInput = ReplacementEditor(context, "brb")
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, brbInput).replaced)
         assertEquals("be right back ", brbInput.text)
     }
@@ -292,7 +290,7 @@ class TextReplacementLanguageScopeTest {
         ).also { controllers += it }
 
         activeLocalesProviderCalls = 0
-        val input = FakeInputConnection(context, "bonjour")
+        val input = ReplacementEditor(context, "bonjour")
         controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
 
         assertTrue(
@@ -331,7 +329,7 @@ class TextReplacementLanguageScopeTest {
             reposByLanguage = mapOf("de" to loadingGermanRepo, "en" to englishRepo),
             extraLocales = listOf(Locale.ENGLISH)
         )
-        val input = FakeInputConnection(context, "im")
+        val input = ReplacementEditor(context, "im")
         assertFalse(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).replaced)
         assertEquals("im ", input.text)
     }
@@ -352,11 +350,11 @@ class TextReplacementLanguageScopeTest {
             experimentalSuggestionsEnabled = false
         )
 
-        val imInput = FakeInputConnection(context, "im")
+        val imInput = ReplacementEditor(context, "im")
         assertFalse(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, imInput).replaced)
         assertEquals("im ", imInput.text)
 
-        val dontInput = FakeInputConnection(context, "dont")
+        val dontInput = ReplacementEditor(context, "dont")
         assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, dontInput).replaced)
         assertEquals("don't ", dontInput.text)
     }
@@ -375,7 +373,7 @@ class TextReplacementLanguageScopeTest {
             reposByLanguage = mapOf("de" to germanRepo),
             extraLocales = emptyList()
         )
-        val germanImInput = FakeInputConnection(context, "im")
+        val germanImInput = ReplacementEditor(context, "im")
         assertFalse(germanController.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, germanImInput).replaced)
         assertEquals("im ", germanImInput.text)
 
@@ -388,7 +386,7 @@ class TextReplacementLanguageScopeTest {
             reposByLanguage = mapOf("en" to englishRepo),
             extraLocales = emptyList()
         )
-        val englishImInput = FakeInputConnection(context, "im")
+        val englishImInput = ReplacementEditor(context, "im")
         assertTrue(englishController.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, englishImInput).replaced)
         assertEquals("I am ", englishImInput.text)
     }
@@ -420,34 +418,5 @@ class TextReplacementLanguageScopeTest {
             },
             activeSuggestionLocalesProvider = { extraLocales }
         ).also { controllers += it }
-    }
-
-    private class FakeInputConnection(
-        context: Context,
-        initialText: String
-    ) : BaseInputConnection(View(context), true) {
-        private val buffer = StringBuilder(initialText)
-
-        val text: String
-            get() = buffer.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = buffer.takeLast(n)
-
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val start = (buffer.length - beforeLength).coerceAtLeast(0)
-            buffer.delete(start, buffer.length)
-            return true
-        }
-
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text ?: "")
-            return true
-        }
-
-        override fun beginBatchEdit(): Boolean = true
-
-        override fun endBatchEdit(): Boolean = true
     }
 }

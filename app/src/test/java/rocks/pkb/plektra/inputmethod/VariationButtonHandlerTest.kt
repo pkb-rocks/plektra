@@ -156,6 +156,76 @@ class VariationButtonHandlerTest {
         }
     }
 
+    @Test
+    fun deferredSpaceIsNotASelectedQuoteAndARejectedQuoteIsNeverRetried() {
+        val context = RuntimeEnvironment.getApplication()
+        val quote = "\""
+        for (listenerAttemptsQuote in listOf(false, true)) {
+            for (rejectQuote in listOf(false, true)) {
+                val field = EditText(context)
+                val attempts = mutableListOf<String>()
+                val selected = mutableListOf<String>()
+                val editor = object : InputConnectionWrapper(checkNotNull(field.onCreateInputConnection(EditorInfo())), false) {
+                    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                        attempts.add(text.toString())
+                        return !(rejectQuote && text.toString() == quote) && super.commitText(text, newCursorPosition)
+                    }
+                }
+                val listener = object : VariationButtonHandler.OnVariationSelectedListener {
+                    override fun onBoundaryTextRequested(variation: String, inputConnection: InputConnection): Boolean {
+                        inputConnection.commitText(" ", 1)
+                        return listenerAttemptsQuote && inputConnection.commitText(variation, 1)
+                    }
+
+                    override fun onVariationSelected(variation: String) {
+                        assertEquals(" $quote", field.text.toString())
+                        selected.add(variation)
+                    }
+                }
+                VariationButtonHandler.createStaticVariationClickListener(quote, editor, context, listener).onClick(field)
+                assertEquals(listOf(" ", quote), attempts)
+                assertEquals(if (rejectQuote) " " else " $quote", field.text.toString())
+                assertEquals(if (rejectQuote) emptyList() else listOf(quote), selected)
+            }
+        }
+    }
+
+    @Test
+    fun activeLayoutKeepsSavedVariantsAndRejectsAnObsoleteLayoutChoice() {
+        val context = RuntimeEnvironment.getApplication()
+        val previous = SettingsManager.getKeyboardLayout(context)
+        try {
+            SettingsManager.setKeyboardLayout(context, "qwerty")
+            SettingsManager.saveVariations(context, mapOf("S" to listOf("SS"), "s" to listOf("ss")))
+            val field = EditText(context)
+            val editor = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+            var active = "qwertz"
+            val selected = mutableListOf<String>()
+            val listener = object : VariationButtonHandler.OnVariationSelectedListener {
+                override fun activeVariationLayout() = active
+                override fun onVariationSelected(variation: String) { selected.add(variation) }
+            }
+            fun click(text: String) = VariationButtonHandler.createVariationClickListener(text, editor, context, listener)
+            editor.commitText("TS", 1)
+            val oldChoice = click("ẞ")
+            active = "qwerty"
+            oldChoice.onClick(field)
+            assertEquals("TS", field.text.toString())
+            active = "qwertz"
+            click("SS").onClick(field)
+            assertEquals("TSS", field.text.toString())
+            editor.commitText("s", 1)
+            click("SS").onClick(field)
+            assertEquals("TSSs", field.text.toString())
+            click("ss").onClick(field)
+            assertEquals("TSSss", field.text.toString())
+            assertEquals(listOf("SS", "ss"), selected)
+        } finally {
+            SettingsManager.resetVariationsToDefault(context)
+            SettingsManager.setKeyboardLayout(context, previous)
+        }
+    }
+
     private class FakeInputConnection(
         context: Context,
         initialText: String

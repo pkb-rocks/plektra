@@ -1,6 +1,8 @@
 package rocks.pkb.plektra.core.suggestions
 
+import android.os.Build
 import android.view.KeyEvent
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.core.AutoSpaceTracker
 import rocks.pkb.plektra.core.Punctuation
@@ -211,7 +213,8 @@ class AutoReplaceController(
     // Track last replacement for undo
     private data class LastReplacement(
         val originalWord: String,
-        val replacedWord: String
+        val committedText: String,
+        val start: Int
     )
     private var lastReplacement: LastReplacement? = null
     private var lastUndoOriginalWord: String? = null
@@ -260,6 +263,66 @@ class AutoReplaceController(
         return analysis.verdict == WordVerdict.VALID_COMPOUND && analysis.exactSegments.size >= 2
     }
 
+    private fun replacementStart(editor: InputConnection, expected: String): Int? {
+        fun locate(text: CharSequence, offset: Int, start: Int, end: Int): Int? {
+            if (start != end || offset < 0 || end !in expected.length..text.length ||
+                offset > Int.MAX_VALUE - end
+            ) return null
+            val from = end - expected.length
+            if (text.subSequence(from, end).toString() != expected) return null
+            return offset + from
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val window = editor.getSurroundingText(expected.length, 0, 0)
+            if (window != null && window.selectionStart != window.selectionEnd) return null
+            if (window != null && window.offset >= 0) {
+                return locate(window.text, window.offset, window.selectionStart, window.selectionEnd)
+            }
+        }
+        val snapshot = editor.getExtractedText(ExtractedTextRequest().apply {
+            hintMaxChars = maxOf(128, expected.length)
+            hintMaxLines = 1
+        }, 0) ?: return null
+        if (snapshot.partialStartOffset > 0) return null
+        return locate(snapshot.text ?: return null, snapshot.startOffset, snapshot.selectionStart, snapshot.selectionEnd)
+    }
+
+    /** Mark existing text without deleting it. Only an accepted commit establishes undo state. */
+    private fun replaceBeforeCursor(
+        editor: InputConnection,
+        expected: String,
+        output: String,
+        requiredStart: Int? = null
+    ): Int? {
+        editor.beginBatchEdit()
+        try {
+            val start = replacementStart(editor, expected) ?: return null
+            if (requiredStart != null && start != requiredStart) return null
+            if (!editor.setComposingRegion(start, start + expected.length)) return null
+            return try {
+                if (editor.commitText(output, 1)) start else null
+            } finally {
+                editor.finishComposingText()
+            }
+        } finally {
+            editor.endBatchEdit()
+        }
+    }
+
+    private fun withBoundary(replacement: String, boundary: Char?, settings: SuggestionSettings): String {
+        return when {
+            boundary == null -> replacement
+            boundary == ' ' && (replacement.endsWith("'") || replacement.endsWith(' ')) -> replacement
+            settings.frenchPunctuationSpacing && boundary in Punctuation.FRENCH_SPACED_PUNCTUATION ->
+                replacement.trimEnd(' ', '\u00A0', Punctuation.NARROW_NO_BREAK_SPACE) +
+                    Punctuation.NARROW_NO_BREAK_SPACE + boundary
+            settings.commaSpace && boundary == Punctuation.COMMA_SPACE_PUNCTUATION ->
+                replacement.trimEnd(' ').removeSuffix(",").trimEnd(' ') + ", "
+            else -> replacement + boundary
+        }
+    }
+
     fun handleBoundary(
         keyCode: Int,
         event: KeyEvent?,
@@ -300,10 +363,7 @@ class AutoReplaceController(
                 ' ' -> ensureTrailingSpace(connection).also { committed ->
                     if (committed) AutoSpaceTracker.markAutoSpace()
                 }
-                else -> {
-                    connection.commitText(boundary.toString(), 1)
-                    true
-                }
+                else -> connection.commitText(boundary.toString(), 1)
             }
         }
 
@@ -322,6 +382,7 @@ class AutoReplaceController(
             return false
         }
 
+        lastReplacement = null
         val unicodeChar = event?.unicodeChar ?: 0
         val boundaryChar = boundaryCharOverride ?: when {
             unicodeChar != 0 -> unicodeChar.toChar()
@@ -373,6 +434,29 @@ class AutoReplaceController(
         val lookupWord = apostropheSplit?.root ?: word
         val wordLower = word.lowercase()
 
+        fun commitReplacement(replacement: String, source: String, distance: Int, kind: String): ReplaceResult {
+            val output = withBoundary(replacement, boundaryChar, settings)
+            val start = replaceBeforeCursor(inputConnection, word, output)
+            tracker.reset()
+            if (start == null) return ReplaceResult(false, false)
+
+            if (settings.personalizationEnabled) repository.markUsed(replacement)
+            // Backspace immediately after punctuation should remove the punctuation as usual.
+            if (boundaryChar == null || boundaryChar.isWhitespace()) {
+                lastReplacement = LastReplacement(word, output, start)
+            }
+            if (output.endsWith(' ')) AutoSpaceTracker.markAutoSpace() else AutoSpaceTracker.clear()
+            DebugCaptureStore.recordAutoCorrectionCommit(
+                before = word,
+                after = replacement,
+                trigger = trigger,
+                source = source,
+                distance = distance,
+                kind = kind
+            )
+            return ReplaceResult(true, true, replacement)
+        }
+
         val exactReplacement = if (settings.textReplacementsEnabled) {
             exactReplacementProvider?.invoke(word, boundaryChar)
         } else {
@@ -380,34 +464,7 @@ class AutoReplaceController(
         }
         exactReplacement?.let { replacement ->
             if (!rejectedWords.contains(wordLower)) {
-                inputConnection.beginBatchEdit()
-                inputConnection.deleteSurroundingText(word.length, 0)
-                val shouldAppendBoundary = boundaryChar != null &&
-                    !(boundaryChar == ' ' && replacement.endsWith("'"))
-                inputConnection.commitText(replacement, 1)
-                if (settings.personalizationEnabled) {
-                    repository.markUsed(replacement)
-                }
-                lastReplacement = LastReplacement(
-                    originalWord = word,
-                    replacedWord = replacement
-                )
-                tracker.reset()
-                inputConnection.endBatchEdit()
-                var boundaryCommitted = false
-                if (shouldAppendBoundary) {
-                    boundaryCommitted = commitBoundary(inputConnection, boundaryChar, settings)
-                }
-                DebugCaptureStore.recordAutoCorrectionCommit(
-                    before = word,
-                    after = replacement,
-                    trigger = trigger,
-                    source = "TEXT_REPLACEMENT",
-                    distance = 0,
-                    kind = SuggestionKind.CURRENT_WORD.name
-                )
-                Log.d("AutoReplaceController", "Committed exact replacement '$word' -> '$replacement'")
-                return ReplaceResult(true, true, replacement)
+                return commitReplacement(replacement, "TEXT_REPLACEMENT", 0, SuggestionKind.CURRENT_WORD.name)
             }
         }
 
@@ -424,34 +481,7 @@ class AutoReplaceController(
 
         primaryDictionaryCaseVariant(lookupWord, word, settings.personalizationEnabled)?.let { caseReplacement ->
             if (!rejectedWords.contains(wordLower)) {
-                inputConnection.beginBatchEdit()
-                inputConnection.deleteSurroundingText(word.length, 0)
-                val shouldAppendBoundary = boundaryChar != null &&
-                    !(boundaryChar == ' ' && caseReplacement.endsWith("'"))
-                inputConnection.commitText(caseReplacement, 1)
-                if (settings.personalizationEnabled) {
-                    repository.markUsed(caseReplacement)
-                }
-                lastReplacement = LastReplacement(
-                    originalWord = word,
-                    replacedWord = caseReplacement
-                )
-                tracker.reset()
-                inputConnection.endBatchEdit()
-                var boundaryCommitted = false
-                if (shouldAppendBoundary) {
-                    boundaryCommitted = commitBoundary(inputConnection, boundaryChar, settings)
-                }
-                DebugCaptureStore.recordAutoCorrectionCommit(
-                    before = word,
-                    after = caseReplacement,
-                    trigger = trigger,
-                    source = "PRIMARY_CASE",
-                    distance = 0,
-                    kind = SuggestionKind.CURRENT_WORD.name
-                )
-                Log.d("AutoReplaceController", "Committed primary dictionary case replacement '$word' -> '$caseReplacement'")
-                return ReplaceResult(true, true, caseReplacement)
+                return commitReplacement(caseReplacement, "PRIMARY_CASE", 0, SuggestionKind.CURRENT_WORD.name)
             }
         }
 
@@ -604,57 +634,23 @@ class AutoReplaceController(
         }
 
         val effectiveTop = if (legacyShouldReplace) top else compoundTop
-        val shouldReplace = effectiveTop != null
-
-	        if (shouldReplace) {
-	            val replacement = applyCasing(effectiveTop!!.candidate, word)
-	            if (replacement == word) {
-	                DebugCaptureStore.recordAutoCorrectionAttempt(
-	                    before = word,
-	                    trigger = trigger,
-	                    source = effectiveTop.source.name,
-	                    after = effectiveTop.candidate,
-	                    outcome = DebugCaptureStore.AutoCorrectionOutcome.SKIPPED,
-	                    reason = "same_replacement",
-	                    distance = effectiveTop.distance,
-	                    kind = effectiveTop.kind.name
-	                )
-	                val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
-	                return ReplaceResult(false, boundaryCommitted)
-	            }
-	            val source = effectiveTop.source.name
-	            inputConnection.beginBatchEdit()
-            inputConnection.deleteSurroundingText(word.length, 0)
-            val shouldAppendBoundary = boundaryChar != null &&
-                !(boundaryChar == ' ' && replacement.endsWith("'"))
-            inputConnection.commitText(replacement, 1)
-            if (settings.personalizationEnabled) {
-                repository.markUsed(replacement)
+        if (effectiveTop != null) {
+            val replacement = applyCasing(effectiveTop.candidate, word)
+            if (replacement == word) {
+                DebugCaptureStore.recordAutoCorrectionAttempt(
+                    before = word,
+                    trigger = trigger,
+                    source = effectiveTop.source.name,
+                    after = effectiveTop.candidate,
+                    outcome = DebugCaptureStore.AutoCorrectionOutcome.SKIPPED,
+                    reason = "same_replacement",
+                    distance = effectiveTop.distance,
+                    kind = effectiveTop.kind.name
+                )
+                val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
+                return ReplaceResult(false, boundaryCommitted)
             }
-            
-            // Store last replacement for undo
-            lastReplacement = LastReplacement(
-                originalWord = word,
-                replacedWord = replacement
-            )
-            
-            tracker.reset()
-            inputConnection.endBatchEdit()
-            var boundaryCommitted = false
-            if (shouldAppendBoundary) {
-                boundaryCommitted = commitBoundary(inputConnection, boundaryChar, settings)
-            }
-            val committedSuffix = if (boundaryCommitted && shouldAppendBoundary) boundaryChar.toString() else ""
-            DebugCaptureStore.recordAutoCorrectionCommit(
-                before = word,
-                after = replacement,
-                trigger = trigger,
-                source = source,
-                distance = effectiveTop.distance,
-                kind = effectiveTop.kind.name
-            )
-            Log.d("AutoReplaceController", "Committed text '${replacement + committedSuffix}', markAutoSpace=${boundaryCommitted && boundaryChar == ' '}")
-            return ReplaceResult(true, true, replacement)
+            return commitReplacement(replacement, effectiveTop.source.name, effectiveTop.distance, effectiveTop.kind.name)
         }
 
         val skipReason = when {
@@ -682,8 +678,6 @@ class AutoReplaceController(
             kind = top?.kind?.name
         )
 
-        // Clear last replacement if no replacement happened
-        lastReplacement = null
         val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
         return ReplaceResult(false, boundaryCommitted)
     }
@@ -698,60 +692,17 @@ class AutoReplaceController(
         }
 
         val replacement = lastReplacement ?: return false
-        
-        // Get text before cursor (need extra chars to check for boundary char)
-        val textBeforeCursor = inputConnection.getTextBeforeCursor(
-            replacement.replacedWord.length + 2, // +2 for boundary char and safety
-            0
+        lastReplacement = null
+        replaceBeforeCursor(
+            inputConnection, replacement.committedText, replacement.originalWord, replacement.start
         ) ?: return false
+        AutoSpaceTracker.clear()
 
-        if (textBeforeCursor.length < replacement.replacedWord.length) {
-            return false
-        }
-
-        // Check if text ends with replaced word (with or without boundary char)
-        val lastChars = textBeforeCursor.substring(
-            maxOf(0, textBeforeCursor.length - replacement.replacedWord.length - 1)
-        )
-
-        val matchesReplacement = lastChars.endsWith(replacement.replacedWord) ||
-            lastChars.trimEnd().endsWith(replacement.replacedWord)
-
-        if (!matchesReplacement) {
-            return false
-        }
-
-        // Calculate chars to delete: replaced word + potential boundary char
-        val charsToDelete = if (lastChars.endsWith(replacement.replacedWord)) {
-            // No boundary char after, just delete the word
-            replacement.replacedWord.length
-        } else {
-            // There's whitespace/punctuation after, include it in deletion
-            var deleteCount = replacement.replacedWord.length
-            var i = textBeforeCursor.length - 1
-            while (i >= 0 &&
-                i >= textBeforeCursor.length - deleteCount - 1 &&
-                (textBeforeCursor[i].isWhitespace() ||
-                        textBeforeCursor[i] in rocks.pkb.plektra.core.Punctuation.BOUNDARY)
-            ) {
-                deleteCount++
-                i--
-            }
-            deleteCount
-        }
-
-        inputConnection.beginBatchEdit()
-        inputConnection.deleteSurroundingText(charsToDelete, 0)
-        inputConnection.commitText(replacement.originalWord, 1)
-        inputConnection.endBatchEdit()
-        
         // Mark word as rejected so it won't be auto-corrected again
         rejectedWords.add(replacement.originalWord.lowercase())
         splitApostropheWord(replacement.originalWord)?.root?.lowercase()?.let { rejectedWords.add(it) }
         lastUndoOriginalWord = replacement.originalWord
-        
-        // Clear last replacement after undo
-        lastReplacement = null
+
         return true
     }
 

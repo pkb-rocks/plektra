@@ -33,6 +33,7 @@ class MultiTapController(
     val state = MultiTapState()
     private var cycleEditor: InputConnection? = null
     private var cycleStart: Int? = null
+    private var cycleDeviceId: Int? = null
     private var composing = false
 
     private val timeoutRunnable = Runnable {
@@ -80,7 +81,8 @@ class MultiTapController(
         keyCode: Int,
         mapping: LayoutMapping,
         useUppercase: Boolean,
-        inputConnection: InputConnection
+        inputConnection: InputConnection,
+        deviceId: Int? = null
     ): TapResult {
         if (!mapping.isRealMultiTap) {
             finalizeCycle()
@@ -89,7 +91,7 @@ class MultiTapController(
 
         val now = System.currentTimeMillis()
         val sameKey = state.active && cycleEditor === inputConnection &&
-            state.lastKeyCode == keyCode && now < state.expiry
+            cycleDeviceId == deviceId && state.lastKeyCode == keyCode && now < state.expiry
         if (state.active && !sameKey) finalizeCycle()
 
         // Bind a variant to the original insertion, not just the key and elapsed time.
@@ -121,6 +123,7 @@ class MultiTapController(
             return TapResult(handled = true, committedText = text, replacedInWindow = false)
         }
         cycleEditor = inputConnection
+        cycleDeviceId = deviceId
         state.lastKeyCode = keyCode
         state.tapIndex = nextTapIndex
         state.expiry = now + timeoutMs
@@ -173,10 +176,15 @@ class MultiTapController(
         }
     }
 
+    fun cancelDevice(deviceId: Int, keyCode: Int? = null) {
+        if (cycleDeviceId == deviceId && (keyCode == null || state.lastKeyCode == keyCode)) finalizeCycle()
+    }
+
     fun finalizeCycle() {
         val editor = cycleEditor
         val finish = composing
         cycleEditor = null
+        cycleDeviceId = null
         cycleStart = null
         composing = false
         state.active = false

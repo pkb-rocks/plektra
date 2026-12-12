@@ -42,6 +42,7 @@ import rocks.pkb.plektra.core.NavModeController
 import rocks.pkb.plektra.core.suggestions.AutoReplaceController
 import rocks.pkb.plektra.core.suggestions.CurrentWordTracker
 import rocks.pkb.plektra.core.suggestions.FakeDictionaryRepository
+import rocks.pkb.plektra.core.suggestions.ReplacementEditor
 import rocks.pkb.plektra.core.suggestions.SuggestionEngine
 import rocks.pkb.plektra.core.suggestions.SuggestionKind
 import rocks.pkb.plektra.core.suggestions.SuggestionResult
@@ -248,7 +249,7 @@ class SuggestionSpacingBehaviorTest {
         )
         val controller = AutoReplaceController(repository, engine, { settings })
         val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
-        val inputConnection = FakeInputConnection(context, "helpo")
+        val inputConnection = ReplacementEditor(context, "helpo")
         tracker.setWord("helpo", notify = false)
 
         val result = controller.handleBoundary(

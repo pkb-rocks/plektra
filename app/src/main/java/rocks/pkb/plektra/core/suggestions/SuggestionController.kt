@@ -536,7 +536,7 @@ class SuggestionController(
             val unknown = wordSnapshot.length >= 3 && dictionaries.none { (_, repo) ->
                 repo.isReady && repo.getExactWordFrequency(wordSnapshot, personalizedSnapshot) > 0
             }
-            val local = if (analyzeCompounds && unknown && german != null) {
+            val local = if (analyzeCompounds && unknown) {
                 val others = dictionaries.filter { it.first != german.first && it.second.isReady }
                 val displayOnly = german.first != localeSnapshot || languages.first() != german.first
                 val refined = kotlinx.coroutines.withTimeoutOrNull(epochCoordinator.computeDeadlineMs) {

@@ -1,6 +1,6 @@
 AntiFeatures:
   NonFreeAdd:
-    en-US: Optional voice input links to FUTO Voice Input.
+    en-US: Optional links to FUTO Voice Input and Clicks Keyboard.
   NonFreeNet:
     en-US: Optional cloud dictation uses OpenAI or OpenRouter.
 Categories:
@@ -30,8 +30,9 @@ Builds:
       - PLEKTRA_VERSION_CODE=26100000
 
 MaintainerNotes: |-
-  Only use vYY.MM or vYY.MM.N tags. Upstream injects version codes and
-  names at build time. Update the Gradle properties and commit together.
+  Use vYY.MM tags. Review the version code separately for any correction release.
+  Upstream sets version codes and names at build time. Update the Gradle
+  properties and commit together.
 
 AutoUpdateMode: None
 UpdateCheckMode: None

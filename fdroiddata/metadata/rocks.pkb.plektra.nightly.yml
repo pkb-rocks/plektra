@@ -1,6 +1,6 @@
 AntiFeatures:
   NonFreeAdd:
-    en-US: Optional voice input links to FUTO Voice Input.
+    en-US: Optional links to FUTO Voice Input and Clicks Keyboard.
   NonFreeNet:
     en-US: Optional cloud dictation uses OpenAI or OpenRouter.
 Categories:

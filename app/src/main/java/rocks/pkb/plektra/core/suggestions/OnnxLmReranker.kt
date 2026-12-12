@@ -68,6 +68,10 @@ class OnnxLmReranker(
     private val neuralCompletedCounter = AtomicLong(0L)
     private val deadlineFallbackCounter = AtomicLong(0L)
 
+    // Per model, guarded by stateLock. Only full interactive stateless batches participate.
+    private var slowFourWordRuns = 0
+    private var pauseStartedNs = 0L
+
     val neuralCompletedCount: Long
         get() = neuralCompletedCounter.get()
 
@@ -184,6 +188,7 @@ class OnnxLmReranker(
                 if (prefillSession == null && statelessFile != null && statelessFile.isFile) {
                     var localStateless: OrtSession? = null
                     try {
+                        opts.setCPUArenaAllocator(false)
                         localStateless = ortEnv.createSession(statelessFile.absolutePath, opts)
                         if (localStateless.inputNames.contains("input_ids")) {
                             statelessSession = localStateless
@@ -258,20 +263,49 @@ class OnnxLmReranker(
             val toScore = candidates.take(config.maxRerankCandidates)
             val tail = candidates.drop(toScore.size)
 
-            val typedScore = scoreWordWithDeadline(session.sessionId, session.precedingText, typed, tok, deadlineNs)
-            if (typedScore == null || clockNanos() > deadlineNs) {
+            // CPU Run() shares only the immutable model. Each word owns its tensors and logits.
+            // Keep KV state and custom batches larger than the pool on the original serial path.
+            val parallel = statelessSession != null && !isKvCacheActive &&
+                toScore.size in 1 until StatelessWordScorer.WIDTH
+            val trackFour = parallel && toScore.size == 3 && deadlineMs <= 65L
+            val scoringStartNs = if (trackFour) clockNanos() else 0L
+            if (trackFour && slowFourWordRuns == 3) {
+                if (scoringStartNs - pauseStartedNs < 5_000_000_000L) return candidates
+                slowFourWordRuns = 0
+            }
+            val scores = if (parallel) {
+                StatelessWordScorer.score(listOf(typed) + toScore.map { it.word }) { word ->
+                    if (closed.get()) null
+                    else scoreWordWithDeadline(session.sessionId, session.precedingText, word, tok, deadlineNs)
+                } ?: run {
+                    deadlineFallbackCounter.incrementAndGet()
+                    return candidates
+                }
+            } else null
+            val typedScore = scores?.get(0)
+                ?: scoreWordWithDeadline(session.sessionId, session.precedingText, typed, tok, deadlineNs)
+            val scoredAtNs = clockNanos()
+            if (typedScore == null || scoredAtNs > deadlineNs) {
+                // A shortened budget or time spent acquiring the lock is not evidence of slow inference.
+                if (trackFour && scores != null && !closed.get() && !Thread.currentThread().isInterrupted &&
+                    scoredAtNs - scoringStartNs >= 65_000_000L
+                ) {
+                    slowFourWordRuns++
+                    if (slowFourWordRuns == 3) pauseStartedNs = scoredAtNs
+                }
                 deadlineFallbackCounter.incrementAndGet()
                 return candidates
             }
 
             val scored = ArrayList<Pair<Double, WordCorrectionCandidate>>(toScore.size)
             for (cand in toScore) {
-                if (clockNanos() >= deadlineNs - 1_500_000L) {
-                    // Hard deadline reached: return Phase-1 candidates untouched (0% jump)
+                // Only reserve time for a forward that has yet to start.
+                if (scores == null && clockNanos() >= deadlineNs - 1_500_000L) {
                     deadlineFallbackCounter.incrementAndGet()
                     return candidates
                 }
-                val candScore = scoreWordWithDeadline(session.sessionId, session.precedingText, cand.word, tok, deadlineNs)
+                val candScore = scores?.get(scored.size + 1)
+                    ?: scoreWordWithDeadline(session.sessionId, session.precedingText, cand.word, tok, deadlineNs)
                 if (candScore == null || clockNanos() > deadlineNs) {
                     deadlineFallbackCounter.incrementAndGet()
                     return candidates
@@ -283,16 +317,17 @@ class OnnxLmReranker(
                 scored.add(rankKey to calibrated)
             }
 
-            // Final post-inference deadline gate: never return a late neural result!
-            if (clockNanos() > deadlineNs) {
+            scored.sortByDescending { it.first }
+            val result = scored.map { it.second } + tail
+            // Include sorting and any concurrent close in the final publication gate.
+            if (closed.get() || Thread.currentThread().isInterrupted || clockNanos() > deadlineNs) {
                 deadlineFallbackCounter.incrementAndGet()
                 return candidates
             }
 
-            scored.sortByDescending { it.first }
-            val rerankedTop = scored.map { it.second }
+            if (trackFour) slowFourWordRuns = 0
             neuralCompletedCounter.incrementAndGet()
-            return rerankedTop + tail
+            return result
         } catch (_: Exception) {
             deadlineFallbackCounter.incrementAndGet()
             return candidates
@@ -573,7 +608,7 @@ class OnnxLmReranker(
 
         // Stateless fallback (also handles 1-token context where KV prefill dynamic dim requires >= 2)
         if (statelessSession == null) return scoreViaSinglePrefill(fullIds, ctxLen, deadlineNs)
-        return withStatelessLogits(fullIds) { logits, vocabSize ->
+        return withStatelessLogits(fullIds, deadlineNs) { logits, vocabSize ->
             val row = FloatArray(vocabSize)
             logits.position((ctxLen - 1) * vocabSize)
             var sum = 0.0
@@ -585,13 +620,19 @@ class OnnxLmReranker(
         }
     }
 
-    private inline fun <T> withStatelessLogits(ids: IntArray, read: (FloatBuffer, Int) -> T): T {
+    private inline fun <T> withStatelessLogits(
+        ids: IntArray,
+        deadlineNs: Long? = null,
+        read: (FloatBuffer, Int) -> T
+    ): T? {
         val session = checkNotNull(statelessSession)
         val vocabSize = checkNotNull(tokenizer).vocabSize
         val input = LongBuffer.wrap(LongArray(ids.size) { ids[it].toLong() })
         val length = ids.size.toLong()
         OnnxTensor.createTensor(checkNotNull(env), input, longArrayOf(1L, length)).use { tensor ->
-            session.run(mapOf("input_ids" to tensor)).use { result ->
+            val inputs = mapOf("input_ids" to tensor)
+            if ((deadlineNs != null && clockNanos() >= deadlineNs) || closed.get()) return null
+            session.run(inputs).use { result ->
                 val logits = result[0] as OnnxTensor
                 require(logits.info.shape.contentEquals(longArrayOf(1L, length, vocabSize.toLong())))
                 return read(logits.floatBuffer, vocabSize)
@@ -601,7 +642,7 @@ class OnnxLmReranker(
 
     private fun runStatelessLastLogits(ctxIds: IntArray, deadlineNs: Long): FloatArray? {
         if (clockNanos() >= deadlineNs - 2_000_000L) return null
-        return withStatelessLogits(ctxIds) { logits, vocabSize ->
+        return withStatelessLogits(ctxIds, deadlineNs) { logits, vocabSize ->
             logits.position((ctxIds.size - 1) * vocabSize)
             FloatArray(vocabSize).also { logits.get(it) }.takeIf { row -> row.all { it.isFinite() } }
         }

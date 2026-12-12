@@ -5,7 +5,6 @@ import android.os.Binder
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodInfo
 import android.view.inputmethod.InputMethodManager
@@ -30,8 +29,8 @@ import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.core.AutoSpaceTracker
 import rocks.pkb.plektra.core.InputContextState
 import rocks.pkb.plektra.core.suggestions.DictionaryRepository
+import rocks.pkb.plektra.core.suggestions.ReplacementEditor
 import rocks.pkb.plektra.core.suggestions.SuggestionController
-import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -41,7 +40,7 @@ class TextReplacementActiveLanguageServiceTest {
     private lateinit var serviceController: ServiceController<PhysicalKeyboardInputMethodService>
     private lateinit var service: PhysicalKeyboardInputMethodService
     private lateinit var imm: InputMethodManager
-    private lateinit var editor: BufferInputConnection
+    private lateinit var editor: ReplacementEditor
     private lateinit var inputConnection: InputConnection
     private var eventTime = 1_000L
 
@@ -83,8 +82,8 @@ class TextReplacementActiveLanguageServiceTest {
             window.attributes = window.attributes.apply { token = Binder() }
         }
 
-        editor = BufferInputConnection()
-        inputConnection = editor.asProxy()
+        editor = ReplacementEditor(context)
+        inputConnection = editor
         val editorInfo = EditorInfo().apply {
             inputType = InputType.TYPE_CLASS_TEXT
             packageName = "rocks.pkb.plektra.test"
@@ -287,59 +286,5 @@ class TextReplacementActiveLanguageServiceTest {
             }
         }
         error("Field not found: $name")
-    }
-
-    private class BufferInputConnection {
-        private val buffer = StringBuilder()
-
-        val text: String
-            get() = buffer.toString()
-
-        fun asProxy(): InputConnection {
-            return Proxy.newProxyInstance(
-                InputConnection::class.java.classLoader,
-                arrayOf(InputConnection::class.java)
-            ) { _, method, args ->
-                when (method.name) {
-                    "commitText" -> {
-                        val committed = args?.getOrNull(0)?.toString().orEmpty()
-                        buffer.append(committed)
-                        true
-                    }
-                    "deleteSurroundingText" -> {
-                        val before = (args?.getOrNull(0) as? Int) ?: 0
-                        if (before > 0 && buffer.isNotEmpty()) {
-                            val start = (buffer.length - before).coerceAtLeast(0)
-                            buffer.delete(start, buffer.length)
-                        }
-                        true
-                    }
-                    "getTextBeforeCursor" -> {
-                        val count = (args?.getOrNull(0) as? Int) ?: buffer.length
-                        buffer.takeLast(count)
-                    }
-                    "getTextAfterCursor" -> ""
-                    "getExtractedText" -> ExtractedText().apply {
-                        text = buffer.toString()
-                        startOffset = 0
-                        selectionStart = buffer.length
-                        selectionEnd = buffer.length
-                    }
-                    "sendKeyEvent" -> {
-                        val event = args?.getOrNull(0) as? KeyEvent
-                        if (event?.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_SPACE) {
-                            buffer.append(' ')
-                        }
-                        true
-                    }
-                    "beginBatchEdit", "endBatchEdit", "finishComposingText" -> true
-                    else -> when (method.returnType) {
-                        Boolean::class.javaPrimitiveType -> false
-                        Int::class.javaPrimitiveType -> 0
-                        else -> null
-                    }
-                }
-            } as InputConnection
-        }
     }
 }

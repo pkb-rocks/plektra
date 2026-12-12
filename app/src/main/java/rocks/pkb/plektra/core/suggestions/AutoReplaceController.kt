@@ -3,7 +3,9 @@ package rocks.pkb.plektra.core.suggestions
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.core.AutoSpaceTracker
+import rocks.pkb.plektra.core.CursorEdit
 import rocks.pkb.plektra.core.Punctuation
+import rocks.pkb.plektra.core.tryReplaceBeforeCursor
 import rocks.pkb.plektra.core.replaceBeforeCursor
 import android.util.Log
 import java.text.Normalizer
@@ -47,7 +49,9 @@ class AutoReplaceController(
     public data class ReplaceResult(
         val replaced: Boolean,
         val committed: Boolean,
-        val replacement: String? = null
+        val replacement: String? = null,
+        /** No commit was attempted because the editor could not delimit the original word. */
+        val replacementUnavailable: Boolean = false
     )
 
     companion object {
@@ -371,9 +375,13 @@ class AutoReplaceController(
             val output = Punctuation.withBoundary(
                 replacement, boundaryChar, settings.frenchPunctuationSpacing, settings.commaSpace
             )
-            val start = replaceBeforeCursor(inputConnection, word, output)
+            val edit = tryReplaceBeforeCursor(inputConnection, word, output)
             tracker.reset()
-            if (start == null) return ReplaceResult(false, false)
+            val start = when (edit) {
+                is CursorEdit.Accepted -> edit.start
+                CursorEdit.Rejected -> return ReplaceResult(false, false)
+                CursorEdit.Unavailable -> return ReplaceResult(false, false, replacementUnavailable = true)
+            }
 
             if (settings.personalizationEnabled) repository.markUsed(replacement)
             // Backspace immediately after punctuation should remove the punctuation as usual.

@@ -1230,12 +1230,15 @@ class InputEventRouter(
 
         // Handle suggestions on boundary keys/punctuation (if suggestions enabled)
         if (!shouldDisableSuggestions && inputConnection != null && (isBoundaryKey || isPunctuation) && suggestionController != null) {
-            return suggestionController?.onBoundaryKey(
+            val result = suggestionController?.onBoundaryKey(
                 keyCode,
                 event,
                 inputConnection,
                 boundaryCharOverride = typedChar.takeIf { isPunctuation }
-            )?.committed == true
+            )
+            // A declined punctuation edit must not reach layout dispatch a second time.
+            // A repeated space, on the other hand, still belongs to the normal key path.
+            return isPunctuation || result?.committed == true
         }
 
         autoCorrectionManager.handleAcceptOrResetOnOtherKeys(

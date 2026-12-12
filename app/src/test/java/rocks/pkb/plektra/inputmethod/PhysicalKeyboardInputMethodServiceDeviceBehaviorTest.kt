@@ -3894,6 +3894,94 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertEquals("Ts", field.text.toString())
     }
 
+    private open class RefuseFirstEdit(initial: String, val rejectFirst: Boolean) :
+        rocks.pkb.plektra.core.suggestions.ReplacementEditor(RuntimeEnvironment.getApplication(), initial) {
+        val attempts = mutableListOf<String>()
+
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+            attempts.add(text.toString())
+            if (rejectFirst && attempts.size == 1) return false
+            return super.commitText(text, newCursorPosition)
+        }
+    }
+
+    private fun attachBoundaryEditor(editor: RefuseFirstEdit) {
+        inputConnection = editor
+        setField(service, "mInputConnection", editor)
+        setField(service, "mStartedInputConnection", editor)
+        service.onStartInput(editorInfo, false)
+        modifierController().clearShiftState(resetPressedState = true)
+    }
+
+    @Test
+    fun mappedCommaDoesNotRetryTheFirstRejectedCommit() {
+        useLayout("qwerty")
+        SettingsManager.setCommaSpace(service, true)
+        SettingsManager.setExperimentalSuggestionsEnabled(service, true)
+        val oldLayout = LayoutMappingRepository.getLayout()
+        try {
+            for (reject in listOf(true, false)) {
+                val editor = RefuseFirstEdit("hello next", reject)
+                attachBoundaryEditor(editor)
+                val code = KeyEvent.KEYCODE_COMMA
+                LayoutMappingRepository.setLayout(oldLayout + (code to
+                    rocks.pkb.plektra.data.layout.LayoutMapping(",", ",")))
+                pressKey(code, if (reject) 4000L else 5000L)
+                assertEquals(listOf(", "), editor.attempts)
+                assertEquals(if (reject) "hello next" else "hello next, ", editor.text)
+            }
+        } finally {
+            LayoutMappingRepository.setLayout(oldLayout)
+        }
+    }
+
+    @Test
+    fun altBoundarySchedulesSpaceOnlyAfterAnAcceptedReplacement() {
+        checkAltBoundary(supportsRegion = true)
+    }
+
+    @Test
+    fun altBoundaryPreservesPlainPunctuationWhenTheEditorCannotReplace() {
+        checkAltBoundary(supportsRegion = false)
+    }
+
+    private fun checkAltBoundary(supportsRegion: Boolean) {
+        useLayout("qwerty")
+        SettingsManager.setSpaceAfterPunctuation(service, "!")
+        SettingsManager.setAutoCapitalizeAfterPeriod(service, false)
+        SettingsManager.setAutoCorrectEnabled(service, true)
+        SettingsManager.setExperimentalSuggestionsEnabled(service, true)
+        SettingsManager.setFrenchPunctuationSpacing(service, false)
+        val languages = setOf("en", "de")
+        languages.forEach { SettingsManager.saveCustomAutoCorrections(service, it, mapOf("didnt" to "didn't")) }
+        SettingsManager.setAutoCorrectEnabledLanguages(service, languages)
+        AutoCorrector.loadCorrections(service.assets, service)
+        val manager = getField<AlternateCharacterManager>(service, "alternateCharacterManager")
+        for (reject in listOf(true, false)) {
+            val editor = object : RefuseFirstEdit("didnt", reject) {
+                override fun setComposingRegion(start: Int, end: Int): Boolean =
+                    supportsRegion && super.setComposingRegion(start, end)
+            }
+            attachBoundaryEditor(editor)
+            val key = KeyEvent.KEYCODE_Z
+            manager.addAltKeyMapping(key, "!")
+            val start = if (reject) 6500L else 7500L
+            val alt = KeyEvent.KEYCODE_ALT_LEFT
+            val meta = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+            service.onKeyDown(alt, keyEvent(KeyEvent.ACTION_DOWN, alt, start, start, meta))
+            pressKey(key, start + 40L, meta)
+            service.onKeyUp(alt, keyEvent(KeyEvent.ACTION_UP, alt, start, start + 100L))
+            assertEquals(listOf(if (supportsRegion) "didn't!" else "!"), editor.attempts)
+            pressKey(KeyEvent.KEYCODE_X, if (reject) 7000L else 8000L)
+            val expected = when {
+                reject -> "didntx"
+                supportsRegion -> "didn't! x"
+                else -> "didnt! x"
+            }
+            assertEquals(expected, editor.text)
+        }
+    }
+
     @Test
     fun declinedAdjacentMarkPreservesSpaceAfterAnAcceptedPeriod() {
         SettingsManager.setRawModeApp(service, "rocks.pkb.plektra.test", true)

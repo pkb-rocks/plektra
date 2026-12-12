@@ -77,6 +77,23 @@ class AlternateCharacterManager(
         return onBoundaryTextRequested?.invoke(boundary.toString(), inputConnection) == true
     }
 
+    /** A boundary can be consumed even if the editor refused the change. */
+    private fun handleMappedBoundary(text: String, editor: InputConnection): Boolean {
+        val mark = text.singleOrNull() ?: return false
+        if (mark !in rocks.pkb.plektra.core.Punctuation.BOUNDARY || onBoundaryTextRequested == null) return false
+        var committed = false
+        val tracked = object : InputConnectionWrapper(editor, false) {
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                val accepted = super.commitText(text, newCursorPosition)
+                if (text?.contains(mark) == true) committed = accepted
+                return accepted
+            }
+        }
+        val handled = handleBoundaryTextBeforeCommit(text, tracked)
+        if (handled && committed) onAltCharInserted?.invoke(mark)
+        return handled
+    }
+
     private val handler = Handler(Looper.getMainLooper())
 
     private val altModifierMappings = mutableMapOf<Int, String>()
@@ -324,10 +341,7 @@ class AlternateCharacterManager(
         }
 
         if (normalChar.isNotEmpty()) {
-            if (handleBoundaryTextBeforeCommit(normalChar, inputConnection)) {
-                normalChar.firstOrNull()?.let { onAltCharInserted?.invoke(it) }
-                return true
-            }
+            if (handleMappedBoundary(normalChar, inputConnection)) return true
             // An identical suffix may belong to earlier text. Consume the key without
             // arming a replacement or reporting a normal commit when the editor refused it.
             if (!inputConnection.commitText(normalChar, 1)) return true
@@ -364,10 +378,7 @@ class AlternateCharacterManager(
     ): Boolean {
         val altChar = resolveAltText(keyCode, mappingsOverride)
         return if (altChar != null) {
-            if (handleBoundaryTextBeforeCommit(altChar, inputConnection)) {
-                altChar.firstOrNull()?.let { onAltCharInserted?.invoke(it) }
-                return true
-            }
+            if (handleMappedBoundary(altChar, inputConnection)) return true
             context?.let {
                 DeferredPunctuationSpaceTracker.prepareForTextCommit(it, inputConnection, altChar)
             }

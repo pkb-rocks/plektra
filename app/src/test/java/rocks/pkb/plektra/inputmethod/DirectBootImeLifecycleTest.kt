@@ -30,11 +30,11 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowInputMethodManager
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.core.InputContextState
+import rocks.pkb.plektra.core.suggestions.ReplacementEditor
 import rocks.pkb.plektra.data.layout.LayoutFileStore
 import rocks.pkb.plektra.data.layout.LayoutMappingRepository
 import rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardView
 import java.io.File
-import java.lang.reflect.Proxy
 
 /**
  * The real IME lifecycle before the first unlock after boot: only the device-protected snapshot
@@ -207,6 +207,7 @@ class DirectBootImeLifecycleTest {
         type(KeyEvent.KEYCODE_W)
         type(KeyEvent.KEYCODE_SPACE)
         assertTrue("text replacement after unlock: $committed", committed.joinToString("").contains(PRIVATE_REPLACEMENT))
+        assertTrue((connection as ReplacementEditor).text.endsWith("$PRIVATE_REPLACEMENT "))
     }
 
     @Test
@@ -447,18 +448,13 @@ class DirectBootImeLifecycleTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun recordingConnection(): InputConnection = Proxy.newProxyInstance(
-        InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java)
-    ) { _, method, args ->
-        when {
-            method.name == "commitText" -> { committed += args!![0].toString(); true }
-            method.name == "getTextBeforeCursor" -> committed.joinToString("")
-            method.name == "getTextAfterCursor" -> ""
-            method.returnType == Boolean::class.javaPrimitiveType -> true
-            method.returnType == Int::class.javaPrimitiveType -> 0
-            else -> null
+    private fun recordingConnection(): InputConnection = object : ReplacementEditor(app) {
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+            val accepted = super.commitText(text, newCursorPosition)
+            if (accepted) committed += text.toString()
+            return accepted
         }
-    } as InputConnection
+    }
 
     private var time = 10_000L
 

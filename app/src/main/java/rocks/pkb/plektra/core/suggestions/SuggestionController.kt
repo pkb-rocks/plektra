@@ -735,13 +735,22 @@ class SuggestionController(
 
         val boundaryChar = boundaryCharOverride ?: boundaryCharFor(keyCode, event)
         val wordBeforeBoundary = tracker.currentWord.takeIf { it.isNotBlank() }
-        val result = autoReplaceController.handleBoundary(
+        val edit = autoReplaceController.handleBoundary(
             keyCode,
             event,
             tracker,
             inputConnection,
             boundaryCharOverride = boundaryChar
         )
+        // A mapped punctuation key has no native fallback. Keep the mark if the editor
+        // lacks composing ranges, but never retry a commit the editor actually declined.
+        val result = if (edit.replacementUnavailable && inputConnection != null &&
+            boundaryChar != null && boundaryChar in Punctuation.BOUNDARY &&
+            wordBeforeBoundary != null && inputConnection.getSelectedText(0).isNullOrEmpty() &&
+            inputConnection.getTextBeforeCursor(wordBeforeBoundary.length, 0)?.toString() == wordBeforeBoundary
+        ) {
+            AutoReplaceController.ReplaceResult(false, inputConnection.commitText(boundaryChar.toString(), 1))
+        } else edit
         // A refused edit leaves the word at the cursor. Do not teach it as a completed word.
         if (!result.committed) {
             DeferredPunctuationSpaceTracker.restoreAfterRejection()

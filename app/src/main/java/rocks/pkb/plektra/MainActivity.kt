@@ -351,6 +351,7 @@ private fun debugReportLineColor(line: String, colors: ColorScheme): Color {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KeyboardSetupScreen(
     modifier: Modifier = Modifier,
@@ -566,7 +567,8 @@ fun KeyboardSetupScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 modifier = Modifier
@@ -594,8 +596,6 @@ fun KeyboardSetupScreen(
                         text = stringResource(R.string.enable_plektra),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Icon(
@@ -633,8 +633,6 @@ fun KeyboardSetupScreen(
                         text = stringResource(R.string.choose_input_method),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Icon(
@@ -679,133 +677,120 @@ fun KeyboardSetupScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        if (isRecording) {
+                            isRecording = false
+                        } else {
+                            recordedEvents.clear()
+                            val startTime = System.currentTimeMillis()
+                            recordStartedAtMs = startTime
+                            lastRecordedAtMs = null
+                            isRecording = true
+                        }
+                    }
+                ) {
+                    Text(
+                        if (isRecording) {
+                            stringResource(R.string.debug_recorder_stop)
+                        } else {
+                            stringResource(R.string.debug_recorder_record)
+                        }
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        recordedEvents.clear()
+                        DebugCaptureStore.clearAll()
+                        recordStartedAtMs = null
+                        lastRecordedAtMs = null
+                        isRecording = false
+                        showDebugReportViewer = false
+                        latestDebugReport = ""
+                        displayedLastKeyEvent = null
+                    }
+                ) {
+                    Text(stringResource(R.string.debug_recorder_clear))
+                }
+                OutlinedButton(
+                    onClick = {
+                        latestDebugReport = buildCurrentReport()
+                        showDebugReportViewer = true
+                    }
+                ) {
+                    Text(stringResource(R.string.debug_recorder_view))
+                }
+                OutlinedButton(
+                    onClick = {
+                        val report = buildCurrentReport()
+                        shareReport(report)
+                    }
+                ) {
+                    Text(stringResource(R.string.debug_recorder_share))
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                if (isRecording) {
-                                    isRecording = false
-                                } else {
-                                    recordedEvents.clear()
-                                    val startTime = System.currentTimeMillis()
-                                    recordStartedAtMs = startTime
-                                    lastRecordedAtMs = null
-                                    isRecording = true
-                                }
-                            }
-                        ) {
-                            Text(
-                                if (isRecording) {
-                                    stringResource(R.string.debug_recorder_stop)
-                                } else {
-                                    stringResource(R.string.debug_recorder_record)
-                                }
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                recordedEvents.clear()
-                                DebugCaptureStore.clearAll()
-                                recordStartedAtMs = null
-                                lastRecordedAtMs = null
-                                isRecording = false
-                                showDebugReportViewer = false
-                                latestDebugReport = ""
-                                displayedLastKeyEvent = null
-                            }
-                        ) {
-                            Text(stringResource(R.string.debug_recorder_clear))
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                latestDebugReport = buildCurrentReport()
-                                showDebugReportViewer = true
-                            }
-                        ) {
-                            Text(stringResource(R.string.debug_recorder_view))
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val report = buildCurrentReport()
-                                shareReport(report)
-                            }
-                        ) {
-                            Text(stringResource(R.string.debug_recorder_share))
-                        }
-                    }
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                FilterChip(
+                    selected = includeSuggestionsInExport,
+                    onClick = {
+                        includeSuggestionsInExport = !includeSuggestionsInExport
+                    },
+                    label = {
                         Text(
-                            text = context.getString(
-                                R.string.debug_recorder_status,
-                                if (isRecording) context.getString(R.string.debug_recorder_status_recording)
-                                else context.getString(R.string.debug_recorder_status_stopped),
-                                recordedEvents.size
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = stringResource(R.string.debug_recorder_include_suggestions),
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
                         )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = includeRawTrackpadInExport,
+                    onClick = {
+                        includeRawTrackpadInExport = !includeRawTrackpadInExport
+                    },
+                    label = {
                         Text(
-                            text = "${stringResource(R.string.debug_recorder_started_at)}${
-                                recordStartedAtMs?.let { formatDebugTimestamp(it) } ?: "n/a"
-                            }",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = stringResource(R.string.debug_recorder_include_raw_trackpad),
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
                         )
-                    }
-                }
-                Column(
-                    modifier = Modifier.width(140.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    FilterChip(
-                        selected = includeSuggestionsInExport,
-                        onClick = {
-                            includeSuggestionsInExport = !includeSuggestionsInExport
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.debug_recorder_include_suggestions),
-                                style = MaterialTheme.typography.labelSmall,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    FilterChip(
-                        selected = includeRawTrackpadInExport,
-                        onClick = {
-                            includeRawTrackpadInExport = !includeRawTrackpadInExport
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.debug_recorder_include_raw_trackpad),
-                                style = MaterialTheme.typography.labelSmall,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = context.getString(
+                        R.string.debug_recorder_status,
+                        if (isRecording) context.getString(R.string.debug_recorder_status_recording)
+                        else context.getString(R.string.debug_recorder_status_stopped),
+                        recordedEvents.size
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${stringResource(R.string.debug_recorder_started_at)}${
+                        recordStartedAtMs?.let { formatDebugTimestamp(it) } ?: "n/a"
+                    }",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

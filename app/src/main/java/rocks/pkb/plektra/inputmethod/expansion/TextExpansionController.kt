@@ -8,7 +8,9 @@ import android.view.View
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import java.util.Locale
+import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.core.InputContextState
+import rocks.pkb.plektra.core.Punctuation.NARROW_NO_BREAK_SPACE
 
 class TextExpansionController(
     private val context: Context,
@@ -39,6 +41,51 @@ class TextExpansionController(
     private var activeMatches: List<ExpansionMatch> = emptyList()
     private var selectedIndex = 0
     private var suggestionBarVisible = false
+
+    private data class FrenchSpacing(val start: Int, val original: String)
+    private var frenchSpacing: FrenchSpacing? = null
+
+    /** Route delimiters before punctuation spacing or word correction can change the token. */
+    fun handleShortcodeColon(editor: InputConnection, commitColon: () -> Boolean): Boolean {
+        val state = inputContextProvider()
+        if (!state.isReallyEditable || state.shouldDisableSmartFeatures || !isSelectionCollapsedProvider()) {
+            return false
+        }
+        val config = configsProvider().firstOrNull {
+            it.enabled && it.triggerKind == ExpansionTriggerKind.COLON_SHORTCODE
+        } ?: return false
+        val before = editor.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0)?.toString()
+            ?: return false
+        val closing = engine.shortcodeQuery(before)?.closed == false
+        if (!closing) frenchSpacing = null
+        if (!closing && !engine.canStartShortcode(before)) return false
+
+        // Once attempted, never retry a refused colon through the punctuation pipeline.
+        if (!commitColon()) return true
+        if (!closing && before.lastOrNull()?.isWhitespace() == true &&
+            SettingsManager.shouldApplyFrenchPunctuationSpacing(context)
+        ) {
+            normalizeFrenchSpacing(editor, before)
+        }
+        if (closing && config.exactOnClose) {
+            // The next key can arrive before a scheduled refresh and hide this token.
+            refresh()
+        }
+        return true
+    }
+
+    // "Bonjour :" may still become a shortcode. Keep the typed separator for that case.
+    private fun normalizeFrenchSpacing(editor: InputConnection, before: String) {
+        val spaces = before.takeLastWhile { it == ' ' || it == '\u00A0' || it == NARROW_NO_BREAK_SPACE }
+        if (spaces.isEmpty() || spaces == NARROW_NO_BREAK_SPACE.toString() ||
+            before.dropLast(spaces.length).lastOrNull()?.isWhitespace() != false
+        ) return
+        val token = "$spaces:"
+        val start = triggerStart(editor, token) ?: return
+        if (replaceAt(editor, start, token, "$NARROW_NO_BREAK_SPACE:")) {
+            frenchSpacing = FrenchSpacing(start, spaces)
+        }
+    }
 
     fun scheduleRefresh() {
         refreshRunnable?.let(handler::removeCallbacks)
@@ -76,7 +123,8 @@ class TextExpansionController(
             config to query
         }
         val latest = candidates.maxByOrNull { (_, query) -> query.tokenStart } ?: run {
-            clear()
+            // The refresh can run between the opening colon and the first letter.
+            if (text.endsWith("$NARROW_NO_BREAK_SPACE:")) clearMatches() else clear()
             return false
         }
         val matching = candidates.filter { (_, query) ->
@@ -151,6 +199,11 @@ class TextExpansionController(
     }
 
     fun clear() {
+        frenchSpacing = null
+        clearMatches()
+    }
+
+    private fun clearMatches() {
         val surfaceChanged = popup != null || suggestionBarVisible
         refreshRunnable?.let(handler::removeCallbacks)
         refreshRunnable = null
@@ -215,7 +268,18 @@ class TextExpansionController(
     private fun replaceTrigger(editor: InputConnection, token: String, output: String): Boolean {
         // Mark the trigger for replacement without deleting it. If the editor refuses
         // edits or cannot identify the cursor, preserve the original text.
+        val spacing = frenchSpacing
+        if (spacing != null && token.startsWith(':')) {
+            val spacedToken = "$NARROW_NO_BREAK_SPACE$token"
+            if (triggerStart(editor, spacedToken) == spacing.start) {
+                return replaceAt(editor, spacing.start, spacedToken, spacing.original + output)
+            }
+        }
         val start = triggerStart(editor, token) ?: return false
+        return replaceAt(editor, start, token, output)
+    }
+
+    private fun replaceAt(editor: InputConnection, start: Int, token: String, output: String): Boolean {
         if (!editor.setComposingRegion(start, start + token.length)) return false
         return try {
             editor.commitText(output, 1)

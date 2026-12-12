@@ -23,7 +23,15 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.widget.EditText
 import rocks.pkb.plektra.data.emoji.EmojiAvailability
+import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.core.AutoCorrectionManager
+import rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker
 import rocks.pkb.plektra.core.InputContextState
+import rocks.pkb.plektra.core.ModifierStateController
+import rocks.pkb.plektra.core.NavModeController
+import rocks.pkb.plektra.core.TextInputController
+import rocks.pkb.plektra.inputmethod.AlternateCharacterManager
+import rocks.pkb.plektra.inputmethod.InputEventRouter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,6 +74,106 @@ class TextExpansionControllerTest {
             .thenReturn(true)
         `when`(commitText(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(1)))
             .thenReturn(true)
+    }
+
+    @Test
+    @Config(sdk = [29, 33])
+    fun rapidShortcodesCloseBeforeTheNextKeyOnTouchHardwareAndAltWithFrenchSpacing() {
+        val app = RuntimeEnvironment.getApplication()
+        SettingsManager.setFrenchPunctuationSpacing(app, true)
+        SettingsManager.setFrenchPunctuationOnlyFrenchLayouts(app, false)
+        val source = EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true })
+        val config = config(source, enabled = true).copy(
+            presentation = ExpansionPresentation.OFF, exactOnClose = true
+        )
+        SettingsManager.setSpaceAfterPunctuation(app, ":")
+        for (path in listOf("touch", "hardware", "alt")) {
+            DeferredPunctuationSpaceTracker.startField(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT })
+            val editor = checkNotNull(EditText(app).onCreateInputConnection(EditorInfo()))
+            val commits = mutableListOf<String>()
+            val controller = TextExpansionController(
+                context = app, handler = Handler(Looper.getMainLooper()),
+                inputConnectionProvider = { editor }, inputContextProvider = { editableState },
+                anchorProvider = { null }, configsProvider = { listOf(config) },
+                showSuggestionBar = { _, _ -> }, clearSuggestionBar = {},
+                requestSurfaceUpdate = {}, onCommitted = { commits.add(it) }
+            )
+            val modifiers = ModifierStateController(300L)
+            val router = InputEventRouter(app, NavModeController(app, modifiers))
+            router.textExpansionController = controller
+            val correction = AutoCorrectionManager(app)
+            val input = TextInputController(app, modifiers, 300L)
+            val alternate = AlternateCharacterManager(app.assets, SettingsManager.getPreferences(app), app)
+            alternate.onBoundaryTextRequested = { text, connection ->
+                DeferredPunctuationSpaceTracker.prepareForTextCommit(app, connection, text)
+                router.handleBoundaryText(app, text, connection, true, false, correction, {})
+            }
+            alternate.onAltCharInserted = router::onAltCharCommitted
+            fun type(text: String) {
+                for (char in text) {
+                    val viaAlt = path == "alt" && char == ':'
+                    if (!viaAlt) DeferredPunctuationSpaceTracker.prepareForTextCommit(app, editor, char.toString())
+                    val handled = if (viaAlt) {
+                        alternate.handleAltCombination(
+                            KeyEvent.KEYCODE_A, editor, null, mapOf(KeyEvent.KEYCODE_A to ":")
+                        ) { _, _ -> false }
+                    } else if (path == "hardware" && char == ':') {
+                        router.handleTextInputPipeline(
+                            context = app, keyCode = KeyEvent.KEYCODE_SEMICOLON, event = null,
+                            inputConnection = editor, shouldDisableSuggestions = true,
+                            shouldDisableAutoCorrect = true, shouldDisableAutoCapitalize = true,
+                            shouldDisableDoubleSpaceToPeriod = true, isAutoCorrectEnabled = false,
+                            textInputController = input, autoCorrectionManager = correction,
+                            inputContextState = editableState, enableShiftOneShot = null,
+                            typedText = ":", updateStatusBar = {}
+                        )
+                    } else {
+                        router.handleBoundaryText(
+                            app, char.toString(), editor, true, false, correction, {}
+                        )
+                    }
+                    if (!handled) editor.commitText(char.toString(), 1)
+                    controller.scheduleRefresh()
+                }
+            }
+            type("Hi :grinning_face:")
+            assertEquals(listOf("😀"), commits)
+            type(":tada:")
+            assertEquals(listOf("😀", "🎉"), commits)
+            type(" Bonjour:")
+            assertTrue(path, DeferredPunctuationSpaceTracker.spaceComesBefore("s"))
+            type("salut! Bonjour :")
+            assertEquals("Hi 😀🎉 Bonjour\u202F: salut\u202F! Bonjour\u202F:", editor.getTextBeforeCursor(100, 0).toString())
+            // The opening delimiter can outlive a refresh before it becomes a shortcode.
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            type("tada::tada:")
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            assertEquals(path, "Hi 😀🎉 Bonjour\u202F: salut\u202F! Bonjour 🎉🎉", editor.getTextBeforeCursor(100, 0).toString())
+        }
+    }
+
+    @Test
+    fun automaticCloseWithoutAnAbsoluteCursorKeepsTheEntireShortcode() {
+        val app = RuntimeEnvironment.getApplication()
+        val editor = object : BaseInputConnection(View(app), true) {
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+            override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) = null
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+                error("Must preserve the trigger")
+        }
+        val source = EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true })
+        val config = config(source, enabled = true).copy(exactOnClose = true)
+        val controller = TextExpansionController(
+            context = app, handler = Handler(Looper.getMainLooper()),
+            inputConnectionProvider = { editor }, inputContextProvider = { editableState },
+            anchorProvider = { null }, configsProvider = { listOf(config) },
+            showSuggestionBar = { _, _ -> }, clearSuggestionBar = {},
+            requestSurfaceUpdate = {}, onCommitted = { error("No absolute cursor") }
+        )
+        editor.commitText("Hi :grinning_face", 1)
+        controller.scheduleRefresh()
+        assertTrue(controller.handleShortcodeColon(editor) { editor.commitText(":", 1) })
+        assertEquals("Hi :grinning_face:", editor.getTextBeforeCursor(100, 0).toString())
     }
 
     @Test

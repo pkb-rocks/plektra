@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasScrollAction
@@ -214,7 +215,59 @@ class SettingLinkWarmStartTest {
 
     @Test
     fun repeatedLinkScrollsAgainWhileTheFirstHighlightIsStillActive() {
+        checkRepeatedTrainingLink()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h600dp")
+    fun repeatedLinkScrollsAgainInTheSelectedDetailPane() {
+        checkRepeatedTrainingLink()
+    }
+
+    private fun checkRepeatedTrainingLink() {
         advancedCategory().performScrollTo().performClick()
+        withTrainingScrolledAway {
+            deliver("advanced.typing_training")
+            compose.mainClock.advanceTimeBy(700L)
+            row(R.string.typing_training_title).assertIsDisplayed()
+            compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+        }
+    }
+
+    @Test
+    fun reopeningAdvancedAfterBackDoesNotReplayTheTrainingLink() {
+        advancedCategory().performScrollTo().performClick()
+        checkManualReopen {
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h600dp")
+    fun reselectingAdvancedInTwoPanesDoesNotReplayTheTrainingLink() {
+        advancedCategory().performScrollTo().performClick()
+        val other = compose.onNode(
+            hasText(compose.activity.getString(R.string.settings_category_accessibility)) and hasClickAction()
+        )
+        other.performScrollTo()
+        checkManualReopen { other.performClick() }
+    }
+
+    private fun checkManualReopen(leave: () -> Unit) {
+        withTrainingScrolledAway {
+            leave()
+            // Finish the crossfade while the original highlight would still be active.
+            compose.mainClock.advanceTimeBy(350L)
+            row(R.string.typing_training_title).assertDoesNotExist()
+        }
+        compose.mainClock.advanceTimeBy(2000L)
+        advancedCategory().performScrollTo().performClick()
+        row(R.string.trackpad_gestures_title).assertIsDisplayed()
+        row(R.string.typing_training_title).assertIsNotDisplayed()
+        compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+    }
+
+    private fun withTrainingScrolledAway(whileHighlighted: () -> Unit) {
         val training = row(R.string.typing_training_title)
         training.assertIsNotDisplayed()
         compose.mainClock.autoAdvance = false
@@ -224,18 +277,16 @@ class SettingLinkWarmStartTest {
             compose.mainClock.advanceTimeBy(700L)
             training.assertIsDisplayed()
 
-            // performScrollTo retries until layout changes, which requires the paused clock.
-            // Send one scroll action and advance the animation explicitly.
-            val list = compose.onNode(hasScrollAction())
+            // Send one scroll action to the detail list while the clock is paused.
+            val list = compose.onNode(
+                hasScrollAction() and hasAnyDescendant(hasText(compose.activity.getString(R.string.typing_training_title)))
+            )
             val offset = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
             list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -offset) }
             compose.mainClock.advanceTimeBy(500L)
             training.assertIsNotDisplayed()
             assertTrue(compose.mainClock.currentTime - start < 1800L)
-            deliver("advanced.typing_training")
-            compose.mainClock.advanceTimeBy(700L)
-            training.assertIsDisplayed()
-            compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+            whileHighlighted()
         } finally {
             compose.mainClock.autoAdvance = true
         }

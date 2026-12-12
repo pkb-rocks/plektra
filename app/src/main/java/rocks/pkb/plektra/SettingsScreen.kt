@@ -125,7 +125,8 @@ fun SettingsScreen(
     val currentDestination = currentEntry.destination
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    var highlightSettingId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Keep the highlight local to this visit so reopening the category preserves the scroll position.
+    var highlightSettingId by remember { mutableStateOf<String?>(null) }
     var linkSerial by remember { mutableStateOf(0L) }
     val request = settingLinkRequest ?: LocalDetailSettingLink.current?.takeIf { it.first == page }?.second
     var linkSheetEntry by remember { mutableStateOf<SettingEntry?>(null) }

@@ -1,6 +1,7 @@
 package rocks.pkb.plektra.core.suggestions
 
 import android.content.Context
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -329,6 +331,100 @@ class SuggestionControllerReplacementReadinessTest {
             primaryWords = listOf("momento"),
             englishWords = listOf("meetings", "meeting")
         )
+    }
+
+    @Test
+    fun englishContextKeepsGermanCompoundSuggestionsWithGermanPrimary() {
+        checkCompoundSwitch(Locale.GERMAN, Locale.ENGLISH)
+    }
+
+    @Test
+    fun englishContextKeepsGermanCompoundSuggestionsWithGermanSecondary() {
+        checkCompoundSwitch(Locale.ENGLISH, Locale.GERMAN)
+    }
+
+    private fun checkCompoundSwitch(primary: Locale, secondary: Locale) {
+        val german = FakeDictionaryRepository().apply {
+            isReady = true
+            for (part in listOf("Fahrrad", "Reifen", "Wechsel", "Termin", "Planung", "Schutz", "Zeit", "Raum")) {
+                addTestEntry(part, 180)
+            }
+            addTestEntry("wechselte", 225)
+            addTestEntry("sechs", 220)
+        }
+        val english = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("cloud", 210)
+            addTestEntry("meeting", 170)
+        }
+        for ((typed, target) in listOf(
+            "Fahrradreifenwechs" to "Fahrradreifenwechsel",
+            "Fahrradreifenwechselterimn" to "Fahrradreifenwechseltermin"
+        )) {
+            val predicted = CountDownLatch(1)
+            var route: AnalysisSessionContext? = null
+            val model = object : ContextLanguageModelReranker {
+                override val isReady = true
+                override fun predictNextWords(
+                    session: AnalysisSessionContext, maxSuggestions: Int,
+                    multiWordPolicy: MultiWordSlotPolicy, deadlineMs: Long
+                ): List<SuggestionResult> {
+                    route = session
+                    predicted.countDown()
+                    return emptyList()
+                }
+
+                override fun rerankCandidates(
+                    session: AnalysisSessionContext, typed: String,
+                    candidates: List<WordCorrectionCandidate>, deadlineMs: Long
+                ) = candidates
+            }
+            val controller = SuggestionController(
+                context, context.assets,
+                settingsProvider = {
+                    SuggestionSettings(
+                        textReplacementsEnabled = false,
+                        starterWordsEnabled = false,
+                        autoReplaceOnSpaceEnter = true,
+                        compoundSuggestionsEnabled = true,
+                        compoundAutocorrectEnabled = true,
+                        neuralLmRerankEnabled = true
+                    )
+                },
+                onSuggestionsUpdated = {},
+                currentLocale = primary,
+                activeSuggestionLocalesProvider = { listOf(primary, secondary) },
+                dictionaryRepositoryFactory = { _, _, _, locale, _ ->
+                    if (locale.language == "de") german else english
+                },
+                contextLmReranker = model
+            ).also { controllers.add(it) }
+            val input = FakeInputConnection(context, "meeting")
+            controller.onCharacterCommitted("meeting", input)
+            assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).committed)
+            assertTrue(predicted.await(2, TimeUnit.SECONDS))
+            assertEquals(Locale.ENGLISH, route?.locale)
+            assertEquals("meeting", route?.precedingText)
+
+            input.appendFromEditor(typed)
+            controller.onCharacterCommitted(typed, input)
+            val epoch = controller.epochCoordinator.currentEpoch
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (controller.epochCoordinator.lastCommittedEpoch < epoch && System.nanoTime() < until) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+            assertEquals(epoch, controller.epochCoordinator.lastCommittedEpoch)
+            val strip = controller.currentSuggestions()
+            assertTrue("$primary: $typed -> $strip", strip.any {
+                it.kind == SuggestionKind.CURRENT_WORD && it.candidate == target
+            })
+            val boundary = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+            assertTrue(boundary.committed)
+            assertFalse(boundary.replaced)
+            assertEquals("meeting $typed ", input.text)
+            controller.destroy()
+        }
     }
 
     private fun assertKnownWordSurvivesSpace(

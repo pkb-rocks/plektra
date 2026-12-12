@@ -12,6 +12,17 @@ import java.io.InputStream
  * cancellation checkpoint in between, so the IME learns about every swap.
  */
 internal object DictionaryFileInstaller {
+    // All imports and catalog transfers publish from the app's single process.
+    // Keep only the final check and atomic rename under this lock. Android may
+    // forbid hard links even between files in the same private directory.
+    @Synchronized
+    internal fun publish(staged: File, target: File, replace: Boolean): Boolean {
+        if (!replace && target.isFile) return false
+        Files.move(staged.toPath(), target.toPath(),
+            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        return true
+    }
+
     fun install(input: InputStream, target: File, personalKeys: Set<String>,
         checkpoint: () -> Unit = {}, onReplaced: () -> Unit = {}): Set<String> {
         val staged = File.createTempFile("dictionary-import-", ".tmp", target.parentFile)
@@ -27,11 +38,8 @@ internal object DictionaryFileInstaller {
                 output.fd.sync()
             }
             val found = staged.inputStream().use { StreamingDictionaryValidator.validate(it, personalKeys, checkpoint = checkpoint) }
-            // Android API 29+ supports atomic replacement in the same directory.
-            // If the filesystem rejects it, propagate the error and retain the old file.
             checkpoint()
-            Files.move(staged.toPath(), target.toPath(),
-                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            publish(staged, target, replace = true)
             onReplaced()
             return found
         } finally {

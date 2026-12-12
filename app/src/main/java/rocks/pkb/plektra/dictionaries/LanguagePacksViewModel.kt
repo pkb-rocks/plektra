@@ -157,7 +157,7 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
             }
             try {
                 pack.dictionary?.let {
-                    val result = DictionaryRepositoryManager.downloadDictionary(context, it, ::progress, onlyIfMissing = true)
+                    val result = DictionaryRepositoryManager.downloadDictionary(context, it, ::progress)
                     if (result !is DownloadResult.Success) {
                         mutable.update { state -> state.copy(message = R.string.pack_dictionary_failed) }
                         return@launch

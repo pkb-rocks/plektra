@@ -1052,7 +1052,7 @@ private fun KeyboardThemePresetCard(
                     Text(
                         text = stringResource(R.string.keyboard_theme_selected),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(preset.accent),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
@@ -1773,7 +1773,7 @@ private fun KeyboardThemePreviewPickerRow(
                 Text(
                     text = stringResource(R.string.keyboard_theme_selected),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(preset.accent),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1
                 )
             }

@@ -33,6 +33,7 @@ import rocks.pkb.plektra.data.layout.isRealMultiTap
 import rocks.pkb.plektra.engine.EditExecutionResult
 import rocks.pkb.plektra.engine.EditorKeyAction
 import rocks.pkb.plektra.engine.EditorSession
+import rocks.pkb.plektra.inputmethod.expansion.TextExpansionController
 
 /**
  * Routes IME key events to the appropriate handlers so that the service can
@@ -46,6 +47,7 @@ class InputEventRouter(
     private val restrictedFieldBasicCtrlActions = setOf("select_all", "copy", "cut", "paste")
 
     var suggestionController: rocks.pkb.plektra.core.suggestions.SuggestionController? = null
+    var textExpansionController: TextExpansionController? = null
     var editorSession: EditorSession? = null
     var isPrimaryEditorConnection: ((InputConnection) -> Boolean)? = null
     var onCommitText: (() -> Unit)? = null
@@ -938,6 +940,26 @@ class InputEventRouter(
         return resolvedUppercase && mapping.taps.drop(1).any { it.uppercase == "ẞ" }
     }
 
+    fun onAltCharCommitted(char: Char) {
+        // The boundary path has already prepared a colon's space or cleared it for a shortcode.
+        if (char != ':') DeferredPunctuationSpaceTracker.onTextCommitted(context, char.toString())
+    }
+
+    private fun handleShortcodeColon(input: InputConnection, updateStatusBar: () -> Unit): Boolean {
+        val controller = textExpansionController ?: return false
+        return controller.handleShortcodeColon(input) {
+            onCommitText?.invoke()
+            val committed = commitToEditor(input, ":")
+            if (committed) {
+                DeferredPunctuationSpaceTracker.clear()
+                AutoSpaceTracker.clear()
+                suggestionController?.onContextReset()
+                updateStatusBar()
+            }
+            committed
+        }
+    }
+
     fun handleTextInputPipeline(
         context: android.content.Context,
         keyCode: Int,
@@ -1176,6 +1198,9 @@ class InputEventRouter(
             return false
         }
 
+        if (typedChar == ':' && inputConnection != null && handleShortcodeColon(inputConnection, updateStatusBar)) {
+            return true
+        }
         if (
             (isBoundaryKey || isPunctuation) &&
             (shouldDisableSuggestions || suggestionController == null) &&
@@ -1237,6 +1262,8 @@ class InputEventRouter(
         if (boundaryChar == '\'' || boundaryChar !in rocks.pkb.plektra.core.Punctuation.BOUNDARY) {
             return false
         }
+
+        if (boundaryChar == ':' && handleShortcodeColon(input, updateStatusBar)) return true
 
         if (
             (shouldDisableSuggestions || suggestionController == null) &&

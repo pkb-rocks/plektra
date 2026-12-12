@@ -88,6 +88,12 @@ internal class ClicksButtonMappingCore {
         return Evaluation(source, sourceMode, activeModes, directAction)
     }
 
+    fun isHeld(mode: SettingsManager.ClicksPowerButtonMode): Boolean =
+        activeModesByDevice.values.any { mode in it.values }
+
+    fun heldModes(deviceId: Int): Set<SettingsManager.ClicksPowerButtonMode> =
+        activeModesByDevice[deviceId]?.values?.toSet().orEmpty()
+
     fun resetDevice(deviceId: Int) {
         activeModesByDevice.remove(deviceId)
         lastDirectActionTimes.keys.removeAll { it.first == deviceId }

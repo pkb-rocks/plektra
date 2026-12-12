@@ -896,6 +896,73 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun enterRepeatsAfterPickingEmojiDoNotSubmitToUnderlyingEditor() {
+        configureSearchComposer()
+        val picker = openEmojiPickerSearch()
+        val entry = rocks.pkb.plektra.data.emoji.EmojiRepository.EmojiEntry(ROCKET, emptyList())
+        val top = rocks.pkb.plektra.data.emoji.EmojiSearchRepository.EmojiSearchResult(entry, "travel", 1)
+        setField(picker, "lastSearchResults", listOf(top))
+        val enter = KeyEvent.KEYCODE_ENTER
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3000L, 3000L)))
+        assertEquals(listOf(ROCKET), recorder.committedTexts)
+        assertFalse(picker.isSearchInputActive())
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3000L, 3500L, repeatCount = 1)))
+        assertTrue(service.onKeyUp(enter, keyEvent(KeyEvent.ACTION_UP, enter, 3000L, 3600L)))
+        assertTrue(recorder.editorActions.isEmpty())
+        pressKey(enter, 3800L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+    }
+
+    @Test
+    fun manualSoftwareShiftWithoutAnEditorActionDoesNotFallThroughToPlainEnter() {
+        focusNewField(RecordingInputConnection(),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            packageName = "composer.test", imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+        val bar = getField<CandidatesBarController>(service, "candidatesBarController")
+        val snapshot = StatusBarController.StatusSnapshot(
+            capsLockEnabled = false, shiftPhysicallyPressed = false, shiftOneShot = true,
+            ctrlLatchActive = false, ctrlPhysicallyPressed = false, ctrlOneShot = false,
+            ctrlLatchFromNavMode = false, altLatchActive = false, altPhysicallyPressed = false,
+            altOneShot = false, symPage = 0, activeKeyboardLayoutName = "qwerty"
+        )
+        modifierController().clearShiftState(resetPressedState = true)
+        bar.onSoftwareKeyboardShiftTapped!!.invoke()
+        bar.onSoftwareKeyboardNonShiftInteraction!!.invoke()
+        assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection, snapshot))
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+        assertFalse(getField<Boolean>(service, "consumeEnterUntilKeyUp"))
+        modifierController().clearShiftState(resetPressedState = true)
+        modifierController().altOneShot = true
+        setField(service, "clearAltOnSpaceEnabled", true)
+        assertFalse(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection,
+            snapshot.copy(shiftOneShot = false, altOneShot = true)))
+        assertFalse(modifierController().altOneShot)
+    }
+
+    @Test
+    fun changingActiveProfileRefreshesNeuralLanguagesInTheSameField() {
+        val app = RuntimeEnvironment.getApplication()
+        val configuration = rocks.pkb.plektra.KeyboardBarConfiguration
+        SettingsManager.setSuggestionsEnabled(app, false)
+        configuration.setSlimProfile(app, configuration.read(app).slimProfile.copy(suggestions = true))
+        SettingsManager.setExperimentalSuggestionsEnabled(app, true)
+        SettingsManager.setNeuralLmRerankEnabled(app, true)
+        val router = getField<Any>(service, "neuralReranker")
+        fun hasLanguages() = getField<List<java.util.Locale>>(router, "locales").isNotEmpty()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(hasLanguages())
+        SettingsManager.setStatusBarPresentationMode(app, SettingsManager.StatusBarPresentationMode.SLIM)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(SettingsManager.getSlimModeActive(app))
+        assertTrue(hasLanguages())
+        SettingsManager.setStatusBarPresentationMode(app, SettingsManager.StatusBarPresentationMode.FULL_STATUS_BAR)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(hasLanguages())
+    }
+
+    @Test
     fun appEnter_automaticCapitalizationStillAcceptsAnEmojiInsteadOfSubmitting() {
         val app = RuntimeEnvironment.getApplication()
         configureSearchComposer()
@@ -2449,6 +2516,131 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             SettingsManager.setCaretModifierBadgeEnabled(context, false)
             org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
         }
+    }
+
+    private fun clicksKey(code: Int, action: Int, deviceId: Int = 42): KeyEvent =
+        KeyEvent(3000L, if (action == KeyEvent.ACTION_DOWN) 3000L else 3100L,
+            action, code, 0, 0, deviceId, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD)
+
+    private fun connectClicks(): android.hardware.input.InputManager.InputDeviceListener {
+        val keyboard = ShadowConnectedInputDevices.externalKeyboard(42, "Power Keyboard-TEST")
+        shadowOf(keyboard).setVendorId(2007)
+        ShadowConnectedInputDevices.devices = mapOf(42 to keyboard)
+        assertTrue(DeviceSpecific.isClicksPowerKeyboard(keyboard))
+        SettingsManager.setClicksButtonMode(service, SettingsManager.ClicksPowerButtonMode.SYM)
+        SettingsManager.setSymEditShortcutsEnabled(service, true)
+        SettingsManager.setClicksCloseInputOnDisconnect(service, false)
+        val listener = getField<android.hardware.input.InputManager.InputDeviceListener>(service, "inputDeviceListener")
+        listener.onInputDeviceAdded(42)
+        return listener
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun clicksMetadataRefreshPreservesRedButtonRelease() {
+        try {
+            val listener = connectClicks()
+            val tab = KeyEvent.KEYCODE_TAB
+            service.onKeyDown(tab, clicksKey(tab, KeyEvent.ACTION_DOWN))
+            assertTrue(getField<Boolean>(service, "symTogglePendingOnKeyUp"))
+            listener.onInputDeviceChanged(42)
+            assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+            service.onKeyUp(tab, clicksKey(tab, KeyEvent.ACTION_UP))
+            assertFalse(getField<Boolean>(service, "symTogglePendingOnKeyUp"))
+            pressKey(KeyEvent.KEYCODE_A, 3500L)
+            assertFalse(android.R.id.selectAll in recorder.contextMenuActions)
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun clicksProfileLossAndRemovalCancelNativeSymWithoutPicker() {
+        try {
+            for (removed in listOf(false, true)) {
+                val listener = connectClicks()
+                val tab = KeyEvent.KEYCODE_TAB
+                service.onKeyDown(tab, clicksKey(tab, KeyEvent.ACTION_DOWN))
+                assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+                listener.onInputDeviceRemoved(43)
+                assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+                ShadowConnectedInputDevices.reset()
+                if (removed) listener.onInputDeviceRemoved(42) else listener.onInputDeviceChanged(42)
+                assertFalse(getField<Boolean>(service, "symTogglePendingOnKeyUp"))
+                assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+                assertFalse(symLayout().isSymActive())
+            }
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    private fun cancelClicksChord(modifier: Int, restart: Boolean) {
+        val accessibility = ClicksLauncherButtonAccessibilityService()
+        val filter = getField<ClicksKeyFilter>(accessibility, "filter")
+        val mapper = getField<ClicksLauncherAccessibilityKeyMapper>(accessibility, "mapper")
+        val native = SettingsManager.ClicksPowerButtonMode.NATIVE
+        fun dispatch(code: Int, action: Int) {
+            val key = clicksKey(code, action)
+            val mapped = mapper.map(key, true, native, SettingsManager.ClicksPowerButtonMode.SYM, native, native)
+            assertTrue(filter.dispatch(key, mapped))
+        }
+        val previous = ClicksAccessibilityKeyBridge.onEditorClosed
+        ClicksAccessibilityKeyBridge.onEditorClosed = filter::endEditor
+        try {
+            dispatch(KeyEvent.KEYCODE_META_LEFT, KeyEvent.ACTION_DOWN)
+            dispatch(modifier, KeyEvent.ACTION_DOWN)
+            assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+            val state = modifierController()
+            assertTrue(if (modifier == KeyEvent.KEYCODE_SHIFT_LEFT) state.shiftPhysicallyPressed else state.ctrlPhysicallyPressed)
+            if (restart) service.onStartInput(editorInfo, true) else accessibility.onInterrupt()
+            dispatch(modifier, KeyEvent.ACTION_UP)
+            dispatch(KeyEvent.KEYCODE_META_LEFT, KeyEvent.ACTION_UP)
+            assertFalse(getField<Boolean>(service, "symTogglePendingOnKeyUp"))
+            assertFalse(symLayout().isSymActive())
+        } finally {
+            ClicksAccessibilityKeyBridge.onEditorClosed = previous
+        }
+    }
+
+    @Test
+    fun clicksInterruptReleasesShiftBeforeSearchEnter() {
+        focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT, "search.test", EditorInfo.IME_ACTION_SEARCH)
+        recorder.performEditorActionResult = true
+        cancelClicksChord(KeyEvent.KEYCODE_SHIFT_LEFT, restart = false)
+        assertFalse(modifierController().shiftPhysicallyPressed)
+        assertFalse(modifierController().shiftOneShot)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3500L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+        assertFalse("\n" in recorder.committedTexts)
+    }
+
+    @Test
+    fun clicksRestartReleasesCtrlBeforeNewlineEnter() {
+        SettingsManager.setAppEnterBehaviorOverride(service, "chat.test",
+            SettingsManager.ENTER_BEHAVIOR_ENTER_NEWLINE_CTRL_SEND)
+        focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            "chat.test", EditorInfo.IME_ACTION_SEND)
+        recorder.performEditorActionResult = true
+        cancelClicksChord(KeyEvent.KEYCODE_CTRL_LEFT, restart = true)
+        assertFalse(modifierController().ctrlPhysicallyPressed)
+        assertFalse(modifierController().ctrlOneShot)
+        assertFalse(modifierController().ctrlLatchActive)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3500L)
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    @Test
+    fun clicksInterruptPreservesIndependentRightShift() {
+        val right = KeyEvent.KEYCODE_SHIFT_RIGHT
+        service.onKeyDown(right, clicksKey(right, KeyEvent.ACTION_DOWN, deviceId = 43))
+        assertTrue(modifierController().shiftPhysicallyPressed)
+        cancelClicksChord(KeyEvent.KEYCODE_SHIFT_LEFT, restart = false)
+        assertTrue(modifierController().shiftPhysicallyPressed)
+        service.onKeyUp(right, clicksKey(right, KeyEvent.ACTION_UP, deviceId = 43))
+        assertFalse(modifierController().shiftPhysicallyPressed)
     }
 
     private fun visibilityController(): KeyboardVisibilityController =

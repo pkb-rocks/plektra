@@ -500,40 +500,41 @@ class SuggestionController(
                 correctionLocales(wordSnapshot, boundedContextSnapshot, dictionaries, merged)
             } else listOf(localeSnapshot)
             var compoundAnalysis: WordAnalysisResult? = null
-            val extraRepoSnapshots = extraRepositories.map { it.second }
-            val extraLocaleSnapshots = extraRepositories.map { it.first }
-            val isExactKnownPrimary = primaryRepository.isReady &&
-                primaryRepository.getExactWordFrequency(wordSnapshot, personalizedSnapshot) > 0
-
-            val analyzeCompound = activeSettings.compoundSuggestionsEnabled &&
-                localeSnapshot.language.equals("de", ignoreCase = true) &&
-                wordSnapshot.length >= 7 &&
-                primaryRepository.isReady &&
-                !isExactKnownPrimary && languages.first().language == "de"
-            val next = if (analyzeCompound) {
+            // The previous word selects the model, not the dictionary that can
+            // complete the current word after a language switch.
+            val german = dictionaries.firstOrNull { (locale, repo) -> locale.language == "de" && repo.isReady }
+            val unknown = wordSnapshot.length >= 3 && dictionaries.none { (_, repo) ->
+                repo.isReady && repo.getExactWordFrequency(wordSnapshot, personalizedSnapshot) > 0
+            }
+            val local = if (activeSettings.compoundSuggestionsEnabled && wordSnapshot.length >= 7 &&
+                unknown && german != null
+            ) {
+                val others = dictionaries.filter { it.first != german.first && it.second.isReady }
+                val displayOnly = german.first != localeSnapshot || languages.first() != german.first
                 val refined = kotlinx.coroutines.withTimeoutOrNull(epochCoordinator.computeDeadlineMs) {
                     priorityArbiter.runImeInteractive {
                         val analysis = wordAnalyzer.analyzeWordWithSnapshots(
                             word = wordSnapshot,
                             session = AnalysisSessionContext(
                                 sessionId = sessionIdSnapshot,
-                                locale = localeSnapshot,
-                                extraLocales = extraLocaleSnapshots,
+                                locale = german.first,
+                                extraLocales = others.map { it.first },
+                                allowNeuralRerank = neural && !displayOnly,
                                 precedingText = boundedContextSnapshot,
                                 priority = AnalysisPriority.IME_INTERACTIVE,
                                 usePersonalization = personalizedSnapshot,
                                 keyboardLayout = layoutSnapshot,
                                 includeCompoundCompletion = merged.none { it.distance == 0 }
                             ),
-                            primaryRepository = primaryRepository,
-                            extraRepositories = extraRepoSnapshots,
+                            primaryRepository = german.second,
+                            extraRepositories = others.map { it.second },
                             maxCandidates = activeSettings.maxSuggestions
                         )
-                        compoundAnalysis = analysis
                         val completion = analysis.compoundCompletion?.let {
                             SuggestionResult(it, 0, 0.0, SuggestionSource.MAIN)
                         }
                         val repairs = analysis.candidates
+                            .filter { !displayOnly || it.segments.size > 1 }
                             .filter { it.confidence >= ConsumerDecisionThresholds.DEFAULT.suggestMinConfidence }
                             .map { cand ->
                                 SuggestionResult(
@@ -545,6 +546,13 @@ class SuggestionController(
                                 )
                             }
                         val eligibleCompound = if (completion == null) repairs else listOf(completion) + repairs
+                        // A secondary dictionary may veto a replacement, never authorize one.
+                        compoundAnalysis = when {
+                            !displayOnly -> analysis
+                            eligibleCompound.isNotEmpty() || analysis.verdict == WordVerdict.VALID_COMPOUND ||
+                                analysis.autoReplaceBlocked -> analysis.copy(autoReplaceBlocked = true)
+                            else -> null
+                        }
                         if (eligibleCompound.isEmpty()) {
                             merged
                         } else {
@@ -565,16 +573,17 @@ class SuggestionController(
                     }
                 }
                 refined ?: merged
-            } else if (neural && wordSnapshot.length >= 3 && !isExactKnownPrimary &&
-                extraRepoSnapshots.none { it.getExactWordFrequency(wordSnapshot, personalizedSnapshot) > 0 }
-            ) {
+            } else {
+                merged
+            }
+            val next = if (neural && unknown && compoundAnalysis == null) {
                 val session = AnalysisSessionContext(
                     sessionIdSnapshot, languages.first(), languages.drop(1), boundedContextSnapshot,
                     usePersonalization = personalizedSnapshot, keyboardLayout = layoutSnapshot
                 )
-                rerankDisplayCorrections(wordSnapshot, merged, session, deadline)
+                rerankDisplayCorrections(wordSnapshot, local, session, deadline)
             } else {
-                merged
+                local
             }
 
             coroutineContext.ensureActive()

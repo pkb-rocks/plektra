@@ -19,9 +19,6 @@ import okhttp3.Request
 import java.io.File
 import java.io.InputStream
 import java.io.IOException
-import java.nio.file.FileAlreadyExistsException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import rocks.pkb.plektra.core.suggestions.DictionaryIndex
 
@@ -109,18 +106,17 @@ object DictionaryRepositoryManager {
         dictionaryAsset.matchEntire(item.url)?.groupValues?.get(1) == item.filename &&
             item.bytes in 1..64L * 1024 * 1024 && item.sha256.matches(Regex("[a-fA-F0-9]{64}"))
 
-    /** Keep a working dictionary in place until the complete replacement passes verification. */
+    /** Both the dictionary list and the combined pack install only missing files. */
     suspend fun downloadDictionary(
         context: Context,
         item: DictionaryItem,
-        onProgress: ((Long, Long) -> Unit)? = null,
-        onlyIfMissing: Boolean = false
+        onProgress: ((Long, Long) -> Unit)? = null
     ): DownloadResult = withContext(Dispatchers.IO) {
         if (!isValidItem(item)) return@withContext DownloadResult.InvalidFormat
         val destDir = File(context.filesDir, "dictionaries_serialized/custom")
         if (!destDir.mkdirs() && !destDir.isDirectory) return@withContext DownloadResult.CopyError
         val destFile = File(destDir, item.filename)
-        if (onlyIfMissing && destFile.isFile) return@withContext DownloadResult.Success(destFile.name)
+        if (destFile.isFile) return@withContext DownloadResult.Success(destFile.name)
         val staged = try {
             File.createTempFile("dictionary-", ".tmp", destDir)
         } catch (_: IOException) {
@@ -156,7 +152,7 @@ object DictionaryRepositoryManager {
             }
             staged.inputStream().use { StreamingDictionaryValidator.validate(it, emptySet(), checkpoint = { ensureActive() }) }
             ensureActive()
-            if (publishDictionary(staged, destFile, onlyIfMissing)) notifyDictionariesChanged(context)
+            if (publishDictionary(staged, destFile)) notifyDictionariesChanged(context)
             DownloadResult.Success(destFile.name)
         } catch (e: CancellationException) {
             throw e
@@ -171,20 +167,8 @@ object DictionaryRepositoryManager {
         }
     }
 
-    /** The caller drops the staging name in finally. A concurrent import always wins over a pack. */
-    internal fun publishDictionary(staged: File, target: File, onlyIfMissing: Boolean): Boolean {
-        if (onlyIfMissing) {
-            try {
-                Files.createLink(target.toPath(), staged.toPath())
-            } catch (e: FileAlreadyExistsException) {
-                if (target.isFile) return false
-                throw e
-            }
-        } else {
-            Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        }
-        return true
-    }
+    internal fun publishDictionary(staged: File, target: File): Boolean =
+        DictionaryFileInstaller.publish(staged, target, replace = false)
 
     /**
      * Calculates SHA256 hash of a file.

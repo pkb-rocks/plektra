@@ -58,8 +58,22 @@ internal class ClicksPowerButtonEventMapper {
         )
     }
 
-    fun resetDevice(deviceId: Int) {
+    fun holdsModifier(code: Int): Boolean = when (code) {
+        KeyEvent.KEYCODE_SYM -> core.isHeld(SettingsManager.ClicksPowerButtonMode.SYM)
+        KeyEvent.KEYCODE_ALT_LEFT -> core.isHeld(SettingsManager.ClicksPowerButtonMode.ALT)
+        else -> false
+    }
+
+    fun resetDevice(deviceId: Int, cancelModifier: (Int) -> Unit = {}) {
+        val held = core.heldModes(deviceId)
         core.resetDevice(deviceId)
+        for (mode in held) {
+            when (mode) {
+                SettingsManager.ClicksPowerButtonMode.SYM -> cancelModifier(KeyEvent.KEYCODE_SYM)
+                SettingsManager.ClicksPowerButtonMode.ALT -> cancelModifier(KeyEvent.KEYCODE_ALT_LEFT)
+                else -> Unit
+            }
+        }
     }
 
     fun reset() {

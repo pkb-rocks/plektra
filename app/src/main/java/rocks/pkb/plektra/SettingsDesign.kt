@@ -652,7 +652,11 @@ internal fun SettingsRow(
             }
         }
         if (!popupText.isNullOrEmpty()) {
-            SettingsInfoButton(title = title, text = popupText)
+            SettingsInfoButton(
+                title = title,
+                text = popupText,
+                tint = if (selected) titleColor else SettingsColors.supportingText()
+            )
         }
         if (trailing != null) {
             CompositionLocalProvider(LocalContentColor provides supportColor) { trailing() }
@@ -996,13 +1000,18 @@ internal fun SettingsValueText(value: String, modifier: Modifier = Modifier, ena
 
 /** Shared info button opening [SettingsInfoDialog] with the full setting explanation. */
 @Composable
-internal fun SettingsInfoButton(title: String, text: String, modifier: Modifier = Modifier) {
+internal fun SettingsInfoButton(
+    title: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    tint: Color = SettingsColors.supportingText()
+) {
     var open by rememberSaveable(key = "settings-info:$title") { mutableStateOf(false) }
     IconButton(onClick = { open = true }, modifier = modifier) {
         Icon(
             Icons.Outlined.Info,
             contentDescription = stringResource(R.string.settings_info_content_description, title),
-            tint = SettingsColors.supportingText()
+            tint = tint
         )
     }
     if (open) SettingsInfoDialog(title = title, text = text, onDismiss = { open = false })

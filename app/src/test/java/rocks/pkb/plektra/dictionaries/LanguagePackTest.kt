@@ -65,13 +65,30 @@ class LanguagePackTest {
         val target = File(folder.root, french.filename)
         val staged = folder.newFile("staged").apply { writeText("catalog") }
         target.writeText("my own import")
-        assertFalse(DictionaryRepositoryManager.publishDictionary(staged, target, onlyIfMissing = true))
+        assertFalse(DictionaryRepositoryManager.publishDictionary(staged, target))
         assertEquals("my own import", target.readText())
         val missing = File(folder.root, "it_base.dict")
-        assertTrue(DictionaryRepositoryManager.publishDictionary(staged, missing, onlyIfMissing = true))
-        staged.delete()
+        assertTrue(DictionaryRepositoryManager.publishDictionary(staged, missing))
+        assertFalse("The staged file must be renamed, not linked", staged.exists())
         assertEquals("catalog", missing.readText())
         assertEquals("my own import", target.readText())
+    }
+
+    @Test
+    fun directAndCombinedDownloadsNeverReplaceAnImportInEitherPublicationOrder() {
+        for (manualFirst in listOf(false, true)) {
+            val dir = folder.newFolder()
+            val target = File(dir, french.filename)
+            val remote = File(dir, "download.tmp").apply { writeText("catalog") }
+            val local = File(dir, "import.tmp").apply { writeText("personal") }
+            fun publishImport() = DictionaryFileInstaller.publish(local, target, replace = true)
+            if (manualFirst) assertTrue(publishImport())
+            assertEquals(!manualFirst, DictionaryRepositoryManager.publishDictionary(remote, target))
+            if (!manualFirst) assertTrue(publishImport())
+            assertEquals("personal", target.readText())
+            assertFalse(local.exists())
+            assertEquals(manualFirst, remote.exists())
+        }
     }
 
     @Test

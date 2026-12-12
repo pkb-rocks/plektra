@@ -35,6 +35,9 @@ class TextExpansionEngine {
         )
     }
 
+    fun canStartShortcode(text: String, index: Int = text.length): Boolean =
+        hasBoundaryBefore(text, index) || endsWithEmoji(text, index)
+
     fun shortcodeQuery(textBeforeCursor: String): ExpansionQuery? {
         val colonIndex = textBeforeCursor.lastIndexOf(':')
         if (colonIndex < 0) return null
@@ -44,9 +47,7 @@ class TextExpansionEngine {
         val end = if (trailingColon) colonIndex else textBeforeCursor.length
         val shortcut = textBeforeCursor.substring(openingIndex + 1, end)
         if (!isValidSnippetShortcut(shortcut)) return null
-        if (!hasBoundaryBefore(textBeforeCursor, openingIndex) &&
-            !endsWithEmoji(textBeforeCursor, openingIndex)
-        ) return null
+        if (!canStartShortcode(textBeforeCursor, openingIndex)) return null
         return ExpansionQuery(
             token = textBeforeCursor.substring(openingIndex),
             prefix = ":",

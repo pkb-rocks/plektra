@@ -136,6 +136,7 @@ internal fun InstalledDictionariesScreen(
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableStateOf(if (showModels) 1 else 0) }
+    var inventoryReady by remember { mutableStateOf(false) }
     var installedDictionaries by remember { mutableStateOf(emptyList<InstalledDictionary>()) }
     var onlineManifest by remember { mutableStateOf<DictionaryManifest?>(DictionaryRepositoryManager.offlineCatalog(context)) }
     var isLoadingManifest by remember { mutableStateOf(false) }
@@ -179,9 +180,9 @@ internal fun InstalledDictionariesScreen(
         packs.onResume()
     }
     LaunchedEffect(models.transfer?.id, resumeCount) {
-        if (models.transfer == null) {
-            installedDictionaries = withContext(Dispatchers.IO) { loadSerializedDictionaries(context) }
-        }
+        // A transfer can survive rotation. Read the local inventory even while it is running.
+        installedDictionaries = withContext(Dispatchers.IO) { loadSerializedDictionaries(context) }
+        inventoryReady = true
     }
     LaunchedEffect(models.message) {
         val message = models.message ?: return@LaunchedEffect
@@ -324,7 +325,7 @@ internal fun InstalledDictionariesScreen(
                     }
                 }
                 if (selectedTab == 0) {
-                    IconButton(enabled = models.transfer == null && downloadingItems.isEmpty(),
+                    IconButton(enabled = inventoryReady && models.transfer == null && downloadingItems.isEmpty(),
                         onClick = { importLauncher.launch(arrayOf("*/*")) }) {
                         Icon(
                             imageVector = Icons.Filled.Add,
@@ -354,7 +355,11 @@ internal fun InstalledDictionariesScreen(
                 )
             }
 
-            if (selectedTab == 0) {
+            if (!inventoryReady) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (selectedTab == 0) {
                 if (unifiedDictionaries.isEmpty() && !isLoadingManifest) {
                     Box(
                         modifier = Modifier.fillMaxSize(),

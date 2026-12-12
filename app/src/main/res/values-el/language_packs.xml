@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Πακέτα γλωσσών</string>
+    <string name="packs_setup_title">Καλύτερες προτάσεις σε δύο γλώσσες</string>
+    <string name="packs_update_title">Νέα γλωσσικά μοντέλα</string>
+    <string name="packs_setup_body">Επιλέξτε μια γλώσσα που θα χρησιμοποιείτε μαζί με τα αγγλικά για διορθώσεις και προτάσεις επόμενης λέξης. Μετά τη λήψη, το μοντέλο λειτουργεί χωρίς σύνδεση στο διαδίκτυο. Μπορείτε να παραλείψετε αυτό το βήμα και να χρησιμοποιήσετε τα ενσωματωμένα λεξικά.</string>
+    <string name="packs_choose">Επιλογή γλωσσών</string>
+    <string name="packs_overview">Κάθε πακέτο συνδυάζει μία γλώσσα με τα αγγλικά. Οι προτάσεις και οι διορθώσεις γίνονται στη συσκευή σας. Επιλέξτε ποιες γλώσσες θα συνδυάσετε στο στυλ εισαγωγής σας.</string>
+    <string name="packs_enable">Χρήση εγκατεστημένων μοντέλων</string>
+    <string name="packs_input_styles">Διαχείριση γλωσσών εισαγωγής</string>
+    <string name="packs_offline">Δεν ήταν δυνατός ο έλεγχος για ενημερώσεις. Τα εγκατεστημένα πακέτα εξακολουθούν να λειτουργούν χωρίς σύνδεση στο διαδίκτυο.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Λήψη και χρήση</string>
+    <string name="pack_update">Ενημέρωση</string>
+    <string name="pack_update_available">Διαθέσιμη ενημέρωση</string>
+    <string name="pack_remove">Κατάργηση του %1$s</string>
+    <string name="pack_removed">Το μοντέλο καταργήθηκε. Τα λεξικά σας παρέμειναν αμετάβλητα.</string>
+    <string name="pack_includes_dictionary">Περιλαμβάνει το λεξικό για αυτή τη γλώσσα.</string>
+    <string name="pack_missing_dictionary">Προσθέστε το λεξικό που λείπει για να έχετε ορθογραφικές διορθώσεις.</string>
+    <string name="pack_add_dictionary">Προσθήκη λεξικού</string>
+    <string name="pack_dictionary_failed">Δεν ήταν δυνατή η εγκατάσταση του λεξικού. Δοκιμάστε να το κατεβάσετε ξανά.</string>
+    <string name="pack_installed">Το πακέτο γλώσσας εγκαταστάθηκε</string>
+    <string name="pack_verifying">Έλεγχος πακέτου γλώσσας…</string>
+    <string name="pack_download_only">Λήψη</string>
+    <string name="pack_need_engine">Ενεργοποιήστε τις προτάσεις λέξεων για να χρησιμοποιήσετε αυτά τα μοντέλα</string>
+    <string name="pack_need_bar">Εμφανίστε τη γραμμή προτάσεων για να χρησιμοποιήσετε αυτά τα μοντέλα</string>
+    <string name="installed_dictionaries_tab_dictionaries">Λεξικά</string>
+    <string name="installed_dictionaries_tab_models">Γλωσσικά μοντέλα</string>
+    <string name="installed_models_empty">Δεν υπάρχουν ακόμη διαθέσιμα γλωσσικά μοντέλα.</string>
+    <string name="installed_models_manifest_error">Δεν ήταν δυνατή η φόρτωση της λίστας γλωσσικών μοντέλων</string>
+    <string name="installed_models_languages">Γλώσσες: %1$s</string>
+    <string name="installed_models_license">Άδεια χρήσης: %1$s</string>
+    <string name="installed_models_bundled_badge">Ενσωματωμένο</string>
+    <string name="installed_models_download_invalid_format">Μη έγκυρο πακέτο μοντέλου</string>
+    <string name="installed_models_uninstall_confirm_title">Απεγκατάσταση γλωσσικού μοντέλου</string>
+    <string name="installed_models_uninstall_confirm_message">Θέλετε σίγουρα να απεγκαταστήσετε το %1$s; Για τις γλώσσες αυτού του μοντέλου θα χρησιμοποιούνται ξανά οι κλασικές προτάσεις των λεξικών αντί για προβλέψεις νευρωνικού δικτύου.</string>
+    <string name="installed_models_uninstall_failed">Η απεγκατάσταση του γλωσσικού μοντέλου απέτυχε</string>
+</resources>

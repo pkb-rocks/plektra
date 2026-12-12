@@ -127,17 +127,21 @@ object VariationButtonHandler {
             if (offset < 0 || start != end || end !in 1..text.length || !matches(text[end - 1])) return null
             return offset + end - 1
         }
-        val window = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) editor.getSurroundingText(1, 0, 0) else null
-        val from = if (window != null && window.offset >= 0) {
-            locate(window.text, window.offset, window.selectionStart, window.selectionEnd)
-        } else {
+        fun previousPosition(): Int? {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val window = editor.getSurroundingText(1, 0, 0)
+                if (window != null && window.offset >= 0) {
+                    return locate(window.text, window.offset, window.selectionStart, window.selectionEnd)
+                }
+            }
             val snapshot = editor.getExtractedText(ExtractedTextRequest().apply {
                 hintMaxChars = 16
                 hintMaxLines = 1
-            }, 0) ?: return false
-            locate(snapshot.text ?: return false, snapshot.startOffset, snapshot.selectionStart, snapshot.selectionEnd)
-        } ?: return false
+            }, 0) ?: return null
+            return locate(snapshot.text ?: return null, snapshot.startOffset, snapshot.selectionStart, snapshot.selectionEnd)
+        }
 
+        val from = previousPosition() ?: return false
         editor.beginBatchEdit()
         try {
             if (!editor.setComposingRegion(from, from + 1)) return false

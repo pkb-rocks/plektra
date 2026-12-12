@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Gói ngôn ngữ</string>
+    <string name="packs_setup_title">Gợi ý chính xác hơn khi gõ hai ngôn ngữ</string>
+    <string name="packs_update_title">Mô hình ngôn ngữ mới</string>
+    <string name="packs_setup_body">Chọn thêm một ngôn ngữ để dùng cùng tiếng Anh khi sửa lỗi và gợi ý từ tiếp theo. Sau khi tải xuống, mô hình có thể hoạt động ngoại tuyến. Bạn có thể bỏ qua bước này và dùng các từ điển tích hợp sẵn.</string>
+    <string name="packs_choose">Chọn ngôn ngữ</string>
+    <string name="packs_overview">Mỗi gói kết hợp tiếng Anh với một ngôn ngữ khác. Việc gợi ý từ và sửa lỗi diễn ra ngay trên thiết bị của bạn. Trong phần cài đặt kiểu nhập, hãy chọn các ngôn ngữ bạn muốn dùng kết hợp.</string>
+    <string name="packs_enable">Dùng các mô hình đã cài</string>
+    <string name="packs_input_styles">Quản lý ngôn ngữ nhập liệu</string>
+    <string name="packs_offline">Không kiểm tra được bản cập nhật. Các gói đã cài vẫn hoạt động ngoại tuyến.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Tải xuống và sử dụng</string>
+    <string name="pack_update">Cập nhật</string>
+    <string name="pack_update_available">Có bản cập nhật</string>
+    <string name="pack_remove">Gỡ %1$s</string>
+    <string name="pack_removed">Đã gỡ mô hình. Các từ điển của bạn vẫn được giữ nguyên.</string>
+    <string name="pack_includes_dictionary">Gói này bao gồm từ điển cho ngôn ngữ này.</string>
+    <string name="pack_missing_dictionary">Thêm từ điển còn thiếu để sửa lỗi chính tả.</string>
+    <string name="pack_add_dictionary">Thêm từ điển</string>
+    <string name="pack_dictionary_failed">Không cài được từ điển. Hãy thử tải lại.</string>
+    <string name="pack_installed">Đã cài gói ngôn ngữ</string>
+    <string name="pack_verifying">Đang kiểm tra gói ngôn ngữ…</string>
+    <string name="pack_download_only">Tải xuống</string>
+    <string name="pack_need_engine">Bật tính năng gợi ý từ để dùng các mô hình này</string>
+    <string name="pack_need_bar">Hiển thị thanh gợi ý để dùng các mô hình này</string>
+
+    <string name="installed_dictionaries_tab_dictionaries">Từ điển</string>
+    <string name="installed_dictionaries_tab_models">Mô hình ngôn ngữ</string>
+    <string name="installed_models_empty">Hiện chưa có mô hình ngôn ngữ nào.</string>
+    <string name="installed_models_manifest_error">Không tải được danh sách mô hình ngôn ngữ</string>
+    <string name="installed_models_languages">Ngôn ngữ: %1$s</string>
+    <string name="installed_models_license">Giấy phép: %1$s</string>
+    <string name="installed_models_bundled_badge">Tích hợp sẵn</string>
+    <string name="installed_models_download_invalid_format">Gói mô hình không hợp lệ</string>
+    <string name="installed_models_uninstall_confirm_title">Gỡ mô hình ngôn ngữ</string>
+    <string name="installed_models_uninstall_confirm_message">Bạn có chắc muốn gỡ %1$s không? Với các ngôn ngữ của mô hình này, bàn phím sẽ quay lại gợi ý từ dựa trên từ điển thay vì dự đoán bằng mạng nơ-ron.</string>
+    <string name="installed_models_uninstall_failed">Không gỡ được mô hình ngôn ngữ</string>
+</resources>

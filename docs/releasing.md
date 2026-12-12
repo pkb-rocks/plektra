@@ -81,6 +81,11 @@ codes to text of at most 500 characters.
 uv run --script scripts/play-release.py pair 26.12 --timestamp "$stamp" --track alpha
 ```
 
+By default both packages use the same test track. To keep Nightly on the
+internal track while Stable uses closed testing, add `--nightly-track internal`
+to both preview and execution. Inspect existing drafts for each package first.
+The helper preserves a populated draft belonging to another release.
+
 Check both plans. To prepare both **uncommitted** edits, repeat the command with
 `--execute APPROVAL`, using the printed approval hash. Changes to either plan invalidate
 the approval. Both account configurations and any pending edits are checked first.

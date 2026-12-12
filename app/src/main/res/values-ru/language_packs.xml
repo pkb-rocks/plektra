@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Языковые пакеты</string>
+    <string name="packs_setup_title">Более точные подсказки на двух языках</string>
+    <string name="packs_update_title">Новые языковые модели</string>
+    <string name="packs_setup_body">Выберите язык в дополнение к английскому, чтобы получать исправления и подсказки следующего слова на обоих языках. После скачивания модель работает без интернета. Можно пропустить этот шаг и пользоваться встроенными словарями.</string>
+    <string name="packs_choose">Выбрать языки</string>
+    <string name="packs_overview">Каждый пакет поддерживает английский и ещё один язык. Подсказки и исправления формируются на устройстве. В настройках стиля ввода выберите языки, на которых хотите писать одновременно.</string>
+    <string name="packs_enable">Использовать установленные модели</string>
+    <string name="packs_input_styles">Управление языками ввода</string>
+    <string name="packs_offline">Не удалось проверить наличие обновлений. Установленные пакеты по-прежнему работают без интернета.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Скачать и использовать</string>
+    <string name="pack_update">Обновить</string>
+    <string name="pack_update_available">Доступно обновление</string>
+    <string name="pack_remove">Удалить %1$s</string>
+    <string name="pack_removed">Модель удалена. Словари остались без изменений.</string>
+    <string name="pack_includes_dictionary">В пакет входит словарь для этого языка.</string>
+    <string name="pack_missing_dictionary">Добавьте недостающий словарь для исправления орфографических ошибок.</string>
+    <string name="pack_add_dictionary">Добавить словарь</string>
+    <string name="pack_dictionary_failed">Не удалось установить словарь. Попробуйте скачать его ещё раз.</string>
+    <string name="pack_installed">Языковой пакет установлен</string>
+    <string name="pack_verifying">Проверка языкового пакета…</string>
+    <string name="pack_download_only">Скачать</string>
+    <string name="pack_need_engine">Чтобы использовать эти модели, включите подсказки слов</string>
+    <string name="pack_need_bar">Чтобы использовать эти модели, включите панель подсказок</string>
+    <string name="installed_dictionaries_tab_dictionaries">Словари</string>
+    <string name="installed_dictionaries_tab_models">Языковые модели</string>
+    <string name="installed_models_empty">Пока нет доступных языковых моделей.</string>
+    <string name="installed_models_manifest_error">Не удалось загрузить список языковых моделей</string>
+    <string name="installed_models_languages">Языки: %1$s</string>
+    <string name="installed_models_license">Лицензия: %1$s</string>
+    <string name="installed_models_bundled_badge">Встроенная</string>
+    <string name="installed_models_download_invalid_format">Неверный формат пакета модели</string>
+    <string name="installed_models_uninstall_confirm_title">Удалить языковую модель</string>
+    <string name="installed_models_uninstall_confirm_message">Вы уверены, что хотите удалить %1$s? Для языков этой модели вместо нейросетевых подсказок снова будут использоваться подсказки из словарей.</string>
+    <string name="installed_models_uninstall_failed">Не удалось удалить языковую модель</string>
+</resources>

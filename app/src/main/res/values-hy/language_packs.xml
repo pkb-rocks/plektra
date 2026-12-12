@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Լեզվական փաթեթներ</string>
+    <string name="packs_setup_title">Ավելի լավ առաջարկներ երկու լեզվով</string>
+    <string name="packs_update_title">Նոր լեզվական մոդելներ</string>
+    <string name="packs_setup_body">Ընտրեք ևս մեկ լեզու՝ անգլերենի հետ միասին ուղղումներ և հաջորդ բառի առաջարկներ ստանալու համար։ Ներբեռնելուց հետո մոդելն աշխատում է առանց համացանցի։ Կարող եք բաց թողնել այս քայլը և օգտվել ներկառուցված բառարաններից։</string>
+    <string name="packs_choose">Ընտրել լեզուները</string>
+    <string name="packs_overview">Յուրաքանչյուր փաթեթ ներառում է անգլերենը և ևս մեկ լեզու։ Բառերի առաջարկներն ու ուղղումները մշակվում են ձեր սարքում։ Մուտքագրման ոճի կարգավորումներում ընտրեք, թե որ լեզուներն եք ուզում համատեղել։</string>
+    <string name="packs_enable">Օգտագործել տեղադրված մոդելները</string>
+    <string name="packs_input_styles">Կառավարել մուտքագրման լեզուները</string>
+    <string name="packs_offline">Չհաջողվեց ստուգել՝ արդյոք թարմացումներ կան։ Տեղադրված փաթեթները շարունակում են աշխատել առանց համացանցի։</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Ներբեռնել և օգտագործել</string>
+    <string name="pack_update">Թարմացնել</string>
+    <string name="pack_update_available">Հասանելի է թարմացում</string>
+    <string name="pack_remove">Հեռացնել «%1$s» մոդելը</string>
+    <string name="pack_removed">Մոդելը հեռացվել է։ Ձեր բառարանները չեն փոխվել։</string>
+    <string name="pack_includes_dictionary">Փաթեթը ներառում է այս լեզվի բառարանը։</string>
+    <string name="pack_missing_dictionary">Ուղղագրական սխալներն ուղղելու համար ավելացրեք բացակայող բառարանը։</string>
+    <string name="pack_add_dictionary">Ավելացնել բառարան</string>
+    <string name="pack_dictionary_failed">Չհաջողվեց տեղադրել բառարանը։ Փորձեք նորից ներբեռնել այն։</string>
+    <string name="pack_installed">Լեզվական փաթեթը տեղադրվել է</string>
+    <string name="pack_verifying">Լեզվական փաթեթը ստուգվում է…</string>
+    <string name="pack_download_only">Ներբեռնել</string>
+    <string name="pack_need_engine">Այս մոդելներն օգտագործելու համար միացրեք բառերի առաջարկները</string>
+    <string name="pack_need_bar">Այս մոդելներն օգտագործելու համար ցուցադրեք առաջարկների տողը</string>
+
+    <string name="installed_dictionaries_tab_dictionaries">Բառարաններ</string>
+    <string name="installed_dictionaries_tab_models">Լեզվական մոդելներ</string>
+    <string name="installed_models_empty">Առայժմ հասանելի լեզվական մոդելներ չկան։</string>
+    <string name="installed_models_manifest_error">Չհաջողվեց բեռնել լեզվական մոդելների ցանկը</string>
+    <string name="installed_models_languages">Լեզուներ․ %1$s</string>
+    <string name="installed_models_license">Արտոնագիր․ %1$s</string>
+    <string name="installed_models_bundled_badge">Ներկառուցված</string>
+    <string name="installed_models_download_invalid_format">Մոդելի փաթեթն անվավեր է</string>
+    <string name="installed_models_uninstall_confirm_title">Հեռացնել լեզվական մոդելը</string>
+    <string name="installed_models_uninstall_confirm_message">Իսկապե՞ս ցանկանում եք հեռացնել «%1$s» մոդելը։ Այդ մոդելի լեզուների համար նեյրոնային ցանցի կանխատեսումների փոխարեն կրկին կօգտագործվեն բառարանների վրա հիմնված առաջարկները։</string>
+    <string name="installed_models_uninstall_failed">Չհաջողվեց հեռացնել լեզվական մոդելը</string>
+</resources>

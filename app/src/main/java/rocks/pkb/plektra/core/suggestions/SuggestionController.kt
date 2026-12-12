@@ -94,11 +94,27 @@ class SuggestionController(
         autoSpacePunctuationProvider = { settingsProvider().autoSpacePunctuation }
     )
     val epochCoordinator: SuggestionEpochCoordinator = SuggestionEpochCoordinator()
+    // A slow rerank can exhaust the strip deadline and discard the entire local analysis,
+    // including its replacement veto. Keep the local order for protected German compounds.
+    private val compoundReranker = object : ContextLanguageModelReranker by contextLmReranker {
+        override fun rerankCandidates(
+            session: AnalysisSessionContext,
+            typed: String,
+            candidates: List<WordCorrectionCandidate>,
+            deadlineMs: Long
+        ): List<WordCorrectionCandidate> {
+            if (session.priority == AnalysisPriority.IME_INTERACTIVE && session.locale.language == "de" &&
+                candidates.all { it.autoReplaceBlocked }
+            ) return candidates
+            return contextLmReranker.rerankCandidates(session, typed, candidates, deadlineMs)
+        }
+    }
+
     val wordAnalyzer: WordAnalyzer = GermanCompoundAnalyzer(
         primaryRepositoryProvider = { dictionaryRepository },
         extraRepositoriesProvider = { activeExtraSuggestionEngines().map { it.repository } },
         lmRerankerProvider = {
-            if (settingsProvider().neuralLmRerankEnabled) contextLmReranker else NoOpContextLanguageModelReranker
+            if (settingsProvider().neuralLmRerankEnabled) compoundReranker else NoOpContextLanguageModelReranker
         },
         priorityArbiter = priorityArbiter
     )

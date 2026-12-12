@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Paquetes de idiomas</string>
+    <string name="packs_setup_title">Mejores sugerencias en dos idiomas</string>
+    <string name="packs_update_title">Nuevos modelos de lenguaje</string>
+    <string name="packs_setup_body">Elige un idioma para usarlo junto con el inglés y recibir correcciones y sugerencias de la siguiente palabra. Una vez descargado, el modelo funciona sin conexión. Puedes omitir este paso y usar los diccionarios integrados.</string>
+    <string name="packs_choose">Elegir idiomas</string>
+    <string name="packs_overview">Cada paquete combina un idioma con el inglés. Las sugerencias y correcciones se generan en tu dispositivo. Elige qué idiomas quieres combinar en tu estilo de entrada.</string>
+    <string name="packs_enable">Usar los modelos instalados</string>
+    <string name="packs_input_styles">Gestionar idiomas de entrada</string>
+    <string name="packs_offline">No se pudo comprobar si hay actualizaciones. Los paquetes instalados siguen funcionando sin conexión.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Descargar y usar</string>
+    <string name="pack_update">Actualizar</string>
+    <string name="pack_update_available">Actualización disponible</string>
+    <string name="pack_remove">Eliminar %1$s</string>
+    <string name="pack_removed">Se ha eliminado el modelo. Tus diccionarios no han cambiado.</string>
+    <string name="pack_includes_dictionary">Incluye el diccionario de este idioma.</string>
+    <string name="pack_missing_dictionary">Añade el diccionario que falta para recibir correcciones ortográficas.</string>
+    <string name="pack_add_dictionary">Añadir diccionario</string>
+    <string name="pack_dictionary_failed">No se pudo instalar el diccionario. Intenta descargarlo de nuevo.</string>
+    <string name="pack_installed">Paquete de idiomas instalado</string>
+    <string name="pack_verifying">Verificando el paquete de idiomas…</string>
+    <string name="pack_download_only">Descargar</string>
+    <string name="pack_need_engine">Activa las sugerencias de palabras para usar estos modelos</string>
+    <string name="pack_need_bar">Muestra la barra de sugerencias para usar estos modelos</string>
+    <string name="installed_dictionaries_tab_dictionaries">Diccionarios</string>
+    <string name="installed_dictionaries_tab_models">Modelos de lenguaje</string>
+    <string name="installed_models_empty">Aún no hay modelos de lenguaje disponibles.</string>
+    <string name="installed_models_manifest_error">No se pudo cargar la lista de modelos de lenguaje</string>
+    <string name="installed_models_languages">Idiomas: %1$s</string>
+    <string name="installed_models_license">Licencia: %1$s</string>
+    <string name="installed_models_bundled_badge">Integrado</string>
+    <string name="installed_models_download_invalid_format">Paquete de modelo no válido</string>
+    <string name="installed_models_uninstall_confirm_title">Desinstalar modelo de lenguaje</string>
+    <string name="installed_models_uninstall_confirm_message">¿Seguro que quieres desinstalar %1$s? Para los idiomas de este modelo se volverán a usar las sugerencias clásicas de los diccionarios en lugar de las predicciones de la red neuronal.</string>
+    <string name="installed_models_uninstall_failed">No se pudo desinstalar el modelo de lenguaje</string>
+</resources>

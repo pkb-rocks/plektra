@@ -386,7 +386,29 @@ class SuggestionControllerReplacementReadinessTest {
         checkCompoundSwitch(Locale.ENGLISH, Locale.GERMAN)
     }
 
-    private fun checkCompoundSwitch(primary: Locale, secondary: Locale) {
+    @Test
+    fun ambiguousMeetingKeepsLocalCompletionWithoutWaitingForModel() {
+        checkCompoundSwitch(Locale.GERMAN, Locale.ENGLISH, "Fahrradreifenwechs" to "Fahrradreifenwechsel")
+    }
+
+    @Test
+    fun ambiguousMeetingKeepsLocalDeepRepairWithoutWaitingForModel() {
+        checkCompoundSwitch(Locale.GERMAN, Locale.ENGLISH,
+            "Fahrradreifenwechselterimn" to "Fahrradreifenwechseltermin")
+    }
+
+    private fun checkCompoundSwitch(
+        primary: Locale,
+        secondary: Locale,
+        ambiguousCase: Pair<String, String>? = null
+    ) {
+        // With two matches the preceding word cannot uniquely select English.
+        val french = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("meeting", 140)
+        }
+        val languages = if (ambiguousCase == null) listOf(primary, secondary)
+            else listOf(primary, secondary, Locale.FRENCH)
         val german = FakeDictionaryRepository().apply {
             isReady = true
             for (part in listOf("Fahrrad", "Reifen", "Wechsel", "Termin", "Planung", "Schutz", "Zeit", "Raum")) {
@@ -400,10 +422,12 @@ class SuggestionControllerReplacementReadinessTest {
             addTestEntry("cloud", 210)
             addTestEntry("meeting", 170)
         }
-        for ((typed, target) in listOf(
+        val cases = if (ambiguousCase != null) listOf(ambiguousCase) else listOf(
             "Fahrradreifenwechs" to "Fahrradreifenwechsel",
             "Fahrradreifenwechselterimn" to "Fahrradreifenwechseltermin"
-        )) {
+        )
+        for ((typed, target) in cases) {
+            val reranked = CountDownLatch(1)
             val predicted = CountDownLatch(1)
             var route: AnalysisSessionContext? = null
             val model = object : ContextLanguageModelReranker {
@@ -420,7 +444,10 @@ class SuggestionControllerReplacementReadinessTest {
                 override fun rerankCandidates(
                     session: AnalysisSessionContext, typed: String,
                     candidates: List<WordCorrectionCandidate>, deadlineMs: Long
-                ) = candidates
+                ): List<WordCorrectionCandidate> {
+                    reranked.countDown()
+                    return candidates
+                }
             }
             val controller = SuggestionController(
                 context, context.assets,
@@ -436,9 +463,13 @@ class SuggestionControllerReplacementReadinessTest {
                 },
                 onSuggestionsUpdated = {},
                 currentLocale = primary,
-                activeSuggestionLocalesProvider = { listOf(primary, secondary) },
+                activeSuggestionLocalesProvider = { languages },
                 dictionaryRepositoryFactory = { _, _, _, locale, _ ->
-                    if (locale.language == "de") german else english
+                    when (locale.language) {
+                        "de" -> german
+                        "fr" -> french
+                        else -> english
+                    }
                 },
                 contextLmReranker = model
             ).also { controllers.add(it) }
@@ -446,7 +477,7 @@ class SuggestionControllerReplacementReadinessTest {
             controller.onCharacterCommitted("meeting", input)
             assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).committed)
             assertTrue(predicted.await(2, TimeUnit.SECONDS))
-            assertEquals(Locale.ENGLISH, route?.locale)
+            assertEquals(if (ambiguousCase == null) Locale.ENGLISH else Locale.GERMAN, route?.locale)
             assertEquals("meeting", route?.precedingText)
 
             input.appendFromEditor(typed)
@@ -462,6 +493,10 @@ class SuggestionControllerReplacementReadinessTest {
             assertTrue("$primary: $typed -> $strip", strip.any {
                 it.kind == SuggestionKind.CURRENT_WORD && it.candidate == target
             })
+            if (ambiguousCase != null) {
+                assertEquals(target, strip.first().candidate)
+                assertEquals("Display-only compounds must not wait for inference", 1L, reranked.count)
+            }
             val boundary = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
             assertTrue(boundary.committed)
             assertFalse(boundary.replaced)

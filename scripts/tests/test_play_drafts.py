@@ -177,15 +177,24 @@ class PlayDraftTest(unittest.TestCase):
             play.upload_plan('stable', '26.12', '20261212.170000', self.notes, 'production')
 
     def test_pair_resumes_only_missing_uploads_with_distinct_edits_and_services(self):
+        self.check_pair_resume(nightly_track=None)
+
+    def test_pair_resumes_internal_nightly_without_using_its_closed_track(self):
+        self.check_pair_resume(nightly_track="internal")
+
+    def check_pair_resume(self, nightly_track):
         args = argparse.Namespace(version="26.12", timestamp="20261212.170000", track="alpha",
-                                  stable_notes=self.notes, nightly_notes=self.notes, execute=None)
+                                  stable_notes=self.notes, nightly_notes=self.notes,
+                                  nightly_track=nightly_track, execute=None)
         nightly = Mock()
         nightly_edits = nightly.edits.return_value
         other = {"id": "night-edit", "expiryTimeSeconds": "2200000000"}
         nightly_edits.insert.return_value.execute.return_value = other
         nightly_edits.get.return_value.execute.return_value = other
         tracks = nightly_edits.tracks.return_value
-        tracks.get.return_value.execute.return_value = self.track
+        tracks.get.return_value.execute.return_value = (
+            {"track": "internal", "releases": [{"status": "draft"}]} if nightly_track else self.track
+        )
         tracks.update.side_effect = lambda **kw: Mock(execute=Mock(return_value=kw["body"]))
         nightly_edits.bundles.return_value.list.return_value.execute.return_value = {"bundles": []}
         nightly_code = 1797094800
@@ -215,14 +224,36 @@ class PlayDraftTest(unittest.TestCase):
         self.assertEqual(["r1", "night-edit", "night-edit"], [call.args[1]["editId"] for call in self.send.call_args_list])
         self.assertEqual([self.service, nightly, nightly], [call.args[0] for call in self.send.call_args_list])
         self.assertEqual(nightly_bundle.read_bytes(), self.send.call_args.args[2])
+        self.assertEqual("alpha", self.tracks.update.call_args.kwargs["track"])
+        self.assertEqual(nightly_track or "alpha", tracks.update.call_args.kwargs["track"])
+        self.assertEqual(nightly_track or "alpha", tracks.update.call_args.kwargs["body"]["track"])
+        for read in tracks.get.call_args_list:
+            self.assertEqual(nightly_track or "alpha", read.kwargs["track"])
         for edits in [self.edits, nightly_edits]:
             edits.insert.assert_called_once()
             edits.tracks.return_value.update.assert_called_once()
             edits.commit.assert_not_called()
 
+    def test_pair_cli_binds_the_nightly_track_before_account_access(self):
+        release.verified_play_bundles.return_value["nightly"] = dict(
+            self.verified, version="26.12-nightly.12.170000Z", code=1797094800)
+        command = ["play-release.py", "pair", "26.12", "--timestamp", "20261212.170000",
+                   "--stable-notes", str(self.notes), "--nightly-notes", str(self.notes)]
+        output = io.StringIO()
+        with patch.object(play, "client") as client:
+            with patch.object(sys, "argv", command + ["--nightly-track", "internal"]), contextlib.redirect_stdout(output):
+                play.main()
+            preview = json.loads(output.getvalue())
+            self.assertEqual("alpha", preview["plans"]["stable"]["track"])
+            self.assertEqual("internal", preview["plans"]["nightly"]["track"])
+            with patch.object(sys, "argv", command + ["--execute", preview["approval"]]):
+                with self.assertRaisesRegex(ValueError, "plan changed"):
+                    play.main()
+            client.assert_not_called()
+
     def test_pair_preflights_both_channels_and_stops_on_first_failure(self):
         args = argparse.Namespace(version="26.12", timestamp="20261212.170000", track="alpha",
-                                  stable_notes=self.notes, nightly_notes=self.notes, execute=None)
+                                  stable_notes=self.notes, nightly_notes=self.notes, nightly_track=None, execute=None)
         release.verified_play_bundles.return_value["nightly"] = dict(
             self.verified, version="26.12-nightly.12.170000Z", code=1765501200)
         output = io.StringIO()

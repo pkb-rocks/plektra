@@ -241,9 +241,13 @@ def paired_upload(args):
     from release import verified_play_bundles
 
     artifacts = verified_play_bundles(args.version, args.timestamp)
+    targets = {
+        "stable": (args.stable_notes, args.track),
+        "nightly": (args.nightly_notes, args.nightly_track or args.track),
+    }
     plans = {
-        channel: upload_plan(channel, args.version, args.timestamp, notes, args.track, artifacts=artifacts)
-        for channel, notes in (("stable", args.stable_notes), ("nightly", args.nightly_notes))
+        channel: upload_plan(channel, args.version, args.timestamp, notes, track, artifacts=artifacts)
+        for channel, (notes, track) in targets.items()
     }
     if plans["stable"]["commit"] != plans["nightly"]["commit"]:
         raise ValueError("Both channels must use the same release commit")
@@ -287,6 +291,8 @@ def main():
     pair.add_argument("version", help="Stable base version YY.MM")
     pair.add_argument("--timestamp", required=True)
     pair.add_argument("--track", choices=("alpha", "internal"), default="alpha")
+    pair.add_argument("--nightly-track", choices=("alpha", "internal"),
+                      help="Override --track for Nightly only")
     for channel in CHANNELS:
         pair.add_argument(f"--{channel}-notes", type=Path,
                           default=Path(__file__).resolve().parents[1] / f".github/release-templates/play-{channel}.json")

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Мовні пакети</string>
+    <string name="packs_setup_title">Точніші підказки двома мовами</string>
+    <string name="packs_update_title">Нові мовні моделі</string>
+    <string name="packs_setup_body">Виберіть ще одну мову на додачу до англійської, щоб отримувати виправлення й підказки наступного слова обома мовами. Після завантаження модель працює без інтернету. Можна пропустити цей крок і користуватися вбудованими словниками.</string>
+    <string name="packs_choose">Вибрати мови</string>
+    <string name="packs_overview">Кожен пакет підтримує англійську та ще одну мову. Підказки й виправлення формуються на вашому пристрої. У налаштуваннях стилю введення виберіть мови, якими хочете писати одночасно.</string>
+    <string name="packs_enable">Використовувати встановлені моделі</string>
+    <string name="packs_input_styles">Керування мовами введення</string>
+    <string name="packs_offline">Не вдалося перевірити наявність оновлень. Установлені пакети й далі працюють без інтернету.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Завантажити й використовувати</string>
+    <string name="pack_update">Оновити</string>
+    <string name="pack_update_available">Доступне оновлення</string>
+    <string name="pack_remove">Видалити %1$s</string>
+    <string name="pack_removed">Модель видалено. Словники залишилися без змін.</string>
+    <string name="pack_includes_dictionary">Пакет містить словник для цієї мови.</string>
+    <string name="pack_missing_dictionary">Додайте словник, якого бракує, щоб виправляти орфографічні помилки.</string>
+    <string name="pack_add_dictionary">Додати словник</string>
+    <string name="pack_dictionary_failed">Не вдалося встановити словник. Спробуйте завантажити його ще раз.</string>
+    <string name="pack_installed">Мовний пакет встановлено</string>
+    <string name="pack_verifying">Перевірка мовного пакета…</string>
+    <string name="pack_download_only">Завантажити</string>
+    <string name="pack_need_engine">Щоб використовувати ці моделі, увімкніть підказки слів</string>
+    <string name="pack_need_bar">Щоб використовувати ці моделі, увімкніть панель підказок</string>
+    <string name="installed_dictionaries_tab_dictionaries">Словники</string>
+    <string name="installed_dictionaries_tab_models">Мовні моделі</string>
+    <string name="installed_models_empty">Поки що немає доступних мовних моделей.</string>
+    <string name="installed_models_manifest_error">Не вдалося завантажити список мовних моделей</string>
+    <string name="installed_models_languages">Мови: %1$s</string>
+    <string name="installed_models_license">Ліцензія: %1$s</string>
+    <string name="installed_models_bundled_badge">Вбудована</string>
+    <string name="installed_models_download_invalid_format">Неправильний формат пакета моделі</string>
+    <string name="installed_models_uninstall_confirm_title">Видалити мовну модель</string>
+    <string name="installed_models_uninstall_confirm_message">Ви впевнені, що хочете видалити %1$s? Для мов цієї моделі замість підказок нейромережі знову використовуватимуться підказки зі словників.</string>
+    <string name="installed_models_uninstall_failed">Не вдалося видалити мовну модель</string>
+</resources>

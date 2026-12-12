@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Pakiety językowe</string>
+    <string name="packs_setup_title">Trafniejsze podpowiedzi w dwóch językach</string>
+    <string name="packs_update_title">Nowe modele językowe</string>
+    <string name="packs_setup_body">Wybierz drugi język obok angielskiego, aby korzystać z korekty pisowni i podpowiedzi następnego słowa w obu językach. Po pobraniu model działa bez internetu. Możesz pominąć ten krok i korzystać z wbudowanych słowników.</string>
+    <string name="packs_choose">Wybierz języki</string>
+    <string name="packs_overview">Każdy pakiet obsługuje angielski i jeden dodatkowy język. Podpowiedzi i korekta pisowni działają na Twoim urządzeniu. W ustawieniach stylu wprowadzania wybierz języki, których chcesz używać jednocześnie.</string>
+    <string name="packs_enable">Używaj zainstalowanych modeli</string>
+    <string name="packs_input_styles">Zarządzaj językami wprowadzania</string>
+    <string name="packs_offline">Nie udało się sprawdzić dostępności aktualizacji. Zainstalowane pakiety nadal działają bez internetu.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Pobierz i używaj</string>
+    <string name="pack_update">Zaktualizuj</string>
+    <string name="pack_update_available">Dostępna aktualizacja</string>
+    <string name="pack_remove">Usuń %1$s</string>
+    <string name="pack_removed">Model został usunięty. Słowniki pozostały bez zmian.</string>
+    <string name="pack_includes_dictionary">Pakiet zawiera słownik dla tego języka.</string>
+    <string name="pack_missing_dictionary">Dodaj brakujący słownik, aby korzystać z korekty pisowni.</string>
+    <string name="pack_add_dictionary">Dodaj słownik</string>
+    <string name="pack_dictionary_failed">Nie udało się zainstalować słownika. Spróbuj pobrać go ponownie.</string>
+    <string name="pack_installed">Zainstalowano pakiet językowy</string>
+    <string name="pack_verifying">Sprawdzanie pakietu językowego…</string>
+    <string name="pack_download_only">Pobierz</string>
+    <string name="pack_need_engine">Aby korzystać z tych modeli, włącz podpowiedzi słów</string>
+    <string name="pack_need_bar">Aby korzystać z tych modeli, włącz pasek podpowiedzi</string>
+    <string name="installed_dictionaries_tab_dictionaries">Słowniki</string>
+    <string name="installed_dictionaries_tab_models">Modele językowe</string>
+    <string name="installed_models_empty">Nie ma jeszcze dostępnych modeli językowych.</string>
+    <string name="installed_models_manifest_error">Nie udało się wczytać listy modeli językowych</string>
+    <string name="installed_models_languages">Języki: %1$s</string>
+    <string name="installed_models_license">Licencja: %1$s</string>
+    <string name="installed_models_bundled_badge">Wbudowany</string>
+    <string name="installed_models_download_invalid_format">Nieprawidłowy format pakietu modelu</string>
+    <string name="installed_models_uninstall_confirm_title">Odinstaluj model językowy</string>
+    <string name="installed_models_uninstall_confirm_message">Czy na pewno chcesz odinstalować %1$s? W językach obsługiwanych przez ten model podpowiedzi z sieci neuronowej zostaną zastąpione tradycyjnymi podpowiedziami ze słowników.</string>
+    <string name="installed_models_uninstall_failed">Nie udało się odinstalować modelu językowego</string>
+</resources>

@@ -3,6 +3,7 @@ package rocks.pkb.plektra.core.suggestions
 import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.inputmethod.ExtractedTextRequest
 import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -17,6 +18,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.core.AutoSpaceTracker
 import rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker
 import rocks.pkb.plektra.inputmethod.AutoCorrector
 
@@ -55,6 +57,7 @@ class SuggestionControllerAutoLearnTest {
 
     @After
     fun tearDown() {
+        AutoSpaceTracker.clear()
         settle()
         controllers.forEach(SuggestionController::destroy)
         store.clearUnknownWordCounts()
@@ -179,6 +182,72 @@ class SuggestionControllerAutoLearnTest {
         input.replaceTail("zorblax ".length, "hello ")
         input.type(controller, "n")
         assertNull(count("zorblax"))
+    }
+
+    @Test
+    fun punctuationReplacesOnlyTheSelectionWithoutLearningThePrecedingWord() {
+        SettingsManager.saveCustomAutoCorrections(context, "en", mapOf("brb" to "be right back"))
+        AutoCorrector.loadCorrections(context.assets, context)
+        autoReplace = true
+        for ((prefix, mark) in listOf("brb" to ".", "zorblax" to ".", "brb" to ",", "zorblax, " to ", ")) {
+            for (accept in listOf(true, false)) {
+                val controller = newController(commaSpace = mark.endsWith(' '))
+                val attempts = mutableListOf<String>()
+                val editor = object : ReplacementEditor(context, prefix + "XYZ") {
+                    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                        attempts.add(text.toString())
+                        return (accept || attempts.size > 1) && super.commitText(text, newCursorPosition)
+                    }
+                }
+                editor.field.setSelection(prefix.length, editor.field.length())
+                AutoSpaceTracker.clear()
+                val result = if (mark == ".") {
+                    controller.onBoundaryKey(KeyEvent.KEYCODE_UNKNOWN, null, editor, '.')
+                } else {
+                    controller.onBoundaryKey(KeyEvent.KEYCODE_COMMA, null, editor)
+                }
+                assertEquals(listOf(mark), attempts)
+                assertEquals(if (accept) prefix + mark else prefix + "XYZ", editor.text)
+                assertEquals(accept && mark.endsWith(' '), AutoSpaceTracker.isPending())
+                assertEquals(accept, result.committed)
+                assertFalse(result.replaced)
+                assertNull(result.replacement)
+                assertFalse(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, editor))
+                assertNull(controller.pendingUnknownWordForTests)
+                assertNull(controller.pendingAddWord())
+            }
+        }
+        assertTrue(NextWordPredictor(ngrams, asyncLearning = false).predictSentenceStart(locale).isEmpty())
+        assertNull(count("zorblax"))
+        assertNull(count("brb"))
+        assertNoLearnedWord()
+    }
+
+    @Test
+    fun onlyAConfirmedCursorAllowsExpansionBeforePunctuation() {
+        SettingsManager.saveCustomAutoCorrections(context, "en", mapOf("brb" to "be right back"))
+        AutoCorrector.loadCorrections(context.assets, context)
+        for (known in listOf(false, true)) {
+            val controller = newController()
+            val attempts = mutableListOf<String>()
+            val editor = object : ReplacementEditor(context, "brbXYZ") {
+                override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+                override fun getSelectedText(flags: Int): CharSequence? = null
+                override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) =
+                    if (known) super.getExtractedText(request, flags) else null
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    attempts.add(text.toString())
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+            editor.field.setSelection(3)
+            val result = controller.onBoundaryKey(KeyEvent.KEYCODE_PERIOD, null, editor)
+            assertTrue(result.committed)
+            assertEquals(known, result.replaced)
+            assertEquals(listOf(if (known) "be right back." else "."), attempts)
+            assertEquals(if (known) "be right back.XYZ" else "brb.XYZ", editor.text)
+            assertNull(controller.pendingUnknownWordForTests)
+        }
     }
 
     @Test
@@ -402,7 +471,10 @@ class SuggestionControllerAutoLearnTest {
         assertEquals(listOf("zorblax" to true), repository.addedWords)
     }
 
-    private fun newController(stats: UnknownWordStatsRepository? = null): SuggestionController {
+    private fun newController(
+        stats: UnknownWordStatsRepository? = null,
+        commaSpace: Boolean = false
+    ): SuggestionController {
         val controllerLocale = locale
         return SuggestionController(
             context = context,
@@ -412,6 +484,7 @@ class SuggestionControllerAutoLearnTest {
                     suggestionsEnabled = suggestionsEnabled,
                     personalizationEnabled = personalizationEnabled,
                     autoLearnThreshold = threshold,
+                    commaSpace = commaSpace,
                     autoReplaceOnSpaceEnter = autoReplace
                 )
             },

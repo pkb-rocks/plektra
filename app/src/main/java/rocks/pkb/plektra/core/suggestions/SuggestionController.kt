@@ -2,11 +2,13 @@ package rocks.pkb.plektra.core.suggestions
 
 import android.content.Context
 import android.content.res.AssetManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
@@ -23,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import rocks.pkb.plektra.core.AutoSpaceTracker
 import rocks.pkb.plektra.core.Punctuation
 import rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker
 import rocks.pkb.plektra.inputmethod.AutoCorrector
@@ -747,6 +750,22 @@ class SuggestionController(
         tracker.onBackspace()
     }
 
+    private fun hasCollapsedCursor(editor: InputConnection): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val window = editor.getSurroundingText(0, 0, 0)
+            if (window != null) {
+                if (window.selectionStart != window.selectionEnd) return false
+                if (window.offset >= 0) return window.selectionStart in 0..window.text.length
+            }
+        }
+        val snapshot = editor.getExtractedText(ExtractedTextRequest().apply {
+            hintMaxChars = 1
+            hintMaxLines = 1
+        }, 0) ?: return false
+        return snapshot.selectionStart >= 0 && snapshot.selectionStart == snapshot.selectionEnd &&
+            snapshot.selectionStart <= (snapshot.text?.length ?: return false)
+    }
+
     fun onBoundaryKey(
         keyCode: Int,
         event: KeyEvent?,
@@ -758,6 +777,26 @@ class SuggestionController(
                 "PlektraIME",
                 "SuggestionController.onBoundaryKey keyCode=$keyCode char=${event?.unicodeChar}"
             )
+        }
+        val boundaryChar = boundaryCharOverride ?: boundaryCharFor(keyCode, event)
+        if (inputConnection != null && boundaryChar != null && boundaryChar in Punctuation.BOUNDARY &&
+            !hasCollapsedCursor(inputConnection)
+        ) {
+            // A selection edit does not complete the preceding word. If the editor
+            // cannot report the range, leave the same single insertion to the editor.
+            val commaSpace = boundaryChar == Punctuation.COMMA_SPACE_PUNCTUATION && settingsProvider().commaSpace
+            val output = if (commaSpace) ", " else boundaryChar.toString()
+            inputConnection.finishComposingText()
+            val accepted = inputConnection.commitText(output, 1)
+            if (accepted) {
+                if (commaSpace) AutoSpaceTracker.markAutoSpace() else AutoSpaceTracker.clear()
+            } else {
+                DeferredPunctuationSpaceTracker.restoreAfterRejection()
+            }
+            unknownWordLearner.discard()
+            autoReplaceController.clearLastReplacement()
+            onContextReset()
+            return AutoReplaceController.ReplaceResult(replaced = false, committed = accepted)
         }
         ensureDictionaryLoaded()
 
@@ -778,7 +817,6 @@ class SuggestionController(
         // cursor update got through the debounce in between, so decide the held word first.
         confirmPendingUnknownWord(inputConnection)
 
-        val boundaryChar = boundaryCharOverride ?: boundaryCharFor(keyCode, event)
         val wordBeforeBoundary = tracker.currentWord.takeIf { it.isNotBlank() }
         val edit = autoReplaceController.handleBoundary(
             keyCode,
@@ -1566,7 +1604,14 @@ class SuggestionController(
                             sessionId, languages.first(), languages.drop(1), context, keyboardLayout = layout
                         )
                         val result = priorityArbiter.runImeInteractive {
-                            contextLmReranker.predictNextWords(session, limit, policy, remaining().coerceAtLeast(0))
+                            val budget = remaining().coerceAtLeast(0)
+                            try {
+                                contextLmReranker.predictNextWords(session, limit, policy, budget)
+                            } catch (_: OutOfMemoryError) {
+                                // A loaded model can still fail to allocate inference buffers.
+                                // Leave local sources running and retry only on the next request.
+                                emptyList()
+                            }
                         }
                         if (remaining() > 0) neural.set(result.withoutDismissed())
                     }

@@ -139,7 +139,7 @@ class AlternateCharacterManagerTest {
 
         // As the IME does it: the tap commits, then the long press is scheduled on top.
         val first = controller.handleTap(KeyEvent.KEYCODE_A, mapping, false, inputConnection)
-        manager.scheduleLongPressOnly(KeyEvent.KEYCODE_A, inputConnection, first.committedText!!)
+        manager.scheduleLongPressOnly(KeyEvent.KEYCODE_A, inputConnection, first.committedText!!, multiTap = controller)
         shadowOf(Looper.getMainLooper()).idleFor(SettingsManager.getDefaultLongPressThreshold() + 30L, TimeUnit.MILLISECONDS)
         manager.handleKeyUp(KeyEvent.KEYCODE_A, symKeyActive = false)
         assertEquals(emoji, recorder.text)
@@ -196,7 +196,7 @@ class AlternateCharacterManagerTest {
         fun press(keyCode: Int, mapping: rocks.pkb.plektra.data.layout.LayoutMapping) {
             controller.resetForNewKey(keyCode)
             val tap = controller.handleTap(keyCode, mapping, false, inputConnection)
-            manager.scheduleLongPressOnly(keyCode, inputConnection, tap.committedText!!)
+            manager.scheduleLongPressOnly(keyCode, inputConnection, tap.committedText!!, multiTap = controller)
         }
         val emoji = checkNotNull(manager.getSymMappings()[KeyEvent.KEYCODE_A])
         assertEquals(2, emoji.length)
@@ -277,7 +277,7 @@ class AlternateCharacterManagerTest {
         fun press(keyCode: Int, mapping: rocks.pkb.plektra.data.layout.LayoutMapping) {
             controller.resetForNewKey(keyCode)
             val tap = controller.handleTap(keyCode, mapping, false, inputConnection)
-            manager.scheduleLongPressOnly(keyCode, inputConnection, tap.committedText!!)
+            manager.scheduleLongPressOnly(keyCode, inputConnection, tap.committedText!!, multiTap = controller)
         }
         press(KeyEvent.KEYCODE_A, mappingA)
         shadowOf(Looper.getMainLooper()).idleFor(150L, TimeUnit.MILLISECONDS)
@@ -308,6 +308,51 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
+    fun longPressAfterTapTimeoutNeedsTheOriginalLiveComposition() {
+        LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
+        SettingsManager.setLongPressModifier(context, "shift")
+        val key = KeyEvent.KEYCODE_A
+        val mapping = LayoutMappingRepository.getMapping(key)!!
+        for (cancel in listOf(false, true)) {
+            val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), 20L)
+            val manager = AlternateCharacterManager(context.assets, prefs, context)
+            manager.onLongPressApplied = controller::endCycleFor
+            val recorder = RecordingInputConnection(extractedTextAvailable = false)
+            val editor = recorder.asProxy()
+            val tap = controller.handleTap(key, mapping, false, editor)
+            manager.scheduleLongPressOnly(key, editor, tap.committedText!!, multiTap = controller)
+            if (cancel) controller.finalizeCycle()
+            shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+            manager.handleKeyUp(key, false)
+            assertEquals(if (cancel) "a" else "A", recorder.text)
+            assertEquals(if (cancel) 0 else 1, recorder.commitAttempts)
+            assertTrue(recorder.deleteCalls.isEmpty())
+            assertFalse(controller.state.active)
+        }
+    }
+
+    @Test
+    fun unreadableEditorWithoutCompositionKeepsThePlainTapWithoutAppendingAnAlternate() {
+        LayoutMappingRepository.loadLayout(context.assets, "german_multitap_qwertz", context)
+        SettingsManager.setLongPressModifier(context, "shift")
+        val key = KeyEvent.KEYCODE_A
+        val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val recorder = RecordingInputConnection(extractedTextAvailable = false)
+        val editor = object : android.view.inputmethod.InputConnectionWrapper(recorder.asProxy(), false) {
+            override fun setComposingText(text: CharSequence?, newCursorPosition: Int) = false
+        }
+        val tap = controller.handleTap(key, LayoutMappingRepository.getMapping(key)!!, false, editor)
+        manager.scheduleLongPressOnly(key, editor, tap.committedText!!, multiTap = controller)
+        assertEquals("a", recorder.text)
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(key, false)
+        assertEquals("a", recorder.text)
+        assertEquals(1, recorder.commitAttempts)
+        assertTrue(recorder.deleteCalls.isEmpty())
+    }
+
+    @Test
     fun shiftLongPress_replacesWholeMultiCharacterOutput() {
         SettingsManager.setLongPressModifier(context, "shift")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)
@@ -331,7 +376,7 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
-    fun altLongPress_withoutExtractedTextDeletesInsertedLength() {
+    fun altLongPress_withoutExtractedTextReplacesOnlyTheComposedLetter() {
         SettingsManager.setLongPressModifier(context, "alt")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)
         val (recorder, manager) = pressShiftedUyghurL(prefix = "ب", extractedTextAvailable = false) {
@@ -339,7 +384,7 @@ class AlternateCharacterManagerTest {
         }
         shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
         assertEquals("بx", recorder.text)
-        assertEquals(listOf(2 to 0), recorder.deleteCalls)
+        assertTrue(recorder.deleteCalls.isEmpty())
         manager.handleKeyUp(KeyEvent.KEYCODE_L, symKeyActive = false)
     }
 
@@ -509,14 +554,18 @@ class AlternateCharacterManagerTest {
                 assertEquals("a", recorder.text)
                 recorder.commitResult = false
                 press()
-                assertEquals(2, recorder.commitAttempts)
+                val plainAttempts = if (repeat && !snapshot) 1 else 2
+                val composingAttempts = if (snapshot) 0 else if (repeat) 2 else 1
+                assertEquals(plainAttempts, recorder.commitAttempts)
+                assertEquals(composingAttempts, recorder.composingAttempts)
                 // Only the second 'a' was refused. The editor would accept deletion and a colon.
                 recorder.commitResult = true
                 shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
                 assertTrue(manager.handleKeyUp(key, symKeyActive = false))
                 assertFalse(manager.hasPendingPress(key))
                 assertEquals("a", recorder.text)
-                assertEquals(2, recorder.commitAttempts)
+                assertEquals(plainAttempts, recorder.commitAttempts)
+                assertEquals(composingAttempts, recorder.composingAttempts)
                 assertTrue(recorder.deleteCalls.isEmpty())
                 assertTrue(recorder.composingRegions.isEmpty())
             }
@@ -537,19 +586,38 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
-    fun altLongPress_whenEditorRejectsDeletion_insertsNothing() {
+    fun altLongPress_whenEditorRejectsDeletion_replacesWithoutDeleting() {
+        SettingsManager.setFrenchPunctuationSpacing(context, false)
         SettingsManager.setLongPressModifier(context, "alt")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)
-        // Boundary punctuation is committed at the cursor after deleting the inserted text.
         val (recorder, manager) = pressShiftedUyghurL(prefix = "ب") {
             addAltKeyMapping(KeyEvent.KEYCODE_L, "?")
             onBoundaryTextRequested = { _, _ -> false }
         }
         recorder.deleteResult = false
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        manager.handleKeyUp(KeyEvent.KEYCODE_L, false)
+        assertEquals("ب?", recorder.text)
+        assertEquals(listOf(1 to 3), recorder.composingRegions)
+        assertTrue(recorder.deleteCalls.isEmpty())
+    }
+
+    @Test
+    fun altLongPress_whenEditorRejectsComposingRegion_insertsNothing() {
+        SettingsManager.setLongPressModifier(context, "alt")
+        LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)
+        val (recorder, manager) = pressShiftedUyghurL(prefix = "ب") {
+            addAltKeyMapping(KeyEvent.KEYCODE_L, "?")
+            onBoundaryTextRequested = { _, _ -> false }
+        }
+        recorder.composingRegionResult = false
+        val attempts = recorder.commitAttempts
 
         shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
 
         assertEquals("بلا", recorder.text)
+        assertEquals(attempts, recorder.commitAttempts)
+        assertTrue(recorder.deleteCalls.isEmpty())
         manager.handleKeyUp(KeyEvent.KEYCODE_L, symKeyActive = false)
     }
 
@@ -630,23 +698,26 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
-    fun shiftLongPress_withoutReadableText_reportsTextTheEditorRemovedButDidNotReplace() {
+    fun shiftLongPress_withoutReadableText_keepsTheOriginalWhenReplacementIsRejected() {
         SettingsManager.setLongPressModifier(context, "shift")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)
         val committedNormally = mutableListOf<String>()
         val alternates = mutableListOf<Char>()
         val (recorder, manager) = pressShiftedUyghurL(prefix = "ب", extractedTextAvailable = false) {
             onNormalCharCommitted = { committedNormally += it }
+            onLongPressApplied = { error("Refused replacement activated long press") }
             onAltCharInserted = { alternates += it }
         }
+        val attempts = recorder.commitAttempts
         recorder.commitResult = false
 
         shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
         manager.handleKeyUp(KeyEvent.KEYCODE_L, symKeyActive = false)
 
-        // Without readable text the deletion is unverified and cannot be rolled back.
-        assertEquals("ب", recorder.text)
-        assertTrue(committedNormally.isEmpty())
+        assertEquals(attempts + 1, recorder.commitAttempts)
+        assertEquals("بلا", recorder.text)
+        assertTrue(recorder.deleteCalls.isEmpty())
+        assertEquals(listOf("لا"), committedNormally)
         assertTrue(alternates.isEmpty())
     }
 
@@ -986,6 +1057,7 @@ class AlternateCharacterManagerTest {
         var textBeforeCursorAvailable: Boolean = false
     ) {
         var commitAttempts = 0
+        var composingAttempts = 0
         var composingRegionResult = true
         var deleteResult = true
         var commitResult = true
@@ -1023,6 +1095,7 @@ class AlternateCharacterManagerTest {
                 arrayOf(InputConnection::class.java)
             ) { _, method, args ->
                 if (method.name == "commitText") commitAttempts++
+                if (method.name == "setComposingText") composingAttempts++
                 if (method.name in setOf("commitText", "deleteSurroundingText", "setComposingRegion", "setSelection") &&
                     batchDepth == 0
                 ) {
@@ -1058,10 +1131,11 @@ class AlternateCharacterManagerTest {
                         composingRegions += composingStart to composingEnd
                         true
                     }
-                    "deleteSurroundingText" -> if (!deleteResult) false else {
+                    "deleteSurroundingText" -> {
                         val before = args?.getOrNull(0) as Int
                         val after = args.getOrNull(1) as Int
                         deleteCalls += before to after
+                        if (!deleteResult) return@newProxyInstance false
                         val start = (selectionStart - before).coerceAtLeast(0)
                         val end = (selectionEnd + after).coerceAtMost(text.length)
                         text = text.removeRange(start, end)
@@ -1141,8 +1215,9 @@ class AlternateCharacterManagerTest {
         recorder.commitResult = false
         shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
         manager.handleKeyUp(KeyEvent.KEYCODE_L, false)
-        assertEquals("ب", recorder.text)
-        assertTrue(normal.isEmpty())
+        assertEquals("بلا", recorder.text)
+        assertTrue(recorder.deleteCalls.isEmpty())
+        assertEquals(listOf("لا"), normal)
         assertTrue("Rejected French punctuation reported as alternate: $alternates", alternates.isEmpty())
         assertEquals("only the handled replacement commit is attempted",
             attemptsBeforeReplacement + 1, recorder.commitAttempts)
@@ -1166,7 +1241,10 @@ class AlternateCharacterManagerTest {
         recorder.commitResult = false
         shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
         manager.handleKeyUp(KeyEvent.KEYCODE_L, false)
-        assertEquals("ب", recorder.text)
+        assertEquals("ب لا", recorder.text)
+        assertEquals(listOf(1 to 4), recorder.composingRegions)
+        assertTrue(rocks.pkb.plektra.core.AutoSpaceTracker.isPending())
+        assertTrue(recorder.deleteCalls.isEmpty())
         assertTrue("Rejected auto-space punctuation reported as alternate: $alternates", alternates.isEmpty())
         assertEquals("only the handled replacement commit is attempted",
             attemptsBeforeReplacement + 1, recorder.commitAttempts)

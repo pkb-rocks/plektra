@@ -40,6 +40,7 @@ import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.inputmethod.NotificationHelper
 import rocks.pkb.plektra.core.AutoCorrectionManager
+import rocks.pkb.plektra.core.AutoSpaceTracker
 import rocks.pkb.plektra.core.DeferredPunctuationSpaceTracker
 import rocks.pkb.plektra.core.InputContextState
 import rocks.pkb.plektra.core.ModifierStateController
@@ -1346,6 +1347,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         event: KeyEvent?,
         outputKeyCodeName: String
     ): Boolean {
+        // A later modifier change must not turn a repeat of this newline into Send.
+        if (event != null) consumedEnterKeys.add(enterKey(event))
         inputConnection.finishComposingText()
         commitTextThroughEditorSession("\n", inputConnection)
         textInputController.handleAutoCapAfterEnter(
@@ -1518,8 +1521,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     )
                 }
                 if (manualShiftOneShot || isShiftModifierActive(event)) {
-                    // Releasing Shift while Enter is still down must never turn a repeat into Send.
-                    if (event != null) consumedEnterKeys.add(enterKey(event))
                     return commitEnterNewline(keyCode, ic, event, "app_shift_enter_newline")
                 }
                 return performConfiguredAppEnterSend(
@@ -1542,18 +1543,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             if (shifted && (event == null || manualShiftOneShot) && !ctrlActiveForEnter &&
                 info != null && info.inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
             ) {
-                if (event != null) consumedEnterKeys.add(enterKey(event))
                 return commitEnterNewline(keyCode, ic, event, "shift_enter_newline")
             }
             return false
         }
         val submit = actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_SEARCH ||
             actionId == EditorInfo.IME_ACTION_GO
-        val handled = if (shifted && submit) {
-            commitEnterNewline(keyCode, ic, event, "shift_enter_newline")
-        } else {
-            performEnterEditorAction(keyCode, actionId, ic, event)
-        }
+        if (shifted && submit) return commitEnterNewline(keyCode, ic, event, "shift_enter_newline")
+        val handled = performEnterEditorAction(keyCode, actionId, ic, event)
         if (handled && event != null) consumedEnterKeys.add(enterKey(event))
         return handled
     }
@@ -1964,7 +1961,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
             tapResult.committedText?.let { committedText ->
                 if (allowLongPress) {
-                    alternateCharacterManager.scheduleLongPressOnly(keyCode, ic, committedText, deviceId)
+                    alternateCharacterManager.scheduleLongPressOnly(keyCode, ic, committedText, deviceId, multiTapController)
                 } else {
                     alternateCharacterManager.invalidateCursorFallback()
                 }
@@ -3086,34 +3083,41 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         )
     }
 
-    private fun beginModifierHold() {
-        // Save the state before the whole chord. A second modifier must not capture
-        // the transient one-shot of the first as something to restore later.
-        if (modifierHolds.keys.any { it.code != KEYCODE_SYM }) return
-        modifierStateBeforeHold = modifierStateController.captureLogicalState()
+    private fun beginModifierHold(keyCode: Int) {
+        if (modifierStillHeld(keyCode)) return
+        val current = modifierStateController.captureLogicalState()
+        if (modifierHolds.keys.any { it.code != KEYCODE_SYM }) {
+            // A fresh Ctrl press during a held Shift starts from the latest Ctrl state.
+            // Keep the original snapshot of modifiers that are still down.
+            modifierStateBeforeHold = modifierStateBeforeHold?.withModifierFrom(keyCode, current)
+            return
+        }
+        modifierStateBeforeHold = current
         variationInteractedDuringHold = false
+    }
+
+    private fun ModifierStateController.LogicalState.withModifierFrom(
+        keyCode: Int,
+        source: ModifierStateController.LogicalState
+    ): ModifierStateController.LogicalState = when (keyCode) {
+        KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> source.copy(
+            ctrlOneShot = ctrlOneShot, ctrlLatchActive = ctrlLatchActive, ctrlLatchFromNavMode = ctrlLatchFromNavMode,
+            altOneShot = altOneShot, altLatchActive = altLatchActive
+        )
+        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> copy(
+            ctrlOneShot = source.ctrlOneShot, ctrlLatchActive = source.ctrlLatchActive,
+            ctrlLatchFromNavMode = source.ctrlLatchFromNavMode
+        )
+        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> copy(
+            altOneShot = source.altOneShot, altLatchActive = source.altLatchActive
+        )
+        else -> this
     }
 
     private fun restoreHeldModifier(keyCode: Int) {
         val before = modifierStateBeforeHold ?: return
         val current = modifierStateController.captureLogicalState()
-        // A tap on another modifier during the hold may have explicitly changed its state.
-        val restored = when (keyCode) {
-            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> before.copy(
-                ctrlOneShot = current.ctrlOneShot, ctrlLatchActive = current.ctrlLatchActive,
-                ctrlLatchFromNavMode = current.ctrlLatchFromNavMode,
-                altOneShot = current.altOneShot, altLatchActive = current.altLatchActive
-            )
-            KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> current.copy(
-                ctrlOneShot = before.ctrlOneShot, ctrlLatchActive = before.ctrlLatchActive,
-                ctrlLatchFromNavMode = before.ctrlLatchFromNavMode
-            )
-            KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> current.copy(
-                altOneShot = before.altOneShot, altLatchActive = before.altLatchActive
-            )
-            else -> return
-        }
-        modifierStateController.restoreLogicalState(restored)
+        modifierStateController.restoreLogicalState(current.withModifierFrom(keyCode, before))
     }
 
     private fun finishModifierHold() {
@@ -3125,7 +3129,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private fun handleSoftwareKeyboardModifierKeyDown(keyCode: Int): Boolean {
         return when (keyCode) {
             KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> {
-                beginModifierHold()
+                beginModifierHold(keyCode)
                 modifierHolds[ModifierPress(keyCode)] = ModifierHold(SystemClock.uptimeMillis())
                 val result = modifierStateController.handleCtrlKeyDown(
                     keyCode,
@@ -3140,7 +3144,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 true
             }
             KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> {
-                beginModifierHold()
+                beginModifierHold(keyCode)
                 modifierHolds[ModifierPress(keyCode)] = ModifierHold(SystemClock.uptimeMillis())
                 if (symLayoutController.isSymActive()) {
                     symLayoutController.closeSymPage()
@@ -4027,6 +4031,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         ClicksAccessibilityKeyBridge.endEditor(this)
+        if (::nativeTrackpadController.isInitialized) nativeTrackpadController.cancelNativeGesture()
         editorSession.advanceSession(
             initialSelStart = info?.initialSelStart ?: -1,
             initialSelEnd = info?.initialSelEnd ?: -1
@@ -4055,6 +4060,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             // Text context alone cannot identify a field: every empty editor looks like "|".
             clearAutoCapSuppression()
         }
+        AutoSpaceTracker.clear()
         DeferredPunctuationSpaceTracker.startField(info)
         bounceKeyFilter.reset()
         clicksPowerShiftTapFilter.reset()
@@ -4229,6 +4235,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     override fun onFinishInput() {
         ClicksAccessibilityKeyBridge.endEditor(this)
+        if (::nativeTrackpadController.isInitialized) nativeTrackpadController.cancelNativeGesture()
+        AutoSpaceTracker.clear()
         editorSession.advanceSession()
         TouchTraceHub.editorAllowsTrace = false
         cancelSpeechRecognition()
@@ -4466,6 +4474,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             newSelStart = newSelStart,
             newSelEnd = newSelEnd
         )
+        // A pending selection update from typing must not mask a move away from the letter.
+        if (selectionUpdate.cursorPositionChanged &&
+            (!selectionUpdate.shouldSkipForCommit || (candidatesEnd >= 0 && candidatesEnd != newSelEnd))
+        ) {
+            alternateCharacterManager.onSelectionChanged(
+                oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
+            )
+        }
         val pickerCommitIndex =
             if (newSelStart == newSelEnd) pendingEmojiSearchCommitCursors.indexOf(newSelStart) else -1
         val pickerCommitArrived = pickerCommitIndex >= 0
@@ -5031,6 +5047,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val initialInputConnection = currentInputConnection
         val inputType = info?.inputType ?: EditorInfo.TYPE_NULL
         val hasEditableField = initialInputConnection != null && inputType != EditorInfo.TYPE_NULL
+        if (hasEditableField && !isPureModifierKey(keyCode)) {
+            alternateCharacterManager.beforeHardwareKey(keyCode)
+        }
         // Accepted hardware input settles the keypad choice before shortcut early returns.
         if (hasEditableField && keyCode != KeyEvent.KEYCODE_BACK && event != null &&
             event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0) {
@@ -5350,7 +5369,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 return true
             }
 
-            beginModifierHold()
+            beginModifierHold(keyCode)
             modifierHolds[ModifierPress(keyCode, event.deviceId, dispatchingClicksAccessibilityKeyEvent)] = ModifierHold(event.eventTime)
         } else if (!isModifierKey && event?.repeatCount == 0) {
             if (
@@ -6098,6 +6117,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     private fun acceptSuggestionAtIndex(third: Int) {
+        val generation = editorSession.activeGeneration
+        val ic = currentInputConnection ?: return
+        fun stillCurrent() = editorSession.isCurrentGeneration(generation) && currentInputConnection === ic
+
         val visibleSuggestions = visibleSuggestionStrings()
 
         // Clear latched UI layers when selecting a suggestion via trackpad.
@@ -6141,13 +6164,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             val wordToAdd = addWordCandidate ?: return
             Log.d(TAG, "Adding user word '$wordToAdd' from trackpad gesture")
             uiHandler.post {
-                val ic = currentInputConnection
+                if (!stillCurrent()) return@post
+                finishHardwareTapBeforeEdit()
                 candidatesBarController.flashSuggestionSlot(2)
                 suggestionController.addUserWord(wordToAdd)
                 suggestionController.clearPendingAddWord()
-                if (ic != null) {
-                    AddWordCommitHelper.commitAutoSpaceAfterAddWord(ic)
-                }
+                AddWordCommitHelper.commitAutoSpaceAfterAddWord(ic)
                 updateStatusBarText()
                 NotificationHelper.triggerHapticFeedback(this)
             }
@@ -6175,31 +6197,19 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         uiHandler.post {
-            val ic = currentInputConnection
-            if (ic == null) {
-                Log.w(TAG, "No InputConnection available")
-                return@post
-            }
-
-            // Provide visual feedback on the suggestions bar, matching variation press color
-            candidatesBarController.flashSuggestionSlot(suggestionIndex)
-
-            Log.d(TAG, "Accepting suggestion '$suggestion' from third=$third (index=$suggestionIndex)")
-
+            if (!stillCurrent()) return@post
+            finishHardwareTapBeforeEdit()
             val committed = rocks.pkb.plektra.inputmethod.suggestions.SuggestionButtonHandler.commitSuggestion(
                 context = this,
                 inputConnection = ic,
                 suggestion = suggestion,
                 shouldDisableAutoCapitalize = shouldDisableAutoCapitalize
             )
-            if (committed && shiftOneShot) {
-                modifierStateController.consumeShiftOneShot()
-            }
-
-            // Reset tracker and immediately refresh next-word predictions for the accepted suggestion.
-            if (committed) suggestionController.onSuggestionCommitted(ic, suggestion)
+            if (!committed) return@post
+            candidatesBarController.flashSuggestionSlot(suggestionIndex)
+            if (shiftOneShot) modifierStateController.consumeShiftOneShot()
+            suggestionController.onSuggestionCommitted(ic, suggestion)
             NotificationHelper.triggerHapticFeedback(this)
-            Log.d(TAG, "Suggestion '$suggestion' inserted successfully (committed=$committed)")
         }
     }
 }

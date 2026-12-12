@@ -112,6 +112,8 @@ class AlternateCharacterManager(
     // Only the latest insertion may use the cursor when no absolute range is available.
     // Releasing a later key does not put an earlier letter back at the cursor.
     private var cursorFallbackKey: Int? = null
+    private var composingEditor: InputConnection? = null
+    private var multiTapOwner: MultiTapController? = null
     private val keyPressWasShifted = ConcurrentHashMap<Int, Boolean>()
 
     private var longPressThreshold: Long = 500L
@@ -218,9 +220,33 @@ class AlternateCharacterManager(
 
     fun hasPendingPress(keyCode: Int): Boolean = pressDeviceIds.containsKey(keyCode)
 
+    /** Finish a held letter before a different key can commit over its composing span. */
+    fun beforeHardwareKey(keyCode: Int) {
+        val held = cursorFallbackKey ?: return
+        if (held == keyCode) return
+        multiTapOwner?.finalizeCycle()
+        invalidateCursorFallback()
+    }
+
     /** A later edit makes the cursor ambiguous. A held key can still use its verified anchor. */
     fun invalidateCursorFallback() {
         cursorFallbackKey = null
+        multiTapOwner?.releaseComposition()
+        multiTapOwner = null
+        val editor = composingEditor
+        composingEditor = null
+        editor?.finishComposingText()
+    }
+
+    fun onSelectionChanged(oldStart: Int, oldEnd: Int, start: Int, end: Int, composingStart: Int, composingEnd: Int) {
+        val key = cursorFallbackKey ?: return
+        val length = insertedNormalChars[key]?.length ?: return
+        // Some editors report the insertion of a multi-code-unit letter as one update.
+        if (start == end && start == composingEnd && composingStart == minOf(oldStart, oldEnd) &&
+            composingStart >= 0 && composingEnd - composingStart == length
+        ) return
+        multiTapOwner?.finalizeCycle()
+        invalidateCursorFallback()
     }
 
     fun addAltKeyMapping(keyCode: Int, character: String) {
@@ -239,7 +265,7 @@ class AlternateCharacterManager(
         longPressActivated.clear()
         insertedNormalChars.clear()
         insertedTextAnchors.clear()
-        cursorFallbackKey = null
+        invalidateCursorFallback()
         keyPressWasShifted.clear()
     }
 
@@ -290,7 +316,7 @@ class AlternateCharacterManager(
     }
 
     private fun discardPress(keyCode: Int, reason: String) {
-        if (cursorFallbackKey == keyCode) cursorFallbackKey = null
+        if (cursorFallbackKey == keyCode) invalidateCursorFallback()
         pressDeviceIds.remove(keyCode)
         longPressActivated.remove(keyCode)
         longPressRunnables.remove(keyCode)?.let {
@@ -305,6 +331,7 @@ class AlternateCharacterManager(
     private fun beginPress(keyCode: Int, deviceId: Int) {
         // A repeated key-down can arrive without a key-up for the previous insertion.
         if (hasPendingPress(keyCode)) discardPress(keyCode, "new_press")
+        invalidateCursorFallback()
         cursorFallbackKey = keyCode
         pressDeviceIds[keyCode] = deviceId
         longPressActivated[keyCode] = false
@@ -351,24 +378,27 @@ class AlternateCharacterManager(
             }
         }
 
+        if (normalChar.isNotEmpty() && handleMappedBoundary(normalChar, inputConnection)) return true
+        val shifted = shiftOneShot || event?.isShiftPressed == true
+        val mode = currentLongPressMode()
+        val shouldScheduleLongPress = hasLongPressPath(keyCode, normalChar, shifted, longPressMode = mode)
         if (normalChar.isNotEmpty()) {
-            if (handleMappedBoundary(normalChar, inputConnection)) return true
             // An identical suffix may belong to earlier text. Consume the key without
             // arming a replacement or reporting a normal commit when the editor refused it.
-            if (!inputConnection.commitText(normalChar, 1)) return true
-            insertedNormalChars[keyCode] = normalChar
-            captureInsertedTextAnchor(inputConnection, normalChar)?.let { anchor ->
-                insertedTextAnchors[keyCode] = anchor
+            // Without offsets keep the letter in the editor's composition until release.
+            // A plain commit still types in editors that cannot compose, but has no safe target.
+            val compose = shouldScheduleLongPress && mode != "variations" && readEditorSnapshot(inputConnection) == null
+            if (compose && inputConnection.setComposingText(normalChar, 1)) {
+                composingEditor = inputConnection
+            } else {
+                if (!inputConnection.commitText(normalChar, 1)) return true
+                captureInsertedTextAnchor(inputConnection, normalChar)?.let { anchor ->
+                    insertedTextAnchors[keyCode] = anchor
+                }
             }
-            keyPressWasShifted[keyCode] = shiftOneShot || event?.isShiftPressed == true
+            insertedNormalChars[keyCode] = normalChar
+            keyPressWasShifted[keyCode] = shifted
         }
-
-        // Check if this key should support long press
-        val shouldScheduleLongPress = hasLongPressPath(
-            keyCode = keyCode,
-            typedText = normalChar,
-            wasShifted = keyPressWasShifted[keyCode] == true
-        )
 
         if (shouldScheduleLongPress) {
             scheduleLongPress(keyCode, inputConnection)
@@ -387,7 +417,7 @@ class AlternateCharacterManager(
         mappingsOverride: Map<Int, String>? = null,
         defaultHandler: (Int, KeyEvent?) -> Boolean
     ): Boolean {
-        cursorFallbackKey = null
+        invalidateCursorFallback()
         val altChar = resolveAltText(keyCode, mappingsOverride)
         return if (altChar != null) {
             if (handleMappedBoundary(altChar, inputConnection)) return true
@@ -450,9 +480,13 @@ class AlternateCharacterManager(
         keyCode: Int,
         inputConnection: InputConnection,
         insertedChar: String,
-        deviceId: Int = KeyCharacterMap.VIRTUAL_KEYBOARD
+        deviceId: Int = KeyCharacterMap.VIRTUAL_KEYBOARD,
+        multiTap: MultiTapController? = null
     ) {
+        // A new multi-tap composition already finished any direct composition in this editor.
+        if (composingEditor === inputConnection) composingEditor = null
         beginPress(keyCode, deviceId)
+        multiTapOwner = multiTap?.takeIf { it.holdComposition(inputConnection, keyCode, insertedChar) }
         insertedNormalChars[keyCode] = insertedChar
         captureInsertedTextAnchor(inputConnection, insertedChar)?.let { anchor ->
             insertedTextAnchors[keyCode] = anchor
@@ -616,74 +650,17 @@ class AlternateCharacterManager(
                 symPage = context?.let(SettingsManager::resolveLongPressSymPage) ?: 1
             ) ?: return@Runnable
 
-            when (longPressMode) {
-                "variations" -> {
-                    val outcome = replaceInsertedText(
-                        keyCode = keyCode,
-                        inputConnection = inputConnection,
-                        insertedText = insertedChar,
-                        replacement = replacement,
-                        commitAtCursor = null
-                    )
-                    finishLongPress(keyCode, outcome, replacement, "Variations")
-                }
-
-                "sym", "sym_symbols", "sym_emoji" -> {
-                    val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement) {
-                        commitSymbolAtCursor(replacement, inputConnection, "Sym")
-                    }
-                    finishLongPress(keyCode, outcome, replacement, "Sym")
-                }
-
-                "shift" -> if (layout.containsKey(keyCode)) {
-                    val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement) {
-                        handleBoundaryTextBeforeCommit(replacement, inputConnection) ||
-                            inputConnection.commitText(replacement, 1)
-                    }
-                    finishLongPress(keyCode, outcome, replacement, "Shift")
-                } else {
-                    val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement) {
-                        inputConnection.commitText(replacement, 1)
-                    }
-                    finishLongPress(keyCode, outcome, replacement, "Shift (fallback)")
-                }
-
-                else -> {
-                    val outcome = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement) {
-                        commitSymbolAtCursor(replacement, inputConnection, "Alt")
-                    }
-                    finishLongPress(keyCode, outcome, replacement, "Alt")
-                }
-            }
+            val replaced = replaceInsertedText(keyCode, inputConnection, insertedChar, replacement, longPressMode)
+            finishLongPress(keyCode, replaced, replacement, longPressMode)
         }
 
         longPressRunnables[keyCode] = runnable
         handler.postDelayed(runnable, longPressThreshold)
     }
 
-    /**
-     * Ends a long press as [outcome] reports it. Only a replacement activates it and reports
-     * the alternate character. Unchanged text stays the key's own, which key-up reports as
-     * a normally committed character; text the editor removed without taking the
-     * replacement is reported as neither.
-     */
-    private fun finishLongPress(keyCode: Int, outcome: ReplacementOutcome, replacement: String, label: String) {
+    private fun finishLongPress(keyCode: Int, replaced: Boolean, replacement: String, label: String) {
         longPressRunnables.remove(keyCode)
-        when (outcome) {
-            ReplacementOutcome.UNCHANGED -> {
-                Log.d(TAG, "Skipped $label long press for keyCode $keyCode: text not replaced")
-                return
-            }
-            ReplacementOutcome.REMOVED -> {
-                Log.w(TAG, "$label long press for keyCode $keyCode: editor removed the text but rejected '$replacement'")
-                longPressActivated[keyCode] = true
-                insertedNormalChars.remove(keyCode)
-                keyPressWasShifted.remove(keyCode)
-                onLongPressApplied?.invoke(keyCode)
-                return
-            }
-            ReplacementOutcome.REPLACED -> Unit
-        }
+        if (!replaced) return // Key-up still reports the original letter.
         onLongPressApplied?.invoke(keyCode)
         longPressActivated[keyCode] = true
         insertedNormalChars.remove(keyCode)
@@ -764,22 +741,12 @@ class AlternateCharacterManager(
         /** A readable editor shows the inserted text at this range. */
         data class Located(val start: Int, val end: Int, val snapshot: EditorSnapshot) : InsertedTextTarget
 
-        /**
-         * The editor gives no snapshot, so no absolute range: the text before the cursor
-         * either matches the inserted text ([verified]) or is not readable at all (null).
-         */
-        data class BeforeCursor(val verified: Boolean) : InsertedTextTarget
+        /** Without offsets only a live composition can safely identify the letter. */
+        data object BeforeCursor : InsertedTextTarget
 
         /** Readable editor state shows the inserted text is not where it was put. */
         data object Refuted : InsertedTextTarget
     }
-
-    /**
-     * What a long-press replacement did to the editor. The input connection has no
-     * transaction with rollback, so a deletion it accepted stays when it then rejects the
-     * replacement ([REMOVED]); edits that can avoid that replace the range in one commit.
-     */
-    private enum class ReplacementOutcome { REPLACED, UNCHANGED, REMOVED }
 
     private fun captureInsertedTextAnchor(
         inputConnection: InputConnection,
@@ -807,73 +774,117 @@ class AlternateCharacterManager(
         )
     }
 
-    /**
-     * Replaces the whole text this key press inserted with [replacement], so multi-character
-     * outputs (Uyghur لا) and surrogate pairs are replaced as one unit.
-     *
-     * A range a readable editor still shows is replaced in place with one commit through a
-     * composing region, also when text was typed after it; the selection moves with it.
-     * Only a replacement that typing rules may rewrite at the cursor (see
-     * [followsCursorTypingRules]) and an editor without a readable snapshot go through
-     * [commitAtCursor] after deleting the inserted length before the cursor. Without
-     * [commitAtCursor] those cases are left unchanged. Nothing is changed when readable
-     * editor state contradicts the insertion. After another key, only an anchored
-     * replacement is safe, even if the new letter happens to have the same spelling.
-     */
     private fun replaceInsertedText(
         keyCode: Int,
         inputConnection: InputConnection,
         insertedText: String?,
         replacement: String,
-        commitAtCursor: (() -> Boolean)?
-    ): ReplacementOutcome {
+        mode: String
+    ): Boolean {
         val anchor = insertedTextAnchors.remove(keyCode)
-        if (replacement.isEmpty()) return ReplacementOutcome.UNCHANGED
-        if (insertedText.isNullOrEmpty()) {
-            // The key press inserted nothing (Alt/Sym-only key): just commit.
-            return if (commitAtCursor?.invoke() == true) ReplacementOutcome.REPLACED else ReplacementOutcome.UNCHANGED
+        fun commit(editor: InputConnection): Boolean = when (mode) {
+            "shift" -> handleBoundaryTextBeforeCommit(replacement, editor) || editor.commitText(replacement, 1)
+            "variations" -> editor.commitText(replacement, 1)
+            else -> commitSymbolAtCursor(replacement, editor, mode)
         }
+        if (insertedText.isNullOrEmpty()) return commit(inputConnection)
 
         val target = resolveInsertedTextTarget(inputConnection, insertedText, anchor, cursorFallbackKey == keyCode)
-        return when (target) {
-            InsertedTextTarget.Refuted -> ReplacementOutcome.UNCHANGED
-            is InsertedTextTarget.BeforeCursor -> if (commitAtCursor == null) {
-                ReplacementOutcome.UNCHANGED
-            } else {
-                deleteBeforeCursorAndCommit(inputConnection, insertedText.length, commitAtCursor)
+        if (target === InsertedTextTarget.Refuted) return false
+        val located = target as? InsertedTextTarget.Located
+        if (located == null && composingEditor !== inputConnection &&
+            multiTapOwner?.ownsHeldComposition(inputConnection, keyCode, insertedText) != true
+        ) return false
+
+        fun replace(extra: Int, output: String): Boolean {
+            if (located == null) {
+                // A live composition owns only this letter, never a preceding space.
+                return extra == 0 && inputConnection.commitText(output, 1)
             }
-            is InsertedTextTarget.Located -> {
-                val range = target.start to target.end
-                val atCursor = target.end == target.snapshot.selectionStart
-                val outcome = if (commitAtCursor != null && atCursor && followsCursorTypingRules(replacement)) {
-                    deleteBeforeCursorAndCommit(inputConnection, insertedText.length, commitAtCursor)
-                } else {
-                    replaceTarget(inputConnection, target.snapshot, range, replacement)
-                }
-                when (outcome) {
-                    ReplacementOutcome.REPLACED -> shiftPendingAnchors(inputConnection, range, replacement)
-                    ReplacementOutcome.REMOVED -> shiftPendingAnchors(inputConnection, range, "")
-                    ReplacementOutcome.UNCHANGED -> Unit
-                }
-                outcome
-            }
+            val range = located.start - extra to located.end
+            if (range.first < located.snapshot.textStart) return false
+            if (!replaceTarget(inputConnection, located.snapshot, range, output)) return false
+            shiftPendingAnchors(inputConnection, range, output)
+            return true
         }
+
+        if (mode == "variations" || !followsCursorTypingRules(replacement) ||
+            (located != null && located.end != located.snapshot.selectionStart)
+        ) return replace(0, replacement)
+
+        // Spacing and boundary callbacks must see the prefix before the held letter.
+        // Fold a preparatory space or a rewritten suffix into the same editor commit.
+        val boundary = BoundaryReplacement(inputConnection, insertedText.length, located, replacement, ::replace)
+        val hadAutoSpace = AutoSpaceTracker.isPending()
+        commit(boundary)
+        if (!boundary.accepted && hadAutoSpace) AutoSpaceTracker.markAutoSpace()
+        return boundary.accepted
     }
 
-    private fun deleteBeforeCursorAndCommit(
-        inputConnection: InputConnection,
-        length: Int,
-        commitAtCursor: () -> Boolean
-    ): ReplacementOutcome {
-        inputConnection.beginBatchEdit()
-        try {
-            // A multi-tap editor without cursor offsets may still be composing this letter.
-            // Android excludes the composing span from deleteSurroundingText.
-            inputConnection.finishComposingText()
-            if (!inputConnection.deleteSurroundingText(length, 0)) return ReplacementOutcome.UNCHANGED
-            return if (commitAtCursor()) ReplacementOutcome.REPLACED else ReplacementOutcome.REMOVED
-        } finally {
-            inputConnection.endBatchEdit()
+    private class BoundaryReplacement(
+        editor: InputConnection,
+        private val length: Int,
+        private val target: InsertedTextTarget.Located?,
+        private val punctuation: String,
+        private val replace: (Int, String) -> Boolean
+    ) : InputConnectionWrapper(editor, false) {
+        private var extra = 0
+        private var pending = ""
+        private var attempted = false
+        var accepted = false
+            private set
+
+        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
+            val prefix = if (target != null) {
+                val end = target.start - target.snapshot.textStart
+                target.snapshot.text.substring((end - extra - n).coerceAtLeast(0), end)
+            } else {
+                val count = n.coerceAtMost(Int.MAX_VALUE - length)
+                super.getTextBeforeCursor(count + length, flags)?.toString()?.dropLast(length) ?: return null
+            }
+            return (prefix.dropLast(extra) + pending).takeLast(n)
+        }
+
+        override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+
+        override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): android.view.inputmethod.ExtractedText? {
+            val snapshot = target?.snapshot ?: return null
+            return android.view.inputmethod.ExtractedText().apply {
+                val prefix = getTextBeforeCursor(snapshot.text.length + pending.length, 0) ?: ""
+                text = prefix
+                startOffset = snapshot.textStart
+                selectionStart = prefix.length
+                selectionEnd = selectionStart
+            }
+        }
+
+        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            if (afterLength != 0 || beforeLength < 0 || attempted) return false
+            if (target != null && beforeLength > target.start - target.snapshot.textStart - extra + pending.length) return false
+            val removed = minOf(beforeLength, pending.length)
+            pending = pending.dropLast(removed)
+            extra += beforeLength - removed
+            return true
+        }
+
+        override fun setComposingRegion(start: Int, end: Int): Boolean {
+            val cursor = target?.start ?: return false
+            return end == cursor + pending.length && deleteSurroundingText(end - start, 0)
+        }
+
+        override fun finishComposingText() = true
+
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+            if (attempted || text == null || newCursorPosition != 1) return false
+            // After an existing comma the space itself is the requested edit. Other
+            // boundaries can prepare a space before committing their actual punctuation.
+            if (text.toString() == " " && punctuation != ",") {
+                pending += " "
+                return true
+            }
+            attempted = true
+            accepted = replace(extra, pending + text)
+            return accepted
         }
     }
 
@@ -889,8 +900,7 @@ class AlternateCharacterManager(
             // Null means unknown; readable text, even empty, has to show the inserted text.
             val before = inputConnection.getTextBeforeCursor(expectedText.length, 0)?.toString()
             return when (before) {
-                null -> InsertedTextTarget.BeforeCursor(verified = false)
-                expectedText -> InsertedTextTarget.BeforeCursor(verified = true)
+                null, expectedText -> InsertedTextTarget.BeforeCursor
                 else -> InsertedTextTarget.Refuted
             }
         }
@@ -945,21 +955,21 @@ class AlternateCharacterManager(
         snapshot: EditorSnapshot,
         target: Pair<Int, Int>,
         replacement: String
-    ): ReplacementOutcome {
+    ): Boolean {
         val selectionStart = snapshot.selectionStart
         val selectionEnd = snapshot.selectionEnd
         val lengthDelta = replacement.length - (target.second - target.first)
         inputConnection.beginBatchEdit()
         try {
             inputConnection.finishComposingText()
-            if (!inputConnection.setComposingRegion(target.first, target.second)) return ReplacementOutcome.UNCHANGED
-            if (!inputConnection.commitText(replacement, 1)) return ReplacementOutcome.UNCHANGED
+            if (!inputConnection.setComposingRegion(target.first, target.second)) return false
+            if (!inputConnection.commitText(replacement, 1)) return false
             inputConnection.finishComposingText()
             inputConnection.setSelection(
                 adjustSelectionAfterReplacement(selectionStart, target, lengthDelta, replacement.length),
                 adjustSelectionAfterReplacement(selectionEnd, target, lengthDelta, replacement.length)
             )
-            return ReplacementOutcome.REPLACED
+            return true
         } finally {
             inputConnection.finishComposingText()
             inputConnection.endBatchEdit()
@@ -999,15 +1009,21 @@ class AlternateCharacterManager(
     }
 
     private fun readEditorSnapshot(inputConnection: InputConnection): EditorSnapshot? {
-        val extracted = inputConnection.getExtractedText(ExtractedTextRequest(), 0) ?: return null
-        val text = extracted.text?.toString() ?: return null
-        if (extracted.selectionStart < 0 || extracted.selectionEnd < 0) return null
-        return EditorSnapshot(
-            text = text,
-            textStart = extracted.startOffset,
-            selectionStart = extracted.startOffset + extracted.selectionStart,
-            selectionEnd = extracted.startOffset + extracted.selectionEnd
-        )
+        fun snapshot(text: CharSequence?, offset: Int, start: Int, end: Int): EditorSnapshot? {
+            if (text == null || offset !in 0..(Int.MAX_VALUE - text.length) ||
+                start !in 0..text.length || end !in 0..text.length
+            ) return null
+            return EditorSnapshot(text.toString(), offset, offset + start, offset + end)
+        }
+
+        val extracted = inputConnection.getExtractedText(ExtractedTextRequest(), 0)
+        if (extracted != null) {
+            snapshot(extracted.text, extracted.startOffset, extracted.selectionStart, extracted.selectionEnd)
+                ?.let { return it }
+        }
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return null
+        val window = inputConnection.getSurroundingText(256, 0, 0) ?: return null
+        return snapshot(window.text, window.offset, window.selectionStart, window.selectionEnd)
     }
 
     private fun adjustSelectionAfterReplacement(

@@ -4,10 +4,13 @@ import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import android.text.InputType
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -17,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -43,13 +47,21 @@ import rocks.pkb.plektra.core.suggestions.AutoReplaceController
 import rocks.pkb.plektra.core.suggestions.CurrentWordTracker
 import rocks.pkb.plektra.core.suggestions.FakeDictionaryRepository
 import rocks.pkb.plektra.core.suggestions.ReplacementEditor
+import rocks.pkb.plektra.core.suggestions.SuggestionController
 import rocks.pkb.plektra.core.suggestions.SuggestionEngine
 import rocks.pkb.plektra.core.suggestions.SuggestionKind
 import rocks.pkb.plektra.core.suggestions.SuggestionResult
 import rocks.pkb.plektra.core.suggestions.SuggestionSettings
 import rocks.pkb.plektra.core.suggestions.SuggestionSource
+import rocks.pkb.plektra.data.layout.LayoutMapping
+import rocks.pkb.plektra.data.layout.TapMapping
+import rocks.pkb.plektra.inputmethod.AlternateCharacterManager
+import rocks.pkb.plektra.inputmethod.CandidatesBarController
 import rocks.pkb.plektra.inputmethod.InputEventRouter
+import rocks.pkb.plektra.inputmethod.MultiTapController
+import rocks.pkb.plektra.inputmethod.NativeTrackpadController
 import rocks.pkb.plektra.inputmethod.PhysicalKeyboardInputMethodService
+import rocks.pkb.plektra.inputmethod.VariationButtonHandler
 import rocks.pkb.plektra.inputmethod.suggestions.ui.FullSuggestionsBar
 import java.io.File
 import java.util.Locale
@@ -177,6 +189,306 @@ class SuggestionSpacingBehaviorTest {
         } finally {
             serviceController.destroy()
         }
+    }
+
+    @Test
+    fun nativeSwipeCannotCrossEditorStartRestartFinishOrConnectionChange() {
+        SettingsManager.setTrackpadGesturesEnabled(context, true)
+        SettingsManager.setTrackpadProvider(context, SettingsManager.TRACKPAD_PROVIDER_NATIVE_IME)
+        SettingsManager.setTrackpadGestureAddWordEnabled(context, false)
+        SettingsManager.setAutoSpaceAfterSuggestion(context, true)
+        withSwipeService { service, _, _ ->
+            val trackpad = getField(service, "nativeTrackpadController") as NativeTrackpadController
+            assertTrue(trackpad.isNativeImeTrackpadProviderActive())
+            val main = shadowOf(android.os.Looper.getMainLooper())
+            fun info() = EditorInfo().apply {
+                inputType = InputType.TYPE_CLASS_TEXT
+                packageName = "rocks.pkb.plektra.test"
+            }
+            fun bind(editor: InputConnection, suggestion: String = "hello") {
+                bindServiceForSuggestionSwipe(service, editor, info(), List(3) { suggestion })
+            }
+            // Robolectric SDK 33: enter immediately after the API 36 and device filters.
+            fun motion(action: Int, elapsed: Long, y: Float) {
+                val event = MotionEvent.obtain(1000L, 1000L + elapsed, action, 100f, y, 0)
+                try {
+                    event.source = InputDevice.SOURCE_TOUCHPAD
+                    assertTrue(trackpad.handleNativeGesture(event, "ime_decor"))
+                } finally {
+                    event.recycle()
+                }
+            }
+            fun beginSwipe() {
+                motion(MotionEvent.ACTION_DOWN, 0, 2000f)
+                motion(MotionEvent.ACTION_MOVE, 20, 1000f)
+            }
+            for (change in listOf("start", "reuse", "restart", "finish", "rebind")) {
+                val source = FakeInputConnection(context, "say hel")
+                bind(source, "help")
+                beginSwipe()
+                val target = if (change == "start" || change == "rebind") {
+                    FakeInputConnection(context, "next hel").also { bind(it) }
+                } else source
+                val before = target.text
+                when (change) {
+                    "start", "reuse" -> service.onStartInput(info(), false)
+                    "restart" -> service.onStartInput(info(), true)
+                    "finish" -> service.onFinishInput()
+                }
+                main.idle()
+                bind(target)
+                if (change == "restart") {
+                    motion(MotionEvent.ACTION_MOVE, 30, 900f)
+                    motion(MotionEvent.ACTION_MOVE, 40, 0f)
+                }
+                motion(MotionEvent.ACTION_UP, 50, 0f)
+                main.idle()
+                assertEquals(change, "say hel", source.text)
+                assertEquals(change, before, target.text)
+            }
+
+            val active = FakeInputConnection(context, "say hel")
+            bind(active)
+            beginSwipe()
+            motion(MotionEvent.ACTION_UP, 50, 0f)
+            main.idle()
+            assertEquals("say hello ", active.text)
+        }
+    }
+
+    @Test
+    fun queuedSwipesCannotFollowABindingChangeOrRestartOfTheSameConnection() {
+        SettingsManager.setSuggestionsAddWordButtonEnabled(context, true)
+        SettingsManager.setTrackpadGestureAddWordEnabled(context, true)
+        withSwipeService { service, controller, repository ->
+            val main = shadowOf(android.os.Looper.getMainLooper())
+            val info = EditorInfo().apply {
+                inputType = InputType.TYPE_CLASS_TEXT
+                packageName = "rocks.pkb.plektra.test"
+            }
+            val status = getField(getField(service, "candidatesBarController"), "inputStatusBar")
+            for (restart in listOf(false, true)) {
+                val source = FakeInputConnection(context, "hel")
+                bindServiceForSuggestionSwipe(service, source, info, listOf("hello"))
+                invokeAcceptSuggestionAtIndex(service, 1)
+                setField(controller, "pendingAddUserWord", "swipeword")
+                assertEquals("swipeword", controller.pendingAddWord())
+                invokeAcceptSuggestionAtIndex(service, 0)
+
+                val target = if (restart) {
+                    service.onStartInput(EditorInfo().apply {
+                        inputType = info.inputType
+                        packageName = info.packageName
+                    }, true)
+                    assertSame(source, service.currentInputConnection)
+                    source
+                } else {
+                    FakeInputConnection(context, "new").also {
+                        bindServiceForSuggestionSwipe(service, it, info, listOf("newer"))
+                    }
+                }
+                val bar = FullSuggestionsBar(context)
+                setField(status, "fullSuggestionsBar", bar)
+                @Suppress("UNCHECKED_CAST")
+                val buttons = getField(bar, "suggestionButtons") as MutableList<TextView>
+                var flashed = false
+                repeat(3) {
+                    buttons.add(object : TextView(context) {
+                        override fun setPressed(pressed: Boolean) {
+                            if (pressed) flashed = true
+                            super.setPressed(pressed)
+                        }
+                    })
+                }
+                AutoSpaceTracker.clear()
+                main.idle()
+                assertEquals("hel", source.text)
+                assertEquals(if (restart) "hel" else "new", target.text)
+                assertEquals(0, repository.getExactWordFrequency("swipeword"))
+                assertFalse(AutoSpaceTracker.isPending())
+                assertFalse(flashed)
+            }
+
+            // Positive control: the same add-word gesture still learns and inserts a space.
+            val active = FakeInputConnection(context, "swipeword")
+            bindServiceForSuggestionSwipe(service, active, info, emptyList())
+            setField(controller, "pendingAddUserWord", "swipeword")
+            invokeAcceptSuggestionAtIndex(service, 0)
+            main.idle()
+            assertTrue(repository.getExactWordFrequency("swipeword") > 0)
+            assertEquals("swipeword ", active.text)
+        }
+    }
+
+    @Test
+    fun staleTapAcrossWordsCannotSwallowEitherNeighbor() {
+        val original = "Anna wohnt in Berl"
+        val editor = ReplacementEditor(context, original)
+        val button = renderSingleSuggestionButton(editor, "Berlin")
+        editor.field.setSelection(4, 14)
+        button.performClick()
+        assertEquals(original, editor.text)
+        assertFalse(AutoSpaceTracker.isPending())
+    }
+
+    @Test
+    fun wordActionsFinishHardwareCompositionAndInvalidateUnanchoredLongPress() {
+        SettingsManager.setSuggestionsAddWordButtonEnabled(context, true)
+        SettingsManager.setTrackpadGestureAddWordEnabled(context, true)
+        SettingsManager.setAutoSpaceAfterSuggestion(context, true)
+        SettingsManager.setLongPressModifier(context, "shift")
+        SettingsManager.setLongPressThreshold(context, 50L)
+        withSwipeService { service, controller, _ ->
+            val main = shadowOf(android.os.Looper.getMainLooper())
+            val cycle = getField(service, "multiTapController") as MultiTapController
+            val alternates = getField(service, "alternateCharacterManager") as AlternateCharacterManager
+            val bar = getField(service, "candidatesBarController") as CandidatesBarController
+            val key = KeyEvent.KEYCODE_A
+            val mapping = LayoutMapping(
+                lowercase = "a", uppercase = "A", multiTapEnabled = true,
+                taps = listOf(TapMapping(lowercase = "a", uppercase = "A"),
+                    TapMapping(lowercase = "ä", uppercase = "Ä"))
+            )
+            val info = EditorInfo().apply {
+                inputType = InputType.TYPE_CLASS_TEXT
+                packageName = "rocks.pkb.plektra.test"
+            }
+            for (action in listOf("add", "tap", "swipe", "tapNoOffsets", "swipeNoOffsets")) {
+                val editor = object : ReplacementEditor(context, "qzx") {
+                    var offsets = false
+                    var readable = true
+                    override fun getSelectedText(flags: Int): CharSequence? =
+                        if (field.selectionStart == field.selectionEnd) "" else super.getSelectedText(flags)
+                    override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+                    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) =
+                        if (offsets) super.getExtractedText(request, flags) else null
+                    override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? =
+                        if (readable) super.getTextBeforeCursor(n, flags) else null
+                }
+                bindServiceForSuggestionSwipe(service, editor, info, listOf("qzxabc"))
+                cycle.handleTap(key, mapping, false, editor)
+                assertEquals("qzxa", editor.text)
+                assertEquals(3, BaseInputConnection.getComposingSpanStart(editor.field.editableText))
+                alternates.scheduleLongPressOnly(key, editor, "a")
+                assertTrue(alternates.hasPendingPress(key))
+                // Exercise both editors that recover their offsets and those that never do.
+                editor.offsets = action == "tap" || action == "swipe"
+                when (action) {
+                    "add" -> {
+                        setField(controller, "pendingAddUserWord", "qzxa")
+                        invokeAcceptSuggestionAtIndex(service, 0)
+                    }
+                    "tap", "tapNoOffsets" -> renderSingleSuggestionButton(editor, "qzxabc",
+                        checkNotNull(bar.onVariationSelectedListener)).performClick()
+                    "swipe", "swipeNoOffsets" -> invokeAcceptSuggestionAtIndex(service, 1)
+                }
+                main.idle()
+                val expected = if (action == "add") "qzxa " else "qzxabc "
+                assertEquals(action, expected, editor.text)
+                assertFalse(action, cycle.state.active)
+                assertEquals(-1, BaseInputConnection.getComposingSpanStart(editor.field.editableText))
+                editor.offsets = false
+                editor.readable = false
+                main.idleFor(60, java.util.concurrent.TimeUnit.MILLISECONDS)
+                alternates.handleKeyUp(key, symKeyActive = false)
+                assertEquals(action, expected, editor.text)
+                editor.readable = true
+                cycle.handleTap(key, mapping, false, editor)
+                assertEquals(action, expected + "a", editor.text)
+                cycle.finalizeCycle()
+            }
+        }
+    }
+
+    @Test
+    fun rejectedReplacementLeavesRealTextSelectionAndCallbacksUntouched() {
+        for ((start, end) in listOf(8 to 8, 6 to 6, 4 to 6, 4 to 8)) {
+            val original = if (start == 8) "say helo" else "say helo world"
+            val editor = object : ReplacementEditor(context, original) {
+                val attempts = mutableListOf<String>()
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    attempts.add(text.toString())
+                    return false
+                }
+                override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+                    error("Suggestion must not delete before committing")
+            }
+            editor.field.setSelection(start, end)
+            var callbacks = 0
+            val click = SuggestionButtonHandler.createSuggestionClickListener(
+                "hello", editor, object : VariationButtonHandler.OnVariationSelectedListener {
+                    override fun onVariationSelected(variation: String) { callbacks++ }
+                }, shouldDisableAutoCapitalize = true, onSuggestionCommitted = { callbacks++ }
+            )
+            click.onClick(View(context))
+            assertEquals(listOf("hello"), editor.attempts)
+            assertEquals(original, editor.text)
+            assertEquals(start, editor.field.selectionStart)
+            assertEquals(end, editor.field.selectionEnd)
+            assertEquals(-1, BaseInputConnection.getComposingSpanStart(editor.field.editableText))
+            assertEquals(0, callbacks)
+            assertFalse(AutoSpaceTracker.isPending())
+        }
+    }
+
+    @Test
+    fun offsetlessTapAndSwipeCannotOverwriteAnUndisclosedSelection() {
+        SettingsManager.setAutoSpaceAfterSuggestion(context, true)
+        withSwipeService { service, _, _ ->
+            val info = EditorInfo().apply {
+                inputType = InputType.TYPE_CLASS_TEXT
+                packageName = "rocks.pkb.plektra.test"
+            }
+            for (swipe in listOf(false, true)) {
+                val editor = object : ReplacementEditor(context, "say hel there") {
+                    override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+                    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) = null
+                    override fun getSelectedText(flags: Int) = null
+                }
+                bindServiceForSuggestionSwipe(service, editor, info, listOf("hello"))
+                val button = renderSingleSuggestionButton(editor, "hello")
+                editor.field.setSelection(7, 13)
+                if (swipe) invokeAcceptSuggestionAtIndex(service, 1) else button.performClick()
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                assertEquals("say hel there", editor.text)
+                assertEquals(7, editor.field.selectionStart)
+                assertEquals(13, editor.field.selectionEnd)
+                assertFalse(AutoSpaceTracker.isPending())
+            }
+        }
+    }
+
+    @Test
+    fun offsetlessCompletionNeverGuessesOrRetriesAnEdit() {
+        val attempts = mutableListOf<String>()
+        val editor = object : ReplacementEditor(context, "say hel") {
+            override fun getSelectedText(flags: Int) = ""
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+            override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) = null
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) = error("Unexpected deletion")
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                attempts.add(text.toString())
+                return false
+            }
+        }
+        assertFalse(SuggestionButtonHandler.commitSuggestion(context, editor, "world", true))
+        assertTrue(attempts.isEmpty())
+        assertFalse(SuggestionButtonHandler.commitSuggestion(context, editor, "hello", true))
+        assertEquals(listOf("lo"), attempts)
+        assertEquals("say hel", editor.text)
+        assertFalse(AutoSpaceTracker.isPending())
+    }
+
+    @Test
+    fun unavailableComposingRegionDoesNotAppendOrDelete() {
+        val editor = object : ReplacementEditor(context, "say hel") {
+            override fun setComposingRegion(start: Int, end: Int) = false
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
+                error("Cannot append over an unverified region")
+        }
+        assertFalse(SuggestionButtonHandler.commitSuggestion(context, editor, "hello", true))
+        assertEquals("say hel", editor.text)
+        assertFalse(AutoSpaceTracker.isPending())
     }
 
     @Test
@@ -650,7 +962,8 @@ class SuggestionSpacingBehaviorTest {
 
     private fun renderSingleSuggestionButton(
         inputConnection: InputConnection,
-        suggestion: String
+        suggestion: String,
+        listener: VariationButtonHandler.OnVariationSelectedListener? = null
     ): TextView {
         val bar = FullSuggestionsBar(context)
         val frame = bar.ensureView()
@@ -658,7 +971,7 @@ class SuggestionSpacingBehaviorTest {
             suggestions = listOf(suggestion),
             shouldShow = true,
             inputConnection = inputConnection,
-            listener = null,
+            listener = listener,
             shouldDisableSuggestions = false,
             addWordCandidate = null,
             onAddUserWord = null,
@@ -690,6 +1003,28 @@ class SuggestionSpacingBehaviorTest {
         )
         if (!handled) {
             inputConnection.commitText(",", 1)
+        }
+    }
+
+    private fun withSwipeService(
+        test: (PhysicalKeyboardInputMethodService, SuggestionController, FakeDictionaryRepository) -> Unit
+    ) {
+        val lifecycle = Robolectric.buildService(PhysicalKeyboardInputMethodService::class.java).create()
+        val service = lifecycle.get()
+        val original = getField(service, "suggestionController")
+        val repository = FakeDictionaryRepository().apply { isReady = true }
+        val controller = SuggestionController(
+            context, context.assets, { SuggestionSettings(showAddWordButton = true) },
+            onSuggestionsUpdated = {},
+            dictionaryRepositoryFactory = { _, _, _, _, _ -> repository }
+        )
+        setField(service, "suggestionController", controller)
+        try {
+            test(service, controller, repository)
+        } finally {
+            setField(service, "suggestionController", original)
+            controller.destroy()
+            lifecycle.destroy()
         }
     }
 
@@ -743,41 +1078,15 @@ class SuggestionSpacingBehaviorTest {
         error("Field '$name' not found on ${target.javaClass.name}")
     }
 
+    private fun getField(target: Any, name: String): Any =
+        target.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(target)!!
+
     private class FakeInputConnection(
         context: Context,
         initialBefore: String,
         initialAfter: String = ""
-    ) : BaseInputConnection(View(context), true) {
-        private val before = StringBuilder(initialBefore)
-        private val after = StringBuilder(initialAfter)
-
-        val text: String
-            get() = before.toString() + after.toString()
-
-        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence =
-            before.takeLast(n)
-
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence =
-            after.take(n)
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            if (beforeLength > 0) {
-                val deleteStart = (before.length - beforeLength).coerceAtLeast(0)
-                before.delete(deleteStart, before.length)
-            }
-            if (afterLength > 0) {
-                val deleteEnd = afterLength.coerceAtMost(after.length)
-                after.delete(0, deleteEnd)
-            }
-            return true
-        }
-
-        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            before.append(text ?: "")
-            return true
-        }
-
-        override fun finishComposingText(): Boolean = true
+    ) : ReplacementEditor(context, initialBefore + initialAfter) {
+        init { field.setSelection(initialBefore.length) }
     }
 
     private enum class SpaceCommitMode {
@@ -793,9 +1102,8 @@ class SuggestionSpacingBehaviorTest {
         private val nullReadbackAfterCommit: Boolean = false,
         private val spaceCommitMode: (attempt: Int) -> SpaceCommitMode = { SpaceCommitMode.WRITE_AND_SUCCEED },
         private val handleSpaceKeyEvent: Boolean = true
-    ) : BaseInputConnection(View(context), true) {
-        private val before = StringBuilder(initialBefore)
-        private val after = StringBuilder(initialAfter)
+    ) : ReplacementEditor(context, initialBefore + initialAfter) {
+        init { field.setSelection(initialBefore.length) }
         private var readbackUnavailable = false
 
         var spaceCommitAttempts: Int = 0
@@ -804,66 +1112,34 @@ class SuggestionSpacingBehaviorTest {
         var spaceKeyEventCount: Int = 0
             private set
 
-        val text: String
-            get() = before.toString() + after.toString()
-
         fun recoverReadback() {
             readbackUnavailable = false
         }
 
         override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
             if (readbackUnavailable) return null
-            return before.takeLast(n)
+            return super.getTextBeforeCursor(n, flags)
         }
 
         override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? {
             if (readbackUnavailable) return null
-            return after.take(n)
-        }
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            if (beforeLength > 0) {
-                val deleteStart = (before.length - beforeLength).coerceAtLeast(0)
-                before.delete(deleteStart, before.length)
-            }
-            if (afterLength > 0) {
-                val deleteEnd = afterLength.coerceAtMost(after.length)
-                after.delete(0, deleteEnd)
-            }
-            return true
+            return super.getTextAfterCursor(n, flags)
         }
 
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            val committedText = text?.toString().orEmpty()
-            if (committedText == " ") {
+            val mode = if (text?.toString() == " ") {
                 spaceCommitAttempts++
-                return when (spaceCommitMode(spaceCommitAttempts)) {
-                    SpaceCommitMode.WRITE_AND_SUCCEED -> {
-                        before.append(" ")
-                        if (nullReadbackAfterCommit) {
-                            readbackUnavailable = true
-                        }
-                        true
-                    }
-                    SpaceCommitMode.DROP_AND_RETURN_TRUE -> {
-                        if (nullReadbackAfterCommit) {
-                            readbackUnavailable = true
-                        }
-                        true
-                    }
-                    SpaceCommitMode.FAIL_AND_RETURN_FALSE -> {
-                        if (nullReadbackAfterCommit) {
-                            readbackUnavailable = true
-                        }
-                        false
-                    }
-                }
+                spaceCommitMode(spaceCommitAttempts)
+            } else {
+                SpaceCommitMode.WRITE_AND_SUCCEED
             }
-            before.append(committedText)
-            if (nullReadbackAfterCommit) {
-                readbackUnavailable = true
+            val result = when (mode) {
+                SpaceCommitMode.WRITE_AND_SUCCEED -> super.commitText(text, newCursorPosition)
+                SpaceCommitMode.DROP_AND_RETURN_TRUE -> true
+                SpaceCommitMode.FAIL_AND_RETURN_FALSE -> false
             }
-            return true
+            if (nullReadbackAfterCommit) readbackUnavailable = true
+            return result
         }
 
         override fun sendKeyEvent(event: KeyEvent?): Boolean {
@@ -873,13 +1149,11 @@ class SuggestionSpacingBehaviorTest {
                     return false
                 }
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    before.append(" ")
+                    super.commitText(" ", 1)
                 }
                 return true
             }
             return super.sendKeyEvent(event)
         }
-
-        override fun finishComposingText(): Boolean = true
     }
 }

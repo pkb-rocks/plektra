@@ -962,6 +962,11 @@ class InputEventRouter(
         }
     }
 
+    // Explicit comma spacing still applies when ordinary text has autocorrection off.
+    // Restricted and raw fields disable both routes and must get the literal comma.
+    private fun useStandaloneCorrection(shouldDisableSuggestions: Boolean, isAutoCorrectEnabled: Boolean) =
+        if (shouldDisableSuggestions) isAutoCorrectEnabled else suggestionController == null
+
     fun handleTextInputPipeline(
         context: android.content.Context,
         keyCode: Int,
@@ -1205,7 +1210,7 @@ class InputEventRouter(
         }
         if (
             (isBoundaryKey || isPunctuation) &&
-            (shouldDisableSuggestions || suggestionController == null) &&
+            useStandaloneCorrection(shouldDisableSuggestions, isAutoCorrectEnabled) &&
             autoCorrectionManager.handleBoundaryKey(
                 keyCode,
                 event,
@@ -1269,7 +1274,7 @@ class InputEventRouter(
         if (boundaryChar == ':' && handleShortcodeColon(input, updateStatusBar)) return true
 
         if (
-            (shouldDisableSuggestions || suggestionController == null) &&
+            useStandaloneCorrection(shouldDisableSuggestions, isAutoCorrectEnabled) &&
             autoCorrectionManager.handleBoundaryKey(
                 keyCode = KeyEvent.KEYCODE_UNKNOWN,
                 event = null,

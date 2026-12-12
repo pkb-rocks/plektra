@@ -55,6 +55,19 @@ class InputContextStateTest {
     }
 
     @Test
+    fun webEmailAddressIsPrivateButTheSubjectIsOrdinaryText() {
+        fun state(variation: Int) = InputContextState.fromEditorInfo(EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or variation
+        })
+        val address = state(InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        assertTrue(address.isEmailField)
+        assertTrue(address.shouldDisableSuggestions)
+        assertTrue(address.shouldDisablePersonalizedLearning)
+        assertTrue(address.shouldDisableAutoCorrect)
+        assertFalse(state(InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT).shouldDisablePersonalizedLearning)
+    }
+
+    @Test
     fun testFromEditorInfoEmail() {
         val info = EditorInfo().apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS

@@ -437,20 +437,19 @@ class OnnxLmReranker(
                 )
             }
 
-            // Final post-inference deadline gate: never return a late neural prediction!
-            if (clockNanos() > deadlineNs) {
-                deadlineFallbackCounter.incrementAndGet()
-                return emptyList()
-            }
-
-            neuralCompletedCounter.incrementAndGet()
-            return MultiWordSlotComposer.composeNextWordSlots(
+            val slots = MultiWordSlotComposer.composeNextWordSlots(
                 oneWordCandidates = oneWordResults,
                 phraseCandidate = phraseCandidate,
                 policy = multiWordPolicy,
                 maxSuggestions = maxSuggestions,
                 locale = session.locale
             )
+            if (clockNanos() > deadlineNs || closed.get() || Thread.currentThread().isInterrupted) {
+                deadlineFallbackCounter.incrementAndGet()
+                return emptyList()
+            }
+            neuralCompletedCounter.incrementAndGet()
+            return slots
         } catch (_: Exception) {
             deadlineFallbackCounter.incrementAndGet()
             return emptyList()

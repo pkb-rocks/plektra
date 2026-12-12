@@ -337,6 +337,13 @@ class KeyboardBarConfigurationTest {
                 error("Unexpected deletion by code point")
         }
 
+        fun assertSuggestion(expected: String) {
+            assertEquals(listOf("commit:$expected", "commit: "), calls)
+            assertEquals("word $expected ", editor.text.toString())
+            assertEquals(editor.text.length, editor.selectionStart)
+            assertEquals(editor.selectionStart, editor.selectionEnd)
+        }
+
         fun assertWrongBaseUnchanged(slot: View) {
             editor.setText("Ta!")
             editor.setSelection(2)
@@ -502,7 +509,7 @@ class KeyboardBarConfigurationTest {
         recorder.calls.clear()
         slotViews(root, words)[0].performClick()
         // The word replaces the (here empty) current word and gets its trailing space.
-        assertEquals(listOf("delete:0,0", "commit:ab", "commit: "), recorder.calls)
+        recorder.assertSuggestion("ab")
 
         controller.update(snapshot().copy(variations = words), inputConnection = recorder.connection)
         recorder.assertVariation(slotViews(root, words)[0], 'a', "ab")
@@ -610,7 +617,7 @@ class KeyboardBarConfigurationTest {
         assertFalse(visibleLabels(root).contains("é"))
         recorder.calls.clear()
         slotViews(root, listOf("fenêtre"))[1].performClick()
-        assertEquals(listOf("delete:0,0", "commit:fête", "commit: "), recorder.calls)
+        recorder.assertSuggestion("fête")
 
         controller.update(snapshot().copy(variations = variations), inputConnection = recorder.connection)
         assertTrue(visibleLabels(root).containsAll(variations))

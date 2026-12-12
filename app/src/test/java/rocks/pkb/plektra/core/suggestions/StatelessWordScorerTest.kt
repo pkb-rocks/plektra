@@ -260,12 +260,17 @@ class StatelessWordScorerTest {
     }
 
     @Test
-    fun nextWordChecksClosureImmediatelyBeforeStatelessRun() {
+    fun nextWordChecksClosureImmediatelyBeforeStatelessRun() = checkNextWordClose(5)
+
+    @Test
+    fun nextWordDiscardsResultsWhenClosedDuringInference() = checkNextWordClose(6)
+
+    private fun checkNextWordClose(closeAt: Int) {
         var reads = 0
         lateinit var model: OnnxLmReranker
         model = OnnxLmReranker(OnnxLmConfig(modelDir())) {
             // Start, lock budget, locked check, stateless precheck, then tensor ready.
-            if (++reads == 5) {
+            if (++reads == closeAt) {
                 val close = thread { model.close() }
                 close.join(2000)
                 assertFalse(close.isAlive)
@@ -278,7 +283,7 @@ class StatelessWordScorerTest {
             reads = 0
             assertTrue(model.predictNextWords(session.copy(precedingText = "Ich gehe nach"),
                 3, MultiWordSlotPolicy(enabled = false), 65).isEmpty())
-            assertEquals(5, reads)
+            if (closeAt == 5) assertEquals(5, reads) else assertTrue(reads >= closeAt)
             assertFalse(model.isReady)
             assertEquals(1L, model.deadlineFallbackCount)
             assertEquals(0L, model.neuralCompletedCount)

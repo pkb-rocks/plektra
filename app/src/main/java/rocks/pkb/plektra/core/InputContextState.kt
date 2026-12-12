@@ -152,6 +152,8 @@ data class InputContextState(
                 InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> "TYPE_TEXT_VARIATION_WEB_PASSWORD"
                 InputType.TYPE_TEXT_VARIATION_URI -> "TYPE_TEXT_VARIATION_URI"
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS -> "TYPE_TEXT_VARIATION_EMAIL_ADDRESS"
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> "TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS"
+                InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT -> "TYPE_TEXT_VARIATION_EMAIL_SUBJECT"
                 InputType.TYPE_TEXT_VARIATION_FILTER -> "TYPE_TEXT_VARIATION_FILTER"
                 InputType.TYPE_TEXT_VARIATION_PERSON_NAME -> "TYPE_TEXT_VARIATION_PERSON_NAME"
                 InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS -> "TYPE_TEXT_VARIATION_POSTAL_ADDRESS"
@@ -163,7 +165,6 @@ data class InputContextState(
                     when (inputVariation) {
                         0x00000010 -> "TYPE_TEXT_VARIATION_WEB_SEARCH" // API 11+
                         0x00000020 -> "TYPE_TEXT_VARIATION_WEB_EDIT_TEXT" // API 11+
-                        0x00000030 -> "TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS" // API 11+
                         0x00000001 -> "TYPE_NUMBER_VARIATION_SIGNED" // API 11+
                         0x00000002 -> "TYPE_NUMBER_VARIATION_DECIMAL" // API 11+
                         else -> "UNKNOWN(0x${Integer.toHexString(inputVariation)})"
@@ -235,7 +236,9 @@ data class InputContextState(
                 (inputClass == InputType.TYPE_CLASS_NUMBER && inputVariation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) ->
                     RestrictedReason.PASSWORD
 
-                inputVariation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ->
+                inputClass == InputType.TYPE_CLASS_TEXT && (
+                    inputVariation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                    inputVariation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) ->
                     RestrictedReason.EMAIL
 
                 inputVariation == InputType.TYPE_TEXT_VARIATION_FILTER ->

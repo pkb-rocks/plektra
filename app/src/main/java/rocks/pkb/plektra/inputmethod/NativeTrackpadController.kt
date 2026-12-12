@@ -252,6 +252,13 @@ internal class NativeTrackpadController(
         )
     }
 
+    fun cancelNativeGesture() {
+        if (nativeTrackpadGestureStart == null) return
+        nativeTrackpadGestureStart = null
+        nativeTrackpadGestureHandled = true
+        nativeTrackpadLastEventTimeUptimeMs = 0L
+    }
+
     internal fun handleNativeImeTrackpadMotion(event: MotionEvent, origin: String): Boolean {
         if (!isNativeImeTrackpadProviderActive()) {
             return false
@@ -275,10 +282,15 @@ internal class NativeTrackpadController(
             "NativeMotion[$origin]: action=${motionActionName(event.actionMasked)} source=${event.source}(0x${event.source.toString(16)}) deviceId=${event.deviceId} device='$deviceName' x=${event.x} y=${event.y}"
         )
 
+        return handleNativeGesture(event, origin)
+    }
+
+    internal fun handleNativeGesture(event: MotionEvent, origin: String): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val xRange = nativeImeTrackpadAxisRange(event, MotionEvent.AXIS_X)
                 nativeTrackpadGestureStart = NativeTrackpadGestureStart(
+                    editor = inputConnectionProvider(),
                     x = event.x,
                     y = event.y,
                     xRange = xRange,
@@ -312,7 +324,10 @@ internal class NativeTrackpadController(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                // A MOVE can start a gesture without DOWN. Ignore the tail of a cancelled contact.
+                if (nativeTrackpadGestureHandled) return true
                 nativeTrackpadGestureStart ?: NativeTrackpadGestureStart(
+                    editor = inputConnectionProvider(),
                     x = event.x,
                     y = event.y,
                     xRange = nativeImeTrackpadAxisRange(event, MotionEvent.AXIS_X),
@@ -336,7 +351,7 @@ internal class NativeTrackpadController(
             }
             MotionEvent.ACTION_UP -> {
                 val start = nativeTrackpadGestureStart
-                if (start != null && !nativeTrackpadGestureHandled) {
+                if (start != null && !nativeTrackpadGestureHandled && start.editor === inputConnectionProvider()) {
                     handleNativeImeTrackpadSwipeCandidate(
                         start = start,
                         x = nativeTrackpadLastX,
@@ -553,6 +568,7 @@ internal class NativeTrackpadController(
     }
 
     private data class NativeTrackpadGestureStart(
+        val editor: InputConnection?,
         val x: Float,
         val y: Float,
         val xRange: TrackpadAxisRange,

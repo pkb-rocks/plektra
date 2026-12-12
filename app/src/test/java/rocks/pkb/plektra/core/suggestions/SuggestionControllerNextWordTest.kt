@@ -7,6 +7,7 @@ import android.view.inputmethod.InputConnection
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.lang.reflect.Proxy
 import kotlin.system.measureTimeMillis
 import org.mockito.Mockito
@@ -198,6 +199,37 @@ class SuggestionControllerNextWordTest {
         typeWord(controller, "eng")
 
         assertEquals(listOf("english"), waitForSuggestionCandidates("english").map { it.candidate })
+    }
+
+    @Test
+    fun modelOutOfMemoryKeepsLearnedWordAndNextRequestUsesModelAgain() {
+        store.learn("de", "ich", "bin")
+        val calls = AtomicInteger()
+        val model = object : ContextLanguageModelReranker by NoOpContextLanguageModelReranker {
+            override val isReady = true
+            override fun predictNextWords(
+                session: AnalysisSessionContext,
+                maxSuggestions: Int,
+                multiWordPolicy: MultiWordSlotPolicy,
+                deadlineMs: Long
+            ): List<SuggestionResult> {
+                if (calls.incrementAndGet() == 1) throw OutOfMemoryError("Simulated inference failure")
+                return listOf(SuggestionResult("werde", 0, 1.0, SuggestionSource.MAIN, SuggestionKind.NEXT_WORD))
+            }
+        }
+        val controller = testController(mapOf(Locale.GERMAN to dictionary()), model)
+
+        controller.publishNextWordPredictions("ich")
+        val local = waitForSuggestionCandidates("bin").single()
+        assertEquals("bin", local.candidate)
+        assertEquals(SuggestionSource.USER, local.source)
+        assertEquals(SuggestionKind.NEXT_WORD, local.kind)
+        assertEquals(1, calls.get())
+
+        controller.publishNextWordPredictions("ich")
+        val recovered = waitForSuggestionCandidates("werde", "bin")
+        assertEquals(listOf("werde", "bin"), recovered.map { it.candidate })
+        assertEquals(2, calls.get())
     }
 
     @Test

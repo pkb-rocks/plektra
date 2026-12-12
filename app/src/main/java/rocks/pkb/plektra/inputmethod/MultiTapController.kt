@@ -36,8 +36,23 @@ class MultiTapController(
     private var cycleDeviceId: Int? = null
     private var composing = false
 
+    // A configured long press can fire after the tap window. Keep only the editor's
+    // composition alive until key-up, not the eligibility to cycle the letter.
+    private var heldForLongPress = false
+    private var expiredWhileHeld = false
     private val timeoutRunnable = Runnable {
-        finalizeCycle()
+        if (heldForLongPress) expiredWhileHeld = true else finalizeCycle()
+    }
+
+    internal fun holdComposition(editor: InputConnection, keyCode: Int, text: String): Boolean {
+        heldForLongPress = composing && cycleEditor === editor &&
+            state.lastKeyCode == keyCode && state.lastCommitText == text
+        return heldForLongPress
+    }
+
+    internal fun releaseComposition() {
+        heldForLongPress = false
+        if (expiredWhileHeld) finalizeCycle()
     }
 
     fun resetForNewKey(keyCode: Int) {
@@ -67,6 +82,9 @@ class MultiTapController(
         else if (range.first < start + state.lastCommitText.length) finalizeCycle()
     }
 
+    internal fun ownsHeldComposition(editor: InputConnection, keyCode: Int, text: String): Boolean =
+        heldForLongPress && cycleEditor === editor && state.lastKeyCode == keyCode && state.lastCommitText == text
+
     fun isLongPressSuppressed(keyCode: Int): Boolean {
         return state.active && state.suppressLongPress && state.lastKeyCode == keyCode
     }
@@ -90,7 +108,7 @@ class MultiTapController(
         }
 
         val now = System.currentTimeMillis()
-        val sameKey = state.active && cycleEditor === inputConnection &&
+        val sameKey = state.active && !expiredWhileHeld && cycleEditor === inputConnection &&
             cycleDeviceId == deviceId && state.lastKeyCode == keyCode && now < state.expiry
         if (state.active && !sameKey) finalizeCycle()
 
@@ -109,6 +127,7 @@ class MultiTapController(
                 // A stale cycle may have moved to another cursor or lost its expected suffix.
                 cycleStart = if (sameKey) insertionStart(inputConnection, "") else start
                 // Without absolute offsets only the editor can keep track of the live variant.
+                if (cycleStart == null) inputConnection.finishComposingText()
                 composing = cycleStart == null && inputConnection.setComposingText(text, 1)
                 composing || inputConnection.commitText(text, 1)
             }
@@ -187,6 +206,8 @@ class MultiTapController(
         cycleDeviceId = null
         cycleStart = null
         composing = false
+        heldForLongPress = false
+        expiredWhileHeld = false
         state.active = false
         state.suppressLongPress = false
         state.useUppercase = false

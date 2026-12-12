@@ -6,8 +6,6 @@ import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -16,12 +14,18 @@ class NextWordPredictor(
     private val store: UserNGramRepository,
     asyncLearning: Boolean = true
 ) {
-    private val pendingLearning = PendingLearningOverlay()
-    private val learningQueue = if (asyncLearning) {
-        AsyncLearningQueue(store)
-    } else {
-        null
+    // Only overlay changes and queue admission share this lock. SQLite never holds it.
+    private val lock = Any()
+    private val pending = mutableMapOf<Key, PendingPrediction>()
+    private val deletions = mutableSetOf<Deletion>()
+    private var deletionGeneration = 0L
+    @Volatile private var stopped = false
+    private val learningQueue = when {
+        !asyncLearning -> null
+        store is UserNGramStore -> databaseWriter
+        else -> AsyncLearningQueue()
     }
+    private val drained = CompletableDeferred<Unit>()
 
     fun learn(locale: Locale, previousWord: String?, nextWord: String?) {
         val prefix = normalizedKey(previousWord, locale) ?: return
@@ -46,55 +50,98 @@ class NextWordPredictor(
     fun forget(locale: Locale, previousWord: String?, nextWord: String?): Boolean {
         val prefix = normalizedKey(previousWord, locale) ?: return false
         val displayNextWord = cleanDisplayWord(nextWord) ?: return false
-        val localeTag = locale.toLanguageTag()
-        val removedPending = pendingLearning.removeAll(localeTag, prefix, displayNextWord)
-        return store.delete(localeTag, prefix, displayNextWord) > 0 || removedPending
+        return forgetNormalized(locale.toLanguageTag(), prefix, displayNextWord)
     }
 
     fun forgetSentenceStart(locale: Locale, firstWord: String?): Boolean {
         val displayWord = cleanDisplayWord(firstWord) ?: return false
-        val localeTag = locale.toLanguageTag()
-        val removedPending = pendingLearning.removeAll(localeTag, SENTENCE_START_PREFIX, displayWord)
-        return store.delete(localeTag, SENTENCE_START_PREFIX, displayWord) > 0 || removedPending
+        return forgetNormalized(locale.toLanguageTag(), SENTENCE_START_PREFIX, displayWord)
     }
 
     fun forgetNextWordEverywhere(locale: Locale, nextWord: String?): Boolean {
-        val displayNextWord = cleanDisplayWord(nextWord) ?: return false
-        val localeTag = locale.toLanguageTag()
-        val removedPending = pendingLearning.removeNextWord(localeTag, displayNextWord)
-        return store.deleteNextWord(localeTag, displayNextWord) > 0 || removedPending
+        val displayWord = cleanDisplayWord(nextWord) ?: return false
+        return forgetNormalized(locale.toLanguageTag(), null, displayWord)
+    }
+
+    // In async mode success means the writer accepted the deletion.
+    private fun forgetNormalized(localeTag: String, prefix: String?, word: String): Boolean {
+        fun delete() = if (prefix == null) {
+            store.deleteNextWord(localeTag, word)
+        } else {
+            store.delete(localeTag, prefix, word)
+        }
+        if (learningQueue == null) return !stopped && delete() > 0
+
+        synchronized(lock) {
+            if (stopped) return false
+            val deletion = Deletion(localeTag, prefix, word)
+            pending.keys.removeAll { deletion.matches(it.localeTag, it.prefix, it.word) }
+            deletions.add(deletion)
+            deletionGeneration++
+            learningQueue.enqueue {
+                try {
+                    delete()
+                } finally {
+                    synchronized(lock) { deletions.remove(deletion) }
+                }
+            }
+            return true
+        }
     }
 
     private fun learnNormalized(localeTag: String, prefix: String, displayNextWord: String) {
         val nowMs = System.currentTimeMillis()
         if (learningQueue == null) {
-            store.learn(localeTag, prefix, displayNextWord, nowMs)
+            if (!stopped) store.learn(localeTag, prefix, displayNextWord, nowMs)
             return
         }
 
-        pendingLearning.add(localeTag, prefix, displayNextWord, nowMs)
-        val queued = learningQueue.enqueue(
-            localeTag = localeTag,
-            prefix = prefix,
-            nextWord = displayNextWord,
-            nowMs = nowMs,
-            shouldPersist = {
-                pendingLearning.contains(localeTag, prefix, displayNextWord)
-            },
-            onFinished = {
-                pendingLearning.removeOne(localeTag, prefix, displayNextWord)
+        synchronized(lock) {
+            if (stopped) return
+            val key = Key(localeTag, prefix, displayNextWord)
+            val batch = pending.getOrPut(key) { PendingPrediction() }
+            batch.count++
+            batch.lastUsed = nowMs
+            learningQueue.enqueue {
+                // A re-learn after a deletion has its own batch, even for the same key.
+                if (synchronized(lock) { pending[key] !== batch }) return@enqueue
+                try {
+                    store.learn(localeTag, prefix, displayNextWord, nowMs)
+                } finally {
+                    synchronized(lock) {
+                        batch.count--
+                        if (batch.count == 0 && pending[key] === batch) pending.remove(key)
+                    }
+                }
             }
-        )
-        if (!queued) {
-            pendingLearning.removeOne(localeTag, prefix, displayNextWord)
         }
     }
 
-    private fun predictForPrefix(locale: Locale, prefix: String, limit: Int): List<SuggestionResult> {
+    private fun predictForPrefix(
+        locale: Locale,
+        prefix: String,
+        limit: Int,
+        retryAfterDelete: Boolean = true
+    ): List<SuggestionResult> {
         val localeTag = locale.toLanguageTag()
-        val stored = store.predict(localeTag, prefix, limit)
-        val pending = pendingLearning.predict(localeTag, prefix)
-        return mergePredictions(stored, pending)
+        // A read can return an old SQLite snapshot even after the deletion has finished.
+        val (generation, hidden) = synchronized(lock) {
+            if (stopped) return emptyList()
+            deletionGeneration to deletions.filter { it.appliesTo(localeTag, prefix) }
+        }
+        val rows = store.predict(localeTag, prefix, limit + hidden.size)
+        val overlay = synchronized(lock) {
+            if (stopped || generation != deletionGeneration) return emptyList()
+            // The rows may predate the delete or already include a subsequent re-learn.
+            // Re-read once outside the lock instead of guessing which snapshot SQLite returned.
+            if (retryAfterDelete && hidden.any { it !in deletions }) return@synchronized null
+            pending.mapNotNull { (key, value) ->
+                if (key.localeTag != localeTag || key.prefix != prefix) null
+                else UserNGramStore.Prediction(key.word, value.count, value.lastUsed)
+            }
+        } ?: return predictForPrefix(locale, prefix, limit, retryAfterDelete = false)
+        val stored = rows.filterNot { row -> hidden.any { it.word.equals(row.word, ignoreCase = true) } }
+        return mergePredictions(stored, overlay)
             .take(limit)
             .map { prediction ->
                 SuggestionResult(
@@ -109,19 +156,33 @@ class NextWordPredictor(
 
     internal fun clearAll() {
         flushLearningForTests()
-        pendingLearning.clear()
+        synchronized(lock) { pending.clear() }
         store.clearAll()
     }
 
     internal fun flushLearningForTests() {
-        runBlocking {
-            learningQueue?.flush()
+        val completed = synchronized(lock) {
+            if (stopped) drained else learningQueue?.barrier() ?: return
         }
+        runBlocking { completed.await() }
     }
 
     fun destroy() {
-        learningQueue?.destroy()
-        pendingLearning.clear()
+        synchronized(lock) {
+            if (stopped) return
+            stopped = true
+            // The store may close after this instance's last write, even if a newer
+            // controller is already submitting work to the same database.
+            if (learningQueue == null) drained.complete(Unit)
+            else {
+                learningQueue.enqueue { drained.complete(Unit) }
+                if (store !is UserNGramStore) learningQueue.destroy()
+            }
+        }
+    }
+
+    internal suspend fun awaitLearningStopped() {
+        drained.await()
     }
 
     private fun mergePredictions(
@@ -164,163 +225,57 @@ class NextWordPredictor(
     }
 
     companion object {
+        // All production helpers open the same user_ngrams.db in this process.
+        // Injected repositories keep a private writer and cannot stall the IME.
+        private val databaseWriter by lazy { AsyncLearningQueue() }
         private const val TAG = "NextWordPredictor"
         private const val SENTENCE_START_PREFIX = "__sentence_start__"
         private val COMBINING_MARKS_REGEX = "\\p{Mn}".toRegex()
         private val NON_WORD_KEY_REGEX = "[^\\p{L}\\p{N}]".toRegex()
     }
 
-    private class PendingLearningOverlay {
-        private val lock = Any()
-        private val pending = mutableMapOf<Key, PendingPrediction>()
+    private data class Key(val localeTag: String, val prefix: String, val word: String)
 
-        fun add(localeTag: String, prefix: String, nextWord: String, nowMs: Long) {
-            synchronized(lock) {
-                val key = Key(localeTag, prefix, nextWord)
-                val existing = pending[key]
-                pending[key] = PendingPrediction(
-                    count = (existing?.count ?: 0) + 1,
-                    lastUsed = nowMs
-                )
-            }
-        }
+    private class PendingPrediction(var count: Int = 0, var lastUsed: Long = 0)
 
-        fun removeOne(localeTag: String, prefix: String, nextWord: String): Boolean {
-            synchronized(lock) {
-                val key = Key(localeTag, prefix, nextWord)
-                val existing = pending[key] ?: return false
-                if (existing.count <= 1) {
-                    pending.remove(key)
-                } else {
-                    pending[key] = existing.copy(count = existing.count - 1)
-                }
-                return true
-            }
-        }
+    // Identity distinguishes multiple outstanding deletions of the same word.
+    private class Deletion(val localeTag: String, val prefix: String?, val word: String) {
+        fun appliesTo(locale: String, context: String) =
+            localeTag == locale && (prefix == null || prefix == context)
 
-        fun removeAll(localeTag: String, prefix: String, nextWord: String): Boolean {
-            synchronized(lock) {
-                return pending.remove(Key(localeTag, prefix, nextWord)) != null
-            }
-        }
-
-        fun contains(localeTag: String, prefix: String, nextWord: String): Boolean {
-            synchronized(lock) {
-                return pending.containsKey(Key(localeTag, prefix, nextWord))
-            }
-        }
-
-        fun removeNextWord(localeTag: String, nextWord: String): Boolean {
-            synchronized(lock) {
-                val keys = pending.keys
-                    .filter { it.localeTag == localeTag && it.nextWord.equals(nextWord, ignoreCase = true) }
-                keys.forEach { pending.remove(it) }
-                return keys.isNotEmpty()
-            }
-        }
-
-        fun predict(localeTag: String, prefix: String): List<UserNGramStore.Prediction> {
-            synchronized(lock) {
-                return pending
-                    .filterKeys { it.localeTag == localeTag && it.prefix == prefix }
-                    .map { (key, value) ->
-                        UserNGramStore.Prediction(
-                            word = key.nextWord,
-                            count = value.count,
-                            lastUsed = value.lastUsed
-                        )
-                    }
-                    .sortedWith(
-                        compareByDescending<UserNGramStore.Prediction> { it.count }
-                            .thenByDescending { it.lastUsed }
-                    )
-            }
-        }
-
-        fun clear() {
-            synchronized(lock) {
-                pending.clear()
-            }
-        }
-
-        private data class Key(
-            val localeTag: String,
-            val prefix: String,
-            val nextWord: String
-        )
-
-        private data class PendingPrediction(
-            val count: Int,
-            val lastUsed: Long
-        )
+        fun matches(locale: String, context: String, candidate: String) =
+            appliesTo(locale, context) && word.equals(candidate, ignoreCase = true)
     }
 
-    private class AsyncLearningQueue(
-        private val store: UserNGramRepository
-    ) {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val channel = Channel<Command>(Channel.UNLIMITED)
-
+    private class AsyncLearningQueue {
+        private val channel = Channel<() -> Unit>(Channel.UNLIMITED)
         init {
-            scope.launch {
-                for (command in channel) {
-                    when (command) {
-                        is Command.Learn -> handleLearn(command)
-                        is Command.Flush -> command.completed.complete(Unit)
-                    }
+            CoroutineScope(Dispatchers.IO).launch { consume() }
+        }
+
+        private suspend fun consume() {
+            for (write in channel) {
+                try {
+                    write()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to update next-word learning", e)
                 }
             }
         }
 
-        fun enqueue(
-            localeTag: String,
-            prefix: String,
-            nextWord: String,
-            nowMs: Long,
-            shouldPersist: () -> Boolean,
-            onFinished: () -> Unit
-        ): Boolean {
-            return channel.trySend(
-                Command.Learn(localeTag, prefix, nextWord, nowMs, shouldPersist, onFinished)
-            ).isSuccess
+        fun enqueue(write: () -> Unit) {
+            check(channel.trySend(write).isSuccess)
         }
 
-        suspend fun flush() {
+        fun barrier(): CompletableDeferred<Unit> {
             val completed = CompletableDeferred<Unit>()
-            if (!channel.trySend(Command.Flush(completed)).isSuccess) return
-            completed.await()
+            enqueue { completed.complete(Unit) }
+            return completed
         }
 
         fun destroy() {
+            // Drain accepted writes and flush acknowledgements without blocking the IME.
             channel.close()
-            scope.cancel()
-        }
-
-        private fun handleLearn(command: Command.Learn) {
-            try {
-                if (command.shouldPersist()) {
-                    store.learn(command.localeTag, command.prefix, command.nextWord, command.nowMs)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to persist next-word learning", e)
-            } finally {
-                command.onFinished()
-            }
-        }
-
-        private sealed class Command {
-            data class Learn(
-                val localeTag: String,
-                val prefix: String,
-                val nextWord: String,
-                val nowMs: Long,
-                val shouldPersist: () -> Boolean,
-                val onFinished: () -> Unit
-            ) : Command()
-
-            data class Flush(
-                val completed: CompletableDeferred<Unit>
-            ) : Command()
         }
     }
 }

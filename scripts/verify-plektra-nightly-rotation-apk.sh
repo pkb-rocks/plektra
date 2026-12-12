@@ -16,7 +16,8 @@ fail() {
 apk=$1
 expected_version_code=${2:-}
 root_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-sdk_root=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}
+source "$root_dir/scripts/release-tools.sh"
+sdk_root=$(release_sdk_root)
 apksigner="$sdk_root/build-tools/36.0.0/apksigner"
 apkanalyzer="$sdk_root/cmdline-tools/latest/bin/apkanalyzer"
 zipalign="$sdk_root/build-tools/36.0.0/zipalign"
@@ -53,4 +54,4 @@ printf 'Success: Plektra Nightly A APK verified.\n'
 printf 'application_id=%s\n' "$actual_app_id"
 printf 'version_name=%s\n' "$actual_version_name"
 printf 'version_code=%s\n' "$actual_version_code"
-printf 'apk_sha256=%s\n' "$(shasum -a 256 "$apk" | awk '{print $1}')"
+printf 'apk_sha256=%s\n' "$(release_sha256 "$apk" | awk '{print $1}')"

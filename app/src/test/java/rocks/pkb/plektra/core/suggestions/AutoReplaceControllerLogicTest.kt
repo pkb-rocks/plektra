@@ -497,6 +497,7 @@ class AutoReplaceControllerLogicTest {
         val context = RuntimeEnvironment.getApplication()
         for ((input, target, completion) in listOf(
             Triple("l'etat", "l'état", "états"),
+            Triple("l’etat", "l’état", "états"),
             Triple("j'ecris", "j'écris", "écrits"),
             Triple("l’état", "l’état", "états")
         )) {
@@ -516,6 +517,32 @@ class AutoReplaceControllerLogicTest {
             controller.handleBoundary(KeyEvent.KEYCODE_SPACE,
                 KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), tracker, connection)
             assertEquals("$target ", connection.text)
+        }
+    }
+
+    @Test
+    fun knownElisionAndValidCompoundVetoNearbyLegacyReplacements() {
+        val context = RuntimeEnvironment.getApplication()
+        for ((word, nearby) in listOf("s’amuse" to "abuse", "gartenhaus" to "gartenmaus")) {
+            val repository = FakeDictionaryRepository().apply {
+                isReady = true
+                addTestEntry(nearby, 220)
+                addTestEntry("s’amuse", 150)
+                addTestEntry("Garten", 150)
+                addTestEntry("Haus", 150)
+            }
+            val controller = AutoReplaceController(
+                repository, SuggestionEngine(repository),
+                settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true, compoundAutocorrectEnabled = true) },
+                wordAnalyzer = GermanCompoundAnalyzer({ repository })
+            )
+            val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
+            tracker.setWord(word)
+            val connection = FakeInputConnection(context, word)
+            val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE,
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), tracker, connection)
+            assertFalse(word, result.replaced)
+            assertEquals("$word ", connection.text)
         }
     }
 
@@ -951,6 +978,137 @@ class AutoReplaceControllerLogicTest {
             assertEquals(shouldReplace, result.replaced)
             assertEquals(if (shouldReplace) "arbeitsplatz " else "arbeitsplatx ", inputConnection.text)
             assertEquals(if (enabled) 1 else 0, cacheReads)
+        }
+    }
+
+    @Test
+    fun dutchExactCompoundsVetoNearMatchesAtSpaceEvenWhenCompoundRepairIsDisabled() {
+        val context = RuntimeEnvironment.getApplication()
+        val locale = Locale.forLanguageTag("nl-NL")
+        val repo = FakeDictionaryRepository().apply {
+            isReady = true
+            for (word in listOf("ziekenhuis", "bezoek", "arbeid", "markt", "ziekenhuisbezoet", "arbeidsmarkz")) {
+                addTestEntry(word, 180)
+            }
+        }
+        val engine = SuggestionEngine(repo, locale)
+        for (enabled in listOf(false, true)) {
+            val controller = AutoReplaceController(
+                repo, engine,
+                settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true, compoundAutocorrectEnabled = enabled) },
+                wordAnalyzer = GermanCompoundAnalyzer({ repo }), localeProvider = { locale }
+            )
+            for (word in listOf("ziekenhuisbezoek", "arbeidsmarkt")) {
+                assertEquals(1, engine.suggest(word, useKeyboardProximity = false).first().distance)
+                val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
+                val connection = FakeInputConnection(context, word)
+                val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
+                assertFalse(word, result.replaced)
+                assertEquals("$word ", connection.text)
+            }
+        }
+    }
+
+    @Test
+    fun firstUnknownWordAtSpaceNeverBuildsASuffixIndexForEnglishFrenchOrDutch() {
+        val context = RuntimeEnvironment.getApplication()
+        for (locale in listOf(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("nl"))) {
+            val repo = AndroidDictionaryRepository(context, context.assets, UserDictionaryStore(), locale)
+            repo.index(listOf(DictionaryEntry("documentation", 160)))
+            repo.buildSymSpell()
+            repo.isReady = true
+            val analyzer = GermanCompoundAnalyzer({ repo })
+            var analyzed = false
+            val controller = AutoReplaceController(
+                repo, SuggestionEngine(repo, locale),
+                settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true, compoundAutocorrectEnabled = true) },
+                wordAnalyzer = object : WordAnalyzer {
+                    override fun analyzeWord(word: String, session: AnalysisSessionContext, maxCandidates: Int): WordAnalysisResult {
+                        analyzed = true
+                        assertFalse(session.allowNeuralRerank)
+                        return analyzer.analyzeWord(word, session, maxCandidates)
+                    }
+                },
+                localeProvider = { locale }
+            )
+            val word = "transcontinental"
+            val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
+            val connection = FakeInputConnection(context, word)
+            assertFalse(repo.hasLongWordIndex)
+            controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
+            assertTrue(locale.language, analyzed)
+            assertFalse(locale.language, repo.hasLongWordIndex)
+            assertEquals("$word ", connection.text)
+        }
+    }
+
+    @Test
+    fun aggressiveRerankingCannotCommitUnfinishedOrDeepCompoundRepairs() {
+        val context = RuntimeEnvironment.getApplication()
+        val repo = FakeDictionaryRepository().apply {
+            isReady = true
+            for (term in listOf("Fahrrad", "Reifen", "Wechsel", "Termin", "sechs")) addTestEntry(term, 180)
+        }
+        val model = object : ContextLanguageModelReranker {
+            override val isReady = true
+            override fun rerankCandidates(
+                session: AnalysisSessionContext, typed: String, candidates: List<WordCorrectionCandidate>, deadlineMs: Long
+            ) = candidates.map {
+                // Simulate an aggressive model that even loses the candidate metadata.
+                it.copy(confidence = 1.0, keyboardPlausible = true, origin = CandidateOrigin.LM_RERANKED,
+                    autoReplaceBlocked = false)
+            }
+        }
+        val analyzer = GermanCompoundAnalyzer({ repo }, lmRerankerProvider = { model })
+        for (word in listOf("Fahrradreifenwechs", "Fahrradreifenwechselterimn")) {
+            val session = AnalysisSessionContext("strip", Locale.GERMAN, includeCompoundCompletion = true)
+            val analysis = analyzer.analyzeWord(word, session)
+            assertEquals(1.0, analysis.candidates.first().confidence, 0.0)
+            assertTrue(word, analysis.autoReplaceBlocked)
+            assertNull(analysis.safeAutoReplaceCandidate())
+            val controller = AutoReplaceController(
+                repo, SuggestionEngine(repo, Locale.GERMAN),
+                settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true, compoundAutocorrectEnabled = true) },
+                wordAnalyzer = analyzer, cachedCompoundAnalysisProvider = { analysis }
+            )
+            val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
+            val connection = FakeInputConnection(context, word)
+            val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
+            assertFalse(word, result.replaced)
+            assertEquals("$word ", connection.text)
+        }
+    }
+
+    @Test
+    fun frenchElisionDisambiguatesGermanNounsWithoutChangingBareWordCasing() {
+        val context = RuntimeEnvironment.getApplication()
+        val de = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Etat", 200)
+            addTestEntry("Ecole", 200)
+        }
+        val fr = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("état", 170)
+            addTestEntry("école", 170)
+            addTestEntry("amuse", 150)
+            addTestEntry("amusé", 190)
+        }
+        for (primary in listOf(de, fr)) {
+            val controller = AutoReplaceController(
+                primary, SuggestionEngine(primary),
+                settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true) },
+                knownWordProvider = { de.isKnownWord(it) || fr.isKnownWord(it) },
+                accentPromotionAllowed = { word, personal -> listOf(de, fr).allowsAccentPromotion(word, personal) },
+                frenchRepositoryProvider = { fr }
+            )
+            val cases = listOf("l’etat" to "l’état", "l'ecole" to "l'école", "s’amuse" to "s’amuse")
+            for ((word, expected) in if (primary == de) cases + ("etat" to "Etat") else cases) {
+                val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
+                val connection = FakeInputConnection(context, word)
+                controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
+                assertEquals(word, "$expected ", connection.text)
+            }
         }
     }
 

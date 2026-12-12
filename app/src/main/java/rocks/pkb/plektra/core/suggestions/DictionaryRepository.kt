@@ -240,7 +240,7 @@ class AndroidDictionaryRepository(
 
                 coroutineContext.ensureActive()
                 buildSymSpell()
-                
+
                 isReady = true
             } catch (ce: CancellationException) {
                 synchronized(this) { loadStarted = false }
@@ -514,14 +514,14 @@ class AndroidDictionaryRepository(
             return engine.lookup(
                 input = term,
                 maxSuggestions = maxSuggestions,
-                includeSuffixIndex = includeSuffixIndex,
+                includeSuffixIndex = includeSuffixIndex && engine.hasLongWordIndex,
                 maxEditDistanceOverride = maxEditDistance
             )
         }
         return engine.lookup(
             input = term,
             maxSuggestions = maxSuggestions,
-            includeSuffixIndex = includeSuffixIndex,
+            includeSuffixIndex = includeSuffixIndex && engine.hasLongWordIndex,
             maxEditDistanceOverride = maxEditDistance
         ) { normalizedTerm ->
             neutralizedTermFrequency(normalizedTerm)
@@ -783,13 +783,22 @@ class AndroidDictionaryRepository(
         sortCachesByEffectiveFrequency()
     }
 
+    internal val hasLongWordIndex: Boolean get() = symSpell?.hasLongWordIndex == true
+
     internal fun buildSymSpell() {
-        if (symSpellBuilt && symSpell != null) return
+        // Both initial loading and user dictionary refresh run off the input thread.
+        // Prepare the replacement before publishing it to interactive readers.
+        val existing = symSpell
+        if (symSpellBuilt && existing != null) {
+            if (baseLocale.usesCompoundIndex()) existing.prepareLongWordIndex()
+            return
+        }
         val engine = SymSpell(maxEditDistance = 2, prefixLength = cachePrefixLength)
         normalizedIndex.forEach { (normalized, entries) ->
             val best = entries.maxByOrNull { effectiveFrequency(it) } ?: return@forEach
             engine.addWord(normalized, effectiveFrequency(best))
         }
+        if (baseLocale.usesCompoundIndex()) engine.prepareLongWordIndex()
         symSpell = engine
         symSpellBuilt = true
     }

@@ -1,6 +1,7 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.content.Context
+import android.content.res.Configuration
 import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.Canvas
@@ -526,7 +527,10 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         val desiredHeight = paddingTop + paddingBottom + totalChildHeight
         val windowHeightLimit = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) null
             else MeasureSpec.getSize(heightMeasureSpec)
-        val heightLimit = listOfNotNull(foldHeightLimitPx(), windowHeightLimit).minOrNull()
+        val heightLimit = listOfNotNull(
+            foldHeightLimitPx(), windowHeightLimit,
+            landscapeHeightLimitPx(desiredHeight - surface.measuredHeight)
+        ).minOrNull()
         val targetHeight = minOf(desiredHeight, heightLimit ?: desiredHeight)
         val measuredHeight = animatedModeHeight(targetHeight).let { minOf(it, heightLimit ?: it) }
         // Measure keys at their final size; animate the viewport instead of squeezing rows.
@@ -538,6 +542,21 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
             )
         }
         setMeasuredDimension(measuredWidth, measuredHeight)
+    }
+
+    private fun landscapeHeightLimitPx(fixedHeight: Int): Int? {
+        if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) return null
+        val metrics = resources.displayMetrics
+        // Reserve room above the entire IME, including bars and caption. Use the display
+        // height so a shorter parent or a fold does not pay for the editor twice.
+        val displayHeight = metrics.heightPixels
+        if (displayHeight <= 0) return null
+        val preferred = displayHeight - (144 * metrics.density).toInt()
+        // On short screens trade some editor space for four rows of about 40 dp,
+        // a smaller number row and their gaps. Keep at least 96 dp above the IME where possible.
+        val comfortable = fixedHeight + (224 * metrics.density).toInt()
+        val maximum = displayHeight - kotlin.math.ceil(96 * metrics.density).toInt()
+        return maxOf(preferred, comfortable).coerceAtMost(maxOf(fixedHeight, maximum))
     }
 
     private fun animatedModeHeight(target: Int): Int {

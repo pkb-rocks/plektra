@@ -132,6 +132,17 @@ class CurrentWordTrackerTest {
     }
 
     @Test
+    fun keepsTheOriginalElisionForSuggestionsAndUndo() {
+        for (word in listOf("l'etude", "l’etude", "jʼecris")) {
+            val updates = mutableListOf<String>()
+            val tracker = CurrentWordTracker(updates::add, {})
+            tracker.onCharacterCommitted(word)
+            assertEquals(word, updates.last())
+            assertEquals(word, tracker.currentWord)
+        }
+    }
+
+    @Test
     fun testMaxLength() {
         var wordChanged = ""
         val tracker = CurrentWordTracker(

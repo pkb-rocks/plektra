@@ -123,6 +123,19 @@ The scorer measures fixed candidate lists and reports next-word reachability and
 timing by actual inference count. Plektra's dictionary search, user preferences
 and correction vetoes also affect what users see.
 
+For a list of the actual top-three predictions, including the eight additional
+prompts each for Spanish, Italian, Dutch, Polish, Portuguese and Russian, run
+
+```sh
+python tools/lm_training/score_next_words.py "$work/check/de_en" --out "$work/next-de_en.json"
+```
+
+The report lists each prediction, rank and reachable target. A target counts as
+reachable when the tokenizer contains it as a single word with a leading space.
+The additional prompts are separate from the fixed v2 regression used to exclude
+training examples. Treat them as diagnostic samples. Each report identifies
+both prompt files, the model and the tokenizer by their SHA-256 digests.
+
 When all eight archives and sidecars are available, verify the release in
 [plektra-dict](https://github.com/pkb-rocks/plektra-dict) and copy its generated
 catalog to `app/src/main/assets/common/model_catalog.json`. Then run the Android

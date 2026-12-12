@@ -268,66 +268,6 @@ class SuggestionEngine(
         return true
     }
 
-    private data class ApostropheSplit(val prefix: String, val root: String)
-
-    private fun normalizeApostrophes(input: String): String {
-        return WordNormalization.normalizeApostrophes(input)
-    }
-
-    private fun recomposeApostropheCandidate(
-        split: ApostropheSplit,
-        candidate: String
-    ): String? {
-        val prefix = split.prefix
-        val normalizedCandidate = normalizeApostrophes(candidate)
-        val hasApostrophe = normalizedCandidate.contains('\'')
-        val matchesPrefix = normalizedCandidate.length >= prefix.length &&
-            normalizedCandidate.substring(0, prefix.length).equals(prefix, ignoreCase = true)
-
-        val rootPart = when {
-            matchesPrefix -> candidate.substring(prefix.length)
-            hasApostrophe -> return null // don't mix different apostrophe prefixes
-            else -> candidate
-        }
-        val recasedRoot = CasingHelper.applyCasing(rootPart, split.root, forceLeadingCapital = false)
-        return prefix + recasedRoot
-    }
-
-    /**
-     * Split a word with a single apostrophe into prefix (with apostrophe) and root.
-     * Language-agnostic: only checks structure/length, not locale lists.
-     */
-    private fun splitApostropheWord(word: String): ApostropheSplit? {
-        val normalized = normalizeApostrophes(word)
-        val apostropheCount = normalized.count { it == '\'' }
-        if (apostropheCount != 1) return null
-        val idx = normalized.indexOf('\'')
-        if (idx <= 0 || idx >= normalized.lastIndex) return null
-
-        val prefix = normalized.substring(0, idx + 1)
-        val root = normalized.substring(idx + 1)
-        val prefixRaw = prefix.dropLast(1) // remove apostrophe
-
-        val isPrefixOk = prefixRaw.isNotEmpty() &&
-                isSupportedApostrophePrefix(prefixRaw) &&
-                prefixRaw.all { it.isLetter() }
-        val isRootOk = root.length >= 3 && root.all { it.isLetter() }
-        return if (isPrefixOk && isRootOk) ApostropheSplit(prefix, root) else null
-    }
-
-    private fun isSupportedApostrophePrefix(prefix: String): Boolean {
-        if (prefix.length <= 3) return true
-        return prefix.lowercase(Locale.ROOT) in setOf(
-            "dall",
-            "dell",
-            "nell",
-            "sull",
-            "coll",
-            "quell",
-            "quest"
-        )
-    }
-
     fun suggest(
         currentWord: String,
         limit: Int = 3,
@@ -343,7 +283,7 @@ class SuggestionEngine(
         val promoteAccent = includeAccentMatching && allowAccentPromotion &&
             repository.getExactWordFrequency(currentWord, usePersonalization) == 0
         // Apostrophe branch: split and suggest on the root to avoid over-corrections.
-        val apostropheSplit = splitApostropheWord(currentWord)
+        val apostropheSplit = AutoReplaceController.splitApostropheWord(currentWord)
         if (apostropheSplit != null) {
             val rootResults = suggestInternal(
                 currentWord = apostropheSplit.root,
@@ -358,7 +298,8 @@ class SuggestionEngine(
                 .filter { it.distance <= 1 } // stay conservative on apostrophated forms
                 .take(limit * 2)
             val recomposed = filtered.mapNotNull { res ->
-                val candidate = recomposeApostropheCandidate(apostropheSplit, res.candidate) ?: return@mapNotNull null
+                val candidate = AutoReplaceController.recomposeApostropheCandidate(apostropheSplit, res.candidate)
+                    ?: return@mapNotNull null
                 res.copy(candidate = candidate)
             }.take(limit)
             if (recomposed.isNotEmpty()) {

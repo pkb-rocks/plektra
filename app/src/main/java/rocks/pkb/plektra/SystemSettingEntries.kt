@@ -2,6 +2,8 @@ package rocks.pkb.plektra
 
 /** Entries for system controls whose screens also expose the same stable IDs. */
 internal fun systemSettingEntries(): List<SettingEntry> = listOf(
+    SettingEntry(SettingLinkIds.LANGUAGE_MODELS, R.string.installed_dictionaries_tab_models,
+        route = SettingRoute(SettingsDestination.CustomInputStyles, languageModels = true)),
     SettingEntry("advanced.notes", R.string.notes_title,
         summaryRes = R.string.notes_description, route = SettingRoute(SettingsDestination.Advanced)),
     SettingEntry("advanced.key_correction", R.string.key_correction_calibration_title,
@@ -19,26 +21,26 @@ internal fun systemSettingEntries(): List<SettingEntry> = listOf(
         summaryRes = R.string.corner_calibration_description, route = SettingRoute(SettingsDestination.Advanced),
         availabilityCheck = { context -> rocks.pkb.plektra.inputmethod.DisplayCorners.hasRoundedDisplay(context) || SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context) }),
     SettingEntry(
-        id = "nav_mode.enabled",
+        id = SettingLinkIds.NAV_MODE_ENABLED,
         titleRes = R.string.nav_mode_enable_title,
         summaryRes = R.string.nav_mode_enable_description,
         route = SettingRoute(SettingsDestination.NavMode)
     ),
     SettingEntry(
-        id = "nav_mode.ctrl_hold",
+        id = SettingLinkIds.NAV_MODE_CTRL_HOLD,
         titleRes = R.string.nav_mode_ctrl_hold_title,
         summaryRes = R.string.nav_mode_ctrl_hold_description,
         route = SettingRoute(SettingsDestination.NavMode),
         availabilityCheck = { SettingsManager.getNavModeEnabled(it) },
-        unavailableFallbackId = "nav_mode.enabled"
+        unavailableFallbackId = SettingLinkIds.NAV_MODE_ENABLED
     ),
     SettingEntry(
-        id = "nav_mode.layout_aware_ctrl_shortcuts",
+        id = SettingLinkIds.NAV_MODE_LAYOUT_AWARE_CTRL_SHORTCUTS,
         titleRes = R.string.layout_aware_ctrl_shortcuts_title,
         summaryRes = R.string.layout_aware_ctrl_shortcuts_description,
         route = SettingRoute(SettingsDestination.NavMode),
         availabilityCheck = { SettingsManager.getNavModeEnabled(it) },
-        unavailableFallbackId = "nav_mode.enabled"
+        unavailableFallbackId = SettingLinkIds.NAV_MODE_ENABLED
     ),
     SettingEntry(
         id = "accessibility.bounce_keys_delay",
@@ -50,23 +52,23 @@ internal fun systemSettingEntries(): List<SettingEntry> = listOf(
         id = "trackpad.add_word",
         titleRes = R.string.trackpad_gesture_add_word_title,
         summaryRes = R.string.trackpad_gesture_add_word_description,
-        route = SettingRoute(SettingsDestination.Advanced)
+        route = SettingRoute(SettingsDestination.Advanced, childPages = SettingLinkRegistry.trackpadPages)
     ),
     SettingEntry(
         id = "trackpad.add_word_full_width",
         titleRes = R.string.trackpad_gesture_add_word_full_width_title,
         summaryRes = R.string.trackpad_gesture_add_word_full_width_description,
-        route = SettingRoute(SettingsDestination.Advanced)
+        route = SettingRoute(SettingsDestination.Advanced, childPages = SettingLinkRegistry.trackpadPages)
     ),
     SettingEntry(
         id = "trackpad.swipe_to_delete",
         titleRes = R.string.swipe_to_delete_title,
         summaryRes = R.string.swipe_to_delete_description,
-        route = SettingRoute(SettingsDestination.Advanced)
+        route = SettingRoute(SettingsDestination.Advanced, childPages = SettingLinkRegistry.trackpadPages)
     ),
     SettingEntry(
         id = "trackpad.swipe_to_delete_provider",
         titleRes = R.string.swipe_to_delete_provider_title,
-        route = SettingRoute(SettingsDestination.Advanced)
+        route = SettingRoute(SettingsDestination.Advanced, childPages = SettingLinkRegistry.trackpadPages)
     )
 )

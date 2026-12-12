@@ -1,6 +1,9 @@
 package rocks.pkb.plektra
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -10,12 +13,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -26,6 +31,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+
+// Only the selected detail page may handle the event while the previous page fades out.
+internal val LocalDetailSettingLink = compositionLocalOf<Pair<SettingsPage, SettingLinkRequest>?> { null }
 
 /** Windows at least this wide show the settings list and a category side by side. */
 internal val SettingsTwoPaneMinWidth = 600.dp
@@ -59,7 +67,7 @@ internal fun SettingsAdaptiveRoot(
     // True once the person opened a category here; a narrow window then shows it instead of the list.
     var categoryOpen by rememberSaveable { mutableStateOf(false) }
 
-    if (intentPage.destination != SettingsDestination.Main || settingLinkRequest != null) {
+    if (intentPage.destination != SettingsDestination.Main) {
         SettingsScreen(
             initialDestination = initialDestination,
             initialCustomizationDestination = initialCustomizationDestination,
@@ -69,22 +77,25 @@ internal fun SettingsAdaptiveRoot(
         return
     }
 
+    // Keep the list position while the category replaces it, including across width changes.
+    val mainScrollState = rememberScrollState()
+    // Both widths must restore the same category, including any uncommitted dialog.
+    val pageStates = rememberSaveableStateHolder()
     if (!wide) {
-        // One Activity serves both widths, so folding and unfolding keep the open category.
-        if (categoryOpen) {
-            BackHandler { categoryOpen = false }
-            key(selected) {
-                val base = LocalContext.current
-                val paneContext = remember(base, selected) { SettingsDetailPaneContext(base, selected) }
-                CompositionLocalProvider(LocalContext provides paneContext) {
-                    SettingsScreen(page = selected, onExit = { categoryOpen = false })
-                }
+        BackHandler(enabled = categoryOpen) { categoryOpen = false }
+        val activePage = if (categoryOpen) selected else SettingsPage(SettingsDestination.Main)
+        SettingsPageTransition(activePage, Modifier.fillMaxSize()) { page ->
+            val request = settingLinkRequest.takeIf { page == activePage }
+            if (page.destination == SettingsDestination.Main) {
+                SettingsScreen(
+                    page = page,
+                    settingLinkRequest = request,
+                    mainScrollState = mainScrollState,
+                    onOpenPage = { selected = it; categoryOpen = true }
+                )
+            } else {
+                SettingsCategoryContent(page, pageStates, request, onExit = { categoryOpen = false })
             }
-        } else {
-            SettingsScreen(
-                page = SettingsPage(SettingsDestination.Main),
-                onOpenPage = { selected = it; categoryOpen = true }
-            )
         }
         return
     }
@@ -106,40 +117,73 @@ internal fun SettingsAdaptiveRoot(
         }?.takeIf { (left, right) -> left > 200.dp && right < total - 200.dp }
             ?: (total / 2).let { it to it }
 
+        val detailLink = settingLinkRequest?.takeIf {
+            SettingLinkRegistry.byId(it.id)?.route?.toSettingsPage() == selected
+        }
         CompositionLocalProvider(LocalSelectedSettingLink provides selectedLinkId(selected)) {
             Box(Modifier.width(listWidth).fillMaxHeight()) {
               CompositionLocalProvider(LocalSectionJumpSides provides SectionJumpSides.Both) {
                 SettingsScreen(
                     page = SettingsPage(SettingsDestination.Main),
+                    settingLinkRequest = settingLinkRequest.takeIf { detailLink == null },
+                    mainScrollState = mainScrollState,
                     onOpenPage = { selected = it; categoryOpen = true }
                 )
               }
             }
         }
-        DetailPane(page = selected, start = detailStart, width = total - detailStart)
+        CompositionLocalProvider(LocalDetailSettingLink provides detailLink?.let { selected to it }) {
+            DetailPane(page = selected, start = detailStart, width = total - detailStart, pageStates = pageStates)
+        }
+    }
+}
+
+/** One progress clock keeps incoming and outgoing content visible through the handoff. */
+@Composable
+internal fun SettingsPageTransition(
+    page: SettingsPage,
+    modifier: Modifier,
+    content: @Composable (SettingsPage) -> Unit
+) {
+    Crossfade(
+        targetState = page,
+        modifier = modifier,
+        animationSpec = tween(180),
+        label = "Settings page",
+        content = content
+    )
+}
+
+@Composable
+private fun SettingsCategoryContent(
+    page: SettingsPage,
+    pageStates: SaveableStateHolder,
+    request: SettingLinkRequest? = null,
+    onExit: () -> Unit
+) {
+    val base = LocalContext.current
+    val paneContext = remember(base, page) { SettingsDetailPaneContext(base, page) }
+    pageStates.SaveableStateProvider(page.toString()) {
+        CompositionLocalProvider(LocalContext provides paneContext) {
+            SettingsScreen(page = page, settingLinkRequest = request, onExit = onExit)
+        }
     }
 }
 
 @Composable
-private fun DetailPane(page: SettingsPage, start: Dp, width: Dp) {
-    val base = LocalContext.current
-    val paneContext = remember(base, page) { SettingsDetailPaneContext(base, page) }
-    Box(
+private fun DetailPane(page: SettingsPage, start: Dp, width: Dp, pageStates: SaveableStateHolder) {
+    SettingsPageTransition(
+        page,
         Modifier
             .offset { IntOffset(start.roundToPx(), 0) }
             .width(width)
             .fillMaxHeight()
-    ) {
-        key(page) {
-            CompositionLocalProvider(
-                LocalContext provides paneContext,
-                LocalSettingsDetailRoot provides true
-            ) {
-                // The category is the detail root; leaving it means picking another category.
-                CompositionLocalProvider(LocalSectionJumpSides provides SectionJumpSides.End) {
-                    SettingsScreen(page = page, onExit = {})
-                }
-            }
+    ) { shown ->
+        CompositionLocalProvider(
+            LocalSettingsDetailRoot provides true,
+            LocalSectionJumpSides provides SectionJumpSides.End
+        ) {
+            SettingsCategoryContent(shown, pageStates, onExit = {})
         }
     }
 }

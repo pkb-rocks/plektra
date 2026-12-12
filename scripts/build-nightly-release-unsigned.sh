@@ -15,6 +15,7 @@ fail() {
 [[ $# -ge 2 ]] || usage
 base_version=$1
 output_apk=$2
+[[ "$output_apk" = /* ]] || output_apk="$PWD/$output_apk"
 shift 2
 
 timestamp=
@@ -56,8 +57,9 @@ if [[ -z "$timestamp" ]]; then
 fi
 [[ "$timestamp" =~ ^[0-9]{8}\.[0-9]{6}$ ]] || fail "invalid timestamp: $timestamp"
 
-root_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-sdk_root=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}
+root_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+source "$root_dir/scripts/release-tools.sh"
+sdk_root=$(release_sdk_root)
 apksigner="$sdk_root/build-tools/36.0.0/apksigner"
 apkanalyzer="$sdk_root/cmdline-tools/latest/bin/apkanalyzer"
 gradle_apk="$root_dir/app/build/outputs/apk/$flavor/release/app-$flavor-release-unsigned.apk"
@@ -70,19 +72,20 @@ version_info=$(PLEKTRA_NIGHTLY_TIMESTAMP="$timestamp" "$root_dir/scripts/nightly
 nightly_suffix=$(printf '%s\n' "$version_info" | awk -F= '/^nightly_suffix=/{print $2}')
 version_code=$(printf '%s\n' "$version_info" | awk -F= '/^version_code=/{print $2}')
 full_version=$(printf '%s\n' "$version_info" | awk -F= '/^full_version=/{print $2}')
-# Public nightly sharing server; override with PLEKTRA_TYPING_TRAINING_UPLOAD_URL.
-typing_training_upload_url=${PLEKTRA_TYPING_TRAINING_UPLOAD_URL:-https://plektra.pkb.rocks}
 gradle_args=(
   -PPLEKTRA_UNSIGNED_RELEASE_BUILD=true
-  -Pplektra.typingTrainingUploadUrl="$typing_training_upload_url"
+  -PPLEKTRA_ABI_FILTERS=arm64-v8a
+  -PPLEKTRA_BUNDLED_LM_DIR=
+  -Pplektra.typingTrainingUploadUrl=https://plektra.pkb.rocks
   -PPLEKTRA_VERSION_NAME="$base_version"
   -PPLEKTRA_NIGHTLY_VERSION_CODE="$version_code"
   -PPLEKTRA_NIGHTLY_VERSION_SUFFIX="-nightly.${nightly_suffix}"
 )
-if [[ "$fdroid" == true ]]; then
-  gradle_args+=(-PPLEKTRA_FDROID_BUILD=true)
-fi
+gradle_args+=(-PPLEKTRA_FDROID_BUILD="$fdroid" -PPLEKTRA_GITHUB_REPOSITORY=pkb-rocks/plektra)
 
+commit=$(release_source_commit "$root_dir")
+export ANDROID_HOME="${ANDROID_HOME:-$(release_sdk_root)}"
+gradle_args+=(-PPLEKTRA_GIT_COMMIT="$commit" -PPLEKTRA_GIT_DIRTY=false)
 cd "$root_dir"
 if [[ "$skip_unit_tests" == false ]]; then
   ./gradlew ":app:test${task_flavor}ReleaseUnitTest" "${gradle_args[@]}"
@@ -121,8 +124,9 @@ fi
 python3 "$root_dir/scripts/check-apk-native-alignment.py" "$gradle_apk"
 python3 "$root_dir/scripts/ci-onnx-jni.py" --apkanalyzer "$apkanalyzer" "$gradle_apk"
 
+python3 "$root_dir/scripts/check-release-archive.py" "$commit" "$gradle_apk" "$full_version" "$version_code" "$fdroid"
 cp -- "$gradle_apk" "$output_apk"
-shasum -a 256 "$output_apk" >"${output_apk}.sha256"
+release_sha256 "$output_apk" >"${output_apk}.sha256"
 
 printf 'Success: unsigned Plektra Nightly release built and verified.\n'
 printf 'delivery=%s\n' "$([[ "$fdroid" == true ]] && printf fdroid || printf github)"

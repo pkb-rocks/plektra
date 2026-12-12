@@ -7,6 +7,8 @@ import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.min
 
+internal fun Locale.usesCompoundIndex(): Boolean = language == "de"
+
 /**
  * Stateless, fastpath German compound & subword autocorrect analyzer implementing [WordAnalyzer].
  *
@@ -35,6 +37,8 @@ class GermanCompoundAnalyzer(
             "er" to 0.55,
             "e" to 0.65
         )
+
+        private val DUTCH_LINKS = listOf("" to 0.0, "s" to 0.25)
 
         private val GERMAN_INFLECTION_SUFFIXES: List<String> = listOf(
             "ungen", "innen", "liche", "lichen", "liches", "lichem", "licher",
@@ -71,38 +75,6 @@ class GermanCompoundAnalyzer(
             if (fuge == "s" && last in setOf('s', 'ß', 'z', 'x')) return false
             if (fuge == "n" && last == 'n') return false
             return true
-        }
-
-        internal fun damerauDistanceLimited(a: String, b: String, maxDist: Int): Int {
-            val la = a.length
-            val lb = b.length
-            if (abs(la - lb) > maxDist) return -1
-            if (a == b) return 0
-            var prevPrev = IntArray(lb + 1)
-            var prev = IntArray(lb + 1) { it }
-            var curr = IntArray(lb + 1)
-            for (i in 1..la) {
-                curr[0] = i
-                var minRow = i
-                val ca = a[i - 1]
-                for (j in 1..lb) {
-                    val cb = b[j - 1]
-                    val cost = if (ca == cb) 0 else 1
-                    var value = min(min(prev[j] + 1, curr[j - 1] + 1), prev[j - 1] + cost)
-                    if (i > 1 && j > 1 && ca == b[j - 2] && a[i - 2] == cb) {
-                        val tval = prevPrev[j - 2] + 1
-                        if (tval < value) value = tval
-                    }
-                    curr[j] = value
-                    if (value < minRow) minRow = value
-                }
-                if (minRow > maxDist) return -1
-                val tmp = prevPrev
-                prevPrev = prev
-                prev = curr
-                curr = tmp
-            }
-            return if (prev[lb] <= maxDist) prev[lb] else -1
         }
 
         internal fun editProximityBonus(
@@ -294,7 +266,7 @@ class GermanCompoundAnalyzer(
         }
 
         // Protect acronyms, CamelCase, digits, punctuation-bearing tech tokens -> AMBIGUOUS (never underline/replace)
-        if (isProtectedTokenShape(nfcWord)) {
+        if (nfcWord.length > 48 || isProtectedTokenShape(nfcWord)) {
             return WordAnalysisResult(
                 typed = nfcWord,
                 verdict = WordVerdict.AMBIGUOUS,
@@ -303,20 +275,49 @@ class GermanCompoundAnalyzer(
         }
 
         val low = nfcWord.lowercase(locale)
-        val isGerman = locale.language.equals("de", ignoreCase = true)
+        val isGerman = locale.usesCompoundIndex()
 
-        // 2. Clean 0-edit German compound decomposition OR productive German inflection -> VALID_COMPOUND
-        if (isGerman) {
-            val exactSplit = splitExact(low, primaryRepo, extraRepos, locale, usePersonalization)
+        // Dutch uses exact dictionary constituents only, optionally joined by s.
+        val isDutch = locale.language == "nl"
+        val prefixAnchors = LinkedHashMap<Int, PrefixAnchor>()
+        val inferredStem = if (isGerman && low.length >= 11) {
+            // A bound initial stem can lack its own entry. Require two independently
+            // attested derivatives (e.g. Heizung and Heizer) and a substantial tail.
+            (4..min(9, low.length - 6)).firstNotNullOfOrNull { end ->
+                val stem = low.take(end)
+                stem.takeIf {
+                    primaryRepo.getExactWordFrequency(stem + "ung", usePersonalization) > 0 &&
+                        primaryRepo.getExactWordFrequency(stem + "er", usePersonalization) > 0 &&
+                        primaryRepo.getExactWordFrequency(stem, usePersonalization) == 0
+                }
+            }
+        } else null
+        if (isGerman || isDutch) {
+            val exactSplit = splitExact(
+                low, primaryRepo, extraRepos, locale, usePersonalization,
+                anchors = prefixAnchors.takeIf { isGerman }, inferredStem = inferredStem
+            )
             if (exactSplit != null) {
+                // Short dictionary words can also be the start of a longer noun.
+                // Avoid extending a complete head into unrelated words.
+                val shortHead = exactSplit.second.last().substringAfterLast('+').length <= 4
+                val completion = if (isGerman && session.includeCompoundCompletion && shortHead) {
+                    completeCompound(nfcWord, low, prefixAnchors.values, primaryRepo, usePersonalization)
+                        ?.takeIf { it.length - nfcWord.length <= 4 }
+                } else null
                 return WordAnalysisResult(
                     typed = nfcWord,
                     verdict = WordVerdict.VALID_COMPOUND,
                     exactSegments = exactSplit.second,
+                    compoundCompletion = completion,
                     latencyMs = (System.nanoTime() - startNs) / 1_000_000.0
                 )
             }
-            if (isValidInflectionOrDerivation(low, primaryRepo, extraRepos, locale, usePersonalization)) {
+            // A productive ending is weaker evidence than an exact decomposition.
+            // A frequent dictionary spelling one adjacent swap away may supersede it.
+            if (isGerman && isValidInflectionOrDerivation(low, primaryRepo, extraRepos, locale, usePersonalization) &&
+                !hasFrequentTransposition(low, primaryRepo, locale, usePersonalization)
+            ) {
                 return WordAnalysisResult(
                     typed = nfcWord,
                     verdict = WordVerdict.VALID_COMPOUND,
@@ -326,6 +327,16 @@ class GermanCompoundAnalyzer(
             }
         }
 
+        if (session.recognitionOnly) {
+            return WordAnalysisResult(nfcWord, WordVerdict.AMBIGUOUS, latencyMs = (System.nanoTime() - startNs) / 1e6)
+        }
+
+        // A plausible unfinished noun is also evidence against silently changing
+        // the tail at a word boundary, even when the suggestion bar is disabled.
+        val completion = if (isGerman) {
+            completeCompound(nfcWord, low, prefixAnchors.values, primaryRepo, usePersonalization)
+        } else null
+
         // 3. Candidate generation: Extended Full-Word SymSpell + German Teilwort-SymSpell
         val candMap = LinkedHashMap<String, WordCorrectionCandidate>()
 
@@ -334,7 +345,8 @@ class GermanCompoundAnalyzer(
             dist: Int,
             score: Double,
             origin: CandidateOrigin,
-            segments: List<String>
+            segments: List<String>,
+            inferredHead: Boolean = false
         ) {
             if (wordLower == low || wordLower.isEmpty()) return
             val cased = restoreCasing(nfcWord, wordLower, locale)
@@ -343,10 +355,12 @@ class GermanCompoundAnalyzer(
             val distantSub = dist == 1 && low.length == wordLower.length && proxFull < 0.5
             val lenChanged = low.length != wordLower.length
             val repeatedCharEdit = lenChanged && dist == 1 && hasSingleRepeatedCharEdit(low, wordLower)
+            val blocked = isDutch || inferredHead || (inferredStem != null && segments.firstOrNull() == inferredStem) ||
+                segments.size > 3 || completion != null
             val keyboardPlausible = if (origin == CandidateOrigin.ORTHOGRAPHIC_VARIANT) {
                 true
             } else {
-                !leadingMismatch && !distantSub && dist == 1 && (!lenChanged || repeatedCharEdit)
+                !blocked && !leadingMismatch && !distantSub && dist == 1 && (!lenChanged || repeatedCharEdit)
             }
 
             // Map raw score + plausibility into calibrated [0.0, 1.0] confidence
@@ -366,6 +380,7 @@ class GermanCompoundAnalyzer(
                 confidence = confidence,
                 origin = origin,
                 segments = segments,
+                autoReplaceBlocked = blocked,
                 keyboardPlausible = keyboardPlausible
             )
             val prev = candMap[wordLower]
@@ -414,7 +429,7 @@ class GermanCompoundAnalyzer(
             term = normLow,
             maxSuggestions = 6,
             usePersonalization = usePersonalization,
-            includeSuffixIndex = (low.length > 7),
+            includeSuffixIndex = isGerman && low.length > 7,
             maxEditDistance = 2
         )
         for (hit in fullHits) {
@@ -430,31 +445,55 @@ class GermanCompoundAnalyzer(
             }
         }
 
-        // German compound subword repair (for words >= 7 chars)
+        // Closed-compound subword repair for German (words >= 7 chars)
         if (isGerman && low.length >= 7) {
-            val prefixes = findValidPrefixes(low, primaryRepo, extraRepos, locale, usePersonalization)
+            val prefixes = prefixAnchors.values.sortedByDescending { it.nextStartIdx }.take(12)
             val suffixes = findValidSuffixes(low, primaryRepo, extraRepos, locale, usePersonalization)
 
             // Hard tail-latency budget for expensive d=2 / dual-segment OOV fallbacks (protects mid-tier ARM64
             // from > 300 ms worst-case spikes on long unknown compounds while never cutting off fast d=1 hits).
             val fallbackDeadlineNs = startNs + 25_000_000L
 
+            // The same slice can occur in several segmentations and seam checks.
+            // Bound distinct searches independently of the size of the dictionary.
+            val segmentHits = HashMap<Pair<String, Int>, List<Triple<String, Int, Int>>>()
+            fun hits(part: String, distance: Int, limit: Int): List<Triple<String, Int, Int>> {
+                val key = part to distance
+                val cached = segmentHits[key]
+                if (cached != null) return cached.take(limit)
+                if (segmentHits.size >= 48) return emptyList()
+                val found = lookupSegment(part, distance, 4, primaryRepo, locale, usePersonalization)
+                segmentHits[key] = found
+                return found.take(limit)
+            }
+
             fun runAnchoredRepairs(maxDistCap: Int) {
                 val enforceBudget = maxDistCap >= 2
                 // Path A: Prefix-anchored repair (broken last segment)
                 for (pref in prefixes) {
                     if (enforceBudget && System.nanoTime() >= fallbackDeadlineNs) return
+                    if (enforceBudget && pref.segments.size > 2) continue
                     val rem = low.substring(pref.nextStartIdx)
                     if (rem.length < minSegmentLength) continue
+                    if (maxDistCap == 1 && rem.length >= 8 && rem.startsWith("ig", rem.length - 5) &&
+                        damerauDistanceLimited(rem.takeLast(3), "ung", 1) == 1
+                    ) {
+                        val head = rem.dropLast(3) + "ung"
+                        if (isSupportedNominalization(head, primaryRepo, usePersonalization)) {
+                            registerCandidate(pref.rawPrefix + head, 1, pref.score / pref.segments.size - 1.0,
+                                CandidateOrigin.COMPOUND_PREFIX_ANCHORED, pref.segments + head, inferredHead = true)
+                        }
+                    }
                     val maxD = min(maxDistCap, if (rem.length >= 6) 2 else 1)
-                    for ((termLow, dist, effFreq) in lookupSegment(rem, maxD, 4, primaryRepo, locale, usePersonalization)) {
+                    for ((termLow, dist, effFreq) in hits(rem, maxD, 4)) {
                         if (dist == 0 || termLow.length < minSegmentLength) continue
                         if (termLow.length == 3 && effFreq < 120) continue
                         val prox = editProximityBonus(rem, termLow, dist, session.keyboardLayout)
                         val repaired = pref.rawPrefix + termLow
                         val nParts = pref.segments.size + 1
                         val meanLf = (pref.score + log10(effFreq.toDouble() + 1.0)) / nParts
-                        val score = meanLf * 1.45 - 3.6 * dist + prox - 0.20 * (nParts - 1)
+                        val shortPartPenalty = if (termLow.length <= 4 && nParts >= 3) 0.8 else 0.0
+                        val score = meanLf * 1.45 - 3.6 * dist + prox - 0.20 * (nParts - 1) - shortPartPenalty
                         registerCandidate(repaired, dist, score, CandidateOrigin.COMPOUND_PREFIX_ANCHORED, pref.segments + termLow)
                     }
                 }
@@ -465,7 +504,7 @@ class GermanCompoundAnalyzer(
                     val left = low.substring(0, suf.leftEndIdx)
                     if (left.length < minSegmentLength) continue
                     val maxD = min(maxDistCap, if (left.length >= 6) 2 else 1)
-                    for ((termLow, dist, effFreq) in lookupSegment(left, maxD, 4, primaryRepo, locale, usePersonalization)) {
+                    for ((termLow, dist, effFreq) in hits(left, maxD, 4)) {
                         if (dist == 0 || termLow.length < minSegmentLength) continue
                         if (!isValidFugenlaut(termLow, suf.fuge)) continue
                         if (termLow.length == 3 && effFreq < 120) continue
@@ -473,7 +512,8 @@ class GermanCompoundAnalyzer(
                         val repaired = termLow + suf.rawSuffixWithFuge
                         val nParts = suf.segments.size + 1
                         val meanLf = (suf.score + log10(effFreq.toDouble() + 1.0)) / nParts
-                        val score = meanLf * 1.45 - 3.6 * dist + prox - 0.20 * (nParts - 1)
+                        val shortPartPenalty = if (termLow.length <= 4 && nParts >= 3) 0.8 else 0.0
+                        val score = meanLf * 1.45 - 3.6 * dist + prox - 0.20 * (nParts - 1) - shortPartPenalty
                         registerCandidate(repaired, dist, score, CandidateOrigin.COMPOUND_SUFFIX_ANCHORED, listOf(termLow) + suf.segments)
                     }
                 }
@@ -487,7 +527,7 @@ class GermanCompoundAnalyzer(
                         if (suf.leftEndIdx - pref.nextStartIdx < minSegmentLength) continue
                         val mid = low.substring(pref.nextStartIdx, suf.leftEndIdx)
                         val maxD = min(maxDistCap, if (mid.length >= 6) 2 else 1)
-                        for ((termLow, dist, effFreq) in lookupSegment(mid, maxD, 3, primaryRepo, locale, usePersonalization)) {
+                        for ((termLow, dist, effFreq) in hits(mid, maxD, 3)) {
                             if (dist == 0 || termLow.length < minSegmentLength) continue
                             if (!isValidFugenlaut(termLow, suf.fuge)) continue
                             if (termLow.length == 3 && effFreq < 120) continue
@@ -503,7 +543,7 @@ class GermanCompoundAnalyzer(
                                 val queries = listOf(mid.dropLast(1), mid.dropLast(2) + mid.last())
                                 for (q in queries) {
                                     if (q.length < 4) continue
-                                    for ((termLow, _, effFreq) in lookupSegment(q, 1, 2, primaryRepo, locale, usePersonalization)) {
+                                    for ((termLow, _, effFreq) in hits(q, 1, 2)) {
                                         if (!isValidFugenlaut(termLow, cfuge)) continue
                                         val candMid = termLow + cfuge
                                         val td = damerauDistanceLimited(mid, candMid, 1)
@@ -522,7 +562,7 @@ class GermanCompoundAnalyzer(
                 }
             }
 
-            // Fast two-pass escalation: d=1 first (< 0.8 ms!), escalate to d=2 only if no plausible d=1 hit!
+            // Escalate only if the cheaper search found no plausible single edit.
             runAnchoredRepairs(maxDistCap = 1)
             val hasPlausibleD1 = candMap.values.any { it.distance == 1 && it.keyboardPlausible }
             if (!hasPlausibleD1) {
@@ -536,14 +576,14 @@ class GermanCompoundAnalyzer(
                 for (cut in 4..(low.length - 4)) {
                     if (System.nanoTime() >= fallbackDeadlineNs) break
                     val left = low.substring(0, cut)
-                    val lHits = lookupSegment(left, 1, 2, primaryRepo, locale, usePersonalization)
+                    val lHits = hits(left, 1, 2)
                     if (lHits.isEmpty()) continue
                     for ((fuge, fpen) in FUGENLAUTE.take(4)) {
                         if (fuge.isNotEmpty() && !low.startsWith(fuge, cut)) continue
                         val rStart = cut + fuge.length
                         if (low.length - rStart < 4) continue
                         val right = low.substring(rStart)
-                        val rHits = lookupSegment(right, 1, 2, primaryRepo, locale, usePersonalization)
+                        val rHits = hits(right, 1, 2)
                         if (rHits.isEmpty()) continue
                         for ((lt, ld, lf) in lHits) {
                             if (lt.length < 4 || !isValidFugenlaut(lt, fuge)) continue
@@ -572,7 +612,6 @@ class GermanCompoundAnalyzer(
 
         var ranked = candMap.values
             .sortedWith(compareByDescending<WordCorrectionCandidate> { it.score }.thenBy { it.distance }.thenBy { it.word })
-            .take(maxCandidates)
 
         // Margin guard: if top-1 and the best competing *keyboard-plausible* runner-up are nearly tied
         // in Phase 1 (no LM), downgrade confidence below silent auto-replace to avoid OOV damage.
@@ -587,6 +626,11 @@ class GermanCompoundAnalyzer(
             }
         }
 
+        ranked = ranked.take(maxCandidates)
+
+        // The model may reorder candidates or reconstruct them without their flags.
+        val blockedBeforeRerank = completion != null || ranked.firstOrNull()?.autoReplaceBlocked == true
+
         // Optional Phase-2 pluggable LM reranking (no-op in Phase 1; skipped on synchronous key boundaries)
         val reranker = lmRerankerProvider()
         if (session.allowNeuralRerank && reranker.isReady && ranked.isNotEmpty()) {
@@ -598,6 +642,8 @@ class GermanCompoundAnalyzer(
         }
 
         val top = ranked.firstOrNull()
+        val autoReplaceBlocked = blockedBeforeRerank || top?.autoReplaceBlocked == true ||
+            (top != null && candMap[top.word.lowercase(locale)]?.autoReplaceBlocked == true)
         val bestConf = top?.confidence ?: 0.0
         val verdict = if (top != null && bestConf >= thresholds.spellCheckMarkMinConfidence) {
             WordVerdict.LIKELY_TYPO
@@ -610,6 +656,8 @@ class GermanCompoundAnalyzer(
             verdict = verdict,
             candidates = ranked,
             bestConfidence = bestConf,
+            autoReplaceBlocked = autoReplaceBlocked,
+            compoundCompletion = completion.takeIf { session.includeCompoundCompletion },
             latencyMs = (System.nanoTime() - startNs) / 1_000_000.0
         )
     }
@@ -763,33 +811,62 @@ class GermanCompoundAnalyzer(
         primaryRepo: DictionaryRepository,
         extraRepos: List<DictionaryRepository>,
         locale: Locale,
-        usePersonalization: Boolean
+        usePersonalization: Boolean,
+        anchors: MutableMap<Int, PrefixAnchor>? = null,
+        inferredStem: String? = null
     ): Pair<Double, List<String>>? {
         val n = wordLower.length
         if (n < 2 * minSegmentLength) return null
+        val dutch = locale.language == "nl"
         val dp = arrayOfNulls<Pair<Double, List<String>>>(n + 1)
         dp[0] = 0.0 to emptyList()
+        if (inferredStem != null) dp[inferredStem.length] = 1.0 to listOf(inferredStem)
 
         for (i in 0..(n - minSegmentLength)) {
             val state = dp[i] ?: continue
             val (curScore, curSegs) = state
             if (curSegs.size >= 5) continue
             val prevSegStr = curSegs.lastOrNull()?.substringAfterLast('+') ?: ""
-            val fugeOpts = if (i == 0) listOf("" to 0.0) else FUGENLAUTE
+            val fugeOpts = when {
+                i == 0 -> listOf("" to 0.0)
+                dutch -> DUTCH_LINKS
+                else -> FUGENLAUTE
+            }
             for ((fuge, fpen) in fugeOpts) {
-                if (fuge.isNotEmpty() && (!wordLower.startsWith(fuge, i) || !isValidFugenlaut(prevSegStr, fuge))) {
+                if (fuge.isNotEmpty() && (!wordLower.startsWith(fuge, i) || (!dutch && !isValidFugenlaut(prevSegStr, fuge)))) {
                     continue
                 }
                 val start = i + fuge.length
-                if (start >= n) continue
+                if (n - start < minSegmentLength) continue
+                // Reuse reachable DP boundaries for repairs, including up to four intact
+                // constituents. Prefer a single long anchor over many short fragments.
+                if (anchors != null && i > 0) {
+                    val score = curScore - fpen
+                    val prev = anchors[start]
+                    if (prev == null || curSegs.size < prev.segments.size ||
+                        (curSegs.size == prev.segments.size && score > prev.score)
+                    ) {
+                        anchors[start] = PrefixAnchor(start, score, curSegs, wordLower.substring(0, start))
+                    }
+                }
                 for (end in (start + minSegmentLength)..n) {
                     if (i == 0 && end == n) continue
                     val seg = wordLower.substring(start, end)
-                    val sscore = segmentScore(seg, end == n, primaryRepo, extraRepos, locale, usePersonalization) ?: continue
+                    val sscore = if (dutch) {
+                        val frequency = primaryRepo.getExactWordFrequency(seg, usePersonalization)
+                        if (frequency <= 0) continue
+                        log10(frequency + 1.0)
+                    } else {
+                        segmentScore(seg, end == n, primaryRepo, extraRepos, locale, usePersonalization)
+                            ?: if (end == n && isSupportedNominalization(seg, primaryRepo, usePersonalization)) 1.0
+                            else continue
+                    }
                     val splitPen = if (i == 0) 0.0 else 0.85
                     val candScore = curScore + sscore - fpen - splitPen
                     val prev = dp[end]
-                    if (prev == null || candScore > prev.first) {
+                    if (prev == null || curSegs.size + 1 < prev.second.size ||
+                        (curSegs.size + 1 == prev.second.size && candScore > prev.first)
+                    ) {
                         val label = if (fuge.isEmpty()) seg else "$fuge+$seg"
                         dp[end] = candScore to (curSegs + label)
                     }
@@ -798,8 +875,28 @@ class GermanCompoundAnalyzer(
         }
         val res = dp[n] ?: return null
         if (res.second.size < 2) return null
-        if (res.first / res.second.size < 0.55) return null
+        if (!dutch && res.first / res.second.size < 0.55) return null
         return res
+    }
+
+    // Productive -igen → -igung. Requiring both verb forms avoids accepting
+    // arbitrary stems just because a short suffix looks German.
+    private fun isSupportedNominalization(head: String, repo: DictionaryRepository, personalized: Boolean): Boolean {
+        if (head.length < 8 || !head.endsWith("igung")) return false
+        val stem = head.dropLast(3)
+        return repo.getExactWordFrequency(stem + "en", personalized) > 0 &&
+            repo.getExactWordFrequency(stem + "t", personalized) > 0
+    }
+
+    private fun hasFrequentTransposition(
+        word: String, repo: DictionaryRepository, locale: Locale, personalized: Boolean
+    ): Boolean {
+        for (i in 1 until word.lastIndex) {
+            if (word[i] == word[i + 1]) continue
+            val swapped = word.replaceRange(i, i + 2, "${word[i + 1]}${word[i]}")
+            if ((exactSegmentEffectiveFreq(swapped, repo, locale, personalized) ?: 0) >= 400) return true
+        }
+        return false
     }
 
     private fun isValidInflectionOrDerivation(
@@ -827,57 +924,28 @@ class GermanCompoundAnalyzer(
         return false
     }
 
-    private fun findValidPrefixes(
-        wordLower: String,
-        primaryRepo: DictionaryRepository,
-        extraRepos: List<DictionaryRepository>,
-        locale: Locale,
-        usePersonalization: Boolean
-    ): List<PrefixAnchor> {
-        val n = wordLower.length
-        val onePart = ArrayList<Triple<Int, Double, List<String>>>()
-        for (end in minSegmentLength..(n - minSegmentLength)) {
-            val seg = wordLower.substring(0, end)
-            val sc = segmentScore(seg, false, primaryRepo, extraRepos, locale, usePersonalization) ?: continue
-            onePart.add(Triple(end, sc, listOf(seg)))
+    /** Only the suggestion bar consumes completions. Never send them to correction or LM ranking. */
+    private fun completeCompound(
+        typed: String,
+        lower: String,
+        anchors: Collection<PrefixAnchor>,
+        repo: DictionaryRepository,
+        personalized: Boolean
+    ): String? {
+        // Search only a few of the longest intact prefixes. German noun heads
+        // normally begin with a capital in the dictionary, even mid-compound.
+        val starts = anchors.asSequence().map { it.nextStartIdx }
+            .filter { it >= 4 && lower.length - it in 4..16 }.sortedDescending().take(4)
+        for (start in starts) {
+            val tail = lower.substring(start)
+            val match = repo.lookupByPrefixMerged(tail, 96, personalized).firstOrNull {
+                it.word.length > tail.length && it.word.startsWith(tail, ignoreCase = true) &&
+                    it.word.first().isUpperCase() && it.word.all(Char::isLetter) &&
+                    repo.effectiveFrequency(it, personalized) >= 150
+            } ?: continue
+            return typed.substring(0, start) + match.word.lowercase(Locale.GERMAN)
         }
-
-        val bestByIdx = LinkedHashMap<Int, PrefixAnchor>()
-        fun offer(anchor: PrefixAnchor) {
-            val prev = bestByIdx[anchor.nextStartIdx]
-            if (prev == null || anchor.score > prev.score) bestByIdx[anchor.nextStartIdx] = anchor
-        }
-
-        for ((end, sc, segs) in onePart) {
-            for ((fuge, fpen) in FUGENLAUTE) {
-                if (fuge.isNotEmpty() && (!wordLower.startsWith(fuge, end) || !isValidFugenlaut(segs.last(), fuge))) continue
-                val nxt = end + fuge.length
-                if (n - nxt >= minSegmentLength) {
-                    offer(PrefixAnchor(nxt, sc - fpen, segs, wordLower.substring(0, nxt)))
-                }
-            }
-        }
-
-        for ((end1, sc1, segs1) in onePart) {
-            for ((f1, fpen1) in FUGENLAUTE) {
-                if (f1.isNotEmpty() && (!wordLower.startsWith(f1, end1) || !isValidFugenlaut(segs1.last(), f1))) continue
-                val s2 = end1 + f1.length
-                if (s2 >= n - minSegmentLength) continue
-                for (end2 in (s2 + minSegmentLength)..(n - minSegmentLength)) {
-                    val seg2 = wordLower.substring(s2, end2)
-                    val sc2 = segmentScore(seg2, false, primaryRepo, extraRepos, locale, usePersonalization) ?: continue
-                    for ((f2, fpen2) in FUGENLAUTE) {
-                        if (f2.isNotEmpty() && (!wordLower.startsWith(f2, end2) || !isValidFugenlaut(seg2, f2))) continue
-                        val nxt = end2 + f2.length
-                        if (n - nxt >= minSegmentLength) {
-                            val label2 = if (f1.isEmpty()) seg2 else "$f1+$seg2"
-                            offer(PrefixAnchor(nxt, sc1 + sc2 - fpen1 - fpen2 - 0.5, segs1 + label2, wordLower.substring(0, nxt)))
-                        }
-                    }
-                }
-            }
-        }
-        return bestByIdx.values.toList()
+        return null
     }
 
     private fun findValidSuffixes(
@@ -919,7 +987,9 @@ class GermanCompoundAnalyzer(
                 val key = leftEnd to fuge
                 val cand = SuffixAnchor(leftEnd, sc - fpen, segs, fuge, wordLower.substring(leftEnd))
                 val prev = bestByLeft[key]
-                if (prev == null || cand.score > prev.score) bestByLeft[key] = cand
+                if (prev == null || segs.size < prev.segments.size ||
+                    (segs.size == prev.segments.size && cand.score > prev.score)
+                ) bestByLeft[key] = cand
             }
         }
         return bestByLeft.values.toList()

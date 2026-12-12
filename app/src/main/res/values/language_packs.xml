@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Language packs</string>
+    <string name="packs_setup_title">Better suggestions in two languages</string>
+    <string name="packs_update_title">New language models</string>
+    <string name="packs_setup_body">Choose a language to use alongside English for corrections and next-word suggestions. After the download, your model works offline. You can skip this and use the built-in dictionaries.</string>
+    <string name="packs_choose">Choose languages</string>
+    <string name="packs_overview">Each pack pairs one language with English. Suggestions and corrections run on your device. Choose which languages to mix in your input style.</string>
+    <string name="packs_enable">Use installed models</string>
+    <string name="packs_input_styles">Manage input languages</string>
+    <string name="packs_offline">Couldn’t check for updates. Installed packs still work offline.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Download and use</string>
+    <string name="pack_update">Update</string>
+    <string name="pack_update_available">Update available</string>
+    <string name="pack_remove">Remove %1$s</string>
+    <string name="pack_removed">Model removed. Your dictionaries are unchanged.</string>
+    <string name="pack_includes_dictionary">Includes the dictionary for this language.</string>
+    <string name="pack_missing_dictionary">Add the missing dictionary to get spelling corrections.</string>
+    <string name="pack_add_dictionary">Add dictionary</string>
+    <string name="pack_dictionary_failed">Couldn’t install the dictionary. Try the download again.</string>
+    <string name="pack_installed">Language pack installed</string>
+    <string name="pack_verifying">Checking the language pack…</string>
+    <string name="pack_download_only">Download</string>
+    <string name="pack_need_engine">Enable word suggestions to use these models</string>
+    <string name="pack_need_bar">Show the suggestion bar to use these models</string>
+</resources>

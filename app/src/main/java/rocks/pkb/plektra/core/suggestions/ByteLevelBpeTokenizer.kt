@@ -25,11 +25,14 @@ class ByteLevelBpeTokenizer private constructor(
     private val mergeRanks: Map<Pair<String, String>, Int>,
     private val addedTokens: Map<String, Int>,
     val eosTokenId: Int,
+    val bosTokenId: Int,
     val padTokenId: Int,
     val unkTokenId: Int
 ) {
     val vocabSize: Int
         get() = idToToken.size
+
+    internal fun coversByteAlphabet() = BYTE_TO_CHAR.all { it.toString() in vocab }
 
     private val bpeCache = ConcurrentHashMap<String, List<String>>()
 
@@ -84,7 +87,7 @@ class ByteLevelBpeTokenizer private constructor(
         if (tokenIds.isEmpty()) return ""
         val sb = StringBuilder(tokenIds.size * 4)
         for (id in tokenIds) {
-            if (id in idToToken.indices && id != eosTokenId && id != padTokenId && id != unkTokenId) {
+            if (id in idToToken.indices && id != bosTokenId && id != eosTokenId && id != padTokenId && id != unkTokenId) {
                 sb.append(idToToken[id])
             }
         }
@@ -93,7 +96,7 @@ class ByteLevelBpeTokenizer private constructor(
 
     fun decodeToken(tokenId: Int): String {
         if (tokenId !in idToToken.indices) return ""
-        if (tokenId == eosTokenId || tokenId == padTokenId || tokenId == unkTokenId) return ""
+        if (tokenId == bosTokenId || tokenId == eosTokenId || tokenId == padTokenId || tokenId == unkTokenId) return ""
         return decodeUnicodeToBytes(idToToken[tokenId])
     }
 
@@ -125,7 +128,7 @@ class ByteLevelBpeTokenizer private constructor(
         } else {
             val wordIds = encode(word)
             fullIds = IntArray(wordIds.size + 1)
-            fullIds[0] = eosTokenId
+            fullIds[0] = bosTokenId
             wordIds.copyInto(fullIds, destinationOffset = 1)
             ctxLen = 1
         }
@@ -137,9 +140,9 @@ class ByteLevelBpeTokenizer private constructor(
 
         if (fullIds.size <= maxTotalTokens) {
             if (ctxLen >= 1) return fullIds to ctxLen
-            // Prepend EOS if context collapsed to 0 tokens (e.g. edge-case merge)
+            // Condition on the start token when no context token survived the merge.
             val padded = IntArray(wordLen + 1)
-            padded[0] = eosTokenId
+            padded[0] = bosTokenId
             fullIds.copyInto(padded, destinationOffset = 1, startIndex = ctxLen, endIndex = fullIds.size)
             return padded to 1
         }
@@ -154,7 +157,7 @@ class ByteLevelBpeTokenizer private constructor(
             out to keptCtxLen
         } else {
             val out = IntArray(1 + wordLen)
-            out[0] = eosTokenId
+            out[0] = bosTokenId
             fullIds.copyInto(out, destinationOffset = 1, startIndex = ctxLen, endIndex = fullIds.size)
             out to 1
         }
@@ -198,14 +201,14 @@ class ByteLevelBpeTokenizer private constructor(
             word = nextWord
         }
 
-        if (bpeCache.size < MAX_CACHE_ENTRIES) {
+        if (token.length <= 64 && bpeCache.size < MAX_CACHE_ENTRIES) {
             bpeCache[token] = word
         }
         return word
     }
 
     companion object {
-        private const val MAX_CACHE_ENTRIES = 8192
+        private const val MAX_CACHE_ENTRIES = 2048
 
         // Exact GPT-2 ByteLevel pre-tokenizer regex with Unicode character class semantics
         // so \s/\S match Unicode whitespace identically to HuggingFace ByteLevel(use_regex=True).
@@ -270,6 +273,8 @@ class ByteLevelBpeTokenizer private constructor(
             return String(out, 0, count, StandardCharsets.UTF_8)
         }
 
+        private const val MAX_VOCAB_ID = 262_144
+
         fun fromFile(tokenizerJsonFile: File): ByteLevelBpeTokenizer {
             return fromJsonString(tokenizerJsonFile.readText(StandardCharsets.UTF_8))
         }
@@ -283,28 +288,30 @@ class ByteLevelBpeTokenizer private constructor(
             var maxId = 0
             for ((tok, el) in vocabObj) {
                 val id = el.jsonPrimitive.int
+                require(id in 0..MAX_VOCAB_ID) { "Invalid tokenizer vocab id: $id" }
                 vocab[tok] = id
                 if (id > maxId) maxId = id
             }
 
             // Include added_tokens (special tokens)
-            var eosId = vocab["<|eos|>"] ?: 0
-            var padId = vocab["<|pad|>"] ?: 1
-            var unkId = vocab["<|unk|>"] ?: 2
             val addedTokens = HashMap<String, Int>()
             root["added_tokens"]?.jsonArray?.forEach { item ->
                 val obj = item.jsonObject
                 val content = obj["content"]!!.jsonPrimitive.content
                 val id = obj["id"]!!.jsonPrimitive.int
+                require(id in 0..MAX_VOCAB_ID) { "Invalid tokenizer added_token id: $id" }
+                require(content.isNotEmpty() && (content !in vocab || vocab[content] == id))
                 vocab[content] = id
                 addedTokens[content] = id
                 if (id > maxId) maxId = id
-                when (content) {
-                    "<|eos|>" -> eosId = id
-                    "<|pad|>" -> padId = id
-                    "<|unk|>" -> unkId = id
-                }
             }
+
+            require(vocab.size == maxId + 1 && vocab.values.toSet().size == vocab.size)
+            fun special(name: String) = vocab["<|$name|>"] ?: vocab["<$name>"]
+            val eosId = requireNotNull(special("eos"))
+            val bosId = special("bos") ?: eosId
+            val padId = requireNotNull(special("pad"))
+            val unkId = requireNotNull(special("unk"))
 
             val idToToken = Array(maxId + 1) { "" }
             for ((tok, id) in vocab) {
@@ -338,6 +345,7 @@ class ByteLevelBpeTokenizer private constructor(
                 mergeRanks = mergeRanks,
                 addedTokens = addedTokens,
                 eosTokenId = eosId,
+                bosTokenId = bosId,
                 padTokenId = padId,
                 unkTokenId = unkId
             )

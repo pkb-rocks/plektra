@@ -22,6 +22,7 @@ internal class ClicksLauncherAccessibilityKeyMapper {
         microphoneButtonMode: SettingsManager.ClicksPowerButtonMode
     ): Result {
         if (!isClicksPowerKeyboard) return Result()
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return Result()
 
         val modes = ClicksButtonMappingCore.Modes(
             redButtonMode,

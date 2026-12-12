@@ -1848,7 +1848,8 @@ object SettingsManager {
     }
 
     fun getClicksMetaButtonMode(context: Context): ClicksPowerButtonMode =
-        ClicksPowerButtonMode.fromPersistedValue(
+        if (!BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) ClicksPowerButtonMode.NATIVE
+        else ClicksPowerButtonMode.fromPersistedValue(
             getPreferences(context).getString(KEY_CLICKS_META_BUTTON_MODE, null)
         )
 
@@ -1980,7 +1981,11 @@ object SettingsManager {
     internal fun applyClicksRecommendedButtonModes(context: Context): Boolean =
         getPreferences(context).edit()
             .putString(KEY_CLICKS_BUTTON_MODE, ClicksPowerButtonMode.QUICK_LAUNCHER.persistedValue)
-            .putString(KEY_CLICKS_META_BUTTON_MODE, ClicksPowerButtonMode.QUICK_LAUNCHER.persistedValue)
+            .putString(
+                KEY_CLICKS_META_BUTTON_MODE,
+                if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) ClicksPowerButtonMode.QUICK_LAUNCHER.persistedValue
+                else ClicksPowerButtonMode.NATIVE.persistedValue
+            )
             .putString(KEY_CLICKS_ALT_BUTTON_MODE, ClicksPowerButtonMode.NATIVE.persistedValue)
             .putString(KEY_CLICKS_MICROPHONE_BUTTON_MODE, ClicksPowerButtonMode.NATIVE.persistedValue)
             .putBoolean(KEY_ALT_CTRL_SPEECH_SHORTCUT, true)

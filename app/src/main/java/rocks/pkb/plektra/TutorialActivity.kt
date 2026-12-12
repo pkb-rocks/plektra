@@ -13,7 +13,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -38,11 +37,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -364,6 +361,7 @@ fun TutorialScreen(
                         is TutorialPageType.Welcome -> {
                             TutorialWelcomePageContent(
                                 page = pageType,
+                                showPacks = !updateTutorial,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -1195,6 +1193,9 @@ fun TutorialWhatsNewPageContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        LanguagePackSetupCard(isUpdate = true)
+        Spacer(modifier = Modifier.height(16.dp))
+
         page.summary.highlights.forEach { highlight ->
             ReleaseNoteRow(
                 text = highlight,
@@ -1346,7 +1347,8 @@ private fun buildReleaseRangeLabel(previousVersion: String?, currentVersion: Str
 @Composable
 fun TutorialWelcomePageContent(
     page: TutorialPageType.Welcome,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showPacks: Boolean = true
 ) {
     val scrollState = rememberScrollState()
     
@@ -1393,7 +1395,36 @@ fun TutorialWelcomePageContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.15f
         )
+        if (showPacks) {
+            Spacer(Modifier.height(20.dp))
+            LanguagePackSetupCard(isUpdate = false)
+        }
+    }
+}
 
+@Composable
+private fun LanguagePackSetupCard(isUpdate: Boolean) {
+    val context = LocalContext.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                stringResource(if (isUpdate) R.string.packs_update_title else R.string.packs_setup_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(stringResource(R.string.packs_setup_body), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = { openSettingEntryByLink(context, SettingLinkIds.LANGUAGE_MODELS) }) {
+                Text(stringResource(R.string.packs_choose))
+            }
+        }
     }
 }
 
@@ -1775,45 +1806,19 @@ fun TutorialReadyPageContent(
     onComplete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Commit completion on the tap. The activity transition can be interrupted by rotation.
     var finishing by remember { mutableStateOf(false) }
-    val contentOffset by animateDpAsState(
-        targetValue = if (finishing) (-120).dp else 0.dp,
-        animationSpec = tween(520),
-        label = "readyContentOffset"
-    )
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (finishing) 0f else 1f,
-        animationSpec = tween(520),
-        label = "readyContentAlpha"
-    )
-    val checkScale by animateFloatAsState(
-        targetValue = if (finishing) 1.22f else 1f,
-        animationSpec = tween(420),
-        label = "readyCheckScale"
-    )
-    val checkBackgroundAlpha by animateFloatAsState(
-        targetValue = if (finishing) 0.92f else 0.12f,
-        animationSpec = tween(420),
-        label = "readyCheckBackground"
-    )
-
-    LaunchedEffect(finishing) {
-        if (finishing) {
-            delay(620)
-            onComplete()
-        }
-    }
-
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
+        val compact = maxHeight < 420.dp
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .offset(y = contentOffset)
-                .alpha(contentAlpha),
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -1837,45 +1842,46 @@ fun TutorialReadyPageContent(
             )
 
             Spacer(modifier = Modifier.weight(1.45f))
-            Spacer(modifier = Modifier.height(52.dp))
+            Spacer(modifier = Modifier.height(if (compact) 12.dp else 52.dp))
 
-            Surface(
+            Column(
                 modifier = Modifier
-                    .size(156.dp)
-                    .scale(checkScale)
-                    .clickable(
-                        enabled = !finishing,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { finishing = true },
-                shape = RoundedCornerShape(34.dp),
-                color = page.iconTint.copy(alpha = checkBackgroundAlpha),
-                contentColor = if (finishing) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    page.iconTint
-                }
+                    .clickable(enabled = !finishing, role = androidx.compose.ui.semantics.Role.Button) {
+                        if (!finishing) {
+                            finishing = true
+                            onComplete()
+                        }
+                    }
+                    .padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    modifier = Modifier.size(if (compact) 88.dp else 156.dp),
+                    shape = RoundedCornerShape(34.dp),
+                    color = page.iconTint.copy(alpha = 0.12f),
+                    contentColor = page.iconTint
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckBox,
-                        contentDescription = stringResource(R.string.tutorial_finish),
-                        modifier = Modifier.size(86.dp)
-                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckBox,
+                            contentDescription = null,
+                            modifier = Modifier.size(if (compact) 54.dp else 86.dp)
+                        )
+                    }
                 }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = stringResource(R.string.tutorial_finish),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = stringResource(R.string.tutorial_finish),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
 
             Spacer(modifier = Modifier.weight(0.65f))
         }

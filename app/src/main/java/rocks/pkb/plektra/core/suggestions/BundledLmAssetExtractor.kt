@@ -1,6 +1,7 @@
 package rocks.pkb.plektra.core.suggestions
 
 import android.content.res.AssetManager
+import rocks.pkb.plektra.dictionaries.ModelRepositoryManager
 import java.io.File
 import java.io.InputStream
 
@@ -43,6 +44,7 @@ object BundledLmAssetExtractor {
         targetDir: File,
         assetDir: String = DEFAULT_ASSET_DIR
     ): Boolean = synchronized(extractLock) {
+        if (ModelRepositoryManager.isLegacyDisabled(targetDir)) return false
         if (hasCompleteModel(targetDir)) {
             return true
         }

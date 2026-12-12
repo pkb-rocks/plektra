@@ -103,6 +103,52 @@ class SymSpellTest {
     }
 
     @Test
+    fun extendedLookupMatchesFullDistanceAcrossBothWindowEdges() {
+        val term = "abcdefghijklm"
+        val spell = SymSpell(prefixLength = 4)
+        spell.loadSerialized(mapOf(term to 120), emptyMap())
+        spell.prepareLongWordIndex()
+        fun edits(word: String) = buildSet {
+            for (i in word.indices) {
+                add(word.removeRange(i, i + 1))
+                add(word.replaceRange(i, i + 1, "x"))
+                add(word.replaceRange(i, i, "x"))
+                if (i > 0) add(word.replaceRange(i - 1, i + 1, "${word[i]}${word[i - 1]}"))
+            }
+            add(word + "x")
+        }
+        for (one in edits(term)) {
+            assertEquals(one, 1, spell.lookup(one, includeSuffixIndex = true, maxEditDistanceOverride = 1).single().distance)
+            for (two in edits(one)) {
+                val expected = damerauDistanceLimited(two, term, 2)
+                val result = spell.lookup(two, includeSuffixIndex = true)
+                assertEquals(two, expected, result.singleOrNull()?.distance ?: -1)
+                val single = spell.lookup(two, includeSuffixIndex = true, maxEditDistanceOverride = 1)
+                assertEquals(two, expected in 0..1, single.isNotEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun warmedIndexStillFindsNewPersonalWordsAndTheirEdits() {
+        val spell = SymSpell(prefixLength = 4)
+        spell.loadSerialized(mapOf("fahrradreifen" to 120), emptyMap())
+        spell.prepareLongWordIndex()
+        spell.addWord("gartenwerkstatt", 250)
+        spell.addWord("gartenwerkstatt", 255)
+        spell.addWord("kurz", 200)
+        for ((word, edits) in listOf(
+            "gartenwerkstatx" to 1, "xartenwerkstatt" to 1, "xyrtenwerkstatt" to 2, "xartenwerkstatx" to 2
+        )) {
+            val match = spell.lookup(word, includeSuffixIndex = true, maxEditDistanceOverride = edits).single()
+            assertEquals("gartenwerkstatt", match.term)
+            assertEquals(255, match.frequency)
+            assertEquals(edits, match.distance)
+        }
+        assertEquals("fahrradreifen", spell.lookup("fahrardreifen", includeSuffixIndex = true).single().term)
+    }
+
+    @Test
     fun testLoadSerialized() {
         val symSpell = SymSpell(maxEditDistance = 2, prefixLength = 7)
         

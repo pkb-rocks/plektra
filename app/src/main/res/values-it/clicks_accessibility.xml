@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clicks_launcher_interception_service_label">Plektra · Filtro tasti Clicks</string>
+    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Filtro tasti Clicks</string>
+    <string name="clicks_filter_description">Per le scorciatoie di Clicks Power Keyboard dai il consenso in Plektra in «Special buttons». Android può inviare le pressioni dei tasti di qualsiasi tastiera fisica. Solo i tasti Clicks configurati e le loro combinazioni vengono rimappati.</string>
+    <string name="clicks_filter_enabled">Autorizzato in Plektra e attivo in Android. Verifica o revoca il consenso.</string>
+    <string name="clicks_filter_disabled">Filtro disattivato. Verifica l’accesso facoltativo per le scorciatoie Clicks.</string>
+    <string name="clicks_access_granted">Filtro autorizzato</string>
+    <string name="clicks_disclosure_title">Consentire il filtro dei tasti?</string>
+    <string name="clicks_disclosure_body">Android gestisce alcuni tasti prima della tastiera. Con questo servizio di accessibilità facoltativo attivo, Android può inviare a Plektra la pressione e il rilascio dei tasti di qualsiasi tastiera fisica in tutte le app, anche nei campi password. Questi eventi possono rivelare ciò che digiti. Il servizio non legge lo schermo.\n\nPlektra verifica dispositivo e assegnazioni. Solo su una Clicks Power Keyboard riconosciuta il servizio esegue le azioni assegnate o inoltra i tasti rimappati e le combinazioni con pulsanti tenuti premuti alla tastiera Plektra attiva. Gli altri tasti restano invariati.\n\nIl servizio mantiene lo stato dei tasti in memoria. Non salva una cronologia né invia gli eventi in rete. La tastiera elabora normalmente quanto inoltrato, anche per la digitazione nell’app corrente e per l’apprendimento locale delle parole se attivo.\n\nSe avvii l’allenamento di digitazione, Plektra registra localmente anche gli eventi inoltrati durante gli esercizi. Nelle versioni con condivisione, le sessioni possono essere inviate allo sviluppatore solo con un consenso separato.\n\nPlektra salva il consenso su questo dispositivo. Se il servizio è già attivo in Android, il filtro si avvia appena acconsenti. Puoi revocare il consenso qui o disattivare il servizio in Accessibilità di Android. Puoi continuare a digitare senza il servizio.</string>
+    <string name="clicks_consent">Accetta e apri le impostazioni</string>
+    <string name="clicks_decline">Rifiuta</string>
+    <string name="clicks_manage">Impostazioni Android</string>
+    <string name="clicks_revoke">Revoca il consenso</string>
+    <string name="clicks_consent_error">Impossibile salvare la scelta. Riprova.</string>
+    <string name="clicks_settings_unavailable">Apri Accessibilità nelle impostazioni Android per gestire il servizio.</string>
+    <string name="clicks_recommended_native_launcher">Ripristina Tab e Alt, assegna la dettatura al microfono e QuickLauncher al tasto rosso Clicks. Mantieni la funzione nativa di Launcher e disattiva Bloc Maiusc e modalità cursore.</string>
+    <string name="about_privacy">Informativa sulla privacy</string>
+</resources>

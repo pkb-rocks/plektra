@@ -43,7 +43,9 @@ data class WordCorrectionCandidate(
     val confidence: Double,
     val origin: CandidateOrigin,
     val segments: List<String> = emptyList(),
-    val keyboardPlausible: Boolean = true
+    val keyboardPlausible: Boolean = true,
+    /** Structural protections survive changes to confidence and origin during reranking. */
+    val autoReplaceBlocked: Boolean = false
 )
 
 data class WordAnalysisResult(
@@ -53,7 +55,9 @@ data class WordAnalysisResult(
     val exactSegments: List<String> = emptyList(),
     val candidates: List<WordCorrectionCandidate> = emptyList(),
     val bestConfidence: Double = 0.0,
-    val latencyMs: Double = 0.0
+    val latencyMs: Double = 0.0,
+    val compoundCompletion: String? = null,
+    val autoReplaceBlocked: Boolean = false
 ) {
     /** Lowest threshold: offer in the IME suggestion bar (0% silent damage). */
     fun shouldOfferInSuggestionBar(thresholds: ConsumerDecisionThresholds = ConsumerDecisionThresholds.DEFAULT): Boolean {
@@ -73,7 +77,7 @@ data class WordAnalysisResult(
     fun safeAutoReplaceCandidate(thresholds: ConsumerDecisionThresholds = ConsumerDecisionThresholds.DEFAULT): String? {
         if (verdict != WordVerdict.LIKELY_TYPO) return null
         val best = candidates.firstOrNull() ?: return null
-        if (!best.keyboardPlausible) return null
+        if (autoReplaceBlocked || best.autoReplaceBlocked || !best.keyboardPlausible) return null
         if (best.confidence < thresholds.autoReplaceMinConfidence) return null
         return best.word
     }
@@ -124,7 +128,10 @@ data class AnalysisSessionContext(
     val usePersonalization: Boolean = true,
     val keyboardLayout: String = "qwertz",
     /** False on synchronous IME key-event boundaries so ONNX inference never blocks key input. */
-    val allowNeuralRerank: Boolean = true
+    val allowNeuralRerank: Boolean = true,
+    val includeCompoundCompletion: Boolean = false,
+    /** Stop after checking exact words and productive compounds at a key boundary. */
+    val recognitionOnly: Boolean = false
 )
 
 /**

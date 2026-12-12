@@ -198,6 +198,88 @@ class ClicksLauncherAccessibilityKeyMapperTest {
         assertFalse(result.consume)
     }
 
+    @Test
+    fun rejectedEmojiAndTabLeaveBothEdgesAndRepeatsNative() {
+        val filter = ClicksKeyFilter(mapper, { false }, { false }, {})
+        for (mode in listOf(SettingsManager.ClicksPowerButtonMode.TOGGLE_EMOJI_PICKER,
+            SettingsManager.ClicksPowerButtonMode.TAB)) {
+            for ((action, repeat) in listOf(KeyEvent.ACTION_DOWN to 0, KeyEvent.ACTION_DOWN to 1,
+                KeyEvent.ACTION_UP to 0)) {
+                val key = event(action, KeyEvent.KEYCODE_META_LEFT, rawMeta, repeat)
+                assertFalse(filter.dispatch(key, map(key, launcher = mode)))
+            }
+            assertFalse(map(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_U), launcher = mode).consume)
+        }
+    }
+
+    @Test
+    fun editorLossAndRemovalCancelOnlyOwnedKeysWithoutReplayingUps() {
+        val sent = mutableListOf<Int>()
+        val cancelled = mutableListOf<Int?>()
+        val filter = ClicksKeyFilter(mapper, { sent.add(it.keyCode) }, { true }, { cancelled.add(it) })
+        fun dispatch(action: Int, code: Int): Boolean {
+            val key = event(action, code)
+            return filter.dispatch(key, map(key, launcher = SettingsManager.ClicksPowerButtonMode.SYM))
+        }
+        assertTrue(dispatch(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT))
+        filter.endEditor()
+        assertFalse(dispatch(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_U))
+        assertTrue(dispatch(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT))
+        assertTrue(dispatch(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT))
+        filter.removeDevice(24)
+        assertFalse(dispatch(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT))
+        assertEquals(listOf(24), cancelled)
+        assertEquals(listOf(KeyEvent.KEYCODE_SYM, KeyEvent.KEYCODE_SYM), sent)
+    }
+
+    @Test
+    fun releasingTheModifierFirstStillPairsTheForwardedLetter() {
+        val sent = mutableListOf<Pair<Int, Int>>()
+        val filter = ClicksKeyFilter(mapper, { sent.add(it.keyCode to it.action) }, { true }, {})
+        fun dispatch(action: Int, code: Int) {
+            val key = event(action, code)
+            assertTrue(filter.dispatch(key, map(key, launcher = SettingsManager.ClicksPowerButtonMode.ALT)))
+        }
+        dispatch(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT)
+        dispatch(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_U)
+        dispatch(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT)
+        dispatch(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_U)
+        assertEquals(listOf(KeyEvent.KEYCODE_ALT_LEFT to KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_U to KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_ALT_LEFT to KeyEvent.ACTION_UP, KeyEvent.KEYCODE_U to KeyEvent.ACTION_UP), sent)
+    }
+
+    @Test
+    fun rejectedChordCancelsHeldModifierAndSuppressesItsOrphanRelease() {
+        val cancelled = mutableListOf<Int?>()
+        val filter = ClicksKeyFilter(mapper, { it.keyCode == KeyEvent.KEYCODE_SYM }, { true }, { cancelled.add(it) })
+        fun dispatch(action: Int, code: Int): Boolean {
+            val key = event(action, code)
+            return filter.dispatch(key, map(key, launcher = SettingsManager.ClicksPowerButtonMode.SYM))
+        }
+        assertTrue(dispatch(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT))
+        assertFalse(dispatch(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_U))
+        assertFalse(dispatch(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_U))
+        assertTrue(dispatch(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT))
+        assertEquals(listOf(24), cancelled)
+    }
+
+    @Test
+    fun revocationClearsHeldModifiersAndOrphanRepeatsCannotRearmThem() {
+        val cancelled = mutableListOf<Int?>()
+        val sent = mutableListOf<Int>()
+        val filter = ClicksKeyFilter(mapper, { sent.add(it.keyCode) }, { true }, { cancelled.add(it) })
+        fun dispatch(key: KeyEvent) = filter.dispatch(key, map(key, launcher = SettingsManager.ClicksPowerButtonMode.ALT))
+        assertTrue(dispatch(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT, rawMeta)))
+        assertTrue(filter.hasHeldKeys(24))
+        filter.reset()
+        assertFalse(filter.hasHeldKeys(24))
+        assertFalse(dispatch(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT, rawMeta, repeatCount = 1)))
+        assertFalse(dispatch(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_U)))
+        assertFalse(dispatch(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT)))
+        assertEquals(listOf<Int?>(null), cancelled)
+        assertEquals(listOf(KeyEvent.KEYCODE_ALT_LEFT), sent)
+    }
+
     private fun map(
         event: KeyEvent,
         red: SettingsManager.ClicksPowerButtonMode = SettingsManager.ClicksPowerButtonMode.NATIVE,

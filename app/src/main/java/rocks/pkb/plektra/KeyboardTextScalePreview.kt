@@ -34,6 +34,13 @@ internal class KeyboardTextScalePreview(context: Context) : LinearLayout(context
         referenceLabel.text = context.getString(R.string.keyboard_text_size_reference)
         referenceLabel.textSize = 12f
         selectedLabel.textSize = 12f
+        val (locale, layout) = keyboardThemeCurrentInputStyle(context)
+        val target = if (SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) ==
+            SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
+        ) SettingsManager.KeyboardThemeTarget.SOFTWARE else SettingsManager.KeyboardThemeTarget.HARDWARE
+        val colors = SettingsManager.getEffectiveKeyboardTheme(context, target, locale, layout).toKeyboardThemeColors()
+        reference.themeOverride = colors
+        selected.themeOverride = colors
         addView(referenceLabel)
         addView(reference.ensureView())
         addView(selectedLabel)

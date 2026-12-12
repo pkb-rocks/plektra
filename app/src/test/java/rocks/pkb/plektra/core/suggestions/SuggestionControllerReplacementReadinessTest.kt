@@ -311,6 +311,75 @@ class SuggestionControllerReplacementReadinessTest {
         assertEquals("word ", input.text)
     }
 
+    @Test
+    fun spaceKeepsKnownDutchCompoundDespiteMoreFrequentParts() {
+        assertKnownWordSurvivesSpace(
+            language = "nl",
+            sentence = "Mijn fiets staat in de fietsenstalling",
+            primaryWords = listOf("fiets", "fietsen", "stalling", "fietsenstalling"),
+            englishWords = listOf("stalling")
+        )
+    }
+
+    @Test
+    fun spaceKeepsEnglishMeetingWhenOnlyTheSecondaryDictionaryKnowsIt() {
+        assertKnownWordSurvivesSpace(
+            language = "pt",
+            sentence = "Hoje temos um meeting",
+            primaryWords = listOf("momento"),
+            englishWords = listOf("meetings", "meeting")
+        )
+    }
+
+    private fun assertKnownWordSurvivesSpace(
+        language: String,
+        sentence: String,
+        primaryWords: List<String>,
+        englishWords: List<String>
+    ) {
+        val word = sentence.substringAfterLast(' ')
+        val locale = Locale.forLanguageTag(language)
+        fun dictionary(words: List<String>) = FakeDictionaryRepository().apply {
+            isReady = true
+            for (entry in words) addTestEntry(entry, if (entry == word) 50 else 200)
+        }
+        val primary = dictionary(primaryWords)
+        val english = dictionary(englishWords)
+        val analysis = GermanCompoundAnalyzer({ primary }, { listOf(english) }).analyzeWord(
+            word, AnalysisSessionContext("strip", locale, precedingText = sentence.substringBeforeLast(' '))
+        )
+        assertEquals(WordVerdict.KNOWN, analysis.verdict)
+        assertTrue(analysis.candidates.isEmpty())
+
+        SettingsManager.setAutoCorrectEnabledLanguages(context, setOf(language, "en"))
+        AutoCorrector.loadCorrections(context.assets, context)
+        val controller = SuggestionController(
+            context, context.assets,
+            settingsProvider = {
+                SuggestionSettings(
+                    autoReplaceOnSpaceEnter = true,
+                    compoundAutocorrectEnabled = true,
+                    neuralLmRerankEnabled = true
+                )
+            },
+            onSuggestionsUpdated = {},
+            currentLocale = locale,
+            activeSuggestionLocalesProvider = { listOf(locale, Locale.ENGLISH) },
+            dictionaryRepositoryFactory = { _, _, _, requested, _ ->
+                if (requested.language == "en") english else primary
+            }
+        )
+        controllers.add(controller)
+        assertTrue(controller.isKnownWordInActiveDictionaries(word))
+        val input = FakeInputConnection(context, sentence)
+
+        val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+
+        assertTrue(result.committed)
+        assertFalse(result.replaced)
+        assertEquals("$sentence ", input.text)
+    }
+
     /** Uses the settings the input method service hands its suggestion controller. */
     private fun newServiceSettingsController(repository: DictionaryRepository): SuggestionController {
         val service = Robolectric.buildService(PhysicalKeyboardInputMethodService::class.java).get()

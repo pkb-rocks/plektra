@@ -145,6 +145,20 @@ class SuggestionEngineTest {
     }
 
     @Test
+    fun frenchAccentCorrectionsPreserveTheTypedApostropheAndPrefix() {
+        val repo = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("étude", 150)
+            addTestEntry("études", 230)
+            addTestEntry("écris", 150)
+        }
+        val french = SuggestionEngine(repo, Locale.FRENCH)
+        for ((word, expected) in listOf("l'etude" to "l'étude", "L’etude" to "L’étude", "jʼecris" to "jʼécris")) {
+            assertEquals(word, expected, french.suggest(word).first().candidate)
+        }
+    }
+
+    @Test
     fun completeFrenchElisionsKeepTheirUnboostedRanking() {
         for ((root, accented) in listOf("amuse" to "amusé", "incline" to "incliné", "exile" to "exilé")) {
             val word = "s’$root"

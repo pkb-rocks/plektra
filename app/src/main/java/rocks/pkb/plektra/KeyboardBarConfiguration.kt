@@ -37,6 +37,9 @@ data class KeyboardBarConfiguration(
 
     companion object {
         private const val PREFIX = "keyboard_bar_slim_"
+        fun activePresentation(context: Context): KeyboardBarPresentation =
+            read(context).presentation(SettingsManager.getSlimModeActive(context))
+
         fun read(context: Context): KeyboardBarConfiguration {
             val prefs = SettingsManager.getPreferences(context)
             val suggestions = SettingsManager.getSuggestionsEnabled(context)

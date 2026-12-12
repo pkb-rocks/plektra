@@ -1,0 +1,252 @@
+package rocks.pkb.plektra
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import rocks.pkb.plektra.dictionaries.InstalledDictionariesActivity
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], qualifiers = "w360dp-h600dp")
+class SettingLinkWarmStartTest {
+    @get:Rule val compose = createAndroidComposeRule<SettingsActivity>()
+
+    private fun row(title: Int) = compose.onNodeWithText(compose.activity.getString(title))
+
+    private fun advancedCategory() = compose.onNode(
+        hasText(compose.activity.getString(R.string.settings_category_advanced)) and hasClickAction()
+    )
+
+    private fun deliver(id: String) {
+        compose.activityRule.scenario.onActivity { activity ->
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SettingLinkRegistry.buildLink(id)))
+                .setClass(activity, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, intent)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun returningFromSearchKeepsResultsWithoutRefocusingTheKeyboard() {
+        val search = compose.onNode(hasSetTextAction())
+        search.performClick().performTextInput("training")
+        val training = row(R.string.typing_training_title)
+        training.performScrollTo().performClick()
+        compose.runOnIdle {
+            val started = requireNotNull(shadowOf(compose.activity).nextStartedActivity)
+            assertEquals("advanced.typing_training", started.data?.let(SettingLinkRegistry::parseSettingLinkUri))
+        }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        search.assertTextEquals("training").assertIsNotFocused()
+        training.assertIsDisplayed()
+    }
+
+    @Test
+    fun incomingModelLinkPreservesAnActiveSearchWithoutReopeningTheKeyboard() {
+        val search = compose.onNode(hasSetTextAction())
+        search.performClick().performTextInput("training")
+        deliver("language.models")
+        compose.runOnIdle {
+            val started = requireNotNull(shadowOf(compose.activity).nextStartedActivity)
+            assertTrue(started.getBooleanExtra(InstalledDictionariesActivity.EXTRA_SHOW_MODELS, false))
+        }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        search.assertTextEquals("training").assertIsNotFocused()
+        row(R.string.typing_training_title).assertIsDisplayed()
+        compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+    }
+
+    @Test
+    fun returningFromModelsKeepsCategoryAndScrollThenBackRevealsList() {
+        advancedCategory().performScrollTo().performClick()
+        val training = row(R.string.typing_training_title)
+        training.performScrollTo().assertIsDisplayed()
+        val before = training.fetchSemanticsNode().boundsInRoot.top
+        deliver("language.models")
+        compose.runOnIdle {
+            val started = requireNotNull(shadowOf(compose.activity).nextStartedActivity)
+            assertEquals(InstalledDictionariesActivity::class.java.name, started.component?.className)
+            assertTrue(started.getBooleanExtra(InstalledDictionariesActivity.EXTRA_SHOW_MODELS, false))
+            assertFalse(compose.activity.isFinishing)
+        }
+
+        // Robolectric records the child launch. Model the covered caller stopping and returning.
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        training.assertIsDisplayed()
+        assertEquals(before, training.fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.runOnIdle {
+            assertNull(shadowOf(compose.activity).nextStartedActivity)
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        training.assertDoesNotExist()
+        advancedCategory().assertIsDisplayed()
+        compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+    }
+
+    @Test
+    fun trainingHighlightBringsTheOffscreenRowIntoViewInTheOpenCategory() {
+        checkTrainingHighlight()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h600dp")
+    fun trainingHighlightBelongsToTheSelectedDetailPaneOnly() {
+        checkTrainingHighlight()
+    }
+
+    @Test
+    fun incomingTrainingLinkDismissesTheFullscreenSearchBeforeHighlighting() {
+        val activity = compose.activity
+        val previous = SettingsManager.getAppAppearancePreferences(activity).settingsFullscreen
+        try {
+            compose.runOnIdle { SettingsManager.setSettingsFullscreenEnabled(activity, true) }
+            advancedCategory().performScrollTo().performClick()
+            compose.onNodeWithContentDescription(activity.getString(R.string.settings_search_hint)).performClick()
+            val search = compose.onNode(hasSetTextAction())
+            search.performTextInput("nav_mode")
+            search.assertIsFocused()
+            deliver("advanced.typing_training")
+            search.assertDoesNotExist()
+            row(R.string.typing_training_title).assertIsDisplayed()
+            compose.runOnIdle { assertNull(shadowOf(activity).nextStartedActivity) }
+        } finally {
+            compose.runOnIdle { SettingsManager.setSettingsFullscreenEnabled(activity, previous) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h600dp")
+    fun incomingDetailHighlightReleasesListFocusAndPreservesTheQuery() {
+        advancedCategory().performScrollTo().performClick()
+        val search = compose.onNode(hasSetTextAction())
+        search.performClick().performTextInput("nav_mode")
+        search.assertIsFocused()
+        deliver("advanced.typing_training")
+        search.assertTextEquals("nav_mode").assertIsNotFocused()
+        row(R.string.typing_training_title).assertIsDisplayed()
+        compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+    }
+
+    @Test
+    fun returningToTheSameQueryRechecksAvailability() {
+        val activity = compose.activity
+        val previous = SettingsManager.getNavModeEnabled(activity)
+        try {
+            compose.runOnIdle { SettingsManager.setNavModeEnabled(activity, true) }
+            val search = compose.onNode(hasSetTextAction())
+            search.performClick().performTextInput("nav_mode")
+            val ctrlHold = row(R.string.nav_mode_ctrl_hold_title)
+            ctrlHold.performScrollTo().performClick()
+            compose.runOnIdle {
+                val started = requireNotNull(shadowOf(activity).nextStartedActivity)
+                assertEquals(SettingLinkIds.NAV_MODE_CTRL_HOLD, started.data?.let(SettingLinkRegistry::parseSettingLinkUri))
+            }
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            SettingsManager.setNavModeEnabled(activity, false)
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            search.assertTextEquals("nav_mode").assertIsNotFocused()
+            ctrlHold.assertDoesNotExist()
+        } finally {
+            SettingsManager.setNavModeEnabled(activity, previous)
+        }
+    }
+
+    @Test
+    fun repeatSuggestionsLinkReturnsToActiveProfileAfterManualTabChange() {
+        val activity = compose.activity
+        val wasSlim = SettingsManager.getSlimModeActive(activity)
+        row(R.string.status_bar_buttons_title).performScrollTo().performClick()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { SettingsManager.setSlimModeActive(activity, true) }
+            val start = compose.mainClock.currentTime
+            deliver(SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS)
+            compose.mainClock.advanceTimeBy(600L)
+            val slim = row(R.string.keyboard_bar_slim_profile)
+            val normal = row(R.string.keyboard_bar_normal_profile)
+            slim.assertIsSelected()
+            normal.performClick()
+            compose.mainClock.advanceTimeBy(250L)
+            normal.assertIsSelected()
+            assertTrue(compose.mainClock.currentTime - start < 1800L)
+            deliver(SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS)
+            compose.mainClock.advanceTimeBy(500L)
+            slim.assertIsSelected()
+            row(R.string.keyboard_bar_suggestions).assertIsDisplayed()
+        } finally {
+            compose.mainClock.autoAdvance = true
+            compose.runOnIdle { SettingsManager.setSlimModeActive(activity, wasSlim) }
+        }
+    }
+
+    @Test
+    fun repeatedLinkScrollsAgainWhileTheFirstHighlightIsStillActive() {
+        advancedCategory().performScrollTo().performClick()
+        val training = row(R.string.typing_training_title)
+        training.assertIsNotDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            val start = compose.mainClock.currentTime
+            deliver("advanced.typing_training")
+            compose.mainClock.advanceTimeBy(700L)
+            training.assertIsDisplayed()
+
+            // performScrollTo retries until layout changes, which requires the paused clock.
+            // Send one scroll action and advance the animation explicitly.
+            val list = compose.onNode(hasScrollAction())
+            val offset = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -offset) }
+            compose.mainClock.advanceTimeBy(500L)
+            training.assertIsNotDisplayed()
+            assertTrue(compose.mainClock.currentTime - start < 1800L)
+            deliver("advanced.typing_training")
+            compose.mainClock.advanceTimeBy(700L)
+            training.assertIsDisplayed()
+            compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun checkTrainingHighlight() {
+        advancedCategory().performScrollTo().performClick()
+        val training = row(R.string.typing_training_title)
+        training.assertIsNotDisplayed()
+        deliver("advanced.typing_training")
+        training.assertIsDisplayed()
+        compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+    }
+}

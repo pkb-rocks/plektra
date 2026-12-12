@@ -11,7 +11,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 import kotlin.math.exp
 import kotlin.math.ln
 
@@ -106,7 +105,7 @@ class OnnxLmReranker(
      * Loads tokenizer and ONNX Runtime sessions from [OnnxLmConfig.modelDir].
      * Returns true if ready, false if model files are missing or load fails (safe Phase-1 fallback).
      */
-    fun load(): Boolean = stateLock.withLock {
+    fun load(): Boolean = withStateLock {
         if (closed.get()) return false
         if (isReady) return true
 
@@ -125,7 +124,13 @@ class OnnxLmReranker(
 
         return try {
             val loadedTok = ByteLevelBpeTokenizer.fromFile(tokFile)
+            require(loadedTok.coversByteAlphabet())
             val ortEnv = OrtEnvironment.getEnvironment()
+            env = ortEnv
+            tokenizer = loadedTok
+            // A last-row-only export cannot score multi-token corrections.
+            val ids = loadedTok.encode("Hello world!")
+            require(ids.size >= 2 && loadedTok.unkTokenId !in ids)
             OrtSession.SessionOptions().use { opts ->
                 opts.setIntraOpNumThreads(config.intraOpThreads.coerceIn(1, 4))
                 opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
@@ -159,11 +164,16 @@ class OnnxLmReranker(
                             decodeSession = localDecode
                             kvInputNames = orderedNames
                             numLayers = layers
+                            val prefix = requireNotNull(runKvPrefill(ids, Long.MAX_VALUE))
+                            requireNotNull(runKvDecodeStep(prefix.kvBlobs, ids.last(), Long.MAX_VALUE))
                             localPrefill = null
                             localDecode = null
                         }
                     } catch (_: Throwable) {
-                        // Fall through cleanly to stateless fallback below
+                        prefillSession = null
+                        decodeSession = null
+                        kvInputNames = emptyList()
+                        numLayers = 0
                     } finally {
                         runCatching { localPrefill?.close() }
                         runCatching { localDecode?.close() }
@@ -191,10 +201,13 @@ class OnnxLmReranker(
                 closeInternal()
                 false
             } else if (prefillSession != null || statelessSession != null) {
-                env = ortEnv
-                tokenizer = loadedTok
-                isReady = true
-                true
+                if (!isKvCacheActive) {
+                    withStatelessLogits(ids) { buffer, _ ->
+                        while (buffer.hasRemaining()) require(buffer.get().isFinite())
+                    }
+                }
+                isReady = !closed.get()
+                isReady
             } else {
                 closeInternal()
                 false
@@ -216,7 +229,7 @@ class OnnxLmReranker(
         candidates: List<WordCorrectionCandidate>,
         deadlineMs: Long
     ): List<WordCorrectionCandidate> {
-        if (!isReady || closed.get() || candidates.isEmpty() || !isSupportedLocale(session.locale)) return candidates
+        if (!session.allowNeuralRerank || !isReady || closed.get() || candidates.isEmpty() || !isSupportedLocale(session.locale)) return candidates
         if (deadlineMs <= 2L) {
             deadlineFallbackCounter.incrementAndGet()
             return candidates
@@ -265,7 +278,7 @@ class OnnxLmReranker(
                 }
                 val lmDelta = candScore - typedScore
 
-                val calibrated = calibrateWithLm(typed, cand, lmDelta)
+                val calibrated = calibrateWithLm(typed, cand, lmDelta, session.keyboardLayout)
                 val rankKey = lmDelta + 0.30 * cand.score - 1.1 * (cand.distance - 1)
                 scored.add(rankKey to calibrated)
             }
@@ -284,10 +297,7 @@ class OnnxLmReranker(
             deadlineFallbackCounter.incrementAndGet()
             return candidates
         } finally {
-            if (closed.get()) {
-                closeInternal()
-            }
-            stateLock.unlock()
+            releaseStateLock()
         }
     }
 
@@ -325,7 +335,10 @@ class OnnxLmReranker(
                 return emptyList()
             }
 
-            val rawIds = tok.encode(ctxClean)
+            val predictionText = if (session.locale.language == "en" && "de" in config.supportedLanguages &&
+                session.extraLocales.any { it.language == "de" }
+            ) englishPredictionContext(ctxClean, tok) else ctxClean
+            val rawIds = tok.encode(predictionText)
             if (rawIds.isEmpty()) return emptyList()
             val ctxIds = if (rawIds.size > config.maxContextTokens) {
                 rawIds.copyOfRange(rawIds.size - config.maxContextTokens, rawIds.size)
@@ -333,7 +346,7 @@ class OnnxLmReranker(
                 rawIds
             }
             // Prefill requires seq >= 2 for dynamic axis compatibility
-            val prefillIds = if (ctxIds.size == 1) intArrayOf(tok.eosTokenId, ctxIds[0]) else ctxIds
+            val prefillIds = if (ctxIds.size == 1) intArrayOf(tok.bosTokenId, ctxIds[0]) else ctxIds
 
             val kvState: KvState?
             val lastLogits: FloatArray
@@ -407,10 +420,7 @@ class OnnxLmReranker(
             deadlineFallbackCounter.incrementAndGet()
             return emptyList()
         } finally {
-            if (closed.get()) {
-                closeInternal()
-            }
-            stateLock.unlock()
+            releaseStateLock()
         }
     }
 
@@ -456,11 +466,20 @@ class OnnxLmReranker(
         )
     }
 
-    private fun calibrateWithLm(
+    internal fun calibrateWithLm(
         typed: String,
         cand: WordCorrectionCandidate,
-        lmDelta: Double
+        lmDelta: Double,
+        keyboardLayout: String
     ): WordCorrectionCandidate {
+        // Context may change display order, never lift a keyboard or compound veto.
+        if (cand.autoReplaceBlocked || !cand.keyboardPlausible) {
+            return cand.copy(
+                confidence = if (lmDelta >= 1.0) 0.55 else 0.35,
+                keyboardPlausible = false,
+                origin = CandidateOrigin.LM_RERANKED
+            )
+        }
         if (cand.origin == CandidateOrigin.ORTHOGRAPHIC_VARIANT) {
             val conf = if (lmDelta >= -0.5) 0.93 else 0.72
             return cand.copy(confidence = conf, origin = CandidateOrigin.LM_RERANKED)
@@ -470,7 +489,7 @@ class OnnxLmReranker(
         val candLow = cand.word.lowercase(Locale.GERMAN)
         val leadingMismatch = low.isNotEmpty() && candLow.isNotEmpty() && low[0] != candLow[0]
         val lenChanged = low.length != candLow.length
-        val prox = GermanCompoundAnalyzer.editProximityBonus(low, candLow, cand.distance)
+        val prox = GermanCompoundAnalyzer.editProximityBonus(low, candLow, cand.distance, keyboardLayout)
         val distantSub = cand.distance == 1 && !lenChanged && prox < 0.5
         val isCapitalizedOov = typed.isNotEmpty() && typed[0].isUpperCase()
 
@@ -491,9 +510,8 @@ class OnnxLmReranker(
             val minMargin = when {
                 isCapitalizedOov && !lenChanged -> 6.5
                 isCapitalizedOov -> Double.POSITIVE_INFINITY
-                !lenChanged && cand.keyboardPlausible -> 3.0
-                lenChanged && cand.keyboardPlausible -> 4.5 // repeated-char edit only
-                else -> Double.POSITIVE_INFINITY // never auto-replace general omission/insertion on short OOV!
+                !lenChanged -> 3.0
+                else -> 4.5 // repeated-char edit only
             }
             val newConf = if (lmDelta >= minMargin) {
                 (0.82 + (lmDelta - minMargin) * 0.025).coerceAtMost(0.95)
@@ -509,15 +527,7 @@ class OnnxLmReranker(
             )
         }
 
-        // Long words & German compounds (len >= 10):
-        // Same-length nearby/transposition/umlaut-fold or repeated-char edit: LM confirms at >= 1.8;
-        // General omission/insertion on long compounds: unlock on clear LM margin (>= 4.0).
-        val minMargin = when {
-            !lenChanged && cand.keyboardPlausible -> 1.8
-            lenChanged && cand.keyboardPlausible -> 2.6 // repeated-char edit
-            lenChanged -> 4.0 // general omission/insertion on long compound
-            else -> 3.8
-        }
+        val minMargin = if (lenChanged) 2.6 else 1.8
         val newConf = if (lmDelta >= minMargin) {
             (0.81 + (lmDelta - minMargin) * 0.025).coerceAtMost(0.96)
         } else if (lmDelta >= 1.0) {
@@ -527,7 +537,7 @@ class OnnxLmReranker(
         }
         return cand.copy(
             confidence = newConf,
-            keyboardPlausible = (newConf >= 0.78) || cand.keyboardPlausible,
+            keyboardPlausible = cand.keyboardPlausible && newConf >= 0.78,
             origin = CandidateOrigin.LM_RERANKED
         )
     }
@@ -562,59 +572,47 @@ class OnnxLmReranker(
         }
 
         // Stateless fallback (also handles 1-token context where KV prefill dynamic dim requires >= 2)
-        val stSess = statelessSession ?: return scoreViaSinglePrefill(fullIds, ctxLen, deadlineNs)
-        val ortEnv = env ?: return null
-        val inputArr = LongArray(fullIds.size) { fullIds[it].toLong() }
-        OnnxTensor.createTensor(ortEnv, LongBuffer.wrap(inputArr), longArrayOf(1L, fullIds.size.toLong())).use { tensor ->
-            stSess.run(mapOf("input_ids" to tensor)).use { result ->
-                val logitsTensor = result[0] as OnnxTensor
-                val shape = logitsTensor.info.shape
-                if (shape.size == 3 && shape[1].toInt() == fullIds.size) {
-                    val vocabSize = shape[2].toInt()
-                    val flat = FloatArray(fullIds.size * vocabSize)
-                    logitsTensor.floatBuffer.get(flat)
-                    val row = FloatArray(vocabSize)
-                    var sum = 0.0
-                    for (pos in ctxLen until fullIds.size) {
-                        val rowStart = (pos - 1) * vocabSize
-                        System.arraycopy(flat, rowStart, row, 0, vocabSize)
-                        sum += logProbOf(row, fullIds[pos])
-                    }
-                    return sum
-                }
+        if (statelessSession == null) return scoreViaSinglePrefill(fullIds, ctxLen, deadlineNs)
+        return withStatelessLogits(fullIds) { logits, vocabSize ->
+            val row = FloatArray(vocabSize)
+            logits.position((ctxLen - 1) * vocabSize)
+            var sum = 0.0
+            for (pos in ctxLen until fullIds.size) {
+                logits.get(row)
+                sum += logProbOf(row, fullIds[pos])
+            }
+            sum.takeIf { it.isFinite() }
+        }
+    }
+
+    private inline fun <T> withStatelessLogits(ids: IntArray, read: (FloatBuffer, Int) -> T): T {
+        val session = checkNotNull(statelessSession)
+        val vocabSize = checkNotNull(tokenizer).vocabSize
+        val input = LongBuffer.wrap(LongArray(ids.size) { ids[it].toLong() })
+        val length = ids.size.toLong()
+        OnnxTensor.createTensor(checkNotNull(env), input, longArrayOf(1L, length)).use { tensor ->
+            session.run(mapOf("input_ids" to tensor)).use { result ->
+                val logits = result[0] as OnnxTensor
+                require(logits.info.shape.contentEquals(longArrayOf(1L, length, vocabSize.toLong())))
+                return read(logits.floatBuffer, vocabSize)
             }
         }
-        return null
     }
 
     private fun runStatelessLastLogits(ctxIds: IntArray, deadlineNs: Long): FloatArray? {
         if (clockNanos() >= deadlineNs - 2_000_000L) return null
-        val stSess = statelessSession ?: return null
-        val ortEnv = env ?: return null
-        val inputArr = LongArray(ctxIds.size) { ctxIds[it].toLong() }
-        OnnxTensor.createTensor(ortEnv, LongBuffer.wrap(inputArr), longArrayOf(1L, ctxIds.size.toLong())).use { tensor ->
-            stSess.run(mapOf("input_ids" to tensor)).use { result ->
-                val logitsTensor = result[0] as OnnxTensor
-                val shape = logitsTensor.info.shape
-                if (shape.size == 3 && shape[1].toInt() == ctxIds.size) {
-                    val vocabSize = shape[2].toInt()
-                    val flat = FloatArray(ctxIds.size * vocabSize)
-                    logitsTensor.floatBuffer.get(flat)
-                    val lastRow = FloatArray(vocabSize)
-                    System.arraycopy(flat, (ctxIds.size - 1) * vocabSize, lastRow, 0, vocabSize)
-                    return lastRow
-                }
-            }
+        return withStatelessLogits(ctxIds) { logits, vocabSize ->
+            logits.position((ctxIds.size - 1) * vocabSize)
+            FloatArray(vocabSize).also { logits.get(it) }.takeIf { row -> row.all { it.isFinite() } }
         }
-        return null
     }
 
     private fun scoreViaSinglePrefill(fullIds: IntArray, ctxLen: Int, deadlineNs: Long): Double? {
-        // When context has only 1 token (e.g. EOS at start of sentence), prepend EOS so prefill has len >= 2
+        // Pad a one-token context with the start token to meet the minimum prefill length.
         val tok = tokenizer ?: return null
         val padded = if (ctxLen < 2) {
             val arr = IntArray(fullIds.size + 1)
-            arr[0] = tok.eosTokenId
+            arr[0] = tok.bosTokenId
             fullIds.copyInto(arr, destinationOffset = 1)
             arr
         } else {
@@ -698,11 +696,14 @@ class OnnxLmReranker(
     private fun extractKvState(result: OrtSession.Result): KvState {
         val logitsTensor = result[0] as OnnxTensor
         val logitsBuf = logitsTensor.floatBuffer
-        val vocabSize = logitsTensor.info.shape.last().toInt()
+        val shapeInfo = logitsTensor.info.shape
+        val vocabSize = checkNotNull(tokenizer).vocabSize
+        require(shapeInfo.size == 3 && shapeInfo[0] == 1L && shapeInfo[2] == vocabSize.toLong())
         val lastLogits = FloatArray(vocabSize)
         val totalFloats = logitsBuf.remaining()
         logitsBuf.position(totalFloats - vocabSize)
         logitsBuf.get(lastLogits)
+        require(lastLogits.all { it.isFinite() })
 
         val blobs = ArrayList<TensorBlob>(numLayers * 2)
         for (i in 1..(numLayers * 2)) {
@@ -716,7 +717,18 @@ class OnnxLmReranker(
         return KvState(lastLogits, blobs)
     }
 
-    fun clearSessionCache(sessionId: String? = null) = stateLock.withLock {
+    private inline fun <T> withStateLock(block: () -> T): T {
+        stateLock.lock()
+        return try { block() } finally { releaseStateLock() }
+    }
+
+    private fun releaseStateLock() {
+        // Check after unlock so close() cannot miss the last holder during handoff.
+        stateLock.unlock()
+        if (closed.get()) tryCloseIdle()
+    }
+
+    fun clearSessionCache(sessionId: String? = null): Unit = withStateLock {
         if (sessionId == null) sessionCache.clear() else sessionCache.remove(sessionId)
     }
 
@@ -729,13 +741,11 @@ class OnnxLmReranker(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         isReady = false
-        val acquired = try {
-            stateLock.tryLock(25L, TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
-        }
-        if (acquired) {
+        tryCloseIdle()
+    }
+
+    private fun tryCloseIdle() {
+        if (stateLock.tryLock()) {
             try {
                 closeInternal()
             } finally {
@@ -753,11 +763,29 @@ class OnnxLmReranker(
         prefillSession = null
         decodeSession = null
         statelessSession = null
+        kvInputNames = emptyList()
+        numLayers = 0
         tokenizer = null
     }
 
     companion object {
-        private val CLEAN_WORD_REGEX = Regex("""[A-Za-zÄÖÜäöüß]+(?:'[A-Za-zÄÖÜäöüß]+)?""")
+        // A German noun can become an English word when the language changes.
+        // Normalize only the model input and only if a split word becomes one whole token.
+        private val midSentenceTitle = Regex(""" [A-Z][a-z]+(?= [a-z])""")
+
+        internal fun englishPredictionContext(text: String, tokenizer: ByteLevelBpeTokenizer): String =
+            midSentenceTitle.replace(text) { match ->
+                val original = match.value
+                val lower = original.lowercase(Locale.ROOT)
+                if (tokenizer.encode(lower).size == 1 && tokenizer.encode(original).size > 1) lower else original
+            }
+
+        internal fun validateModel(dir: File): Boolean =
+            OnnxLmReranker(OnnxLmConfig(modelDir = dir)).use { it.load() }
+
+
+        // Unicode-aware word filter supporting Latin (with diacritics), Cyrillic, Greek, etc.
+        internal val CLEAN_WORD_REGEX = Regex("""\p{L}+(?:'\p{L}+)?""")
 
         private fun findMatchingFile(dir: File, suffix: String): File? {
             if (!dir.isDirectory) return null

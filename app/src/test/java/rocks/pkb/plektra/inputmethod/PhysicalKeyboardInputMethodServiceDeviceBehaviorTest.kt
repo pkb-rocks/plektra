@@ -1,5 +1,10 @@
 package rocks.pkb.plektra.inputmethod
 
+import rocks.pkb.plektra.data.emoji.EmojiAvailability
+import rocks.pkb.plektra.inputmethod.expansion.EmojiShortcodeSource
+import rocks.pkb.plektra.inputmethod.expansion.ExpansionActivationPolicy
+import rocks.pkb.plektra.inputmethod.expansion.ExpansionPresentation
+import rocks.pkb.plektra.inputmethod.expansion.TextExpansionController
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
@@ -771,6 +776,164 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
         assertTrue(recorder.sentKeyEvents.isEmpty())
         assertFalse(recorder.committedTexts.contains("\n"))
+    }
+
+    @Test
+    fun appEnter_perplexityGuestFieldDoesNotAdvertiseAnActionButHonorsManualSend() {
+        // Perplexity 2.108.0 guest composer on Android 17, actionId = 0.
+        val pkg = "ai.perplexity.app.android"
+        val flags = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        assertEquals(0x42000000, flags)
+        focusNewField(RecordingInputConnection(), inputType = 0x22c001, packageName = pkg, imeOptions = flags)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3000L)
+        assertTrue(recorder.editorActions.isEmpty())
+
+        configureAppEnterOverride(pkg, SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION, flags)
+        focusNewField(RecordingInputConnection(), inputType = 0x22c001, packageName = pkg, imeOptions = flags)
+        recorder.performEditorActionResult = true
+        pressKey(KeyEvent.KEYCODE_ENTER, 3500L, KeyEvent.META_SHIFT_ON)
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+        pressKey(KeyEvent.KEYCODE_ENTER, 4000L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun appEnter_perplexityMultilineSearch_shiftEnterOnlyAddsALineBreak() {
+        configureAppEnterOverride(
+            packageName = "ai.perplexity.app.android",
+            strategy = SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION,
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        )
+        service.onKeyDown(KeyEvent.KEYCODE_SHIFT_LEFT,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 2_786L, 2_786L))
+        service.onKeyDown(KeyEvent.KEYCODE_ENTER,
+            keyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 2_787L, 2_787L, KeyEvent.META_SHIFT_ON))
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+    }
+
+    @Test
+    fun appEnter_tappedShiftMeansNewlineAndTheNextFreshPressCanSend() {
+        configureSearchComposer()
+        val modifiers = modifierController()
+        modifiers.clearShiftState(resetPressedState = true)
+        pressKey(KeyEvent.KEYCODE_SHIFT_LEFT, 3000L)
+        assertTrue(modifiers.shiftOneShot)
+        assertFalse(modifiers.shiftOneShotAutomatic)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3100L)
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+        pressKey(KeyEvent.KEYCODE_ENTER, 3300L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+    }
+
+    @Test
+    fun appEnter_holdingEnterDoesNotSendAfterReleasingShiftOrRepeatASearch() {
+        configureSearchComposer()
+        val enter = KeyEvent.KEYCODE_ENTER
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        service.onKeyDown(shift, keyEvent(KeyEvent.ACTION_DOWN, shift, 3000L, 3000L))
+        service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3100L, 3100L, KeyEvent.META_SHIFT_ON))
+        service.onKeyUp(shift, keyEvent(KeyEvent.ACTION_UP, shift, 3000L, 3200L))
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3100L, 3600L, repeatCount = 1)))
+        service.onKeyUp(enter, keyEvent(KeyEvent.ACTION_UP, enter, 3100L, 3700L))
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3800L, 3800L))
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3800L, 4400L, repeatCount = 1)))
+        service.onKeyUp(enter, keyEvent(KeyEvent.ACTION_UP, enter, 3800L, 4500L))
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+    }
+
+    @Test
+    fun holdingEnterOnDefaultSearchPressesTheActionOnlyOnce() {
+        focusNewField(RecordingInputConnection(), inputType = InputType.TYPE_CLASS_TEXT,
+            packageName = "search.test", imeOptions = EditorInfo.IME_ACTION_SEARCH)
+        recorder.performEditorActionResult = true
+        val enter = KeyEvent.KEYCODE_ENTER
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3000L, 3000L)))
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 3000L, 3500L, repeatCount = 1)))
+        assertTrue(service.onKeyUp(enter, keyEvent(KeyEvent.ACTION_UP, enter, 3000L, 3600L)))
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+        pressKey(enter, 3800L)
+        assertEquals(2, recorder.editorActions.size)
+    }
+
+    @Test
+    fun manualShiftInDefaultMultilineSendFieldDoesNotSubmit() {
+        focusNewField(RecordingInputConnection(),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            packageName = "composer.test", imeOptions = EditorInfo.IME_ACTION_SEND)
+        recorder.performEditorActionResult = true
+        pressKey(KeyEvent.KEYCODE_ENTER, 3000L, KeyEvent.META_SHIFT_ON)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+    }
+
+    @Test
+    fun softwareEnterUsesTheSameShiftAndSearchRulesWithoutConsumingHardwareKeyUp() {
+        configureSearchComposer()
+        val bar = getField(service, "candidatesBarController") as CandidatesBarController
+        val snapshot = StatusBarController.StatusSnapshot(
+            capsLockEnabled = false, shiftPhysicallyPressed = false, shiftOneShot = true,
+            ctrlLatchActive = false, ctrlPhysicallyPressed = false, ctrlOneShot = false,
+            ctrlLatchFromNavMode = false, altLatchActive = false, altPhysicallyPressed = false,
+            altOneShot = false, symPage = 0, activeKeyboardLayoutName = "qwerty"
+        )
+        modifierController().clearShiftState(resetPressedState = true)
+        bar.onSoftwareKeyboardShiftTapped!!.invoke()
+        assertTrue(modifierController().shiftOneShot)
+        bar.onSoftwareKeyboardNonShiftInteraction!!.invoke()
+        assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection, snapshot))
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+        bar.onSoftwareKeyboardNonShiftInteraction!!.invoke()
+        assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection, snapshot.copy(shiftOneShot = false)))
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+        assertFalse(getField<Boolean>(service, "consumeEnterUntilKeyUp"))
+    }
+
+    @Test
+    fun appEnter_automaticCapitalizationStillAcceptsAnEmojiInsteadOfSubmitting() {
+        val app = RuntimeEnvironment.getApplication()
+        configureSearchComposer()
+        SettingsManager.setEmojiShortcodesEnabled(app, true)
+        SettingsManager.setEmojiSymbolsPresentation(app, ExpansionPresentation.SUGGESTION_BAR)
+        SettingsManager.setEmojiSymbolsActivationPolicy(app, ExpansionActivationPolicy(false, false, false, true))
+        SettingsManager.setEmojiSymbolsExactOnClose(app, false)
+        setField(service, "emojiShortcodeSource", EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true }))
+        recorder.textBeforeCursor = ":grinning_face"
+        getField<TextExpansionController>(service, "textExpansionController").refresh()
+        val modifiers = modifierController()
+        modifiers.clearShiftState(resetPressedState = true)
+        modifiers.requestShiftOneShotFromAutoCap()
+        assertTrue(modifiers.shiftOneShotAutomatic)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3000L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("😀"), recorder.committedTexts)
+    }
+
+    @Test
+    fun appEnter_automaticCapitalizationDoesNotOverrideSend() {
+        configureSearchComposer()
+        val modifiers = modifierController()
+        modifiers.clearShiftState(resetPressedState = true)
+        modifiers.requestShiftOneShotFromAutoCap()
+        assertTrue(modifiers.shiftOneShotAutomatic)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3000L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEARCH), recorder.editorActions)
+        assertTrue(recorder.committedTexts.isEmpty())
+    }
+
+    private fun configureSearchComposer() {
+        configureAppEnterOverride(
+            packageName = "ai.perplexity.app.android",
+            strategy = SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION,
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        )
+        recorder.performEditorActionResult = true
     }
 
     @Test
@@ -2455,6 +2618,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
                         if (id != null) contextMenuActions += id
                         true
                     }
+                    "setComposingRegion" -> true
                     "getTextBeforeCursor" -> {
                         val count = (args?.getOrNull(0) as? Int) ?: textBeforeCursor.length
                         textBeforeCursor.takeLast(count)

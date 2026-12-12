@@ -15,7 +15,8 @@ import rocks.pkb.plektra.ui.theme.PlektraTheme
 
 data class SettingLinkRequest(
     val id: String,
-    val serial: Long
+    val serial: Long,
+    val consume: () -> Boolean
 )
 
 class SettingsActivity : LocalizedComponentActivity() {
@@ -43,7 +44,13 @@ class SettingsActivity : LocalizedComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        intent.putSettingsPage(intent.settingsPage())
+        val linked = intent.prepareSettingLink(this)
+        linked?.externalSettingIntent(this)?.let { target ->
+            if (savedInstanceState == null) startActivity(target)
+            finish()
+            return
+        }
+        if (linked == null) intent.putSettingsPage(intent.settingsPage())
         enableEdgeToEdge()
         settingLinkRequest.value = if (savedInstanceState == null) {
             resolveSettingLinkId(intent)?.let(::newSettingLinkRequest)
@@ -71,14 +78,22 @@ class SettingsActivity : LocalizedComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
+        // Keep the displayed page and its child extras until navigation decides
+        // whether this request needs a new Activity or just a highlight.
         resolveSettingLinkId(intent)?.let { linkId ->
             settingLinkRequest.value = newSettingLinkRequest(linkId)
         }
     }
 
-    private fun newSettingLinkRequest(id: String): SettingLinkRequest =
-        SettingLinkRequest(id = id, serial = ++nextSettingLinkSerial)
+    private fun newSettingLinkRequest(id: String): SettingLinkRequest {
+        val serial = ++nextSettingLinkSerial
+        return SettingLinkRequest(id, serial) {
+            // Animated panes can briefly coexist. Only the current event may be claimed.
+            val pending = settingLinkRequest.value?.serial == serial
+            if (pending) settingLinkRequest.value = null
+            pending
+        }
+    }
 
     private fun resolveSettingLinkId(intent: Intent?): String? =
         intent?.data?.let(SettingLinkRegistry::parseSettingLinkUri)

@@ -1,6 +1,6 @@
 # Typing training
 
-Typing training (Advanced → Typing training) records fast, uncorrected typing so that key detection and [key correction](https://pkb.rocks/settings/advanced.key_correction) can be calibrated from real input. This page documents where the bundled practice texts come from and how a build enables session sharing.
+[Typing training](https://pkb.rocks/settings/advanced.typing_training) (Advanced → Typing training) records fast, uncorrected typing so that key detection and [key correction](https://pkb.rocks/settings/advanced.key_correction) can be calibrated from real input. This page documents where the bundled practice texts come from and how a build enables session sharing.
 
 ## Bundled content
 

@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-12T18:04:29.714334Z",
+  "releaseTag": "v3",
+  "items": [
+    {
+      "id": "de_en",
+      "filename": "plektra_lm_de_en.zip",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v3/plektra_lm_de_en.zip",
+      "bytes": 24196623,
+      "sha256": "e9374e3cac2e788f57380ab8c105c22d17554709d475673f5d8d8d9ef79eb72d",
+      "updatedAt": "2026-12-12T18:04:25.272196Z",
+      "name": "German + English (27M INT8)",
+      "shortDescription": "On-device neural reranking & next-word prediction • GPLv3",
+      "languageTag": "de-DE",
+      "languages": [
+        "de",
+        "en"
+      ],
+      "architecture": "llama-27m-int8",
+      "license": "GPL-3.0-only",
+      "upstreamCorpus": "Tatoeba (CC BY 2.0 FR)"
+    },
+    {
+      "id": "es_en",
+      "filename": "plektra_lm_es_en.zip",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v3/plektra_lm_es_en.zip",
+      "bytes": 29298025,
+      "sha256": "8577d780aa805e398f5d5bf9ac438ea7bc4ae498b420c2fd14d284634c914ddd",
+      "updatedAt": "2026-12-12T18:04:26.115068Z",
+      "name": "Spanish + English (27M INT8)",
+      "shortDescription": "On-device neural reranking & next-word prediction • GPLv3",
+      "languageTag": "es-ES",
+      "languages": [
+        "es",
+        "en"
+      ],
+      "architecture": "llama-27m-int8",
+      "license": "GPL-3.0-only",
+      "upstreamCorpus": "Tatoeba (CC BY 2.0 FR)"
+    },
+    {
+      "id": "fr_en",
+      "filename": "plektra_lm_fr_en.zip",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v3/plektra_lm_fr_en.zip",
+      "bytes": 24346024,
+      "sha256": "3e73c531ceabab0e883bf0c3793c8b213aff219ed83691a3e9555a3b949f4748",
+      "updatedAt": "2026-12-12T18:04:26.567460Z",
+      "name": "French + English (27M INT8)",
+      "shortDescription": "On-device neural reranking & next-word prediction • GPLv3",
+      "languageTag": "fr-FR",
+      "languages": [
+        "fr",
+        "en"
+      ],
+      "architecture": "llama-27m-int8",
+      "license": "GPL-3.0-only",
+      "upstreamCorpus": "Tatoeba (CC BY 2.0 FR)"
+    },
+    {
+      "id": "it_en",
+      "filename": "plektra_lm_it_en.zip",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v3/plektra_lm_it_en.zip",
+      "bytes": 29307709,
+      "sha256": "5625379196c5d73524b4a2018922b6d861cac6aa2a432ee916579566b63a8e3c",
+      "updatedAt": "2026-12-12T18:04:27.166646Z",
+      "name": "Italian + English (27M INT8)",
+      "shortDescription": "On-device neural reranking & next-word prediction • GPLv3",
+      "languageTag": "it-IT",
+      "languages": [
+        "it",
+        "en"
+      ],
+      "architecture": "llama-27m-int8",
+      "license": "GPL-3.0-only",
+      "upstreamCorpus": "Tatoeba (CC BY 2.0 FR)"
+    },
+    {
+      "id": "nl_en",
+      "filename": "plektra_lm_nl_en.zip",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v3/plektra_lm_nl_en.zip",
+      "bytes": 29302573,
+      "sha256": "be79fbabd671a4dc36960d951ee0f553e46ccd082fbc15e1851c8e20c1175be1",
+      "updatedAt": "2026-12-12T18:04:27.798846Z",
+      "name": "Dutch + English (27M INT8)",
+      "shortDescription": "On-device neural reranking & next-word prediction • GPLv3",
+      "languageTag": "nl-NL",
+      "languages": [
+        "nl",
+        "en"
+      ],
+      "architecture": "llama-27m-int8",
+      "license": "GPL-3.0-only",
+      "upstreamCorpus": "Tatoeba (CC BY 2.0 FR)"
+    },
+    {
+      "id": "pl_en",
+      "filename": "plektra_lm_pl_en.zip",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v3/plektra_lm_pl_en.zip",
+      "bytes": 29279681,
+      "sha256": "6829b6446c54d03fc4af1bdf386a05022cf8e09acab772c1309b45b32446782e",
+      "updatedAt": "2026-12-12T18:04:28.427205Z",
+      "name": "Polish + English (27M INT8)",
+      "shortDescription": "On-device neural reranking & next-word prediction • GPLv3",
+      "languageTag": "pl-PL",
+      "languages": [
+        "pl",
+        "en"
+      ],
+      "architecture": "llama-27m-int8",
+      "license": "GPL-3.0-only",
+      "upstreamCorpus": "Tatoeba (CC BY 2.0 FR)"
+    },
+    {
+      "id": "pt_en",
+      "filename": "plektra_lm_pt_en.zip",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v3/plektra_lm_pt_en.zip",
+      "bytes": 29298772,
+      "sha256": "0411b6877605931ab8f42ec8b399dcc25ae0d589338cc3e4c0b6226641a576e9",
+      "updatedAt": "2026-12-12T18:04:29.081139Z",
+      "name": "Portuguese + English (27M INT8)",
+      "shortDescription": "On-device neural reranking & next-word prediction • GPLv3",
+      "languageTag": "pt-PT",
+      "languages": [
+        "pt",
+        "en"
+      ],
+      "architecture": "llama-27m-int8",
+      "license": "GPL-3.0-only",
+      "upstreamCorpus": "Tatoeba (CC BY 2.0 FR)"
+    },
+    {
+      "id": "ru_en",
+      "filename": "plektra_lm_ru_en.zip",
+      "url": "https://github.com/pkb-rocks/plektra-dict/releases/download/v3/plektra_lm_ru_en.zip",
+      "bytes": 29322583,
+      "sha256": "f28eedb37e648b9a0482cb3d734212d2e373b2111e8cf8d184df2ef6d1f27808",
+      "updatedAt": "2026-12-12T18:04:29.714274Z",
+      "name": "Russian + English (27M INT8)",
+      "shortDescription": "On-device neural reranking & next-word prediction • GPLv3",
+      "languageTag": "ru-RU",
+      "languages": [
+        "ru",
+        "en"
+      ],
+      "architecture": "llama-27m-int8",
+      "license": "GPL-3.0-only",
+      "upstreamCorpus": "Tatoeba (CC BY 2.0 FR)"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clicks_launcher_interception_service_label">Plektra · Фільтр клавіш Clicks</string>
+    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Фільтр клавіш Clicks</string>
+    <string name="clicks_filter_description">Для сполучень Clicks Power Keyboard надайте згоду в розділі «Special buttons» у Plektra. Android може передавати натискання з будь-якої фізичної клавіатури. Змінюються лише призначені кнопки Clicks та їхні сполучення.</string>
+    <string name="clicks_filter_enabled">Доступ дозволено в Plektra, службу ввімкнено в Android. Перевірте доступ або відкличте згоду.</string>
+    <string name="clicks_filter_disabled">Фільтр вимкнено. Перевірте необов’язковий доступ для сполучень Clicks.</string>
+    <string name="clicks_access_granted">Фільтрування дозволено</string>
+    <string name="clicks_disclosure_title">Дозволити фільтрування клавіш?</string>
+    <string name="clicks_disclosure_body">Android обробляє деякі клавіші раніше за застосунок клавіатури. Коли цю необов’язкову службу спеціальних можливостей увімкнено, Android може передавати Plektra натискання й відпускання клавіш будь-якої фізичної клавіатури в усіх застосунках, навіть у полях паролів. За ними можна дізнатися, що ви вводите. Служба не читає вміст екрана.\n\nPlektra перевіряє пристрій і призначення. Лише на розпізнаній Clicks Power Keyboard служба виконує призначені дії або передає перепризначені клавіші та сполучення з утримуваними кнопками активній клавіатурі Plektra. Інші клавіші працюють без змін.\n\nСлужба зберігає стан клавіш в оперативній пам’яті. Вона не записує історію натискань і не надсилає події мережею. Клавіатура обробляє їх як зазвичай, зокрема для введення в поточному застосунку й локального запам’ятовування слів, якщо його ввімкнено.\n\nЯкщо ви почнете тренування друку, Plektra під час вправ також локально записуватиме передані події. У версіях із функцією надсилання для передачі сеансів розробнику потрібна окрема згода.\n\nPlektra зберігає згоду на цьому пристрої. Якщо службу вже ввімкнено в Android, фільтрування почнеться одразу після згоди. Відкличте її тут або вимкніть службу в спеціальних можливостях Android. Друкувати можна й без неї.</string>
+    <string name="clicks_consent">Погодитися й відкрити налаштування</string>
+    <string name="clicks_decline">Відмовитися</string>
+    <string name="clicks_manage">Налаштування Android</string>
+    <string name="clicks_revoke">Відкликати згоду</string>
+    <string name="clicks_consent_error">Не вдалося зберегти вибір. Спробуйте ще раз.</string>
+    <string name="clicks_settings_unavailable">Щоб керувати службою, відкрийте спеціальні можливості в налаштуваннях Android.</string>
+    <string name="clicks_recommended_native_launcher">Відновити Tab і Alt, призначити диктування кнопці мікрофона й QuickLauncher червоній кнопці Clicks. Зберегти початкову функцію Launcher, вимкнути Caps Lock і режим курсора.</string>
+    <string name="about_privacy">Політика конфіденційності</string>
+</resources>

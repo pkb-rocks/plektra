@@ -5,7 +5,6 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -37,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -64,7 +62,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -95,6 +92,7 @@ internal val LocalSectionJumpSides = androidx.compose.runtime.staticCompositionL
 internal fun SettingsSectionScrollColumn(
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
+    reserveTrackSpace: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sections = remember { mutableStateMapOf<String, Float>() }
@@ -117,15 +115,8 @@ internal fun SettingsSectionScrollColumn(
     }
     val density = LocalDensity.current
     val topMargin = with(density) { 8.dp.toPx() }
-    // The section you are reading: the last heading at or above the reading anchor.
-    val current by remember {
-        derivedStateOf {
-            val y = readingAnchor(scrollState, topMargin)
-            ordered.indexOfLast { it.second <= y }.coerceAtLeast(0)
-        }
-    }
     // Where the reading anchor stands between two headings, as a continuous section index.
-    val progress by remember {
+    val progress by remember(scrollState, topMargin) {
         derivedStateOf {
             val y = readingAnchor(scrollState, topMargin)
             val next = ordered.indexOfFirst { it.second > y }
@@ -140,14 +131,14 @@ internal fun SettingsSectionScrollColumn(
             }
         }
     }
-    val scope = rememberCoroutineScope()
     val reduceMotion = rememberReducedMotion()
     // While the fan is open, the section position under the thumb (fractional); null otherwise.
     var dragPosition by remember { mutableStateOf<Float?>(null) }
+    var settleTarget by remember { mutableStateOf<Int?>(null) }
     // The drop follows the scroll or the thumb freely and settles on its dot once movement stops.
     val indicator = remember { Animatable(0f) }
-    LaunchedEffect(reduceMotion) {
-        snapshotFlow { Triple(progress, scrollState.isScrollInProgress, dragPosition) }.collect { (value, scrolling, thumb) ->
+    LaunchedEffect(reduceMotion, scrollState, topMargin) {
+        snapshotFlow { Triple(progress, scrollState.isScrollInProgress, dragPosition ?: settleTarget?.toFloat()) }.collect { (value, scrolling, thumb) ->
             when {
                 thumb != null -> indicator.snapTo(if (reduceMotion) kotlin.math.round(thumb) else thumb)
                 reduceMotion -> indicator.snapTo(kotlin.math.floor(value))
@@ -166,35 +157,35 @@ internal fun SettingsSectionScrollColumn(
         val y = ordered[from].second + (ordered[to].second - ordered[from].second) * (position - from)
         return (y - topMargin).roundToInt().coerceIn(0, scrollState.maxValue)
     }
-    fun scrollToSection(position: Int, animate: Boolean) {
-        val target = sectionScroll(position.toFloat())
-        scope.launch {
-            if (animate && !reduceMotion) scrollState.animateScrollTo(target, tween(220)) else scrollState.scrollTo(target)
+    // A normal scroll can interrupt the spring. Always release the marker in that case.
+    LaunchedEffect(settleTarget) {
+        val section = settleTarget ?: return@LaunchedEffect
+        try {
+            val target = sectionScroll(section.toFloat())
+            if (reduceMotion) scrollState.scrollTo(target)
+            else scrollState.animateScrollTo(target, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
+        } finally {
+            if (settleTarget == section) settleTarget = null
         }
     }
 
     SectionJumpArea(
         modifier = modifier,
         ordered = ordered,
-        current = current,
         indicator = { indicator.value },
         sides = LocalSectionJumpSides.current,
         reduceMotion = reduceMotion,
         // Dragging scrolls continuously between sections, like scrolling by hand.
         onDrag = { position ->
+            settleTarget = null
             dragPosition = position
             // Synchronous and allocation-free: no coroutine per pointer move.
             scrollState.dispatchRawDelta((sectionScroll(position) - scrollState.value).toFloat())
         },
         // Releasing settles page and drop on the section of the active marker.
         onRelease = { section ->
-            dragPosition = section.toFloat()
-            scope.launch {
-                val target = sectionScroll(section.toFloat())
-                if (reduceMotion) scrollState.scrollTo(target)
-                else scrollState.animateScrollTo(target, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
-                dragPosition = null
-            }
+            settleTarget = section
+            dragPosition = null
         }
     ) {
         CompositionLocalProvider(LocalSettingsSectionIndex provides index) {
@@ -203,7 +194,7 @@ internal fun SettingsSectionScrollColumn(
                     .fillMaxSize()
                     .verticalScroll(scrollState)
                     // A narrow gutter keeps the dot row clear of the rows' content.
-                    .padding(end = if (ordered.size >= MIN_SECTIONS) DOT_GUTTER else 0.dp)
+                    .padding(end = if (reserveTrackSpace || ordered.size >= MIN_SECTIONS) DOT_GUTTER else 0.dp)
                     // onPlaced fires on relayout only, not on every scroll frame.
                     .onPlaced { contentCoordinates = it },
                 content = content
@@ -217,7 +208,6 @@ internal fun SettingsSectionScrollColumn(
 private fun SectionJumpArea(
     modifier: Modifier,
     ordered: List<Pair<String, Float>>,
-    current: Int,
     indicator: () -> Float,
     sides: SectionJumpSides,
     reduceMotion: Boolean,
@@ -248,15 +238,15 @@ private fun SectionJumpArea(
     val settle = remember { Animatable(0f) }
     LaunchedEffect(open) {
         if (open) return@LaunchedEffect
-        val from = lastDragHolder[0]?.position ?: return@LaunchedEffect
-        settle.snapTo(from)
-        if (!reduceMotion) settle.animateTo(kotlin.math.round(from), spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
+        val last = lastDragHolder[0] ?: return@LaunchedEffect
+        settle.snapTo(last.position)
+        if (!reduceMotion) settle.animateTo(last.active.toFloat(), spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
     }
     val titles = remember(ordered) { ordered.map { it.first } }
     val fanVisible by remember { derivedStateOf { open || reveal.value > 0.001f } }
 
     Box(
-        modifier = modifier.pointerInput(enabled, sides) {
+        modifier = modifier.pointerInput(ordered.size, sides, density, touchSlop) {
             if (!enabled) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

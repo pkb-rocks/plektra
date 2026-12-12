@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Packs de langues</string>
+    <string name="packs_setup_title">Des suggestions dans deux langues</string>
+    <string name="packs_update_title">Nouveaux modèles de langue</string>
+    <string name="packs_setup_body">Ajoutez une langue à l’anglais pour corriger les mots et prédire la suite. Après le téléchargement, le modèle fonctionne hors ligne. Vous pouvez aussi continuer avec les dictionnaires intégrés.</string>
+    <string name="packs_choose">Choisir les langues</string>
+    <string name="packs_overview">Chaque pack associe une langue à l’anglais. Les suggestions et les corrections sont calculées sur cet appareil. Choisissez les langues à combiner dans votre style de saisie.</string>
+    <string name="packs_enable">Utiliser les modèles installés</string>
+    <string name="packs_input_styles">Gérer les langues de saisie</string>
+    <string name="packs_offline">Impossible de rechercher des mises à jour. Les packs installés fonctionnent toujours hors ligne.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Télécharger et utiliser</string>
+    <string name="pack_update">Mettre à jour</string>
+    <string name="pack_update_available">Mise à jour disponible</string>
+    <string name="pack_remove">Supprimer %1$s</string>
+    <string name="pack_removed">Modèle supprimé. Vos dictionnaires sont conservés.</string>
+    <string name="pack_includes_dictionary">Le dictionnaire de cette langue est inclus.</string>
+    <string name="pack_missing_dictionary">Ajoutez le dictionnaire manquant pour corriger l’orthographe.</string>
+    <string name="pack_add_dictionary">Ajouter le dictionnaire</string>
+    <string name="pack_dictionary_failed">Le dictionnaire n’a pas pu être installé. Relancez le téléchargement.</string>
+    <string name="pack_installed">Pack de langue installé</string>
+    <string name="pack_verifying">Vérification du pack de langue…</string>
+    <string name="installed_dictionaries_tab_dictionaries">Dictionnaires</string>
+    <string name="installed_dictionaries_tab_models">Modèles de langue</string>
+    <string name="installed_models_empty">Aucun modèle disponible pour le moment.</string>
+    <string name="installed_models_bundled_badge">Intégré</string>
+    <string name="installed_models_download_invalid_format">Pack de langue non valide</string>
+    <string name="installed_models_uninstall_confirm_title">Supprimer le modèle de langue</string>
+    <string name="installed_models_uninstall_confirm_message">Supprimer %1$s et utiliser les suggestions du dictionnaire pour ces langues ?</string>
+    <string name="installed_models_uninstall_failed">Impossible de supprimer le modèle</string>
+    <string name="pack_download_only">Télécharger</string>
+    <string name="pack_need_engine">Activer les suggestions de mots pour utiliser les modèles</string>
+    <string name="pack_need_bar">Afficher la barre de suggestions pour utiliser les modèles</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clicks_launcher_interception_service_label">Plektra · Filtr klawiszy Clicks</string>
+    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Filtr klawiszy Clicks</string>
+    <string name="clicks_filter_description">Aby korzystać ze skrótów Clicks Power Keyboard, wyraź zgodę w Plektra w sekcji »Special buttons«. Android może przekazywać naciśnięcia z każdej klawiatury fizycznej. Zmiana dotyczy tylko przypisanych przycisków Clicks i ich kombinacji.</string>
+    <string name="clicks_filter_enabled">Zgoda w Plektra udzielona, usługa włączona w Androidzie. Sprawdź dostęp lub wycofaj zgodę.</string>
+    <string name="clicks_filter_disabled">Filtr wyłączony. Sprawdź opcjonalny dostęp do skrótów Clicks.</string>
+    <string name="clicks_access_granted">Zezwolono na filtrowanie</string>
+    <string name="clicks_disclosure_title">Zezwolić na filtrowanie klawiszy?</string>
+    <string name="clicks_disclosure_body">Android obsługuje część klawiszy przed aplikacją klawiatury. Gdy ta opcjonalna usługa ułatwień dostępu jest włączona, Android może przesyłać do Plektra naciśnięcia i zwolnienia klawiszy z każdej klawiatury fizycznej we wszystkich aplikacjach, także w polach haseł. Mogą one ujawnić wpisywany tekst. Usługa nie odczytuje ekranu.\n\nPlektra sprawdza urządzenie i przypisania. Tylko na rozpoznanej klawiaturze Clicks Power Keyboard usługa wykonuje przypisane działania lub przekazuje zmienione klawisze i kombinacje z przytrzymanymi przyciskami do aktywnej klawiatury Plektra. Pozostałe klawisze działają bez zmian.\n\nUsługa przechowuje stan klawiszy w pamięci. Nie zapisuje historii naciśnięć ani nie wysyła zdarzeń przez sieć. Klawiatura przetwarza je jak zwykle, w tym do pisania w bieżącej aplikacji i lokalnej nauki słów, jeśli jest włączona.\n\nGdy rozpoczniesz trening pisania, Plektra zapisuje lokalnie także przekazane zdarzenia podczas ćwiczeń. W wersjach z udostępnianiem wysłanie sesji do twórcy wymaga osobnej zgody.\n\nPlektra zapisuje zgodę na tym urządzeniu. Jeśli usługa jest już włączona w Androidzie, filtr zacznie działać od razu po wyrażeniu zgody. Możesz ją tu wycofać lub wyłączyć usługę w ułatwieniach dostępu Androida. Nadal możesz pisać bez niej.</string>
+    <string name="clicks_consent">Zgadzam się, otwórz ustawienia</string>
+    <string name="clicks_decline">Odrzuć</string>
+    <string name="clicks_manage">Ustawienia Androida</string>
+    <string name="clicks_revoke">Wycofaj zgodę</string>
+    <string name="clicks_consent_error">Nie udało się zapisać wyboru. Spróbuj ponownie.</string>
+    <string name="clicks_settings_unavailable">Otwórz ułatwienia dostępu w ustawieniach Androida, aby zarządzać usługą.</string>
+    <string name="clicks_recommended_native_launcher">Przywróć Tab i Alt, przypisz dyktowanie do mikrofonu i QuickLauncher do czerwonego przycisku Clicks. Zachowaj pierwotną funkcję Launcher i wyłącz Caps Lock oraz tryb kursora.</string>
+    <string name="about_privacy">Polityka prywatności</string>
+</resources>

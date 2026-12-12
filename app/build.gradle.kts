@@ -148,6 +148,19 @@ fun shouldValidatePlaySigning(taskNames: List<String>): Boolean =
             task.contains("PlayNightlyRelease", ignoreCase = true)
     }
 
+// Only opt-in test builds embed an LM. Local training folders must not change release artifacts.
+val bundledLmDirProp = providers.gradleProperty("PLEKTRA_BUNDLED_LM_DIR").orNull
+val bundledNightlyLmDir = if (!gradleBooleanProperty("PLEKTRA_FDROID_BUILD") && !bundledLmDirProp.isNullOrBlank()) {
+    file(bundledLmDirProp)
+} else {
+    null
+}
+val hasBundledNightlyLm = bundledNightlyLmDir != null &&
+    file("${bundledNightlyLmDir.path}/models/plektra_lm/tokenizer.json").isFile &&
+    (file("${bundledNightlyLmDir.path}/models/plektra_lm")
+        .listFiles { f -> f.isFile && f.name.endsWith(".onnx") }
+        ?.isNotEmpty() == true)
+
 android {
     namespace = "rocks.pkb.plektra"
     compileSdk = 36
@@ -263,6 +276,7 @@ android {
             dimension = "channel"
             manifestPlaceholders["appLabel"] = "Plektra"
             manifestPlaceholders["imeLabel"] = "Plektra"
+            manifestPlaceholders["accessibilityServiceLabel"] = "@string/clicks_launcher_interception_service_label"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
             manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
             manifestPlaceholders["closedOrangeLauncherEnabled"] = "true"
@@ -295,6 +309,7 @@ android {
             versionNameSuffix = nightlyVersionNameSuffix
             manifestPlaceholders["appLabel"] = "Plektra Nightly"
             manifestPlaceholders["imeLabel"] = "Plektra Nightly"
+            manifestPlaceholders["accessibilityServiceLabel"] = "@string/clicks_launcher_interception_service_label_nightly"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_nightly"
             manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_nightly_round"
             manifestPlaceholders["closedOrangeLauncherEnabled"] = "false"
@@ -323,6 +338,7 @@ android {
             applicationIdSuffix = ".unsovereign"
             manifestPlaceholders["appLabel"] = "Plektra"
             manifestPlaceholders["imeLabel"] = "Plektra"
+            manifestPlaceholders["accessibilityServiceLabel"] = "@string/clicks_launcher_interception_service_label"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
             manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
             manifestPlaceholders["closedOrangeLauncherEnabled"] = "true"
@@ -331,6 +347,7 @@ android {
             manifestPlaceholders["openBlueLauncherEnabled"] = "false"
             buildConfigField("String", "RELEASE_CHANNEL", "\"stable\"")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
+            buildConfigField("String", "TYPING_TRAINING_UPLOAD_URL", "\"\"")
             buildConfigField("boolean", "IS_FDROID_BUILD", "false")
             buildConfigField("boolean", "ENABLE_GITHUB_UPDATE_CHECKS", "false")
         }
@@ -343,6 +360,7 @@ android {
             versionNameSuffix = nightlyVersionNameSuffix
             manifestPlaceholders["appLabel"] = "Plektra Nightly"
             manifestPlaceholders["imeLabel"] = "Plektra Nightly"
+            manifestPlaceholders["accessibilityServiceLabel"] = "@string/clicks_launcher_interception_service_label_nightly"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_nightly"
             manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_nightly_round"
             manifestPlaceholders["closedOrangeLauncherEnabled"] = "false"
@@ -351,6 +369,7 @@ android {
             manifestPlaceholders["openBlueLauncherEnabled"] = "false"
             buildConfigField("String", "RELEASE_CHANNEL", "\"nightly\"")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
+            buildConfigField("String", "TYPING_TRAINING_UPLOAD_URL", "\"\"")
             buildConfigField("boolean", "IS_FDROID_BUILD", "false")
             buildConfigField("boolean", "ENABLE_GITHUB_UPDATE_CHECKS", "false")
         }
@@ -463,18 +482,6 @@ android {
         buildConfig = true
     }
 
-    // Optional git-ignored bundled base LM assets for direct Nightly builds (never bundled in Stable or F-Droid).
-    val bundledLmDirProp = providers.gradleProperty("PLEKTRA_BUNDLED_LM_DIR").orNull
-    val bundledNightlyLmDir = if (!isFdroidBuild) {
-        if (!bundledLmDirProp.isNullOrBlank()) file(bundledLmDirProp) else rootProject.file(".local-work/bundled_lm")
-    } else {
-        null
-    }
-    val hasBundledNightlyLm = bundledNightlyLmDir != null &&
-        file("${bundledNightlyLmDir.path}/models/plektra_lm/tokenizer.json").isFile &&
-        (file("${bundledNightlyLmDir.path}/models/plektra_lm")
-            .listFiles { f -> f.isFile && f.name.endsWith(".onnx") }
-            ?.isNotEmpty() == true)
     if (hasBundledNightlyLm && bundledNightlyLmDir != null) {
         logger.lifecycle("Bundling Nightly ONNX base LM assets from: ${bundledNightlyLmDir.path}")
         sourceSets {
@@ -489,6 +496,12 @@ android {
         unitTests.all {
             // Gradle's 512 MB default runs out on the full Robolectric suite (OutOfMemoryError mid-run).
             it.maxHeapSize = "2g"
+            // A new or changed acceptance bundle must invalidate cached JVM results.
+            providers.environmentVariable("PLEKTRA_LM_BUNDLES_DIR").orNull?.let { dir ->
+                it.inputs.files(fileTree(dir) { include("plektra_lm_*.zip", "*.sha256") })
+                it.inputs.files(rootProject.fileTree("build/qa/lm/models/plektra_lm"))
+                it.environment("PLEKTRA_LM_BUNDLES_DIR", file(dir).absolutePath)
+            }
             // Load instrumentation at startup instead of relying on OS/JDK self-attach support.
             it.jvmArgumentProviders.add(objects.newInstance<MockitoInstrumentationArguments>().apply {
                 agent.from(mockitoInstrumentation.filter { file -> file.name.startsWith("byte-buddy-agent-") })
@@ -517,6 +530,7 @@ listOf("stable", "stableNoAccessibility", "nightly", "nightlyNoAccessibility", "
         } else android.defaultConfig.versionCode ?: 0
         inputs.property("versionName", releaseVersionName)
         inputs.property("versionCode", releaseVersionCode)
+        inputs.property("bundledLanguageModel", nightlyFlavor && hasBundledNightlyLm)
         doLast {
             val versionName = releaseVersionName
             val appRef = "pkg:generic/plektra${if (nightlyFlavor) "-nightly" else ""}@$versionName"
@@ -552,18 +566,13 @@ listOf("stable", "stableNoAccessibility", "nightly", "nightlyNoAccessibility", "
                 bundled("Unicode Emoji and Character Database data", "vendored:unicode-ucd-emoji:18.0", "https://www.unicode.org/Public/18.0.0/", "Unicode-3.0"),
                 bundled("Noto Color Emoji font", "vendored:noto-emoji:v2026-09-24-unicode18_0", "https://github.com/googlefonts/noto-emoji", "OFL-1.1"),
                 bundled("Flux Keyboard kaomoji collection", "vendored:flux-keyboard-kaomoji:2.0.0", "https://github.com/Flux-Sniffer-Mods/Flux-Keyboard", "GPL-3.0-or-later"),
-                bundled("Leipzig Corpora frequency data", "vendored:leipzig-corpora", "https://corpora.uni-leipzig.de/", "CC-BY-3.0")
-            ) + if (nightlyFlavor && !gradleBooleanProperty("PLEKTRA_FDROID_BUILD")) {
-                val lmDirProp = providers.gradleProperty("PLEKTRA_BUNDLED_LM_DIR").orNull
-                val lmDir = if (!lmDirProp.isNullOrBlank()) file(lmDirProp) else rootProject.file(".local-work/bundled_lm")
-                val lmPresent = file("${lmDir.path}/models/plektra_lm/tokenizer.json").isFile &&
-                    (file("${lmDir.path}/models/plektra_lm").listFiles { f -> f.isFile && f.name.endsWith(".onnx") }?.isNotEmpty() == true)
-                if (lmPresent) {
-                    listOf(
-                        bundled("Plektra Base Neural Language Model (R05a DE+EN 27M INT8)", "plektra:lm:r05a-de-en-27m-int8", "https://github.com/pkb-rocks/plektra", "GPL-3.0-only"),
-                        bundled("Tatoeba Corpus (DE+EN training data for R05a)", "upstream:tatoeba-corpus", "https://tatoeba.org/", "CC-BY-2.0")
-                    )
-                } else emptyList()
+                bundled("LatinIME word lists (DE, EN, IT)", "vendored:aosp-latinime-wordlists:127336e9f29d69607eab55982324b210279ae8c5", "https://android.googlesource.com/platform/packages/inputmethods/LatinIME", "Apache-2.0"),
+                bundled("FrequencyWords German rank data", "vendored:frequencywords:de-2018", "https://github.com/hermitdave/FrequencyWords", "CC-BY-SA-4.0")
+            ) + if (nightlyFlavor && hasBundledNightlyLm) {
+                listOf(
+                    bundled("Plektra Base Neural Language Model (R05a DE+EN 27M INT8)", "plektra:lm:r05a-de-en-27m-int8", "https://github.com/pkb-rocks/plektra", "GPL-3.0-only"),
+                    bundled("Tatoeba Corpus (DE+EN training data for R05a)", "upstream:tatoeba-corpus", "https://tatoeba.org/", "CC-BY-2.0")
+                )
             } else {
                 emptyList()
             }
@@ -636,7 +645,7 @@ dependencies {
     // Kotlinx Serialization for dictionary optimization
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-cbor:1.6.3")
-    // On-device ONNX Runtime; direct Nightlies stage the open model outside Git.
+    // On-device inference uses optional language packs.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.0")
     // Shizuku for ADB shell access
     implementation("dev.rikka.shizuku:api:13.1.5")

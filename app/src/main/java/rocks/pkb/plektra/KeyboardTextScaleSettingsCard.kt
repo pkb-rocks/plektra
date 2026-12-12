@@ -21,7 +21,11 @@ internal fun KeyboardTextScaleSettingsCard() {
             .settingRow("keyboard_bar.text_scale")
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SettingsSpace.controlGap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(stringResource(R.string.keyboard_text_size_title), Modifier.weight(1f))
                 Text(stringResource(R.string.keyboard_text_size_value, (textScale * 100f).roundToInt()))
             }

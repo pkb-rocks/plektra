@@ -15,7 +15,14 @@ import android.os.PersistableBundle
 import android.os.Looper
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedText
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
+import android.widget.EditText
+import rocks.pkb.plektra.data.emoji.EmojiAvailability
 import rocks.pkb.plektra.core.InputContextState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +50,182 @@ class TextExpansionControllerTest {
         inputType = InputType.TYPE_CLASS_TEXT,
         restrictedReason = null
     )
+
+    private fun acceptingEditor(): InputConnection = mock(InputConnection::class.java).apply {
+        `when`(getExtractedText(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(0)))
+            .thenAnswer {
+                val current = checkNotNull(getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0))
+                ExtractedText().apply {
+                    startOffset = 12
+                    text = current
+                    selectionStart = current.length
+                    selectionEnd = current.length
+                }
+            }
+        `when`(setComposingRegion(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+            .thenReturn(true)
+        `when`(commitText(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(1)))
+            .thenReturn(true)
+    }
+
+    @Test
+    fun rejectedReplacementLeavesTheTriggerAndNeverClaimsACommit() {
+        for (snapshotAvailable in listOf(true, false)) {
+            val app = RuntimeEnvironment.getApplication()
+            val editor = object : BaseInputConnection(View(app), true) {
+                var batchDepth = 0
+                var deleted = false
+                var rejected = false
+                override fun beginBatchEdit(): Boolean { batchDepth++; return true }
+                override fun endBatchEdit(): Boolean { batchDepth--; return true }
+                override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+                override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) =
+                    if (!snapshotAvailable) null else ExtractedText().apply {
+                        text = "Hi 😀:wave"
+                        selectionStart = text.length
+                        selectionEnd = text.length
+                    }
+                override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                    deleted = true
+                    return super.deleteSurroundingText(beforeLength, afterLength)
+                }
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    if (text.toString() == "Hi 😀:wave") return super.commitText(text, newCursorPosition)
+                    rejected = true
+                    return false
+                }
+            }
+            val source = EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true })
+            val config = config(source, enabled = true).copy(presentation = ExpansionPresentation.SUGGESTION_BAR)
+            var tap: (() -> Unit)? = null
+            val controller = TextExpansionController(
+                context = app, handler = Handler(Looper.getMainLooper()),
+                inputConnectionProvider = { editor }, inputContextProvider = { editableState },
+                anchorProvider = { null }, configsProvider = { listOf(config) },
+                showSuggestionBar = { labels, accept -> tap = { accept(labels.first()) } },
+                clearSuggestionBar = { tap = null }, requestSurfaceUpdate = {},
+                onCommitted = { error("Editor rejected replacement") }
+            )
+            editor.commitText("Hi 😀:wave", 1)
+            controller.scheduleRefresh()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            checkNotNull(tap).invoke()
+            assertEquals("Hi 😀:wave", editor.getTextBeforeCursor(100, 0).toString())
+            assertEquals(0, editor.batchDepth)
+            assertEquals(snapshotAvailable, editor.rejected)
+            assertFalse(editor.deleted)
+            assertEquals(null, tap)
+        }
+    }
+
+    @Test
+    fun refusedComposingRegionKeepsTheOriginalAndPreventsADuplicateInsertion() {
+        val editor = acceptingEditor()
+        `when`(editor.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0)).thenReturn("!sig")
+        `when`(editor.setComposingRegion(12, 16)).thenReturn(false)
+        val controller = prefixController(editor, SnippetExpansionSource { mapOf("sig" to "Regards") },
+            clipboard = { "" }, onCommitted = { error("Must not report success") })
+        assertFalse(controller.handleKeyDown(KeyEvent.KEYCODE_SPACE))
+        verify(editor, org.mockito.Mockito.never()).commitText("Regards ", 1)
+        verify(editor).endBatchEdit()
+    }
+
+    @Test
+    fun enterBeforeDelayedRefreshConsumesAClosedMatchEvenWhenTheEditorRejectsIt() {
+        val app = RuntimeEnvironment.getApplication()
+        val editor = acceptingEditor()
+        val token = ":grinning_face:"
+        `when`(editor.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0)).thenReturn(token)
+        `when`(editor.setComposingRegion(12, 12 + token.length)).thenReturn(false)
+        val source = EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true })
+        val config = config(source, enabled = true).copy(
+            presentation = ExpansionPresentation.SUGGESTION_BAR, exactOnClose = true,
+            activationPolicy = ExpansionActivationPolicy(false, false, false, true)
+        )
+        val controller = TextExpansionController(
+            context = app, handler = Handler(Looper.getMainLooper()),
+            inputConnectionProvider = { editor }, inputContextProvider = { editableState },
+            anchorProvider = { null }, configsProvider = { listOf(config) },
+            showSuggestionBar = { _, _ -> }, clearSuggestionBar = {},
+            requestSurfaceUpdate = {}, onCommitted = { error("Editor refused the region") }
+        )
+        controller.scheduleRefresh()
+        assertTrue(controller.handleKeyDown(KeyEvent.KEYCODE_ENTER))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+        verify(editor).setComposingRegion(12, 12 + token.length)
+        verify(editor, org.mockito.Mockito.never()).deleteSurroundingText(token.length, 0)
+    }
+
+    @Test
+    fun enterOnVisibleShortcodeDoesNotFallThroughToSendAfterEditorContextLoss() {
+        val app = RuntimeEnvironment.getApplication()
+        val editor = acceptingEditor()
+        `when`(editor.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0))
+            .thenReturn(":wave", null)
+        val source = EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true })
+        val config = config(source, enabled = true).copy(
+            presentation = ExpansionPresentation.SUGGESTION_BAR,
+            activationPolicy = ExpansionActivationPolicy(false, false, false, true)
+        )
+        var visible = false
+        val controller = TextExpansionController(
+            context = app, handler = Handler(Looper.getMainLooper()),
+            inputConnectionProvider = { editor }, inputContextProvider = { editableState },
+            anchorProvider = { null }, configsProvider = { listOf(config) },
+            showSuggestionBar = { _, _ -> visible = true }, clearSuggestionBar = { visible = false },
+            requestSurfaceUpdate = {}, onCommitted = { error("Editor lost context") }
+        )
+        controller.refresh()
+        assertTrue(visible)
+        assertTrue(controller.handleKeyDown(KeyEvent.KEYCODE_ENTER))
+        assertFalse(visible)
+        assertFalse(controller.handleKeyDown(KeyEvent.KEYCODE_ENTER))
+        verify(editor, org.mockito.Mockito.never()).deleteSurroundingText(5, 0)
+    }
+
+    @Test
+    @Config(sdk = [29, 33, 34])
+    fun tappingConsecutiveEmojiShortcodesPreservesTheFirstSelectionWithoutSpaces() {
+        val app = RuntimeEnvironment.getApplication()
+        val field = EditText(app)
+        val editor = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+        val source = EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true })
+        val config = config(source, enabled = true).copy(presentation = ExpansionPresentation.SUGGESTION_BAR)
+        var tapFirst: (() -> Unit)? = null
+        val controller = TextExpansionController(
+            context = app, handler = Handler(Looper.getMainLooper()),
+            inputConnectionProvider = { editor }, inputContextProvider = { editableState },
+            anchorProvider = { null }, configsProvider = { listOf(config) },
+            showSuggestionBar = { labels, accept -> tapFirst = { accept(labels.first()) } },
+            clearSuggestionBar = { tapFirst = null }, requestSurfaceUpdate = {}, onCommitted = {}
+        )
+        editor.commitText("Hi ", 1)
+        for (code in listOf(":smile", ":wave", ":smile:")) {
+            for (char in code) {
+                editor.commitText(char.toString(), 1)
+                controller.scheduleRefresh()
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            checkNotNull(tapFirst) { "No selectable match for $code" }.invoke()
+            assertEquals(null, tapFirst)
+        }
+        assertEquals("Hi 😀👋😀", editor.getTextBeforeCursor(100, 0).toString())
+    }
+
+    @Test
+    fun onlyShortcodesGainAnEmojiBoundaryAndNeverReplaceThePrecedingCluster() {
+        val engine = TextExpansionEngine()
+        for (emoji in listOf("😀", "❤️", "👋🏽", "👨‍👩‍👧‍👦", "🇩🇪", "1️⃣", "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC7F")) {
+            val text = "Hi $emoji"
+            val query = checkNotNull(engine.shortcodeQuery("$text:smile:")) { emoji }
+            assertEquals(text.length, query.tokenStart)
+            assertEquals(":smile:", query.token)
+            assertEquals(null, engine.snippetQuery("$text!sig", '!'))
+        }
+        for (prefix in listOf("11", "foo", "ä", "#", "*", "12\uFE0F", "x\u20E3", "https://site/", "字")) {
+            assertEquals(prefix, null, engine.shortcodeQuery("$prefix:smile"))
+        }
+    }
 
     @Test
     fun clearingSuggestionBarCanReenterFromImeFinishWithoutRecursion() {
@@ -164,7 +347,7 @@ class TextExpansionControllerTest {
 
     @Test
     fun activationKeyRefreshesImmediatelyBeforeAQueuedRefreshCanRun() {
-        val inputConnection = mock(InputConnection::class.java)
+        val inputConnection = acceptingEditor()
         `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0))
             .thenReturn("!sig")
         val source = SnippetExpansionSource { mapOf("sig" to "Regards") }
@@ -199,13 +382,14 @@ class TextExpansionControllerTest {
         controller.scheduleRefresh()
 
         assertTrue(controller.handleKeyDown(KeyEvent.KEYCODE_SPACE))
-        verify(inputConnection).deleteSurroundingText(4, 0)
+        verify(inputConnection).setComposingRegion(12, 16)
+        verify(inputConnection, org.mockito.Mockito.never()).deleteSurroundingText(4, 0)
         verify(inputConnection).commitText("Regards ", 1)
     }
 
     @Test
     fun prefixSpaceOptionAcceptsHighlightedNonExactMatchAndKeepsSpace() {
-        val inputConnection = mock(InputConnection::class.java)
+        val inputConnection = acceptingEditor()
         `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0))
             .thenReturn("!si")
         val controller = TextExpansionController(
@@ -238,13 +422,14 @@ class TextExpansionControllerTest {
         )
 
         assertTrue(controller.handleKeyDown(KeyEvent.KEYCODE_SPACE))
-        verify(inputConnection).deleteSurroundingText(3, 0)
+        verify(inputConnection).setComposingRegion(12, 15)
+        verify(inputConnection, org.mockito.Mockito.never()).deleteSurroundingText(3, 0)
         verify(inputConnection).commitText("Regards ", 1)
     }
 
     @Test
     fun snippetPlaceholdersAreFilledAsTheSnippetExpands() {
-        val inputConnection = mock(InputConnection::class.java)
+        val inputConnection = acceptingEditor()
         `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0))
             .thenReturn("!link")
         var committed: String? = null
@@ -262,7 +447,7 @@ class TextExpansionControllerTest {
 
     @Test
     fun snippetsWithoutPlaceholdersNeverReadTheClipboard() {
-        val inputConnection = mock(InputConnection::class.java)
+        val inputConnection = acceptingEditor()
         `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0))
             .thenReturn("!sig")
         var reads = 0
@@ -279,7 +464,7 @@ class TextExpansionControllerTest {
 
     @Test
     fun onlySnippetsFillPlaceholders() {
-        val inputConnection = mock(InputConnection::class.java)
+        val inputConnection = acceptingEditor()
         `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0))
             .thenReturn("!sig")
         val symbols = object : ExpansionSource {
@@ -295,7 +480,7 @@ class TextExpansionControllerTest {
 
     @Test
     fun snippetDatesAreWrittenInTheProvidedLocaleAskedOnlyForPlaceholders() {
-        val inputConnection = mock(InputConnection::class.java)
+        val inputConnection = acceptingEditor()
         `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0)).thenReturn("!d")
         var asked = 0
         var committed: String? = null
@@ -376,7 +561,7 @@ class TextExpansionControllerTest {
     private fun expandWithSystemClipboard(clip: ClipData): String? {
         val app = RuntimeEnvironment.getApplication()
         (app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-        val inputConnection = mock(InputConnection::class.java)
+        val inputConnection = acceptingEditor()
         `when`(inputConnection.getTextBeforeCursor(TextExpansionEngine.MAX_CONTEXT_CHARS, 0)).thenReturn("!clip")
         var committed: String? = null
         val controller = TextExpansionController(

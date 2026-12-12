@@ -22,7 +22,8 @@ class AutoReplaceController(
     private val localeProvider: () -> Locale = { Locale.GERMAN },
     private val keyboardLayoutProvider: () -> String = { "qwertz" },
     private val contextSnapshotProvider: () -> Pair<String, String> = { "ime-autoreplace" to "" },
-    private val cachedCompoundAnalysisProvider: (String) -> WordAnalysisResult? = { null }
+    private val cachedCompoundAnalysisProvider: (String) -> WordAnalysisResult? = { null },
+    private val frenchRepositoryProvider: () -> DictionaryRepository? = { null }
 ) {
     private fun triggerFromBoundaryChar(boundaryChar: Char?): DebugCaptureStore.AutoCorrectionTrigger {
         return when (boundaryChar) {
@@ -48,7 +49,8 @@ class AutoReplaceController(
     )
 
     companion object {
-        internal data class ApostropheSplit(val prefix: String, val root: String)
+        private val FRENCH_ELISIONS = setOf("l'", "d'", "j'", "qu'", "c'", "s'", "n'", "m'", "t'")
+        internal data class ApostropheSplit(val prefix: String, val root: String, val originalPrefix: String)
 
         internal fun normalizeApostrophes(input: String): String {
             return WordNormalization.normalizeApostrophes(input)
@@ -78,7 +80,7 @@ class AutoReplaceController(
                     isSupportedApostrophePrefix(prefixRaw) &&
                     prefixRaw.all { it.isLetter() }
             val isRootOk = root.length >= 3 && root.all { it.isLetter() }
-            return if (isPrefixOk && isRootOk) ApostropheSplit(prefix, root) else null
+            return if (isPrefixOk && isRootOk) ApostropheSplit(prefix, root, word.substring(0, idx + 1)) else null
         }
 
         private fun isSupportedApostrophePrefix(prefix: String): Boolean {
@@ -201,7 +203,7 @@ class AutoReplaceController(
                 else -> candidate
             }
             val recasedRoot = CasingHelper.applyCasing(rootPart, split.root, forceLeadingCapital = false)
-            return prefix + recasedRoot
+            return split.originalPrefix + recasedRoot
         }
     }
     
@@ -427,9 +429,20 @@ class AutoReplaceController(
             }
         }
 
-        val promoteAccent = settings.accentMatching && accentPromotionAllowed(word, settings.personalizationEnabled) &&
-            (word == lookupWord || accentPromotionAllowed(lookupWord, settings.personalizationEnabled))
-        val orthographicEntry = if (promoteAccent) {
+        val spellingUnknown = accentPromotionAllowed(word, settings.personalizationEnabled)
+        // An elided French article provides language context that a bare root lacks.
+        // Keep exact whole forms and exact French roots in every case.
+        val frenchAccent = if (settings.accentMatching && spellingUnknown &&
+            apostropheSplit?.prefix?.lowercase(Locale.ROOT) in FRENCH_ELISIONS &&
+            lookupWord.all { it.isLowerCase() }
+        ) {
+            frenchRepositoryProvider()?.takeIf {
+                it.isReady && it.getExactWordFrequency(lookupWord, settings.personalizationEnabled) == 0
+            }?.let { orthographicVariant(it, lookupWord, settings.personalizationEnabled) }
+        } else null
+        val promoteAccent = frenchAccent != null || (settings.accentMatching && spellingUnknown &&
+            (word == lookupWord || accentPromotionAllowed(lookupWord, settings.personalizationEnabled)))
+        val orthographicEntry = frenchAccent ?: if (promoteAccent) {
             orthographicVariant(repository, lookupWord, settings.personalizationEnabled)
         } else null
         val topRaw = orthographicEntry?.let { entry ->
@@ -468,8 +481,11 @@ class AutoReplaceController(
         // Check if word has been rejected by user
         val isRejected = rejectedWords.contains(wordLower)
         
-        // Check if word exists in dictionary
-        val isKnownWord = knownWordProvider?.invoke(lookupWord) ?: repository.isKnownWord(lookupWord)
+        // An elision may only exist as a whole entry. A nearby dictionary root must
+        // never override that spelling, including in an active secondary language.
+        val knownElision = apostropheSplit != null && !spellingUnknown
+        val isKnownWord = knownElision ||
+            (knownWordProvider?.invoke(lookupWord) ?: repository.isKnownWord(lookupWord))
         val isExactKnownWord = repository.getExactWordFrequency(lookupWord, settings.personalizationEnabled) > 0
         val hasExactPrimaryCase = primaryDictionaryHasExactCase(lookupWord, settings.personalizationEnabled)
 
@@ -481,9 +497,9 @@ class AutoReplaceController(
             settings = settings,
             isOrthographicVariant = isOrthographicVariant
         )
-        val legacyShouldReplace = top != null
+        val legacyShouldReplace = top != null && !knownElision
             && (!isOrthographicVariant || promoteAccent)
-            && (!isKnownWord || (isCaseVariant && !hasExactPrimaryCase) || (isOrthographicVariant && !isExactKnownWord))
+            && (!isKnownWord || (isCaseVariant && !hasExactPrimaryCase) || (isOrthographicVariant && (!isExactKnownWord || frenchAccent != null)))
             && !isRejected
             && isSafeLegacyCandidate
             && lookupWord.length >= minWordLength
@@ -494,9 +510,13 @@ class AutoReplaceController(
         // Reuse any already-completed off-main-thread contextual/ONNX analysis first (0 ms);
         // otherwise run strictly synchronous Phase-1 fastpath (allowNeuralRerank = false) so
         // native ONNX inference NEVER blocks an IME key event.
+        val analysisLocale = localeProvider()
+        val dutchProtection = analysisLocale.language == "nl"
+        val checkExistingReplacement = legacyShouldReplace && lookupWord.length >= 6 &&
+            (analysisLocale.language == "de" || dutchProtection)
         val compoundAnalysis = if (
-            !legacyShouldReplace &&
-            settings.compoundAutocorrectEnabled &&
+            (!legacyShouldReplace || checkExistingReplacement) &&
+            (settings.compoundAutocorrectEnabled || (dutchProtection && checkExistingReplacement)) &&
             wordAnalyzer != null &&
             !isKnownWord &&
             !isRejected
@@ -507,12 +527,13 @@ class AutoReplaceController(
                     word = lookupWord,
                     session = AnalysisSessionContext(
                         sessionId = sessionId,
-                        locale = localeProvider(),
+                        locale = analysisLocale,
                         precedingText = boundedContext,
                         priority = AnalysisPriority.IME_INTERACTIVE,
                         usePersonalization = settings.personalizationEnabled,
                         keyboardLayout = keyboardLayoutProvider(),
-                        allowNeuralRerank = false
+                        allowNeuralRerank = false,
+                        recognitionOnly = legacyShouldReplace || dutchProtection
                     ),
                     maxCandidates = 3
                 )
@@ -520,12 +541,12 @@ class AutoReplaceController(
         } else {
             null
         }
-        if (compoundAnalysis?.verdict == WordVerdict.VALID_COMPOUND) {
+        if (compoundAnalysis?.autoReplaceBlocked == true || compoundAnalysis?.verdict == WordVerdict.VALID_COMPOUND) {
             val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
             return ReplaceResult(false, boundaryCommitted)
         }
 
-        val compoundTop: SuggestionResult? = if (!legacyShouldReplace && compoundAnalysis != null) {
+        val compoundTop: SuggestionResult? = if (!dutchProtection && !legacyShouldReplace && compoundAnalysis != null) {
             val bestCand = compoundAnalysis.candidates.firstOrNull()
             val safeRoot = compoundAnalysis.safeAutoReplaceCandidate()
             val allowedByDistance = bestCand != null && bestCand.distance <= settings.maxAutoReplaceDistance

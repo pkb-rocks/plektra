@@ -40,10 +40,10 @@ class CurrentWordTracker(
             }
             val normalizedChar = normalizeApostrophe(char)
             val isWordChar = normalizedChar.isLetterOrDigit() ||
-                (normalizedChar == '\'' && current.isNotEmpty() && current.last().isLetterOrDigit())
+                (normalizedChar == '\'' && current.isNotEmpty() && normalizeApostrophe(current.last()).isLetterOrDigit())
             if (isWordChar) {
                 if (current.length < maxLength) {
-                    current.append(normalizedChar)
+                    current.append(char)
                     if (debugLogging) Log.d(tag, "currentWord='$current'")
                     onWordChanged(currentWord)
                 } else {

@@ -9,4 +9,4 @@ Plektra's full virtual keyboard mode uses AOSP LatinIME as a reference for keybo
 
 The Apache License, Version 2.0 text is included in `assets/common/licenses/Apache-2.0.txt` and in the repository under `third_party/licenses/Apache-2.0.txt`.
 
-Plektra does not import AOSP dictionaries.
+Plektra also uses LatinIME word lists for German, English and Italian. See `assets/common/licenses/LatinIME-NOTICE.txt` and the dictionary section of the third-party notices.

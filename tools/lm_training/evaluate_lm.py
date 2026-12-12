@@ -19,7 +19,6 @@ import numpy as np
 import onnxruntime as ort
 import psutil
 import tokenizers
-from sanitize_and_export_onnx import sha256_file, verify_onnx_contract
 from tokenizers import Tokenizer
 
 REG_PATH = Path(__file__).with_name("plektra_public_regression_v2.jsonl")
@@ -437,6 +436,8 @@ def verified_exclusions(meta: dict, heldout_paths: list[Path]) -> bool:
     if "languages" not in training or training.get("exclusion_version") != 2:
         # The earlier author split assigns prolific contributors to training.
         return False
+    from sanitize_and_export_onnx import sha256_file
+
     excluded = set(training.get("eval_exclusions", []))
     if not all(sha256_file(p) in excluded for p in [REG_PATH, *heldout_paths]):
         raise ValueError("Evaluation files differ from recorded training exclusions")
@@ -450,6 +451,8 @@ def evaluate_model_files(
     languages: list[str],
     eval_dir: Path | None = None,
 ) -> dict:
+    from sanitize_and_export_onnx import sha256_file, verify_onnx_contract
+
     proc = psutil.Process(os.getpid())
     rss_before = proc.memory_info().rss
 

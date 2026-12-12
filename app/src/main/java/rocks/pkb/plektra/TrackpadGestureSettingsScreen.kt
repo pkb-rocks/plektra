@@ -54,8 +54,8 @@ fun TrackpadGestureSettingsScreen(
     var deleteSwipeThreshold by remember {
         mutableStateOf(SettingsManager.getTrackpadDeleteSwipeThreshold(context))
     }
-    var showTutorialDialog by remember { mutableStateOf(false) }
-    var showSensitivitySettings by remember { mutableStateOf(settingsChild(context, "trackpad") == "sensitivity") }
+    var showTutorialDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val showSensitivitySettings = settingsChild(context, "trackpad") == "sensitivity"
     var shizukuStatus by remember { mutableStateOf(ShizukuStatus.NotConnected) }
     var trackpadProvider by remember { mutableStateOf(SettingsManager.getTrackpadProvider(context)) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
@@ -66,7 +66,6 @@ fun TrackpadGestureSettingsScreen(
     var swipeToDelete by remember { mutableStateOf(SettingsManager.getSwipeToDelete(context)) }
     var swipeToDeleteProvider by remember { mutableStateOf(SettingsManager.getSwipeToDeleteProvider(context)) }
     var swipeToDeleteProviderMenuExpanded by remember { mutableStateOf(false) }
-    val highlightedSettingId = LocalSettingHighlightId.current
     val trackpadProviderOptions = listOf(
         SettingsManager.TRACKPAD_PROVIDER_NATIVE_IME to stringResource(R.string.trackpad_provider_native_ime),
         SettingsManager.TRACKPAD_PROVIDER_SHIZUKU to stringResource(R.string.trackpad_provider_shizuku)
@@ -77,21 +76,6 @@ fun TrackpadGestureSettingsScreen(
     )
 
 
-    LaunchedEffect(highlightedSettingId) {
-        when (highlightedSettingId) {
-            SettingLinkIds.TRACKPAD_SUGGESTION_SWIPE_THRESHOLD,
-            SettingLinkIds.TRACKPAD_DELETE_SWIPE_THRESHOLD -> showSensitivitySettings = true
-            "trackpad.add_word",
-            "trackpad.add_word_full_width",
-            "trackpad.swipe_to_delete",
-            "trackpad.swipe_to_delete_provider",
-            SettingLinkIds.TRACKPAD_GESTURES_ENABLED,
-            SettingLinkIds.TRACKPAD_PROVIDER,
-            SettingLinkIds.TRACKPAD_SHIZUKU_DEVICE,
-            SettingLinkIds.TRACKPAD_SENSITIVITY,
-            SettingLinkIds.TRACKPAD_DEBUG -> showSensitivitySettings = false
-        }
-    }
     LaunchedEffect(Unit) {
         while (true) {
             shizukuStatus = resolveShizukuStatus()
@@ -419,6 +403,7 @@ fun TrackpadGestureSettingsScreen(
     // Tutorial Dialog
     if (showTutorialDialog) {
         TrackpadTutorialDialog(
+            requiresShizuku = trackpadProvider == SettingsManager.TRACKPAD_PROVIDER_SHIZUKU,
             onDismiss = { showTutorialDialog = false }
         )
     }
@@ -519,10 +504,11 @@ private fun TrackpadSensitivitySlider(
  */
 @Composable
 fun TrackpadTutorialDialog(
+    requiresShizuku: Boolean,
     onDismiss: () -> Unit
 ) {
-    var currentPage by remember { mutableStateOf(0) }
-    val pages = listOf(
+    var currentPage by androidx.compose.runtime.saveable.rememberSaveable(requiresShizuku) { mutableStateOf(0) }
+    val pages = listOfNotNull(
         TutorialPage(
             title = stringResource(R.string.trackpad_tutorial_welcome_title),
             description = stringResource(R.string.trackpad_tutorial_welcome_description),
@@ -533,11 +519,11 @@ fun TrackpadTutorialDialog(
             description = stringResource(R.string.trackpad_tutorial_how_it_works_description),
             icon = Icons.Filled.Swipe
         ),
-        TutorialPage(
+        if (requiresShizuku) TutorialPage(
             title = stringResource(R.string.trackpad_tutorial_shizuku_required_title),
             description = stringResource(R.string.trackpad_tutorial_shizuku_required_description),
             icon = Icons.Filled.Security
-        ),
+        ) else null,
         TutorialPage(
             title = stringResource(R.string.trackpad_tutorial_tips_title),
             description = stringResource(R.string.trackpad_tutorial_tips_description),
@@ -554,8 +540,10 @@ fun TrackpadTutorialDialog(
             )
         },
         text = {
+            val scroll = rememberScrollState()
+            LaunchedEffect(currentPage) { scroll.scrollTo(0) }
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(scroll),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(

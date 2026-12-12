@@ -12,6 +12,12 @@ For example, the app icon selector is available at
 `https://pkb.rocks/settings/customization.app_icon` and
 `plektra://setting/customization.app_icon`.
 
+Open [typing training](https://pkb.rocks/settings/advanced.typing_training),
+[language models](https://pkb.rocks/settings/language.models) or
+[backup export](https://pkb.rocks/settings/backup.export). Saved links to
+`advanced.backup` still highlight the export row. Opening the link leaves
+the choice to start a backup to you.
+
 Android verifies the HTTPS host through `https://pkb.rocks/.well-known/assetlinks.json`. The association must list each published Plektra package and its release certificate before that package is distributed.
 
 Useful checks:

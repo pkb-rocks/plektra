@@ -227,6 +227,8 @@ internal fun keyboardThemeSwatches(): List<Int> = keyboardThemePresets()
             preset.statusBarButton
         )
     }
+    // The RGB editor cannot represent the transparent backgrounds of full presets.
+    .filter { it ushr 24 == 0xFF }
     .distinct()
 
 internal fun keyboardThemePresets(): List<KeyboardThemePreset> = listOf(

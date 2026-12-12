@@ -678,7 +678,6 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="clicks_button_binding_pending">Wird angewendet, sobald eine unterstützte Keyboard-Verbindung bereit ist.</string>
     <string name="clicks_button_binding_reading">Aktuelle Belegung wird vom Keyboard gelesen …</string>
     <string name="clicks_button_binding_last_known">Zuletzt bekannte Belegung; das Keyboard ist nicht verbunden.</string>
-    <string name="clicks_launcher_interception_service_label">Plektra Clicks-Tastenabfang</string>
     <string name="clicks_launcher_interception_service_description">Fängt ausschließlich ausdrücklich konfigurierte Tasten eines unterstützten Clicks Power Keyboards ab.</string>
     <string name="clicks_launcher_interception_title">Android-Abfang für Clicks-Tasten</string>
     <string name="clicks_launcher_interception_enabled">Aktiv. Nur ausdrücklich konfigurierte Tasten eines unterstützten Clicks Power Keyboards werden gefiltert.</string>
@@ -920,8 +919,8 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="tutorial_previous">Zurück</string>
     <string name="tutorial_next">Weiter</string>
     <string name="tutorial_finish">Fertig</string>
-    <string name="tutorial_page_welcome_title">Welcome to Plektra</string>
-    <string name="tutorial_page_welcome_description">Plektra is a free, open-source keyboard for Android devices with physical keys. Choose your hardware profile, layout, input surfaces, and shortcuts in Settings.</string>
+    <string name="tutorial_page_welcome_title">Willkommen bei Plektra</string>
+    <string name="tutorial_page_welcome_description">Richte deine physische Tastatur ein. Layout, Tastenbelegung und Kurzbefehle kannst du später in den Einstellungen ändern.</string>
     <string name="tutorial_t2e_title">Empfohlen für das Titan 2 Elite</string>
     <string name="tutorial_t2e_description">Plektra passt seine Eingabeflächen an das gerundete Display des Elite an.</string>
     <string name="tutorial_t2e_bullet_rounded_corners">Lass die abgerundeten Ecken aktiviert, damit die äußeren Bedienelemente der Displayrundung folgen.</string>
@@ -1113,6 +1112,17 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="installed_dictionaries_uninstall_not_found">Wörterbuchdatei nicht gefunden</string>
     <string name="installed_dictionaries_uninstall_cannot_delete_asset">Integrierte Wörterbücher können nicht deinstalliert werden</string>
     <string name="installed_dictionaries_uninstall_failed">Deinstallation fehlgeschlagen</string>
+    <string name="installed_dictionaries_tab_dictionaries">Wörterbücher</string>
+    <string name="installed_dictionaries_tab_models">Sprachmodelle</string>
+    <string name="installed_models_empty">Noch keine Sprachmodelle verfügbar.</string>
+    <string name="installed_models_manifest_error">Sprachmodellliste konnte nicht geladen werden</string>
+    <string name="installed_models_languages">Sprachen: %1$s</string>
+    <string name="installed_models_license">Lizenz: %1$s</string>
+    <string name="installed_models_bundled_badge">Integriert</string>
+    <string name="installed_models_download_invalid_format">Ungültiges Modellpaket</string>
+    <string name="installed_models_uninstall_confirm_title">Sprachmodell deinstallieren</string>
+    <string name="installed_models_uninstall_confirm_message">Möchten Sie %1$s wirklich deinstallieren? Für diese Sprachen wird wieder die klassische Wörterbuch-Vorhersage genutzt.</string>
+    <string name="installed_models_uninstall_failed">Sprachmodell konnte nicht deinstalliert werden</string>
     <string name="trackpad_gestures_title">Trackpad-Gesten-Vorschläge</string>
     <string name="trackpad_shizuku_device_title">Shizuku-Eingabegerät</string>
     <string name="trackpad_shizuku_device_automatic">Automatisch (empfohlen)</string>
@@ -1948,7 +1958,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="keyboard_theme_normal_keys">Normale Tasten</string>
     <string name="keyboard_theme_special_keys">Sondertasten</string>
     <string name="keyboard_theme_text_icons">Text und Symbole</string>
-    <string name="debug_recorder_include_raw_trackpad">inkl. Trackpad-Rohdaten</string>
+    <string name="debug_recorder_include_raw_trackpad">Trackpad\nRohdaten</string>
     <string name="nav_mode_action_page_start">DokAnfang</string>
     <string name="nav_mode_action_page_end">DokEnde</string>
     <string name="nav_mode_keycode_home">Pos1</string>
@@ -2029,7 +2039,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
 
     <!-- Typing training -->
     <string name="typing_training_title">Tipptraining</string>
-    <string name="typing_training_settings_description">Schnelles, unkorrigiertes Tippen auf der Bildschirmtastatur aufzeichnen</string>
+    <string name="typing_training_settings_description">Ohne Autokorrektur auf der physischen Tastatur oder der Bildschirmtastatur üben</string>
     <string name="typing_training_description">Tippe die angezeigten Wörter zügig, aber konzentriert. Fehler bleiben stehen: Die Autokorrektur ist aus und die Rücktaste löscht nicht. Wenn du einen Fehler bemerkst, drücke einmal die Rücktaste, um das Wort zu markieren, und tippe einfach weiter. Berührungen der Bildschirmtastatur und Tastendrücke einer Hardware-Tastatur werden für eine spätere Auswertung auf diesem Gerät gespeichert.</string>
     <string name="typing_training_language">Sprache</string>
     <string name="typing_training_word_list">Wortliste</string>

@@ -64,12 +64,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 
 /**
  * Id of the settings row that is currently highlighted (deep link or search
  * result target), or null. Rows opt in via [settingRow].
  */
 val LocalSettingHighlightId = compositionLocalOf<String?> { null }
+
+// Keep the last consumed serial stable when the pending request is cleared.
+internal val LocalSettingLinkSerial = compositionLocalOf { 0L }
+
+@Composable
+internal fun rememberSettingSearchResults(query: String): List<SettingEntry> {
+    val context = LocalContext.current
+    var revision by remember { mutableStateOf(0) }
+    // A visited setting may have enabled or hidden rows while this search was stopped.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { revision++ }
+    return remember(context, query, revision) { SettingLinkRegistry.search(context, query) }
+}
 
 /**
  * Invoked with a setting link id when the user long-presses an addressable row.
@@ -101,7 +115,8 @@ fun Modifier.settingRow(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val outlineColor = MaterialTheme.colorScheme.tertiary
     val outlineAlpha = remember { Animatable(0f) }
-    LaunchedEffect(highlighted) {
+    val serial = if (highlighted) LocalSettingLinkSerial.current else 0L
+    LaunchedEffect(highlighted, serial) {
         if (highlighted) {
             bringIntoViewRequester.bringIntoView()
             // ~3 blinks over ~1.65 s; the screen clears the highlight after

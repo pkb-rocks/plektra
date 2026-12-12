@@ -267,7 +267,7 @@
         <service
             android:name=".inputmethod.ClicksLauncherButtonAccessibilityService"
             android:exported="true"
-            android:label="@string/clicks_launcher_interception_service_label"
+            android:label="${accessibilityServiceLabel}"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="packs_and_dictionaries">Sprachpakete</string>
+    <string name="packs_setup_title">Bessere Vorschläge in zwei Sprachen</string>
+    <string name="packs_update_title">Neue Sprachmodelle</string>
+    <string name="packs_setup_body">Wähle zu Englisch eine zweite Sprache für Korrekturen und Wortvorschläge. Nach dem Download läuft das Modell offline. Du kannst diesen Schritt überspringen und mit den integrierten Wörterbüchern tippen.</string>
+    <string name="packs_choose">Sprachen auswählen</string>
+    <string name="packs_overview">Jedes Paket kombiniert eine Sprache mit Englisch. Vorschläge und Korrekturen entstehen auf deinem Gerät. Welche Sprachen du zusammen nutzt, legst du im Eingabestil fest.</string>
+    <string name="packs_enable">Installierte Modelle verwenden</string>
+    <string name="packs_input_styles">Eingabesprachen verwalten</string>
+    <string name="packs_offline">Updates konnten nicht geprüft werden. Installierte Pakete funktionieren weiterhin offline.</string>
+    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_install">Laden und verwenden</string>
+    <string name="pack_update">Aktualisieren</string>
+    <string name="pack_update_available">Update verfügbar</string>
+    <string name="pack_remove">%1$s entfernen</string>
+    <string name="pack_removed">Modell entfernt. Deine Wörterbücher bleiben erhalten.</string>
+    <string name="pack_includes_dictionary">Enthält auch das Wörterbuch für diese Sprache.</string>
+    <string name="pack_missing_dictionary">Ergänze das fehlende Wörterbuch für die Rechtschreibkorrektur.</string>
+    <string name="pack_add_dictionary">Wörterbuch ergänzen</string>
+    <string name="pack_dictionary_failed">Das Wörterbuch konnte nicht installiert werden. Versuche den Download erneut.</string>
+    <string name="pack_installed">Sprachpaket installiert</string>
+    <string name="pack_verifying">Sprachpaket wird geprüft …</string>
+    <string name="pack_download_only">Herunterladen</string>
+    <string name="pack_need_engine">Wortvorschläge aktivieren, um die Modelle zu nutzen</string>
+    <string name="pack_need_bar">Vorschlagsleiste einblenden, um die Modelle zu nutzen</string>
+</resources>

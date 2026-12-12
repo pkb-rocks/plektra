@@ -23,9 +23,34 @@ class Phase2OnnxAndMultiWordTest {
         ?: listOf(File(".local-work/prediction-bench-v2"), File("../.local-work/prediction-bench-v2"))
             .firstOrNull { it.isDirectory }
         ?: File(".local-work/prediction-bench-v2")
+    private val reference = if (!System.getenv("PLEKTRA_LM_BUNDLES_DIR").isNullOrBlank()) {
+        germanLmReferenceDir()
+    } else null
     private val tokenizerFile = File(evalBase, "tokenizers/bpe_de_en_8k_linkclean/tokenizer.json")
+        .let { if (it.isFile || reference == null) it else File(reference, "tokenizer.json") }
+    private val statelessReference = File(evalBase, "runs/R05a_compact30m_clean_s1/onnx_export/model_qint8_perchannel_nolmhead.onnx")
+        .let { if (it.isFile || reference == null) it else File(reference, "R05a_27M_stateless_int8.onnx") }
     private val parityFixtureFile = File(evalBase, "compound_eval/bpe_parity_fixture.json")
     private val kvModelDir = File(evalBase, "compound_eval/onnx_kv/R05a_27M")
+
+    @Test
+    fun extremeLanguageModelMarginCannotPromoteDisplayOnlyCompounds() {
+        OnnxLmReranker(OnnxLmConfig(File("."))).use { model ->
+            val candidate = WordCorrectionCandidate(
+                "Datenschutzbeauftragter", 1, 0.9, 0.4, CandidateOrigin.COMPOUND_SUFFIX_ANCHORED,
+                segments = listOf("Daten", "schutz", "beauftragter"), keyboardPlausible = false
+            )
+            for (typed in listOf("Datenschutzbeauftragte", "Datenschutzbeauftragter")) {
+                for (input in listOf(candidate, candidate.copy(keyboardPlausible = true, autoReplaceBlocked = true))) {
+                    val ranked = model.calibrateWithLm(typed, input, 1_000.0, "qwertz")
+                    assertFalse(ranked.keyboardPlausible)
+                    assertEquals(input.autoReplaceBlocked, ranked.autoReplaceBlocked)
+                    val analysis = WordAnalysisResult(typed, WordVerdict.LIKELY_TYPO, candidates = listOf(ranked))
+                    assertEquals(null, analysis.safeAutoReplaceCandidate())
+                }
+            }
+        }
+    }
 
     @Test
     fun pureKotlinBpeTokenizerMatchesHuggingFace100PercentAndAvoidsOffByOne() {
@@ -292,7 +317,7 @@ class Phase2OnnxAndMultiWordTest {
 
     @Test
     fun onnxRerankerFallsBackToStatelessWhenKvDecodeFails() {
-        val statelessFile = File(evalBase, "runs/R05a_compact30m_clean_s1/onnx_export/model_qint8_perchannel_nolmhead.onnx")
+        val statelessFile = statelessReference
         val prefillFile = File(kvModelDir, "R05a_27M_kv_prefill_int8.onnx")
         assumeTrue("Local stateless & prefill ONNX not present", tokenizerFile.isFile && statelessFile.isFile && prefillFile.isFile)
 
@@ -322,7 +347,7 @@ class Phase2OnnxAndMultiWordTest {
 
     @Test
     fun germanEnglishBaseModelLeavesOtherLanguagesUntouched() {
-        val modelFile = File(evalBase, "runs/R05a_compact30m_clean_s1/onnx_export/model_qint8_perchannel_nolmhead.onnx")
+        val modelFile = statelessReference
         assumeTrue("Local R05a model not present", tokenizerFile.isFile && modelFile.isFile)
         val reranker = OnnxLmReranker(OnnxLmConfig(
             modelDir = requireNotNull(modelFile.parentFile),

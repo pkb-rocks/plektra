@@ -84,6 +84,52 @@ class GermanBaseDictionaryEverydayWordsTest {
     }
 
     @Test
+    fun bundledDictionariesSeparateNovelCompoundsTyposAndUnfinishedHeads() {
+        val context = RuntimeEnvironment.getApplication()
+        fun load(locale: Locale) = AndroidDictionaryRepository(
+            context, context.assets, UserDictionaryStore(), locale
+        ).also { repo ->
+            runBlocking(Dispatchers.IO) { repo.loadIfNeeded() }
+            assertTrue(repo.isReady)
+        }
+        val german = load(Locale.GERMAN)
+        val english = load(Locale.ENGLISH)
+        val analyzer = GermanCompoundAnalyzer({ german }, { listOf(english) })
+        val session = AnalysisSessionContext("mixed", Locale.GERMAN, includeCompoundCompletion = true)
+        for ((target, typo, prefix) in listOf(
+            Triple("Donaudampfschifffahrtsgesellschaft", "Donaudampfschifffahrtsgesellschfat", "Donaudampfschifffahrtsgesellsch"),
+            Triple("Fahrradreifenwechseltermin", "Fahrradreifenwechselterimn", "Fahrradreifenwechselterm"),
+            Triple("Heizkostenabrechnung", "Heizkostenabrechnugn", "Heizkostenabrech"),
+            Triple("Abrechnungszeitraum", "Abrechungszeitraum", "Abrechnungszeitr")
+        )) {
+            assertFalse(target, german.isKnownWord(target))
+            assertEquals(target, WordVerdict.VALID_COMPOUND, analyzer.analyzeWord(target, session).verdict)
+            val repair = analyzer.analyzeWord(typo, session)
+            assertEquals(typo, target, repair.candidates.firstOrNull()?.word)
+            assertEquals(typo, null, repair.safeAutoReplaceCandidate())
+            val unfinished = analyzer.analyzeWord(prefix, session)
+            assertEquals(prefix, target, unfinished.compoundCompletion)
+            assertEquals(prefix, null, unfinished.safeAutoReplaceCandidate())
+        }
+        assertTrue(german.hasLongWordIndex)
+        assertFalse(english.hasLongWordIndex)
+        val englishAnalyzer = GermanCompoundAnalyzer({ english })
+        val en = AnalysisSessionContext("boundary", Locale.ENGLISH, allowNeuralRerank = false)
+        assertEquals("development", englishAnalyzer.analyzeWord("developmetn", en).candidates.first().word)
+        assertFalse(english.hasLongWordIndex)
+        for ((word, expected) in listOf(
+            "unterscheidlich" to "unterschiedlich", "verbindte" to "verbindet", "Beschriebung" to "Beschreibung",
+            "Arbeitsunfähigkeitsbescheinignug" to "Arbeitsunfähigkeitsbescheinigung"
+        )) {
+            assertEquals(word, expected, analyzer.analyzeWord(word, session).candidates.firstOrNull()?.word)
+            assertFalse(expected, analyzer.analyzeWord(expected, session).shouldMarkAsSpellingError())
+        }
+        for (word in listOf("fur", "schon", "development", "Meeting")) {
+            assertEquals(word, WordVerdict.KNOWN, analyzer.analyzeWord(word, session).verdict)
+        }
+    }
+
+    @Test
     fun bundledGermanDictionaryMatchesOfflineCatalogAndPassesStreamingValidation() {
         val context = RuntimeEnvironment.getApplication()
         val assetPath = "common/dictionaries_serialized/de_base.dict"

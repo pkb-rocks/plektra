@@ -1,10 +1,17 @@
+AntiFeatures:
+  NonFreeAdd:
+    en-US: Optional voice input links to FUTO Voice Input.
+  NonFreeNet:
+    en-US: Optional cloud dictation uses OpenAI or OpenRouter.
 Categories:
-  - Writing
+  - Keyboard & IME
 License: GPL-3.0-only
+AuthorName: pkb-rocks
 SourceCode: https://github.com/pkb-rocks/plektra
 IssueTracker: https://github.com/pkb-rocks/plektra/issues
 Changelog: https://github.com/pkb-rocks/plektra/releases
-AutoName: Plektra
+
+Name: Plektra
 
 RepoType: git
 Repo: https://github.com/pkb-rocks/plektra.git
@@ -12,11 +19,21 @@ Repo: https://github.com/pkb-rocks/plektra.git
 Builds:
   - versionName: '26.10'
     versionCode: 26100000
-    commit: v26.10
+    commit: aad5cdae8e85a9e961294896380107ce36c2e044
+    subdir: app
     gradle:
       - stable
+    gradleprops:
+      - PLEKTRA_FDROID_BUILD=true
+      - PLEKTRA_UNSIGNED_RELEASE_BUILD=true
+      - PLEKTRA_VERSION_NAME=26.10
+      - PLEKTRA_VERSION_CODE=26100000
 
-AutoUpdateMode: Version
-UpdateCheckMode: Tags
+MaintainerNotes: |-
+  Only use vYY.MM or vYY.MM.N tags. Upstream injects version codes and
+  names at build time. Update the Gradle properties and commit together.
+
+AutoUpdateMode: None
+UpdateCheckMode: None
 CurrentVersion: '26.10'
 CurrentVersionCode: 26100000

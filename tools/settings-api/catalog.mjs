@@ -30,7 +30,7 @@ export const SETTINGS_SPECS = [
     backupPolicy: "include",
     directBoot: true,
     writeAccess: "user_and_api",
-    deepLinkId: "main.modifiers",
+    deepLinkId: "modifiers.alt_binding",
     title: "Alt key layer binding",
     summary: "Selects which character layer the physical Alt key activates.",
     keywords: ["alt", "sym", "layer", "symbols", "emoji"]
@@ -45,7 +45,7 @@ export const SETTINGS_SPECS = [
     backupPolicy: "include",
     directBoot: true,
     writeAccess: "user_and_api",
-    deepLinkId: "main.modifiers",
+    deepLinkId: "sym.auto_close",
     title: "Auto-close SYM layer",
     summary: "Closes the SYM symbol layer automatically after inserting a character.",
     keywords: ["sym", "close", "symbols", "layer"]
@@ -60,7 +60,7 @@ export const SETTINGS_SPECS = [
     backupPolicy: "include",
     directBoot: true,
     writeAccess: "user_and_api",
-    deepLinkId: "main.nav_mode",
+    deepLinkId: "nav_mode.enabled",
     title: "Navigation Mode",
     summary: "Allows double-tapping Ctrl to latch Navigation Mode for cursor and shortcut keys.",
     keywords: ["nav", "navigation", "ctrl", "cursor", "arrows", "latch"]
@@ -75,7 +75,7 @@ export const SETTINGS_SPECS = [
     backupPolicy: "include",
     directBoot: true,
     writeAccess: "user_and_api",
-    deepLinkId: "main.nav_mode",
+    deepLinkId: "nav_mode.ctrl_hold",
     title: "Hold Ctrl for Navigation",
     summary: "Enables navigation shortcuts while holding the physical Ctrl key.",
     keywords: ["nav", "ctrl", "hold", "shortcuts"]
@@ -90,7 +90,7 @@ export const SETTINGS_SPECS = [
     backupPolicy: "include",
     directBoot: true,
     writeAccess: "user_and_api",
-    deepLinkId: "main.modifiers",
+    deepLinkId: "nav_mode.layout_aware_ctrl_shortcuts",
     title: "Layout-aware Ctrl shortcuts",
     summary: "Maps Ctrl+C/V/X/A/Z according to the active keyboard layout (e.g. QWERTZ Y/Z).",
     keywords: ["ctrl", "shortcuts", "qwertz", "azerty", "layout"]
@@ -286,7 +286,7 @@ export const SETTINGS_SPECS = [
     backupPolicy: "include",
     directBoot: false,
     writeAccess: "user_and_api",
-    deepLinkId: "auto_correction.languages",
+    deepLinkId: "auto_correction.text_replacements",
     title: "Auto-correction",
     summary: "Replaces mistyped words automatically on word boundaries.",
     keywords: ["autocorrect", "typo", "replace", "spelling"],
@@ -379,7 +379,7 @@ export const SETTINGS_SPECS = [
     backupPolicy: "exclude",
     directBoot: false,
     writeAccess: "user_and_api",
-    deepLinkId: "auto_correction.suggestions",
+    deepLinkId: "language.models",
     title: "On-device neural reranking (experimental)",
     summary: "Uses a sideloaded local ONNX KV-cache language model under the 65 ms deadline to rerank candidates and predict next words.",
     keywords: ["neural", "onnx", "lm", "rerank", "ai", "experimental"],
@@ -612,7 +612,7 @@ export const SETTINGS_SPECS = [
     backupPolicy: "include",
     directBoot: true,
     writeAccess: "user_and_api",
-    deepLinkId: "main.modifiers",
+    deepLinkId: "sym.auto_close_touch",
     title: "Auto-close SYM on touch",
     summary: "Closes the SYM layer after tapping an on-screen symbol key.",
     keywords: ["sym", "touch", "close", "symbols"]

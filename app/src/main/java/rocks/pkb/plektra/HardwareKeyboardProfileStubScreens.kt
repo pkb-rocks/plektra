@@ -170,6 +170,8 @@ fun ClicksPowerKeyboardSettingsScreen(
     var hostSlotToEdit by remember { mutableStateOf<Int?>(null) }
     var buttonBindingsInProgress by remember { mutableStateOf(emptySet<String>()) }
     var buttonBindingResult by remember { mutableStateOf<Int?>(null) }
+    var showClicksDisclosure by remember { mutableStateOf(false) }
+    var clicksConsent by remember { mutableStateOf(ClicksAccessibilityConsent.granted(context)) }
     var launcherInterceptionEnabled by remember {
         mutableStateOf(isClicksLauncherInterceptionEnabled(context))
     }
@@ -215,6 +217,7 @@ fun ClicksPowerKeyboardSettingsScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                clicksConsent = ClicksAccessibilityConsent.granted(context)
                 launcherInterceptionEnabled = isClicksLauncherInterceptionEnabled(context)
                 // Assignments may have changed in the Clicks app; show what the keyboard holds now.
                 ClicksPowerKeyboardController.activeClient()?.refresh()
@@ -252,6 +255,24 @@ fun ClicksPowerKeyboardSettingsScreen(
             ClicksButtonBindingRequestStatus.APPLYING ->
                 buttonBindingsInProgress += progressId
         }
+    }
+
+    if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE && showClicksDisclosure) {
+        ClicksAccessibilityDisclosure(
+            granted = clicksConsent,
+            onDismiss = { showClicksDisclosure = false },
+            onDecision = { grant ->
+                if (ClicksAccessibilityConsent.setGranted(context, grant)) {
+                    clicksConsent = grant
+                    showClicksDisclosure = false
+                    if (grant && !AccessibilitySettingsLauncher.open(context)) {
+                        android.widget.Toast.makeText(context, R.string.clicks_settings_unavailable, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    android.widget.Toast.makeText(context, R.string.clicks_consent_error, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        )
     }
 
     if (showBluetoothPermissionExplanation) {
@@ -314,11 +335,11 @@ fun ClicksPowerKeyboardSettingsScreen(
             desiredRedButtonBinding = desiredRedButtonBinding,
             desiredKeyboardButtonBinding = desiredKeyboardButtonBinding,
             desiredMicrophoneButtonBinding = desiredMicrophoneButtonBinding,
-            launcherInterceptionEnabled = launcherInterceptionEnabled,
+            launcherInterceptionEnabled = launcherInterceptionEnabled && clicksConsent,
             inProgress = buttonBindingsInProgress,
             resultMessage = buttonBindingResult,
             onBack = { mappingPage = null },
-            onOpenLauncherInterceptionSettings = { AccessibilitySettingsLauncher.open(context) },
+            onOpenLauncherInterceptionSettings = { showClicksDisclosure = true },
             onRedSelected = { choiceId, mode, firmwareOutput, plektraFunction ->
                 clicksButtonMode = mode
                 SettingsManager.setClicksButtonMode(context, mode)
@@ -332,7 +353,11 @@ fun ClicksPowerKeyboardSettingsScreen(
             onLauncherSelected = { mode ->
                 clicksMetaButtonMode = mode
                 SettingsManager.setClicksMetaButtonMode(context, mode)
-                buttonBindingResult = R.string.clicks_button_binding_success
+                val needsFilter = BuildConfig.ENABLE_ACCESSIBILITY_SERVICE &&
+                    mode != SettingsManager.ClicksPowerButtonMode.NATIVE &&
+                    !(clicksConsent && launcherInterceptionEnabled)
+                showClicksDisclosure = needsFilter
+                buttonBindingResult = if (needsFilter) null else R.string.clicks_button_binding_success
             },
             onAltSelected = { choiceId, mode, firmwareOutput, plektraFunction ->
                 clicksAltButtonMode = mode
@@ -466,7 +491,10 @@ fun ClicksPowerKeyboardSettingsScreen(
             icon = Icons.Filled.CheckCircle,
             title = stringResource(R.string.clicks_recommended_settings_title),
             linkId = "clicks.recommended_settings",
-            description = stringResource(R.string.clicks_recommended_settings_description),
+            description = stringResource(
+                if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) R.string.clicks_recommended_settings_description
+                else R.string.clicks_recommended_native_launcher
+            ),
             onClick = if (controlsEnabled && powerState.specialKeyEnableFlags != null) ({
                 val client = gattClient ?: return@ClicksDeviceInfoRow
                 buttonBindingsInProgress += CLICKS_BINDING_RECOMMENDED
@@ -482,7 +510,7 @@ fun ClicksPowerKeyboardSettingsScreen(
                     val success = firmwareSuccess && SettingsManager.applyClicksRecommendedButtonModes(context)
                     if (success) {
                         clicksButtonMode = SettingsManager.ClicksPowerButtonMode.QUICK_LAUNCHER
-                        clicksMetaButtonMode = SettingsManager.ClicksPowerButtonMode.QUICK_LAUNCHER
+                        clicksMetaButtonMode = SettingsManager.getClicksMetaButtonMode(context)
                         clicksAltButtonMode = SettingsManager.ClicksPowerButtonMode.NATIVE
                         clicksMicrophoneButtonMode = SettingsManager.ClicksPowerButtonMode.NATIVE
                         desiredRedButtonBinding = ClicksDesiredButtonBinding(
@@ -1199,13 +1227,14 @@ private fun ClicksButtonMappingsScreen(
         onBack = onBack
     ) {
         if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) ClicksDeviceInfoRow(
+            linkId = SettingLinkIds.CLICKS_KEY_FILTER,
             icon = if (launcherInterceptionEnabled) Icons.Filled.CheckCircle else Icons.Filled.Warning,
             title = stringResource(R.string.clicks_launcher_interception_title),
             description = stringResource(
                 if (launcherInterceptionEnabled) {
-                    R.string.clicks_launcher_interception_enabled
+                    R.string.clicks_filter_enabled
                 } else {
-                    R.string.clicks_launcher_interception_disabled
+                    R.string.clicks_filter_disabled
                 }
             ),
             onClick = onOpenLauncherInterceptionSettings
@@ -1353,6 +1382,36 @@ private fun hasClicksBluetoothPermission(context: android.content.Context): Bool
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
         PackageManager.PERMISSION_GRANTED
+}
+
+@Composable
+private fun ClicksAccessibilityDisclosure(
+    granted: Boolean,
+    onDismiss: () -> Unit,
+    onDecision: (Boolean) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(if (granted) R.string.clicks_access_granted else R.string.clicks_disclosure_title))
+        },
+        text = {
+            Text(
+                stringResource(R.string.clicks_disclosure_body),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onDecision(true) }) {
+                Text(stringResource(if (granted) R.string.clicks_manage else R.string.clicks_consent))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { if (granted) onDecision(false) else onDismiss() }) {
+                Text(stringResource(if (granted) R.string.clicks_revoke else R.string.clicks_decline))
+            }
+        }
+    )
 }
 
 internal fun isClicksLauncherInterceptionEnabled(context: android.content.Context): Boolean {

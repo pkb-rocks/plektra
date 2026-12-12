@@ -467,7 +467,7 @@ private fun KeyButton(
     val fontScale = LocalDensity.current.fontScale
     val textScale = fontScale.coerceAtMost(1.2f) / fontScale
     val shape = RoundedCornerShape(10.dp)
-    val contentColor = if (hasMapping) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val contentColor = if (hasMapping) scheme.onSurface else SettingsColors.supportingText()
 
     Surface(
         onClick = onClick,
@@ -494,7 +494,7 @@ private fun KeyButton(
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp * textScale,
                     lineHeight = 14.sp * textScale,
-                    color = if (hasMapping) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    color = contentColor,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.padding(start = 2.dp)

@@ -514,6 +514,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
                     searchTarget.commitTopSearchResultAndClose()
                     return
                 }
+                if (host.onSoftwareKeyboardTextInput?.invoke("\n", inputConnection, snapshot) == true) return
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
             }

@@ -105,9 +105,16 @@ object SettingLinkIds {
     const val ACCESSIBILITY_BOUNCE_KEYS_BACKSPACE = "accessibility.bounce_keys_backspace"
     const val ACCESSIBILITY_OVERLAPPING_KEYS = "accessibility.overlapping_keys"
 
+    const val LANGUAGE_MODELS = "language.models"
+    const val SYM_AUTO_CLOSE = "sym.auto_close"
+    const val SYM_AUTO_CLOSE_TOUCH = "sym.auto_close_touch"
+    const val NAV_MODE_ENABLED = "nav_mode.enabled"
+    const val NAV_MODE_CTRL_HOLD = "nav_mode.ctrl_hold"
+    const val NAV_MODE_LAYOUT_AWARE_CTRL_SHORTCUTS = "nav_mode.layout_aware_ctrl_shortcuts"
+
     // Advanced screen
     const val ADVANCED_TRACKPAD_GESTURES = "advanced.trackpad_gestures"
-    const val ADVANCED_BACKUP = "advanced.backup"
+    const val BACKUP_EXPORT = "backup.export"
     const val ADVANCED_RESTORE = "advanced.restore"
     const val ADVANCED_SWIPE_INCREMENTAL_THRESHOLD = "advanced.swipe_incremental_threshold"
     const val ADVANCED_SENSITIVE_CLIPBOARD_RETENTION_TIME = "advanced.sensitive_clipboard_retention_time"
@@ -157,6 +164,8 @@ object SettingLinkIds {
     const val ABOUT_SUPPORT_KO_FI = "about.support_ko_fi"
     const val ABOUT_SUPPORT_OPEN_COLLECTIVE = "about.support_open_collective"
     const val ABOUT_PLEKTRA_GITHUB = "about.plektra_github"
+    const val ABOUT_PRIVACY = "about.privacy"
+    const val CLICKS_KEY_FILTER = "clicks.buttons.key_filter"
 
     // Keyboard theme editor (customization sub-screen): behaviour toggles and
     // the aggregated LED colors. Individual color picker fields stay
@@ -191,7 +200,9 @@ data class SettingRoute(
     val keyboardThemeTarget: SettingsManager.KeyboardThemeTarget? = null,
     val keyboardThemeTab: KeyboardThemeEditorTab? = null,
     val keyboardsDevicesDestination: KeyboardsDevicesDestination = KeyboardsDevicesDestination.Main,
-    val symCustomization: Boolean = false
+    val symCustomization: Boolean = false,
+    val childPages: Map<String, String> = emptyMap(),
+    val languageModels: Boolean = false
 )
 
 enum class KeyboardThemeEditorTab {
@@ -250,6 +261,9 @@ object SettingLinkRegistry {
     const val WEB_LINK_PATH_PREFIX = "/settings/"
     private val settingIdPattern = Regex("^[a-z0-9_]+(\\.[a-z0-9_]+)+$")
 
+    internal val trackpadPages = mapOf("advanced" to "TrackpadGestures")
+    private val sensitivityPages = trackpadPages + ("trackpad" to "sensitivity")
+
     private fun entry(
         id: String,
         titleRes: Int,
@@ -259,7 +273,8 @@ object SettingLinkRegistry {
         keyboardThemeTarget: SettingsManager.KeyboardThemeTarget? = null,
         keyboardThemeTab: KeyboardThemeEditorTab? = null,
         availability: SettingAvailability = SettingAvailability.Always,
-        unavailableFallbackId: String? = null
+        unavailableFallbackId: String? = null,
+        childPages: Map<String, String> = emptyMap()
     ) = SettingEntry(
         id = id,
         titleRes = titleRes,
@@ -268,7 +283,8 @@ object SettingLinkRegistry {
             destination = destination,
             customizationDestination = customizationDestination,
             keyboardThemeTarget = keyboardThemeTarget,
-            keyboardThemeTab = keyboardThemeTab
+            keyboardThemeTab = keyboardThemeTab,
+            childPages = childPages
         ),
         availability = availability,
         unavailableFallbackId = unavailableFallbackId
@@ -757,7 +773,7 @@ object SettingLinkRegistry {
             destination = SettingsDestination.Advanced
         ),
         entry(
-            SettingLinkIds.ADVANCED_BACKUP,
+            SettingLinkIds.BACKUP_EXPORT,
             R.string.backup_now,
             R.string.backup_now_description,
             destination = SettingsDestination.Advanced
@@ -820,17 +836,20 @@ object SettingLinkRegistry {
             SettingLinkIds.TRACKPAD_GESTURES_ENABLED,
             R.string.trackpad_gestures_enabled_title,
             R.string.trackpad_gestures_enabled_description,
-            destination = SettingsDestination.Advanced
+            destination = SettingsDestination.Advanced,
+            childPages = trackpadPages
         ),
         entry(
             SettingLinkIds.TRACKPAD_PROVIDER,
             R.string.trackpad_provider_title,
-            destination = SettingsDestination.Advanced
+            destination = SettingsDestination.Advanced,
+            childPages = trackpadPages
         ),
         entry(
             SettingLinkIds.TRACKPAD_SHIZUKU_DEVICE,
             R.string.trackpad_shizuku_device_title,
             destination = SettingsDestination.Advanced,
+            childPages = trackpadPages,
             availability = SettingAvailability.TrackpadShizukuProvider,
             unavailableFallbackId = SettingLinkIds.TRACKPAD_PROVIDER
         ),
@@ -838,25 +857,29 @@ object SettingLinkRegistry {
             SettingLinkIds.TRACKPAD_SENSITIVITY,
             R.string.trackpad_sensitivity_title,
             R.string.trackpad_sensitivity_description,
-            destination = SettingsDestination.Advanced
+            destination = SettingsDestination.Advanced,
+            childPages = trackpadPages
         ),
         entry(
             SettingLinkIds.TRACKPAD_SUGGESTION_SWIPE_THRESHOLD,
             R.string.trackpad_suggestion_swipe_threshold_title,
             R.string.trackpad_suggestion_swipe_threshold_description,
-            destination = SettingsDestination.Advanced
+            destination = SettingsDestination.Advanced,
+            childPages = sensitivityPages
         ),
         entry(
             SettingLinkIds.TRACKPAD_DELETE_SWIPE_THRESHOLD,
             R.string.trackpad_delete_swipe_threshold_title,
             R.string.trackpad_delete_swipe_threshold_description,
-            destination = SettingsDestination.Advanced
+            destination = SettingsDestination.Advanced,
+            childPages = sensitivityPages
         ),
         entry(
             SettingLinkIds.TRACKPAD_DEBUG,
             R.string.trackpad_debug_title,
             R.string.trackpad_debug_description,
-            destination = SettingsDestination.Advanced
+            destination = SettingsDestination.Advanced,
+            childPages = trackpadPages
         ),
 
         entry(
@@ -1011,10 +1034,16 @@ object SettingLinkRegistry {
             destination = SettingsDestination.About
         ),
 
+        entry(
+            SettingLinkIds.ABOUT_PRIVACY,
+            R.string.about_privacy,
+            destination = SettingsDestination.About
+        ),
+
         // Keyboard theme editor (customization sub-screen)
         entry(
             SettingLinkIds.KEYBOARD_THEME_TOGGLE_SHOW_LEDS,
-            R.string.keyboard_theme_show_leds,
+            R.string.modifier_indicators_bottom_strip,
             destination = SettingsDestination.Customization,
             customizationDestination = SettingsActivity.CUSTOMIZATION_DESTINATION_STATUS_BAR_BUTTONS
         ),
@@ -1215,12 +1244,13 @@ object SettingLinkRegistry {
         SettingLinkIds.MODIFIERS_CARET_BADGE to R.string.kw_caret_modifier_badge
     )
 
-    fun byId(id: String): SettingEntry? = entriesById[
-        when (id) {
-            "status_bar.slim_left", "status_bar.slim_right" -> "status_bar.presentation"
-            else -> id
-        }
-    ]
+    private val aliases = mapOf(
+        "advanced.backup" to SettingLinkIds.BACKUP_EXPORT,
+        "status_bar.slim_left" to "status_bar.presentation",
+        "status_bar.slim_right" to "status_bar.presentation"
+    )
+
+    fun byId(id: String): SettingEntry? = entriesById[aliases[id] ?: id]
 
     /**
      * Returns an addressable row that is actually present for the current settings.
@@ -1230,12 +1260,12 @@ object SettingLinkRegistry {
         var candidate = entry
         val visited = mutableSetOf<String>()
         while (!candidate.isAvailable(context) && visited.add(candidate.id)) {
-            candidate = candidate.unavailableFallbackId?.let(entriesById::get) ?: return candidate
+            candidate = candidate.unavailableFallbackId?.let(::byId) ?: return candidate
         }
         return candidate
     }
 
-    fun buildLink(id: String): String = "https://$WEB_LINK_HOST$WEB_LINK_PATH_PREFIX$id"
+    fun buildLink(id: String): String = "https://$WEB_LINK_HOST$WEB_LINK_PATH_PREFIX${byId(id)?.id ?: id}"
 
     /**
      * Markdown link used for sharing. With [withDescription] the localized
@@ -1331,6 +1361,10 @@ object SettingLinkRegistry {
         } else {
             destinationTitles[route.destination]?.let(::add)
         }
+        if (route.languageModels) add(R.string.installed_dictionaries_title)
+        if ("advanced" in route.childPages) add(R.string.trackpad_gestures_title)
+        if ("trackpad" in route.childPages) add(R.string.trackpad_sensitivity_title)
+        if ("text" in route.childPages) add(R.string.text_expansion_title)
         sub?.let(customizationSubtitles::get)?.let(::add)
         keyboardsDevicesSubtitles[route.keyboardsDevicesDestination]?.let(::add)
     }
@@ -1343,7 +1377,7 @@ object SettingLinkRegistry {
      * keywords.
      */
     fun search(context: Context, query: String): List<SettingEntry> {
-        val tokens = tokenizeForSearch(query)
+        val tokens = tokenizeForSearch(aliases[query.trim().lowercase()] ?: query)
         if (tokens.isEmpty()) return emptyList()
         data class Scored(val entry: SettingEntry, val score: Int, val sortKey: String)
 

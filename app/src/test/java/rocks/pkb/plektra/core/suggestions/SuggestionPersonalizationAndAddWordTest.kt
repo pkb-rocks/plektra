@@ -130,6 +130,46 @@ class SuggestionPersonalizationAndAddWordTest {
     }
 
     @Test
+    fun frenchElisionUsesOnlyActiveFrenchDictionaryAtBoundary() {
+        val german = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Etat", 245)
+        }
+        val french = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("état", 230)
+            addTestEntry("école", 230)
+        }
+        val english = FakeDictionaryRepository().apply { isReady = true }
+        var active = listOf(Locale.ENGLISH, Locale.FRENCH)
+        val controller = SuggestionController(
+            context, context.assets,
+            settingsProvider = { SuggestionSettings(textReplacementsEnabled = false, autoReplaceOnSpaceEnter = true) },
+            onSuggestionsUpdated = { snapshots.add(it) },
+            currentLocale = Locale.GERMAN,
+            dictionaryRepositoryFactory = { _, _, _, locale, _ ->
+                when (locale.language) {
+                    "en" -> english
+                    "fr" -> french
+                    else -> german
+                }
+            },
+            nextWordPredictorOverride = NextWordPredictor(store),
+            activeSuggestionLocalesProvider = { active }
+        ).also { controllers.add(it) }
+        fun complete(word: String): String {
+            controller.onInputFinished()
+            val connection = RecordingInputConnection(context, word)
+            controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, connection, ' ')
+            return connection.text
+        }
+        assertEquals("l’état ", complete("l’etat"))
+        assertEquals("l’école ", complete("l’ecole"))
+        active = listOf(Locale.ENGLISH)
+        assertEquals("l’ecole ", complete("l’ecole"))
+    }
+
+    @Test
     fun starterWordsWithoutPersonalizationComeFromTheBundledDictionaryOnly() {
         fakeRepository.addTestEntry("secretuser", 255, SuggestionSource.USER)
         var personalizationEnabled = true
@@ -144,7 +184,7 @@ class SuggestionPersonalizationAndAddWordTest {
         personalizationEnabled = false
         controller.onContextReset()
         controller.readInitialContext(emptyInputConnection())
-        val starters = snapshots.last()
+        val starters = waitForSuggestionCandidates("hello", "ich", "help")
         assertEquals(listOf("hello", "ich", "help"), starters.map { it.candidate })
         assertTrue(starters.all { it.kind == SuggestionKind.STARTER_WORD && it.source == SuggestionSource.MAIN })
         assertFalse(controller.currentSuggestions().any { it.candidate == "secretuser" || it.candidate == "badstart" })
@@ -155,7 +195,7 @@ class SuggestionPersonalizationAndAddWordTest {
         assertTrue(snapshots.last().isEmpty())
         typeWord(controller, "dann")
         pressPeriod(controller)
-        assertEquals(listOf("hello", "ich", "help"), snapshots.last().map { it.candidate })
+        assertEquals(listOf("hello", "ich", "help"), waitForSuggestionCandidates("hello", "ich", "help").map { it.candidate })
     }
 
     @Test
@@ -180,12 +220,12 @@ class SuggestionPersonalizationAndAddWordTest {
         val editor = RecordingInputConnection(context, "Ich.")
         val starters = listOf("hello", "ich", "help")
         controller.readInitialContext(editor)
-        assertEquals(starters, controller.currentSuggestions().map { it.candidate })
+        assertEquals(starters, waitForSuggestionCandidates(*starters.toTypedArray()).map { it.candidate })
 
         controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, editor, ' ')
 
         assertEquals("Ich. ", editor.text)
-        assertEquals(starters, controller.currentSuggestions().map { it.candidate })
+        assertEquals(starters, waitForSuggestionCandidates(*starters.toTypedArray()).map { it.candidate })
         controller.onBoundaryKey(KeyEvent.KEYCODE_SLASH, null, editor, '/')
         assertTrue(controller.currentSuggestions().isEmpty())
     }
@@ -221,10 +261,10 @@ class SuggestionPersonalizationAndAddWordTest {
 
         // After a sentence end or in an empty field they are offered.
         controller.onCursorMoved(textBeforeCursor("Ich bin da. "))
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
-        assertEquals(listOf("hello", "ich", "help"), controller.currentSuggestions().map { it.candidate })
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(120))
+        assertEquals(listOf("hello", "ich", "help"), waitForSuggestionCandidates("hello", "ich", "help").map { it.candidate })
         controller.onSettingsChanged(textBeforeCursor(""))
-        assertEquals(listOf("hello", "ich", "help"), controller.currentSuggestions().map { it.candidate })
+        assertEquals(listOf("hello", "ich", "help"), waitForSuggestionCandidates("hello", "ich", "help").map { it.candidate })
         controller.onContextReset()
         controller.readInitialContext(textBeforeCursor("ich "))
         assertTrue(controller.currentSuggestions().isEmpty())
@@ -243,7 +283,7 @@ class SuggestionPersonalizationAndAddWordTest {
             '\n' to KeyEvent.KEYCODE_ENTER).forEach { (char, keyCode) ->
             typeWord(controller, "ich")
             controller.onBoundaryKey(keyCode, null, textBeforeCursor("ich"), char)
-            assertEquals("after $char", listOf("hello", "ich", "help"), controller.currentSuggestions().map { it.candidate })
+            assertEquals("after $char", listOf("hello", "ich", "help"), waitForSuggestionCandidates("hello", "ich", "help").map { it.candidate })
         }
     }
 
@@ -275,7 +315,7 @@ class SuggestionPersonalizationAndAddWordTest {
         typeWord(controller, "ich")
         pressSpace(controller)
         controller.flushNextWordLearningForTests()
-        assertEquals(listOf("dann"), snapshots.last().map { it.candidate })
+        assertEquals(listOf("dann"), waitForSuggestionCandidates("dann").map { it.candidate })
         assertTrue(snapshots.last().none { it.kind == SuggestionKind.STARTER_WORD })
     }
 
@@ -364,13 +404,13 @@ class SuggestionPersonalizationAndAddWordTest {
         personalizationEnabled = true
         controller.onContextReset()
         controller.readInitialContext(emptyInputConnection())
-        val restoredSentenceStarts = snapshots.last()
+        val restoredSentenceStarts = waitForFirstPrediction("ich", "Hallo")
         assertTrue(restoredSentenceStarts.any { it.candidate == "Hallo" && it.kind == SuggestionKind.NEXT_WORD })
         assertTrue(restoredSentenceStarts.any { it.candidate == "ich" && it.kind == SuggestionKind.NEXT_WORD })
 
         typeWord(controller, "ich")
         pressSpace(controller)
-        assertEquals("bin", snapshots.last().first().candidate)
+        assertEquals("bin", waitForFirstPrediction("bin").first().candidate)
         assertEquals(SuggestionKind.NEXT_WORD, snapshots.last().first().kind)
         assertTrue(fakeRepository.isKnownWord("mycustomword"))
     }
@@ -1003,7 +1043,7 @@ class SuggestionPersonalizationAndAddWordTest {
 
         val personalizationEnabled = AtomicBoolean(true)
         val armedForDismissFill = AtomicBoolean(false)
-        val mainPausedInsideTopCommon = CountDownLatch(1)
+        val workerPausedInsideTopCommon = CountDownLatch(1)
         val backgroundInvalidationCompleted = CountDownLatch(1)
         val workerFailure = AtomicReference<Throwable?>(null)
         val listenerEventsAfterBarrier = CopyOnWriteArrayList<List<SuggestionResult>>()
@@ -1015,7 +1055,7 @@ class SuggestionPersonalizationAndAddWordTest {
             arrayOf(DictionaryRepository::class.java)
         ) { _, method, args ->
             if (method.name == "topCommonEntries" && armedForDismissFill.compareAndSet(true, false)) {
-                mainPausedInsideTopCommon.countDown()
+                workerPausedInsideTopCommon.countDown()
                 assertTrue(
                     "Background OFF barrier must complete outside dictionary lookup",
                     backgroundInvalidationCompleted.await(3, TimeUnit.SECONDS)
@@ -1072,7 +1112,7 @@ class SuggestionPersonalizationAndAddWordTest {
 
         val restoreThread = Thread({
             try {
-                assertTrue(mainPausedInsideTopCommon.await(3, TimeUnit.SECONDS))
+                assertTrue(workerPausedInsideTopCommon.await(3, TimeUnit.SECONDS))
                 personalizationEnabled.set(false)
                 SettingsManager.setSuggestionsPersonalizationEnabled(context, false)
                 controller.invalidatePersonalizedSuggestionsImmediately()
@@ -1192,7 +1232,9 @@ class SuggestionPersonalizationAndAddWordTest {
         )
         controller.dismissSuggestion("help", hardDeleteUserWord = false)
         assertEquals("hellhound", controller.currentSuggestions().first().candidate)
-        assertTrue(controller.currentSuggestions().any { it.kind == SuggestionKind.STARTER_WORD })
+        val filled = waitForSuggestionCandidates("hellhound", "held", "hello")
+        assertEquals(listOf("hellhound", "held", "hello"), filled.map { it.candidate })
+        assertEquals(SuggestionKind.STARTER_WORD, filled.last().kind)
     }
 
     @Test
@@ -1214,7 +1256,7 @@ class SuggestionPersonalizationAndAddWordTest {
         showAddWordButton = false
         controller.onContextReset()
         controller.readInitialContext(emptyInputConnection())
-        assertEquals("Hallo", snapshots.last().first().candidate)
+        assertEquals("Hallo", waitForFirstPrediction("Hallo").first().candidate)
 
         typeWord(controller, "qwxyz")
         assertNull(controller.pendingAddWord())
@@ -1597,6 +1639,17 @@ class SuggestionPersonalizationAndAddWordTest {
             ?.firstOrNull { it.action == KeyEvent.ACTION_DOWN }
             ?: KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PERIOD)
         controller.onBoundaryKey(KeyEvent.KEYCODE_PERIOD, event, null)
+    }
+
+    private fun waitForFirstPrediction(vararg words: String): List<SuggestionResult> {
+        repeat(50) {
+            shadowOf(Looper.getMainLooper()).idle()
+            snapshots.lastOrNull()?.let { latest ->
+                if (latest.firstOrNull()?.candidate in words) return latest
+            }
+            Thread.sleep(10)
+        }
+        return snapshots.last()
     }
 
     private fun waitForSuggestionCandidates(vararg candidates: String): List<SuggestionResult> {

@@ -43,11 +43,12 @@ if [[ -z "$output_apk" ]]; then
 fi
 
 root_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-sdk_root=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}
+source "$root_dir/scripts/release-tools.sh"
+sdk_root=$(release_sdk_root)
 apksigner="$sdk_root/build-tools/36.0.0/apksigner"
 apkanalyzer="$sdk_root/cmdline-tools/latest/bin/apkanalyzer"
 lineage="$root_dir/signing/lineages/plektra-stable-v1.lineage"
-provider_library=/opt/homebrew/opt/yubico-piv-tool/lib/libykcs11.dylib
+provider_library=$(release_piv_library)
 ceremony_dir="$root_dir/.local-work/signing/ceremony-2026-09-05"
 expected_serial_file="$ceremony_dir/token-a/serial.private.txt"
 expected_certificate="$ceremony_dir/token-a/stable-9c-imported-final-certificate.private.pem"
@@ -77,9 +78,9 @@ actual_debuggable=$("$apkanalyzer" manifest debuggable "$input_apk")
 [[ "$actual_min_sdk" == "29" ]] || fail "unexpected minimum SDK: $actual_min_sdk"
 [[ "$actual_debuggable" == "false" ]] || fail "input APK is debuggable"
 
-actual_lineage_sha256=$(shasum -a 256 "$lineage" | awk '{print $1}')
+actual_lineage_sha256=$(release_sha256 "$lineage" | awk '{print $1}')
 [[ "$actual_lineage_sha256" == "$expected_lineage_sha256" ]] || fail "Plektra stable lineage hash does not match"
-actual_certificate_sha256=$(openssl x509 -in "$expected_certificate" -outform DER | shasum -a 256 | awk '{print $1}')
+actual_certificate_sha256=$(openssl x509 -in "$expected_certificate" -outform DER | release_sha256 | awk '{print $1}')
 [[ "$actual_certificate_sha256" == "$expected_certificate_sha256" ]] || fail "Stable A certificate hash does not match"
 
 serials=$(ykman list --serials)

@@ -2,11 +2,11 @@ package rocks.pkb.plektra
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -121,77 +122,79 @@ fun AccessibilitySettingsScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(84.dp)
+                    .heightIn(min = 84.dp)
                     .settingRow(SettingLinkIds.ACCESSIBILITY_SUGGESTIONS_DELAY)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Timer,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_accessibility_suggestions_delay_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.settings_accessibility_suggestions_delay_value,
-                                suggestionsAnnouncementDelayMs
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = SettingsSpace.edge)) {
+                    val stacked = maxWidth < (180f * LocalDensity.current.fontScale + 152f).dp
+                    val controls: @Composable () -> Unit = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SettingsSpace.controlGap)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val updated = (suggestionsAnnouncementDelayMs - 50L).coerceAtLeast(
+                                        SettingsManager.getMinAccessibilitySuggestionsAnnouncementDelayMs()
+                                    )
+                                    suggestionsAnnouncementDelayMs = updated
+                                    SettingsManager.setAccessibilitySuggestionsAnnouncementDelayMs(context, updated)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.settings_accessibility_delay_feedback, updated),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                enabled = suggestionsAnnouncementDelayMs > SettingsManager.getMinAccessibilitySuggestionsAnnouncementDelayMs()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Remove,
+                                    contentDescription = stringResource(R.string.settings_accessibility_delay_decrease)
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val updated = (suggestionsAnnouncementDelayMs + 50L).coerceAtMost(
+                                        SettingsManager.getMaxAccessibilitySuggestionsAnnouncementDelayMs()
+                                    )
+                                    suggestionsAnnouncementDelayMs = updated
+                                    SettingsManager.setAccessibilitySuggestionsAnnouncementDelayMs(context, updated)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.settings_accessibility_delay_feedback, updated),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                enabled = suggestionsAnnouncementDelayMs < SettingsManager.getMaxAccessibilitySuggestionsAnnouncementDelayMs()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = stringResource(R.string.settings_accessibility_delay_increase)
+                                )
+                            }
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val updated = (suggestionsAnnouncementDelayMs - 50L).coerceAtLeast(
-                                SettingsManager.getMinAccessibilitySuggestionsAnnouncementDelayMs()
-                            )
-                            suggestionsAnnouncementDelayMs = updated
-                            SettingsManager.setAccessibilitySuggestionsAnnouncementDelayMs(context, updated)
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.settings_accessibility_delay_feedback, updated),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        enabled = suggestionsAnnouncementDelayMs > SettingsManager.getMinAccessibilitySuggestionsAnnouncementDelayMs()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Remove,
-                            contentDescription = stringResource(R.string.settings_accessibility_delay_decrease)
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val updated = (suggestionsAnnouncementDelayMs + 50L).coerceAtMost(
-                                SettingsManager.getMaxAccessibilitySuggestionsAnnouncementDelayMs()
-                            )
-                            suggestionsAnnouncementDelayMs = updated
-                            SettingsManager.setAccessibilitySuggestionsAnnouncementDelayMs(context, updated)
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.settings_accessibility_delay_feedback, updated),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        enabled = suggestionsAnnouncementDelayMs < SettingsManager.getMaxAccessibilitySuggestionsAnnouncementDelayMs()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.settings_accessibility_delay_increase)
-                        )
+                    Column(Modifier.fillMaxWidth().padding(vertical = SettingsSpace.rowVertical)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(SettingsSpace.controlGap)
+                        ) {
+                            Icon(Icons.Filled.Timer, contentDescription = null, tint = SettingsColors.icon())
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_accessibility_suggestions_delay_title),
+                                    style = SettingsTypography.rowTitle()
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.settings_accessibility_suggestions_delay_value,
+                                        suggestionsAnnouncementDelayMs
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SettingsColors.supportingText()
+                                )
+                            }
+                            if (!stacked) controls()
+                        }
+                        if (stacked) Row(Modifier.align(Alignment.End)) { controls() }
                     }
                 }
             }
@@ -211,7 +214,7 @@ fun AccessibilitySettingsScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(116.dp)
+                    .heightIn(min = 116.dp)
                     .settingRow("accessibility.bounce_keys_delay")
             ) {
                 Column(

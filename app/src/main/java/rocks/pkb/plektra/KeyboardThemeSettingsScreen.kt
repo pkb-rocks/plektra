@@ -21,6 +21,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -42,6 +45,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -77,13 +81,22 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.awaitCancellation
 import rocks.pkb.plektra.inputmethod.PhysicalKeyboardInputMethodService
 import rocks.pkb.plektra.inputmethod.SubtypeCycler
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
@@ -118,23 +131,19 @@ fun KeyboardThemeScreen(
         val softwarePreset = it.withSoftwareKeyboardDefaults()
         KeyboardThemeOption("builtin:${it.name}", softwarePreset, softwarePreset)
     } + savedThemes
-    val initialPreviewPage = remember {
-        if (initialTarget == SettingsManager.KeyboardThemeTarget.SOFTWARE) {
-            1
-        } else if (
-            initialTarget == null &&
-            SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) ==
-                SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
-        ) {
-            1
-        } else {
-            0
-        }
+    // The single-page and split layouts have different composition paths. Keep the
+    // selected keyboard in the category's saved state under the same key in both.
+    var previewPage by rememberSaveable(key = "keyboard-theme:page") {
+        val software = initialTarget == SettingsManager.KeyboardThemeTarget.SOFTWARE ||
+            (initialTarget == null && SettingsManager.resolveEffectiveSoftwareKeyboardMode(context) ==
+                SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+        mutableStateOf(if (software) 1 else 0)
     }
-    val previewPagerState = rememberPagerState(initialPage = initialPreviewPage, pageCount = { 2 })
+    val previewPagerState = rememberPagerState(initialPage = previewPage, pageCount = { 2 })
+    LaunchedEffect(previewPagerState.currentPage) { previewPage = previewPagerState.currentPage }
     // Saved with the draft name below: together with the pager page they identify the editor,
     // whose photo picker registration must survive activity recreation.
-    var customizationTab by rememberSaveable {
+    var customizationTab by rememberSaveable(key = "keyboard-theme:tab") {
         mutableStateOf(if (initialTab == KeyboardThemeEditorTab.Keys) 1 else 0)
     }
     val initialHardwarePreset = remember {
@@ -199,7 +208,7 @@ fun KeyboardThemeScreen(
     var showSaveAsDialog by remember { mutableStateOf(false) }
     var pendingImportedTheme by remember { mutableStateOf<KeyboardThemePreset?>(null) }
     var showNewDraftDialog by remember { mutableStateOf(false) }
-    var draftEditorName by rememberSaveable { mutableStateOf<String?>(null) }
+    var draftEditorName by rememberSaveable(key = "keyboard-theme:draft") { mutableStateOf<String?>(null) }
     val draftEditingGuard = remember { mutableStateOf(false) }
     var draftListFocusName by remember { mutableStateOf<String?>(null) }
     var deleteThemeRequest by remember { mutableStateOf<String?>(null) }
@@ -1606,7 +1615,7 @@ private fun themeDisplayName(
         ?.name
         ?: theme.name
 
-private fun keyboardThemeCurrentInputStyle(context: Context): Pair<String?, String?> {
+internal fun keyboardThemeCurrentInputStyle(context: Context): Pair<String?, String?> {
     val subtype = (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
         ?.currentInputMethodSubtype
     return subtype?.localeString() to AdditionalSubtypeUtils.resolveInputStyleLayout(context.assets, context, subtype)
@@ -2007,29 +2016,21 @@ private fun KeyboardThemeDraftColorsEditor(
         KeyboardThemeDraftColorItem(DRAFT_LED_ACTIVE, stringResource(R.string.keyboard_theme_led_active), theme.ledActive) { theme.copy(ledActive = it) },
         KeyboardThemeDraftColorItem(DRAFT_LED_LOCKED, stringResource(R.string.keyboard_theme_led_locked), theme.ledLocked) { theme.copy(ledLocked = it) }
     )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.chunked(2).forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                rowItems.forEach { item ->
-                    KeyboardThemeDraftColorRow(
-                        label = item.label,
-                        color = item.color,
-                        populated = item.field in populatedFields,
-                        onColorChanged = { color -> onFieldChanged(item.field, item.onColorChanged(color)) },
-                        modifier = Modifier.weight(1f),
-                        linkId = if (item.field == DRAFT_LED_INACTIVE) {
-                            "keyboard_theme.software.led_colors"
-                        } else {
-                            null
-                        }
-                    )
-                }
-                if (rowItems.size == 1) Box(modifier = Modifier.weight(1f))
-            }
-        }
+    KeyboardColorGrid(
+        items,
+        hasReset = false,
+        colorOf = { it.color },
+        onApply = { item, color -> onFieldChanged(item.field, item.onColorChanged(color)) }
+    ) { item, cell, stackValue, openPicker ->
+        KeyboardThemeDraftColorRow(
+            label = item.label,
+            color = item.color,
+            populated = item.field in populatedFields,
+            stackValue = stackValue,
+            openPicker = openPicker,
+            modifier = cell,
+            linkId = if (item.field == DRAFT_LED_INACTIVE) "keyboard_theme.software.led_colors" else null
+        )
     }
 }
 
@@ -2063,7 +2064,8 @@ private fun KeyboardThemeDraftColorRow(
     label: String,
     color: Int,
     populated: Boolean,
-    onColorChanged: (Int) -> Unit,
+    stackValue: Boolean,
+    openPicker: () -> Unit,
     modifier: Modifier = Modifier,
     linkId: String? = null
 ) {
@@ -2079,7 +2081,16 @@ private fun KeyboardThemeDraftColorRow(
             modifier = Modifier.padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+            val valueLabel: @Composable (Modifier) -> Unit = { labelModifier ->
+                Text(
+                    text = if (populated) color.toHexColorLabel() else stringResource(R.string.keyboard_theme_required),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (populated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                    modifier = labelModifier
+                )
+            }
+            if (stackValue) valueLabel(Modifier)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2087,16 +2098,11 @@ private fun KeyboardThemeDraftColorRow(
             ) {
                 KeyboardThemeSwatchButton(
                     color = color,
-                    onColorChanged = onColorChanged,
+                    label = label,
+                    openPicker = openPicker,
                     showColor = populated
                 )
-                Text(
-                    text = if (populated) color.toHexColorLabel() else stringResource(R.string.keyboard_theme_required),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (populated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1
-                )
+                if (!stackValue) valueLabel(Modifier.weight(1f))
             }
         }
     }
@@ -2173,7 +2179,7 @@ private fun KeyboardThemeRequiredRow(
 }
 
 @Composable
-private fun KeyboardThemeColorsEditor(
+internal fun KeyboardThemeColorsEditor(
     theme: KeyboardThemePreset,
     preset: KeyboardThemePreset,
     isSoftware: Boolean,
@@ -2294,27 +2300,79 @@ private fun KeyboardThemeColorsEditor(
         )
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        colorItems.chunked(2).forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                rowItems.forEach { item ->
-                    KeyboardThemeColorRow(
-                        label = item.label,
-                        color = item.color,
-                        presetColor = item.presetColor,
-                        onColorChanged = item.onColorChanged,
-                        modifier = Modifier.weight(1f),
-                        linkId = item.linkId
-                    )
+    KeyboardColorGrid(
+        colorItems,
+        hasReset = true,
+        colorOf = { it.color },
+        onApply = { item, color -> item.onColorChanged(color) }
+    ) { item, cell, stackValue, openPicker ->
+        KeyboardThemeColorRow(
+            label = item.label,
+            color = item.color,
+            presetColor = item.presetColor,
+            onColorChanged = item.onColorChanged,
+            openPicker = openPicker,
+            modifier = cell,
+            stackValue = stackValue,
+            linkId = item.linkId
+        )
+    }
+}
+
+internal enum class KeyboardColorLayout { TWO_COLUMNS, ONE_COLUMN, STACKED_VALUE }
+
+internal fun keyboardColorLayout(widthDp: Float, hexWidthDp: Float, hasReset: Boolean): KeyboardColorLayout {
+    // Padding plus a 48 dp swatch, an optional 48 dp reset button and 6 dp gaps.
+    val cellWidth = 16f + 48f + 6f + hexWidthDp + if (hasReset) 54f else 0f
+    return when {
+        widthDp >= cellWidth * 2 + 8f -> KeyboardColorLayout.TWO_COLUMNS
+        widthDp >= cellWidth -> KeyboardColorLayout.ONE_COLUMN
+        else -> KeyboardColorLayout.STACKED_VALUE
+    }
+}
+
+@Composable
+private fun <T> KeyboardColorGrid(
+    items: List<T>,
+    hasReset: Boolean,
+    colorOf: (T) -> Int,
+    onApply: (T, Int) -> Unit,
+    content: @Composable (T, Modifier, Boolean, () -> Unit) -> Unit
+) {
+    // The target and draft already key the editor. The field order within it is fixed,
+    // while the row and column of a particular swatch can change on rotation.
+    var editing by rememberSaveable(key = "keyboard-theme:field") { mutableStateOf<Int?>(null) }
+    editing?.let { index ->
+        items.getOrNull(index)?.let { item ->
+            KeyboardThemeColorPickerDialog(
+                initialColor = colorOf(item),
+                onDismiss = { editing = null },
+                onColorSelected = { color ->
+                    editing = null
+                    onApply(item, color)
                 }
-                if (rowItems.size == 1) {
-                    Box(modifier = Modifier.weight(1f))
+            )
+        }
+    }
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodySmall
+    val widest = remember(measurer, style) {
+        "0123456789ABCDEF".maxOf { digit ->
+            measurer.measure(AnnotatedString("#" + digit.toString().repeat(6)), style = style).size.width
+        }
+    }
+    val hexWidth = with(LocalDensity.current) { widest.toDp().value }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val layout = keyboardColorLayout(maxWidth.value, hexWidth, hasReset)
+        val columns = if (layout == KeyboardColorLayout.TWO_COLUMNS) 2 else 1
+        val stackValue = layout == KeyboardColorLayout.STACKED_VALUE
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.chunked(columns).forEachIndexed { rowIndex, row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEachIndexed { column, item ->
+                        content(item, Modifier.weight(1f), stackValue) { editing = rowIndex * columns + column }
+                    }
+                    if (row.size < columns) Box(Modifier.weight(1f))
                 }
             }
         }
@@ -2551,6 +2609,8 @@ private fun KeyboardThemeColorRow(
     color: Int,
     presetColor: Int,
     onColorChanged: (Int) -> Unit,
+    stackValue: Boolean,
+    openPicker: () -> Unit,
     modifier: Modifier = Modifier,
     linkId: String? = null
 ) {
@@ -2568,18 +2628,22 @@ private fun KeyboardThemeColorRow(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium
             )
+            val hexLabel: @Composable (Modifier) -> Unit = { labelModifier ->
+                Text(
+                    text = color.toHexColorLabel(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = labelModifier
+                )
+            }
+            if (stackValue) hexLabel(Modifier)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                KeyboardThemeSwatchButton(color = color, label = label, onColorChanged = onColorChanged)
-                Text(
-                    text = color.toHexColorLabel(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
+                KeyboardThemeSwatchButton(color = color, label = label, openPicker = openPicker)
+                if (stackValue) Box(Modifier.weight(1f)) else hexLabel(Modifier.weight(1f))
                 IconButton(
                     onClick = { onColorChanged(presetColor) },
                     modifier = Modifier.size(48.dp)
@@ -2694,24 +2758,19 @@ private fun KeyboardThemeSwitchRow(
 @Composable
 private fun KeyboardThemeSwatchButton(
     color: Int,
-    onColorChanged: (Int) -> Unit,
-    label: String? = null,
+    openPicker: () -> Unit,
+    label: String,
     showColor: Boolean = true
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var pickerColor by remember(color) { mutableStateOf(color) }
     val shape = MaterialTheme.shapes.small
     Box(
         modifier = Modifier
             .size(48.dp)
             .semantics {
-                if (label != null) contentDescription = label
+                contentDescription = label
                 role = Role.Button
             }
-            .clickable {
-                pickerColor = color
-                expanded = true
-            },
+            .clickable(onClick = openPicker),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -2728,43 +2787,66 @@ private fun KeyboardThemeSwatchButton(
                 Text("+", color = MaterialTheme.colorScheme.error)
             }
         }
-        if (expanded) {
-            KeyboardThemeColorPickerDialog(
-                initialColor = color,
-                onDismiss = { expanded = false },
-                onColorSelected = {
-                    expanded = false
-                    onColorChanged(it)
-                },
-                onPreviewColorChanged = { pickerColor = it }
-            )
+    }
+}
+
+// Reserve room for the field, its label, the action and dialog padding.
+internal fun needsInlineHexKeys(availableHeightDp: Float, fontScale: Float): Boolean =
+    availableHeightDp < 24f + 124f * fontScale.coerceAtLeast(1f)
+
+internal fun editHexSelection(input: TextFieldValue, digit: Char?): TextFieldValue {
+    val end = input.selection.max
+    val start = if (digit == null && input.selection.collapsed) {
+        (end - 1).coerceAtLeast(0)
+    } else input.selection.min
+    val replacement = digit?.toString().orEmpty()
+    val result = input.text.replaceRange(start, end, replacement)
+    if (result.removePrefix("#").length > 6 && digit != null) return input
+    return TextFieldValue(result, TextRange(start + replacement.length))
+}
+
+@Composable
+private fun InlineHexKeys(onDigit: (Char) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        "0123456789ABCDEF".chunked(4).forEach { digits ->
+            Row(Modifier.fillMaxWidth()) {
+                digits.forEach { digit ->
+                    TextButton(
+                        onClick = { onDigit(digit) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(0.dp)
+                    ) { Text(digit.toString()) }
+                }
+            }
         }
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun KeyboardThemeColorPickerDialog(
+internal fun KeyboardThemeColorPickerDialog(
     initialColor: Int,
     onDismiss: () -> Unit,
-    onColorSelected: (Int) -> Unit,
-    onPreviewColorChanged: (Int) -> Unit
+    onColorSelected: (Int) -> Unit
 ) {
-    var color by remember(initialColor) { mutableStateOf(initialColor) }
+    var color by rememberSaveable(initialColor, key = "keyboard-theme:picker:color") { mutableStateOf(initialColor) }
     val hsv = remember(color) {
         FloatArray(3).also { AndroidColor.colorToHSV(color, it) }
     }
-    var hue by remember(initialColor) { mutableStateOf(hsv[0]) }
-    var saturation by remember(initialColor) { mutableStateOf(hsv[1]) }
-    var value by remember(initialColor) { mutableStateOf(hsv[2]) }
-    var hexValue by remember(initialColor) { mutableStateOf(initialColor.toHexColorLabel()) }
+    var hue by rememberSaveable(initialColor, key = "keyboard-theme:picker:hue") { mutableStateOf(hsv[0]) }
+    var saturation by rememberSaveable(initialColor, key = "keyboard-theme:picker:saturation") { mutableStateOf(hsv[1]) }
+    var value by rememberSaveable(initialColor, key = "keyboard-theme:picker:value") { mutableStateOf(hsv[2]) }
+    fun hexFor(rgb: Int) = TextFieldValue(rgb.toHexColorLabel(), TextRange(7))
+    var hex by rememberSaveable(initialColor, key = "keyboard-theme:picker:hex", stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(hexFor(initialColor))
+    }
 
     fun updateColor(newHue: Float = hue, newSaturation: Float = saturation, newValue: Float = value) {
         hue = newHue
         saturation = newSaturation
         value = newValue
         color = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))
-        hexValue = color.toHexColorLabel()
-        onPreviewColorChanged(color)
+        hex = hexFor(color)
     }
 
     fun updateColorFromHex(newColor: Int) {
@@ -2773,27 +2855,47 @@ private fun KeyboardThemeColorPickerDialog(
         hue = newHsv[0]
         saturation = newHsv[1]
         value = newHsv[2]
-        onPreviewColorChanged(color)
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    fun editHex(input: TextFieldValue) {
+        if (input.text.length > 7) return
+        hex = input.copy(text = input.text.uppercase(Locale.ROOT))
+        parseKeyboardThemeHexColor(hex.text)?.let(::updateColorFromHex)
+    }
+
+    val window = LocalConfiguration.current
+    // Floating windows can alternate between the platform minimum and the full
+    // constraint width. Give the adaptive editor one width for every measure pass.
+    val dialogWidth = (window.screenWidthDp.dp - SettingsSpace.edge * 2).coerceIn(1.dp, 440.dp)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        val density = LocalDensity.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val imeBottom = WindowInsets.ime.getBottom(density)
+        val imeVisible = imeBottom > 0
+        // Once the keyboard has obscured the editor, do not request it again on every tap.
+        var inlineKeys by remember { mutableStateOf(false) }
+        val remaining = window.screenHeightDp - imeBottom / density.density
+        LaunchedEffect(imeVisible, remaining) {
+            if (imeVisible && !inlineKeys && needsInlineHexKeys(remaining, density.fontScale)) {
+                inlineKeys = true
+                keyboard?.hide()
+            }
+        }
         Surface(
+            modifier = Modifier.width(dialogWidth).imePadding(),
             shape = MaterialTheme.shapes.medium,
             tonalElevation = 6.dp
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 380.dp)
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            BoxWithConstraints(
+                Modifier.fillMaxWidth().heightIn(max = 380.dp).padding(12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val compact = maxWidth < (290f * scale).dp
+                val wheelHeight = (maxHeight - (124f * scale).dp).coerceIn(120.dp, 220.dp)
+                val presets: @Composable () -> Unit = {
                     Text(
                         text = "Presets",
                         style = MaterialTheme.typography.labelLarge,
@@ -2802,11 +2904,10 @@ private fun KeyboardThemeColorPickerDialog(
                     keyboardThemeSwatches().take(18).forEach { swatch ->
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .then(if (compact) Modifier else Modifier.fillMaxWidth())
                                 .clickable {
-                                    color = swatch
-                                    AndroidColor.colorToHSV(swatch, hsv)
-                                    updateColor(hsv[0], hsv[1], hsv[2])
+                                    hex = hexFor(swatch)
+                                    updateColorFromHex(swatch)
                                 }
                                 .padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -2819,47 +2920,83 @@ private fun KeyboardThemeColorPickerDialog(
                             ) {}
                             Text(
                                 text = swatch.toHexColorLabel(),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
                     }
                 }
-                Column(
-                    modifier = Modifier.weight(1.35f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    KeyboardThemeColorWheel(
-                        hue = hue,
-                        saturation = saturation,
-                        value = value,
-                        onColorChanged = { newHue, newSaturation, newValue ->
-                            updateColor(newHue, newSaturation, newValue)
-                        }
-                    )
-                    OutlinedTextField(
-                        value = hexValue,
-                        onValueChange = { input ->
-                            if (input.length <= 7) {
-                                hexValue = input.uppercase(Locale.ROOT)
-                                parseKeyboardThemeHexColor(input)?.let(::updateColorFromHex)
+                val editor: @Composable () -> Unit = {
+                    if (inlineKeys) {
+                        InlineHexKeys { editHex(editHexSelection(hex, it)) }
+                    } else if (!imeVisible || maxHeight >= (244f * scale).dp) {
+                        KeyboardThemeColorWheel(
+                            modifier = Modifier.height(wheelHeight),
+                            hue = hue,
+                            saturation = saturation,
+                            value = value,
+                            onColorChanged = { newHue, newSaturation, newValue ->
+                                updateColor(newHue, newSaturation, newValue)
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Hex color") },
-                        isError = hexValue.isNotEmpty() && parseKeyboardThemeHexColor(hexValue) == null
-                    )
+                        )
+                    }
+                    val valid = parseKeyboardThemeHexColor(hex.text) != null
+                    val disableIme = inlineKeys
+                    InterceptPlatformTextInput(
+                        interceptor = { request, next ->
+                            if (disableIme) awaitCancellation() else next.startInputMethod(request)
+                        }
+                    ) {
+                        OutlinedTextField(
+                            value = hex,
+                            onValueChange = ::editHex,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Hex color") },
+                            isError = hex.text.isNotEmpty() && !valid
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
+                        if (inlineKeys) {
+                            IconButton(onClick = { editHex(editHexSelection(hex, null)) }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Backspace,
+                                    contentDescription = stringResource(R.string.software_keyboard_accessibility_backspace)
+                                )
+                            }
+                        }
                         Button(
-                            enabled = parseKeyboardThemeHexColor(hexValue) != null,
+                            enabled = valid,
                             onClick = { onColorSelected(color) }
                         ) {
                             Text("Apply")
                         }
+                    }
+                }
+                if (compact) {
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) { presets() }
+                        editor()
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(
+                            Modifier.weight(0.9f).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) { presets() }
+                        Column(
+                            Modifier.weight(1.35f).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) { editor() }
                     }
                 }
             }
@@ -2874,6 +3011,7 @@ private enum class KeyboardThemeColorWheelTarget {
 
 @Composable
 private fun KeyboardThemeColorWheel(
+    modifier: Modifier,
     hue: Float,
     saturation: Float,
     value: Float,
@@ -2953,9 +3091,8 @@ private fun KeyboardThemeColorWheel(
     val currentHandlePosition by rememberUpdatedState(::handlePosition)
 
     Canvas(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(220.dp)
             .onSizeChanged {
                 canvasSize = Size(it.width.toFloat(), it.height.toFloat())
             }
@@ -3044,7 +3181,7 @@ private fun KeyboardThemeColorWheel(
     }
 }
 
-private fun Int.toHexColorLabel(): String = "#${toUInt().toString(16).uppercase().takeLast(6)}"
+internal fun Int.toHexColorLabel(): String = "#${(this and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()}"
 
 internal fun parseKeyboardThemeHexColor(value: String): Int? {
     val hex = value.trim().removePrefix("#")

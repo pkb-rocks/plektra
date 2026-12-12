@@ -17,6 +17,7 @@ local.properties
 *.keystore
 keystore.properties
 release/keystore.properties
+/.local-work/signing/
 
 # Cursor rules (workspace-specific)
 .cursor/

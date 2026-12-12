@@ -309,6 +309,12 @@ class SettingLinkRegistryTest {
     }
 
     @Test
+    fun modelSearchIncludesTheDictionaryManager() {
+        val models = requireNotNull(SettingLinkRegistry.byId(SettingLinkIds.LANGUAGE_MODELS))
+        assertEquals(R.string.installed_dictionaries_title, SettingLinkRegistry.breadcrumbTitles(models.route).last())
+    }
+
+    @Test
     fun ledColorsRouteToColorsTab() {
         val route = requireNotNull(
             SettingLinkRegistry.byId(SettingLinkIds.KEYBOARD_THEME_LED_COLORS)

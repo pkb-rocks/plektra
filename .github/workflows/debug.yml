@@ -1,4 +1,4 @@
-name: Android Nightly APK
+name: Android Nightly unsigned build artifacts
 
 on:
   workflow_dispatch:
@@ -16,18 +16,16 @@ on:
         description: "Optional UTC timestamp, e.g. 20260926.142900"
         required: false
         type: string
-      publish_github_prerelease:
-        description: "Create a GitHub pre-release and attach the nightly APK"
-        required: true
-        default: true
-        type: boolean
 
 jobs:
   build-nightly:
     runs-on: ubuntu-latest
 
     permissions:
-      contents: write
+      contents: read
+
+    env:
+      VERSION: ${{ inputs.version_name }}
 
     steps:
       - name: Checkout
@@ -43,95 +41,34 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x ./gradlew
 
-      - name: Decode nightly keystore
-        env:
-          PLEKTRA_NIGHTLY_KEYSTORE_B64: ${{ secrets.PLEKTRA_NIGHTLY_KEYSTORE_B64 }}
-        run: |
-          mkdir -p release
-          echo "$PLEKTRA_NIGHTLY_KEYSTORE_B64" | base64 -d > release/plektra-nightly.jks
-
-      - name: Create nightly keystore.properties
-        env:
-          PLEKTRA_NIGHTLY_KEYSTORE_PASSWORD: ${{ secrets.PLEKTRA_NIGHTLY_KEYSTORE_PASSWORD }}
-          PLEKTRA_NIGHTLY_KEY_ALIAS: ${{ secrets.PLEKTRA_NIGHTLY_KEY_ALIAS }}
-          PLEKTRA_NIGHTLY_KEY_PASSWORD: ${{ secrets.PLEKTRA_NIGHTLY_KEY_PASSWORD }}
-        run: |
-          cat > release/keystore.properties <<EOF
-          nightlyStoreFile=plektra-nightly.jks
-          nightlyStorePassword=$PLEKTRA_NIGHTLY_KEYSTORE_PASSWORD
-          nightlyKeyAlias=$PLEKTRA_NIGHTLY_KEY_ALIAS
-          nightlyKeyPassword=$PLEKTRA_NIGHTLY_KEY_PASSWORD
-          EOF
-
       - name: Compute nightly version metadata
         id: nightly_meta
         env:
           PLEKTRA_NIGHTLY_TIMESTAMP: ${{ inputs.nightly_timestamp }}
         run: |
           chmod +x ./scripts/nightly-version.sh
-          ./scripts/nightly-version.sh "${{ inputs.version_name }}" >> "$GITHUB_OUTPUT"
+          ./scripts/nightly-version.sh "$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Run canonical Stable Debug unit tests
         run: |
           python3 scripts/ci-tests.py run --variant StableDebug \
-            --gradle-arg=-PPLEKTRA_VERSION_NAME=${{ inputs.version_name }} \
+            --gradle-arg=-PPLEKTRA_VERSION_NAME="$VERSION" \
             --gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_CODE=${{ steps.nightly_meta.outputs.version_code }} \
             --gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.${{ steps.nightly_meta.outputs.nightly_suffix }}
 
       - name: Check generated variant contracts
         run: python3 scripts/ci-variants.py
 
-      - name: Build nightly APK
-        env:
-          # Public nightly sharing server; a repository variable may override it.
-          PLEKTRA_TYPING_TRAINING_UPLOAD_URL: ${{ vars.PLEKTRA_TYPING_TRAINING_UPLOAD_URL || 'https://plektra.pkb.rocks' }}
+      - name: Build and verify unsigned Nightly APK
         run: |
-          ./gradlew :app:assembleNightlyRelease \
-            -Pplektra.typingTrainingUploadUrl="$PLEKTRA_TYPING_TRAINING_UPLOAD_URL" \
-            -PPLEKTRA_VERSION_NAME=${{ inputs.version_name }} \
-            -PPLEKTRA_NIGHTLY_VERSION_CODE=${{ steps.nightly_meta.outputs.version_code }} \
-            -PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.${{ steps.nightly_meta.outputs.nightly_suffix }}
+          scripts/build-nightly-release-unsigned.sh "$VERSION" release/nightly-unsigned.apk \
+            --timestamp "${{ steps.nightly_meta.outputs.timestamp }}"
 
-      - name: Verify built nightly package
-        run: |
-          python3 scripts/ci-artifact.py app/build/outputs/apk/nightly/release/app-nightly-release.apk \
-            --package rocks.pkb.plektra.nightly \
-            --version-name '${{ steps.nightly_meta.outputs.full_version }}' \
-            --version-code '${{ steps.nightly_meta.outputs.version_code }}'
-          python3 scripts/ci-onnx-jni.py --apkanalyzer "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" app/build/outputs/apk/nightly/release/app-nightly-release.apk
-
-      - name: Compute checksums
-        run: sha256sum app/build/outputs/apk/nightly/release/app-nightly-release.apk | tee app/build/outputs/apk/nightly/release/app-nightly-release.apk.sha256
-
-      - name: Upload nightly APK artifact
+      - name: Upload Nightly build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: plektra-${{ inputs.artifact_name }}-${{ steps.nightly_meta.outputs.full_version }}
+          name: plektra-${{ inputs.artifact_name }}-${{ steps.nightly_meta.outputs.full_version }}-unsigned
+          if-no-files-found: error
           path: |
-            app/build/outputs/apk/nightly/release/app-nightly-release.apk
-            app/build/outputs/apk/nightly/release/app-nightly-release.apk.sha256
-
-      - name: Prepare nightly pre-release notes
-        if: ${{ inputs.publish_github_prerelease }}
-        run: |
-          HIGHLIGHTS_CHARACTER_COUNT=$(wc -m < .github/release-templates/nightly-highlights.md | tr -d '[:space:]')
-          if [ "$HIGHLIGHTS_CHARACTER_COUNT" -gt 500 ]; then
-            echo "Nightly highlights exceed the F-Droid 500-character limit: $HIGHLIGHTS_CHARACTER_COUNT" >&2
-            exit 1
-          fi
-          cp .github/release-templates/debug-prerelease.md /tmp/nightly-prerelease-notes.md
-          printf '\n' >> /tmp/nightly-prerelease-notes.md
-          cat .github/release-templates/nightly-highlights.md >> /tmp/nightly-prerelease-notes.md
-
-      - name: Create GitHub nightly pre-release
-        if: ${{ inputs.publish_github_prerelease }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.nightly_meta.outputs.tag_name }}
-          name: Plektra Nightly v${{ steps.nightly_meta.outputs.full_version }}
-          body_path: /tmp/nightly-prerelease-notes.md
-          prerelease: true
-          generate_release_notes: true
-          files: |
-            app/build/outputs/apk/nightly/release/app-nightly-release.apk
-            app/build/outputs/apk/nightly/release/app-nightly-release.apk.sha256
+            release/nightly-unsigned.apk
+            release/nightly-unsigned.apk.sha256

@@ -29,15 +29,20 @@ internal class ClicksPowerButtonEventMapper {
         clicksButtonMode: SettingsManager.ClicksPowerButtonMode,
         metaButtonMode: SettingsManager.ClicksPowerButtonMode,
         altButtonMode: SettingsManager.ClicksPowerButtonMode,
-        microphoneButtonMode: SettingsManager.ClicksPowerButtonMode
+        microphoneButtonMode: SettingsManager.ClicksPowerButtonMode,
+        canShowEmoji: Boolean = true
     ): Result {
         if (!isClicksPowerKeyboard || event == null) return Result(keyCode, event)
 
+        fun effective(mode: SettingsManager.ClicksPowerButtonMode) =
+            if (!canShowEmoji && mode == SettingsManager.ClicksPowerButtonMode.TOGGLE_EMOJI_PICKER) {
+                SettingsManager.ClicksPowerButtonMode.NATIVE
+            } else mode
         val modes = ClicksButtonMappingCore.Modes(
-            clicksButtonMode,
-            metaButtonMode,
-            altButtonMode,
-            microphoneButtonMode
+            effective(clicksButtonMode),
+            effective(metaButtonMode),
+            effective(altButtonMode),
+            effective(microphoneButtonMode)
         )
         val evaluation = core.evaluate(event, modes)
         val targetKeyCode = modes.targetKeyCode(evaluation.sourceMode, keyCode)

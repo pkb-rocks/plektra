@@ -324,8 +324,8 @@
     <string name="tutorial_previous">Précédent</string>
     <string name="tutorial_next">Suivant</string>
     <string name="tutorial_finish">Terminer</string>
-    <string name="tutorial_page_welcome_title">Welcome to Plektra</string>
-    <string name="tutorial_page_welcome_description">Plektra is a free, open-source keyboard for Android devices with physical keys. Choose your hardware profile, layout, input surfaces, and shortcuts in Settings.</string>
+    <string name="tutorial_page_welcome_title">Bienvenue dans Plektra</string>
+    <string name="tutorial_page_welcome_description">Configurez votre clavier physique. Vous pourrez modifier la disposition, les touches et les raccourcis dans les paramètres.</string>
     <string name="tutorial_page_enable_title">Activer Plektra</string>
     <string name="tutorial_page_enable_description">Pour commencer, vous devez activer Plektra comme méthode de saisie dans les Paramètres Android. Appuyez sur le bouton ci-dessous pour ouvrir les paramètres.</string>
     <string name="tutorial_page_select_title">Sélectionner Plektra</string>
@@ -993,7 +993,7 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
 
     <!-- Typing training -->
     <string name="typing_training_title">Entraînement à la frappe</string>
-    <string name="typing_training_settings_description">Enregistrer une frappe rapide et non corrigée sur le clavier à l’écran</string>
+    <string name="typing_training_settings_description">Entraînez-vous sur le clavier physique ou virtuel sans correction automatique</string>
     <string name="typing_training_description">Tapez les mots affichés rapidement, mais avec attention. Les erreurs restent : la correction automatique est désactivée et Retour arrière n’efface pas. Si vous remarquez une erreur, appuyez une fois sur Retour arrière pour marquer le mot, puis continuez simplement. Les appuis sur le clavier à l’écran et les frappes sur un clavier physique sont enregistrés sur cet appareil pour une analyse ultérieure.</string>
     <string name="typing_training_language">Langue</string>
     <string name="typing_training_word_list">Liste de mots</string>

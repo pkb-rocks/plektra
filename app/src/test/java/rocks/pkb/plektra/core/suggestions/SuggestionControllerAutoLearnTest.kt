@@ -59,6 +59,7 @@ class SuggestionControllerAutoLearnTest {
         settle()
         controllers.forEach(SuggestionController::destroy)
         store.clearUnknownWordCounts()
+        store.close()
         ngrams.clearAll()
         ngrams.close()
         SettingsManager.getPreferences(context).edit().clear().commit()

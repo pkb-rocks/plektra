@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -37,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -109,9 +107,8 @@ fun AdvancedSettingsScreen(
     }
     val currentDestination = remember { when (settingsChild(context, "advanced")) {
         "TrackpadGestures" -> AdvancedDestination.TrackpadGestures
-        else -> if (context.settingsActivity().intent.data?.let(SettingLinkRegistry::parseSettingLinkUri) in TRACKPAD_SETTING_LINK_IDS) AdvancedDestination.TrackpadGestures else AdvancedDestination.Main
+        else -> AdvancedDestination.Main
     } }
-    val highlightedSettingId = LocalSettingHighlightId.current
     // Listen to SharedPreferences changes to update UI when values are restored
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -372,7 +369,7 @@ fun AdvancedSettingsScreen(
                             title = stringResource(R.string.backup_now),
                             description = stringResource(R.string.backup_now_description),
                             icon = Icons.Filled.Backup,
-                            linkId = SettingLinkIds.ADVANCED_BACKUP,
+                            linkId = SettingLinkIds.BACKUP_EXPORT,
                             onClick = {
                                 backupLauncher.launch(defaultBackupName())
                             }
@@ -391,58 +388,22 @@ fun AdvancedSettingsScreen(
 
                         ShareDestinationSettings()
 
-                        // Swipe Incremental Threshold
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp)
-                                .settingRow(SettingLinkIds.ADVANCED_SWIPE_INCREMENTAL_THRESHOLD)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.TouchApp,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.swipe_incremental_threshold_title),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = "${String.format("%.1f", swipeIncrementalThreshold)} ${stringResource(R.string.dip_unit)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                                Slider(
-                                    value = SettingsManager.getMaxSwipeIncrementalThreshold() +
-                                        SettingsManager.getMinSwipeIncrementalThreshold() - swipeIncrementalThreshold,
-                                    onValueChange = { newInvertedValue ->
-                                        // Invert the slider value (25 to 3) back to stored value (3 to 25)
-                                        val actualValue = SettingsManager.getMaxSwipeIncrementalThreshold() +
-                                            SettingsManager.getMinSwipeIncrementalThreshold() - newInvertedValue
-                                        swipeIncrementalThreshold = actualValue
-                                        SettingsManager.setSwipeIncrementalThreshold(context, actualValue)
-                                    },
-                                    valueRange = SettingsManager.getMinSwipeIncrementalThreshold()..SettingsManager.getMaxSwipeIncrementalThreshold(),
-                                    steps = 16,
-                                    modifier = Modifier
-                                        .weight(1.0f)
-                                        .height(24.dp)
-                                )
-                            }
-                        }
+                        val minThreshold = SettingsManager.getMinSwipeIncrementalThreshold()
+                        val maxThreshold = SettingsManager.getMaxSwipeIncrementalThreshold()
+                        SettingsSliderRow(
+                            title = stringResource(R.string.swipe_incremental_threshold_title),
+                            valueLabel = "${String.format("%.1f", swipeIncrementalThreshold)} ${stringResource(R.string.dip_unit)}",
+                            icon = Icons.Filled.TouchApp,
+                            linkId = SettingLinkIds.ADVANCED_SWIPE_INCREMENTAL_THRESHOLD,
+                            // Increasing sensitivity means a shorter swipe distance.
+                            value = maxThreshold + minThreshold - swipeIncrementalThreshold,
+                            onValueChange = { inverted ->
+                                swipeIncrementalThreshold = maxThreshold + minThreshold - inverted
+                                SettingsManager.setSwipeIncrementalThreshold(context, swipeIncrementalThreshold)
+                            },
+                            valueRange = minThreshold..maxThreshold,
+                            steps = 16
+                        )
 
                         ClipboardRetentionSetting(
                             title = stringResource(R.string.clipboard_retention_time_title),
@@ -625,20 +586,6 @@ private sealed class AdvancedDestination {
 }
 
 
-
-private val TRACKPAD_SETTING_LINK_IDS = setOf(
-    "trackpad.add_word",
-    "trackpad.add_word_full_width",
-    "trackpad.swipe_to_delete",
-    "trackpad.swipe_to_delete_provider",
-    SettingLinkIds.TRACKPAD_GESTURES_ENABLED,
-    SettingLinkIds.TRACKPAD_PROVIDER,
-    SettingLinkIds.TRACKPAD_SHIZUKU_DEVICE,
-    SettingLinkIds.TRACKPAD_SENSITIVITY,
-    SettingLinkIds.TRACKPAD_SUGGESTION_SWIPE_THRESHOLD,
-    SettingLinkIds.TRACKPAD_DELETE_SWIPE_THRESHOLD,
-    SettingLinkIds.TRACKPAD_DEBUG
-)
 
 @Composable
 private fun ClipboardRetentionSetting(

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clicks_launcher_interception_service_label">Plektra · Bộ lọc phím Clicks</string>
+    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Bộ lọc phím Clicks</string>
+    <string name="clicks_filter_description">Để dùng phím tắt Clicks Power Keyboard, trước tiên hãy đồng ý trong mục »Special buttons« của Plektra. Android có thể gửi thao tác nhấn phím từ mọi bàn phím vật lý. Chỉ các nút Clicks đã gán và tổ hợp của chúng được đổi chức năng.</string>
+    <string name="clicks_filter_enabled">Đã cho phép trong Plektra và bật trên Android. Xem quyền truy cập hoặc rút lại sự đồng ý.</string>
+    <string name="clicks_filter_disabled">Bộ lọc đang tắt. Xem quyền truy cập tùy chọn cho phím tắt Clicks.</string>
+    <string name="clicks_access_granted">Đã cho phép lọc phím</string>
+    <string name="clicks_disclosure_title">Cho phép lọc phím?</string>
+    <string name="clicks_disclosure_body">Android xử lý một số phím trước ứng dụng bàn phím. Khi dịch vụ hỗ trợ tiếp cận tùy chọn này bật, Android có thể gửi cho Plektra thao tác nhấn và thả phím từ mọi bàn phím vật lý trong mọi ứng dụng, kể cả trong ô mật khẩu. Các thao tác này có thể tiết lộ nội dung bạn gõ. Dịch vụ không đọc màn hình.\n\nPlektra kiểm tra thiết bị và cách gán phím. Chỉ với Clicks Power Keyboard đã nhận diện, dịch vụ mới thực hiện tác vụ đã gán hoặc chuyển các phím được gán lại và tổ hợp với nút đang giữ đến bàn phím Plektra đang hoạt động. Các phím khác vẫn hoạt động bình thường.\n\nDịch vụ giữ trạng thái phím trong bộ nhớ tạm, không lưu lịch sử gõ hay gửi sự kiện phím qua mạng. Bàn phím xử lý dữ liệu chuyển tiếp như bình thường, bao gồm nhập vào ứng dụng hiện tại và học từ trên thiết bị nếu đã bật.\n\nNếu bạn bắt đầu luyện gõ, Plektra cũng ghi lại các sự kiện phím được chuyển tiếp trên thiết bị trong lúc luyện tập. Ở phiên bản có chức năng chia sẻ, việc gửi các buổi luyện tập cho nhà phát triển cần sự đồng ý riêng.\n\nPlektra lưu sự đồng ý trên thiết bị này. Nếu dịch vụ đã bật trên Android, bộ lọc hoạt động ngay khi bạn đồng ý. Bạn có thể rút lại sự đồng ý tại đây hoặc tắt dịch vụ trong phần Hỗ trợ tiếp cận của Android. Bạn vẫn có thể gõ mà không cần dịch vụ.</string>
+    <string name="clicks_consent">Đồng ý và mở cài đặt</string>
+    <string name="clicks_decline">Từ chối</string>
+    <string name="clicks_manage">Cài đặt Android</string>
+    <string name="clicks_revoke">Rút lại sự đồng ý</string>
+    <string name="clicks_consent_error">Không thể lưu lựa chọn. Vui lòng thử lại.</string>
+    <string name="clicks_settings_unavailable">Mở phần Hỗ trợ tiếp cận trong cài đặt Android để quản lý dịch vụ.</string>
+    <string name="clicks_recommended_native_launcher">Khôi phục Tab và Alt, gán nhập bằng giọng nói cho nút micrô và QuickLauncher cho nút Clicks màu đỏ. Giữ chức năng gốc của Launcher, tắt Caps Lock và chế độ con trỏ.</string>
+    <string name="about_privacy">Chính sách quyền riêng tư</string>
+</resources>

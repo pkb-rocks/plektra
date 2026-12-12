@@ -1927,7 +1927,10 @@ class StatusBarController(
         val shouldShowSoftwareKeyboard =
             isFullSoftwareKeyboardMode &&
                 !snapshot.clipboardOverlay
-        (layout as? ImeChromeLayout)?.softwareKeyboardModeActive = shouldShowSoftwareKeyboard
+        // The clipboard replaces the keys but shares their landscape height budget.
+        (layout as? ImeChromeLayout)?.softwareKeyboardModeActive = shouldShowSoftwareKeyboard ||
+            (isFullSoftwareKeyboardMode && context.resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE)
         if (fullSoftwareKeyboardModeForInsets != isFullSoftwareKeyboardMode) {
             fullSoftwareKeyboardModeForInsets = isFullSoftwareKeyboardMode
             refreshWindowInsets()

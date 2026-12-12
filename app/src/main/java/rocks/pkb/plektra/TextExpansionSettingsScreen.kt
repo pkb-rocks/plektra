@@ -58,11 +58,7 @@ import java.util.Locale
 @Composable
 fun TextExpansionSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var manageSnippets by remember { mutableStateOf(settingsChild(context, "snippets") == "manage") }
-    val settingHighlight = LocalSettingHighlightId.current
-    androidx.compose.runtime.LaunchedEffect(settingHighlight) {
-        if (settingHighlight?.startsWith("text_expansion.") == true) manageSnippets = false
-    }
+    val manageSnippets = settingsChild(context, "snippets") == "manage"
 
     if (manageSnippets) {
         SnippetsScreen(onBack = { context.settingsActivity().finish() })

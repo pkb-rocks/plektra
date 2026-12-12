@@ -46,6 +46,7 @@ import rocks.pkb.plektra.core.ModifierStateController
 import rocks.pkb.plektra.core.NavModeController
 import rocks.pkb.plektra.core.SymLayoutController
 import rocks.pkb.plektra.core.TextInputController
+import rocks.pkb.plektra.core.suggestions.ImeOnnxLmReranker
 import rocks.pkb.plektra.core.suggestions.SuggestionController
 import rocks.pkb.plektra.core.suggestions.SuggestionKind
 import rocks.pkb.plektra.core.suggestions.SuggestionResult
@@ -118,20 +119,29 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val directBootLocked: Boolean get() = DirectBootStorage.isLocked(this)
     private val directBootUnlockListener: () -> Unit = { completeDirectBootHandoff() }
     private var clipboardHistoryStarted = false
-    private var sideloadedOnnxReranker: rocks.pkb.plektra.core.suggestions.OnnxLmReranker? = null
+    private val neuralReranker = ImeOnnxLmReranker(prepareModels = {
+        val dir = rocks.pkb.plektra.dictionaries.ModelRepositoryManager.modelsRootDir(this)
+        rocks.pkb.plektra.core.suggestions.BundledLmAssetExtractor.extractIfMissing(assets, dir)
+        dir
+    })
 
-    private fun ensureNeuralRerankerLoadedIfEnabled() {
-        val reranker = sideloadedOnnxReranker ?: return
-        if (directBootLocked || reranker.isReady || !getSuggestionSettings().neuralLmRerankEnabled) return
-        val modelDir = java.io.File(filesDir, "models/plektra_lm")
-        expansionAssetScope.launch(Dispatchers.IO) {
-            rocks.pkb.plektra.core.suggestions.BundledLmAssetExtractor.extractIfMissing(
-                assets = assets,
-                targetDir = modelDir
-            )
-            reranker.load()
-        }
+    private fun updateNeuralModels(modelsChanged: Boolean = false): Boolean {
+        val enabled = !directBootLocked &&
+            getSystemService(android.os.PowerManager::class.java)?.isInteractive == true &&
+            getSystemService(android.app.KeyguardManager::class.java)?.let {
+                !it.isDeviceLocked && !it.isKeyguardLocked
+            } == true &&
+            SettingsManager.isExperimentalSuggestionsEnabled(this) &&
+            SettingsManager.getNeuralLmRerankEnabled(this) &&
+            getSuggestionSettings().suggestionsEnabled
+        val active = if (enabled) {
+            listOf(imeSubtypeRegistry.getLocaleFromSubtype()) +
+                imeSubtypeRegistry.getAdditionalSuggestionLocalesForActiveInputStyle()
+        } else emptyList()
+        neuralReranker.update(active, modelsChanged)
+        return enabled
     }
+
     // The keyboard surface in use before unlock; the handoff switches it if the credential settings differ.
     private var directBootSurfaceMode: SettingsManager.SoftwareKeyboardMode? = null
     private var prefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
@@ -184,7 +194,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var lastLayoutToastTime: Long = 0
     private var suppressNextLayoutReload: Boolean = false
     private var activeKeyboardLayoutName: String = "qwerty"
-    private var consumeAltEnterUntilKeyUp: Boolean = false
+    private var consumeEnterUntilKeyUp: Boolean = false
     private val consumedLanguageSwitchKeys = mutableSetOf<Int>()
     // Keys whose Sym+C/V/X/A edit action ran: their repeats and release must not type.
     private val consumedSymEditKeys = mutableSetOf<Int>()
@@ -1016,8 +1026,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     private fun getSuggestionSettings(): SuggestionSettings {
-        val suggestionsEnabled = rocks.pkb.plektra.KeyboardBarConfiguration.read(this)
-            .presentation(SettingsManager.getSlimModeActive(this)).suggestions
+        val suggestionsEnabled = rocks.pkb.plektra.KeyboardBarConfiguration.activePresentation(this).suggestions
         return SuggestionSettings(
             textReplacementsEnabled = SettingsManager.getAutoCorrectEnabled(this),
             suggestionsEnabled = suggestionsEnabled,
@@ -1383,6 +1392,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         event: KeyEvent?,
         consumeCtrlState: Boolean
     ): Boolean {
+        // Touch Enter is an atomic tap and has no corresponding hardware key-up.
+        if (event != null) consumeEnterUntilKeyUp = true
         return when (resolveAppEnterSendStrategy(info)) {
             SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION -> {
                 // An explicit per-app choice also uses a custom or send-like action that the
@@ -1419,7 +1430,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         info: EditorInfo?,
         inputConnection: InputConnection?,
         event: KeyEvent?,
-        isAutoCorrectEnabled: Boolean,
+        manualShiftOneShot: Boolean,
         ctrlActiveBeforePrelude: Boolean = false
     ): Boolean {
         if (keyCode != KeyEvent.KEYCODE_ENTER) {
@@ -1480,7 +1491,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                         consumeCtrlState = true
                     )
                 }
-                if (isShiftModifierActive(event)) {
+                if (manualShiftOneShot || isShiftModifierActive(event)) {
+                    // Releasing Shift while Enter is still down must never turn a repeat into Send.
+                    if (event != null) consumeEnterUntilKeyUp = true
                     return commitEnterNewline(keyCode, ic, event, "app_shift_enter_newline")
                 }
                 return performConfiguredAppEnterSend(
@@ -1496,7 +1509,17 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (navModeController.isNavModeActive()) {
             return false
         }
-        return actionId?.let { performEnterEditorAction(keyCode, it, ic, event) } ?: false
+        if (actionId == null) return false
+        val shifted = manualShiftOneShot || isShiftModifierActive(event)
+        val submit = actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_SEARCH ||
+            actionId == EditorInfo.IME_ACTION_GO
+        val handled = if (shifted && submit) {
+            commitEnterNewline(keyCode, ic, event, "shift_enter_newline")
+        } else {
+            performEnterEditorAction(keyCode, actionId, ic, event)
+        }
+        if (handled && event != null) consumeEnterUntilKeyUp = true
+        return handled
     }
 
     private fun notifyDebugKeyEvent(
@@ -2032,15 +2055,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Get locale from current IME subtype
         val initialLocale = imeSubtypeRegistry.getLocaleFromSubtype()
         
-        // Optional sideloaded ONNX KV-Cache LM reranker (zero weights bundled; feature-flagged off by default).
-        // Lifecycle is owned by suggestionController.destroy() in onDestroy().
-        val onnxReranker = rocks.pkb.plektra.core.suggestions.OnnxLmReranker(
-            config = rocks.pkb.plektra.core.suggestions.OnnxLmConfig(
-                modelDir = java.io.File(filesDir, "models/plektra_lm")
-            )
-        )
-        sideloadedOnnxReranker = onnxReranker
-
         suggestionController = SuggestionController(
             context = this,
             assets = assets,
@@ -2052,12 +2066,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             keyboardLayoutProvider = { SettingsManager.getKeyboardLayout(this) },
             activeSuggestionLocalesProvider = { imeSubtypeRegistry.getAdditionalSuggestionLocalesForActiveInputStyle() },
             isStorageAvailable = { !directBootLocked },
-            contextLmReranker = onnxReranker,
+            contextLmReranker = neuralReranker,
             editorSessionGenerationProvider = { editorSession.activeGeneration }
         )
-        if (!lockedAtCreate) {
-            ensureNeuralRerankerLoadedIfEnabled()
-        }
         inputEventRouter.suggestionController = suggestionController
         rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.charContext =
             rocks.pkb.plektra.inputmethod.aospkeyboard.CharContext { prefix -> suggestionController.nextCharWeights(prefix) }
@@ -2554,7 +2565,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (!lockedAtCreate) {
             // Load auto-correction rules
             AutoCorrector.loadCorrections(assets, this)
-        ensureNeuralRerankerLoadedIfEnabled()
             // Register additional subtypes (custom input styles); the system keeps them before unlock.
             imeSubtypeRegistry.registerAdditionalSubtypes()
         }
@@ -2636,7 +2646,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 Log.d(TAG, "Auto-correction rules changed, reloading...")
                 // Reload auto-corrections (including new custom languages)
                 AutoCorrector.loadCorrections(assets, this)
-        ensureNeuralRerankerLoadedIfEnabled()
             } else if (key == "variations_updated") {
                 Log.d(TAG, "Variations file changed, reloading...")
                 // Reload variations from file
@@ -2727,6 +2736,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 }
             } else if (
                 key == null ||
+                key == "experimental_suggestions_enabled" ||
+                key == "input_style_suggestion_locales" ||
                 key == SettingsManager.KEY_SUGGESTIONS_PERSONALIZATION_ENABLED ||
                 key == SettingsManager.KEY_SUGGESTION_STARTER_WORDS_ENABLED ||
                 key == SettingsManager.KEY_SUGGESTIONS_ADD_WORD_BUTTON_ENABLED ||
@@ -2735,8 +2746,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 key == SettingsManager.KEY_SUGGESTIONS_NEURAL_LM_RERANK_ENABLED ||
                 key == SettingsManager.KEY_SUGGESTIONS_MULTI_WORD_SLOT2_ENABLED
             ) {
-                ensureNeuralRerankerLoadedIfEnabled()
                 val applySuggestionSettingsChange = {
+                    updateNeuralModels()
                     if (::suggestionController.isInitialized) {
                         suggestionController.onSettingsChanged(currentInputConnection)
                     }
@@ -2757,6 +2768,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 key?.startsWith("slim_status_bar_slots_") == true ||
                 key?.startsWith("keyboard_bar_") == true) {
                 Handler(Looper.getMainLooper()).post {
+                    updateNeuralModels()
                     invalidateRenderedStatusSnapshot()
                     updateStatusBarText()
                     keyboardVisibilityController.onKeyboardBarConfigurationChanged()
@@ -2807,13 +2819,22 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         
         Log.d(TAG, "Broadcast receiver registered for permission request results")
         
-        // Register broadcast receiver for user dictionary updates
+        // Register broadcast receiver for user dictionary and language model updates
         userDictionaryReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == rocks.pkb.plektra.dictionaries.DictionaryRepositoryManager.ACTION_DICTIONARIES_CHANGED) {
                     if (::suggestionController.isInitialized) suggestionController.reloadDictionaries()
                     invalidateRenderedStatusSnapshot()
                     updateStatusBarText()
+                } else if (intent?.action == rocks.pkb.plektra.dictionaries.ModelRepositoryManager.ACTION_LM_MODELS_CHANGED) {
+                    if (updateNeuralModels(modelsChanged = true)) {
+                        suggestionController.onSettingsChanged(currentInputConnection)
+                    }
+                } else if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    neuralReranker.update(emptyList())
+                    suggestionController.onContextReset()
+                } else if (intent?.action == Intent.ACTION_USER_PRESENT || intent?.action == Intent.ACTION_SCREEN_ON) {
+                    updateNeuralModels()
                 } else if (intent?.action == AppBroadcastActions.USER_DICTIONARY_UPDATED) {
                     Log.d(TAG, "User dictionary updated, refreshing...")
                     if (::suggestionController.isInitialized) {
@@ -2825,12 +2846,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         
         val userDictFilter = IntentFilter(AppBroadcastActions.USER_DICTIONARY_UPDATED).apply {
             addAction(rocks.pkb.plektra.dictionaries.DictionaryRepositoryManager.ACTION_DICTIONARIES_CHANGED)
+            addAction(rocks.pkb.plektra.dictionaries.ModelRepositoryManager.ACTION_LM_MODELS_CHANGED)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(userDictionaryReceiver, userDictFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(userDictionaryReceiver, userDictFilter)
-        }
+        ContextCompat.registerReceiver(this, userDictionaryReceiver, userDictFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        if (!lockedAtCreate) updateNeuralModels()
         
         Log.d(TAG, "Broadcast receiver registered for user dictionary updates")
         
@@ -2858,6 +2880,16 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         serviceCreated = true
     }
 
+    private fun hasExpansionModifier(event: KeyEvent?, keyCode: Int): Boolean {
+        // Automatic sentence casing is not a request for Shift+Enter.
+        val shifted = shiftOneShot && (keyCode != KeyEvent.KEYCODE_ENTER ||
+            !modifierStateController.shiftOneShotAutomatic)
+        return isCtrlModifierActive(event) || event?.isAltPressed == true ||
+            event?.isMetaPressed == true || event?.isShiftPressed == true ||
+            altPressed || altPhysicallyPressed || altLatchActive || altOneShot ||
+            shiftPressed || modifierStateController.shiftPhysicallyPressed || shiftLayerLatched || shifted
+    }
+
     private fun handleSoftwareKeyboardTextInput(
         text: String,
         inputConnection: InputConnection?,
@@ -2865,6 +2897,17 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     ): Boolean {
         if (liveSpeechEditor != null) cancelSpeechRecognition()
         val ic = inputConnection ?: return false
+
+        if (text == "\n") {
+            val manualShift = shiftOneShot && !modifierStateController.shiftOneShotAutomatic
+            if (!hasExpansionModifier(null, KeyEvent.KEYCODE_ENTER) &&
+                ::textExpansionController.isInitialized &&
+                textExpansionController.handleKeyDown(KeyEvent.KEYCODE_ENTER)
+            ) return true
+            DeferredPunctuationSpaceTracker.clear()
+            if (modifierStateController.consumeShiftOneShot()) updateStatusBarText()
+            return handleEnterAsEditorAction(KeyEvent.KEYCODE_ENTER, currentInputEditorInfo, ic, null, manualShift)
+        }
 
         if (text == " ") {
             if (::textExpansionController.isInitialized &&
@@ -3123,6 +3166,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return metaState
     }
 
+    override fun dump(fd: java.io.FileDescriptor, fout: java.io.PrintWriter, args: Array<out String>?) {
+        if (args?.contains("plektra-lm") != true) super.dump(fd, fout, args)
+        fout.println(neuralReranker.diagnostics())
+    }
+
     override fun onDestroy() {
         serviceCreated = false
         disableSmoothCaretExperiment()
@@ -3224,7 +3272,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         alternateCharacterManager.reloadLongPressThreshold()
         reloadNavModeMappings()
         AutoCorrector.loadCorrections(assets, this)
-        ensureNeuralRerankerLoadedIfEnabled()
         loadKeyboardLayout()
         switchToLayout(activeKeyboardLayoutName, showToast = false)
         // The bar caches static and email variations read from the snapshot; as on variations_updated.
@@ -3232,6 +3279,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         keyboardVisibilityController.syncStatusBarPresentationModeFromSettings()
         imeSubtypeRegistry.registerAdditionalSubtypes()
         suggestionController.updateLocale(imeSubtypeRegistry.getLocaleFromSubtype(), forceReload = true)
+        updateNeuralModels()
         startClipboardHistory()
         candidatesBarController.updateClipboardCount(clipboardHistoryManager.getHistorySize())
         prepareEnabledExpansionAssets()
@@ -3852,6 +3900,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        ClicksAccessibilityKeyBridge.endEditor(this)
         editorSession.advanceSession(
             initialSelStart = info?.initialSelStart ?: -1,
             initialSelEnd = info?.initialSelEnd ?: -1
@@ -3893,6 +3942,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Reset clipboard overlay when starting new input
 
         updateInputContextState(info)
+        updateNeuralModels()
         beginCursorAnchorMonitoring()
         uiHandler.post { refreshSmoothCaretExperiment() }
         val state = inputContextState
@@ -3965,7 +4015,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
         initializeInputContext(restarting)
         suggestionController.onInputFinished()
-        suggestionController.onContextReset()
 
         // Always reset shift one-shot when entering a field (both restarting and new field)
         // Then let auto-cap logic decide if it should be enabled
@@ -4009,7 +4058,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         traceImeVisibility("onStartInputView restarting=$restarting")
         initializeInputContext(restarting)
         suggestionController.onInputFinished()
-        suggestionController.onContextReset()
         
         // Read word at cursor immediately when entering a populated text field
         if (!inputContextState.shouldDisableSuggestions) {
@@ -4053,6 +4101,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onFinishInput() {
+        ClicksAccessibilityKeyBridge.endEditor(this)
         editorSession.advanceSession()
         TouchTraceHub.editorAllowsTrace = false
         cancelSpeechRecognition()
@@ -4224,6 +4273,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             onReadInitialSuggestionContext = { ic -> suggestionController.readInitialContext(ic) },
             onSwitchLayout = { layoutToUse -> switchToLayout(layoutToUse, showToast = false) }
         )
+        if (::suggestionController.isInitialized) updateNeuralModels()
     }
     
     override fun onWindowHidden() {
@@ -4401,40 +4451,60 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             clicksButtonMode = SettingsManager.getClicksButtonMode(this),
             metaButtonMode = SettingsManager.getClicksMetaButtonMode(this),
             altButtonMode = SettingsManager.getClicksAltButtonMode(this),
-            microphoneButtonMode = SettingsManager.getClicksMicrophoneButtonMode(this)
+            microphoneButtonMode = SettingsManager.getClicksMicrophoneButtonMode(this),
+            canShowEmoji = inputContextState.isEditable && currentInputConnection != null
         )
     }
 
-    override fun dispatchClicksAccessibilityKeyEvent(event: KeyEvent): Boolean {
-        if (currentInputConnection == null || !inputContextState.isEditable) return false
+    private val clicksDelivery = ClicksImeKeyDelivery()
 
-        val dispatch = {
-            dispatchingClicksAccessibilityKeyEvent = true
-            try {
-                when (event.action) {
-                    KeyEvent.ACTION_DOWN -> onKeyDown(event.keyCode, event)
-                    KeyEvent.ACTION_UP -> onKeyUp(event.keyCode, event)
-                }
-            } finally {
-                dispatchingClicksAccessibilityKeyEvent = false
+    override fun dispatchClicksAccessibilityKeyEvent(event: KeyEvent): Boolean {
+        if (Looper.myLooper() != Looper.getMainLooper() || !inputContextState.isEditable) return false
+        val editor = currentInputConnection ?: return false
+        dispatchingClicksAccessibilityKeyEvent = true
+        return try {
+            clicksDelivery.dispatch(event, editor) {
+                if (it.action == KeyEvent.ACTION_DOWN) onKeyDown(it.keyCode, it)
+                else onKeyUp(it.keyCode, it)
             }
+        } finally {
+            dispatchingClicksAccessibilityKeyEvent = false
         }
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            dispatch()
-        } else {
-            uiHandler.post(dispatch)
+    }
+
+    override fun cancelClicksKeys(deviceId: Int?) {
+        clicksDelivery.cancel(deviceId) { code ->
+            // A regular key-up can open the SYM picker or latch Alt. Abort only the held layer.
+            when (code) {
+                KEYCODE_SYM -> {
+                    symPhysicallyPressed = false
+                    symTogglePendingOnKeyUp = false
+                    symChordUsedSinceKeyDown = false
+                }
+                KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> {
+                    modifierDownTimes.remove(code)
+                    if (KeyEvent.KEYCODE_ALT_LEFT in modifierDownTimes ||
+                        KeyEvent.KEYCODE_ALT_RIGHT in modifierDownTimes) return@cancel
+                    modifierStateController.clearAltState(resetPressedState = true)
+                    lastAltTapUpTime = 0L
+                    altModifierLayerLatched = false
+                    if (modifierDownTimes.isEmpty()) modifierStateBeforeHold = null
+                }
+                else -> {
+                    consumedSymEditKeys.remove(code)
+                    return@cancel
+                }
+            }
+            updateStatusBarText()
         }
-        return true
     }
 
     override fun dispatchClicksDirectAction(action: ClicksButtonDirectAction): Boolean {
         if (action != ClicksButtonDirectAction.TOGGLE_EMOJI_PICKER ||
+            Looper.myLooper() != Looper.getMainLooper() ||
             currentInputConnection == null || !inputContextState.isEditable
-        ) {
-            return false
-        }
-        val dispatch = { toggleEmojiPicker() }
-        if (Looper.myLooper() == Looper.getMainLooper()) dispatch() else uiHandler.post(dispatch)
+        ) return false
+        toggleEmojiPicker()
         return true
     }
 
@@ -4635,6 +4705,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
+        if (keyCode == KeyEvent.KEYCODE_ENTER && consumeEnterUntilKeyUp) return true
         // Handle long press even when the keyboard is hidden but we still have a valid InputConnection.
         val inputConnection = currentInputConnection
         if (inputConnection == null) {
@@ -4698,6 +4769,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         val keyCode = remapped.keyCode
         val event = remapped.event
+        if (keyCode == KeyEvent.KEYCODE_ENTER) {
+            // Keep repeats on the action chosen for this press, even if a modifier was released.
+            if ((event?.repeatCount ?: 0) == 0) consumeEnterUntilKeyUp = false
+            if (consumeEnterUntilKeyUp) return true
+        }
         clicksPowerShiftTapFilter.shouldConsumeKeyDown(
             isClicksPowerKeyboard = DeviceSpecific.resolveInputProfile(
                 event,
@@ -4853,15 +4929,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
 
-        val expansionShortcutModifierActive = event?.isCtrlPressed == true ||
-            event?.isAltPressed == true || event?.isMetaPressed == true || event?.isShiftPressed == true ||
-            ctrlPressed || ctrlPhysicallyPressed || ctrlLatchActive || ctrlOneShot || ctrlLatchFromNavMode ||
-            altPressed || altPhysicallyPressed || altLatchActive || altOneShot ||
-            shiftPressed || modifierStateController.shiftPhysicallyPressed || shiftLayerLatched || shiftOneShot
+        val expansionShortcutModifierActive = hasExpansionModifier(event, keyCode)
         if (hasEditableField && !expansionShortcutModifierActive &&
             ::textExpansionController.isInitialized &&
             textExpansionController.handleKeyDown(keyCode)
         ) {
+            if (keyCode == KeyEvent.KEYCODE_ENTER) consumeEnterUntilKeyUp = true
             return true
         }
 
@@ -5164,16 +5237,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_ENTER && event?.repeatCount == 0) {
-            // Recover if a previous chord lost its key-up while the input context changed.
-            consumeAltEnterUntilKeyUp = false
-        }
-
-        // Keep repeats from a consumed Alt+Enter chord away from the editor.
-        if (keyCode == KeyEvent.KEYCODE_ENTER && consumeAltEnterUntilKeyUp) {
-            return true
-        }
-
         // Handle Alt+Enter for subtype cycling
         if (
             hasEditableField &&
@@ -5184,7 +5247,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             (keyCode == KeyEvent.KEYCODE_ENTER &&
                     (event.isAltPressed || altPhysicallyPressed))
         ) {
-            consumeAltEnterUntilKeyUp = true
+            consumeEnterUntilKeyUp = true
             modifierStateController.clearAltState(resetPressedState = true)
 
             val showToast = SettingsManager.isToastOnLayoutSwitchEnabled(this)
@@ -5264,6 +5327,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         clearAltOnBoundaryIfNeeded(keyCode) { updateStatusBarText() }
+        val manualShiftOneShot = keyCode == KeyEvent.KEYCODE_ENTER &&
+            shiftOneShot && !modifierStateController.shiftOneShotAutomatic
         if (keyCode == KeyEvent.KEYCODE_ENTER && modifierStateController.consumeShiftOneShot()) {
             updateStatusBarText()
         }
@@ -5273,7 +5338,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 info,
                 ic,
                 event,
-                isAutoCorrectEnabled,
+                manualShiftOneShot,
                 ctrlActiveBeforePrelude
             )
         ) {
@@ -5563,8 +5628,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
-        if (keyCode == KeyEvent.KEYCODE_ENTER && consumeAltEnterUntilKeyUp) {
-            consumeAltEnterUntilKeyUp = false
+        if (keyCode == KeyEvent.KEYCODE_ENTER && consumeEnterUntilKeyUp) {
+            consumeEnterUntilKeyUp = false
             return true
         }
         clicksPowerShiftTapFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->

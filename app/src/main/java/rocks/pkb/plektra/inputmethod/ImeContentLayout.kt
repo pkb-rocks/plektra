@@ -4,8 +4,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.View
-import rocks.pkb.plektra.inputmethod.ui.EmojiPickerView
 import android.widget.LinearLayout
+import rocks.pkb.plektra.inputmethod.ui.ClipboardHistoryView
+import rocks.pkb.plektra.inputmethod.ui.EmojiPickerView
 
 /** All expanded panels share the chrome's content boundary, including canvas-based keyboards. */
 internal class ImeContentLayout(context: Context) : LinearLayout(context) {
@@ -14,14 +15,21 @@ internal class ImeContentLayout(context: Context) : LinearLayout(context) {
 
     override fun measureChildWithMargins(child: View, parentWidthMeasureSpec: Int, widthUsed: Int,
                                          parentHeightMeasureSpec: Int, heightUsed: Int) {
-        if (child is EmojiPickerView && MeasureSpec.getMode(parentHeightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+        // The clipboard requests a fixed height. Bound it to the remeasured surface
+        // without changing its preferred height for the next measurement.
+        val fixedClipboard = child is ClipboardHistoryView && child.layoutParams.height >= 0 &&
+            chrome()?.softwareKeyboardModeActive == true
+        if ((child is EmojiPickerView || fixedClipboard) &&
+            MeasureSpec.getMode(parentHeightMeasureSpec) != MeasureSpec.UNSPECIFIED
+        ) {
             val params = child.layoutParams as MarginLayoutParams
             val available = (MeasureSpec.getSize(parentHeightMeasureSpec) - paddingTop - paddingBottom -
                 params.topMargin - params.bottomMargin - heightUsed).coerceAtLeast(0)
             val height = if (params.height >= 0) minOf(params.height, available) else available
+            val mode = if (fixedClipboard) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST
             child.measure(getChildMeasureSpec(parentWidthMeasureSpec,
                 paddingLeft + paddingRight + params.leftMargin + params.rightMargin + widthUsed, params.width),
-                MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST))
+                MeasureSpec.makeMeasureSpec(height, mode))
         } else {
             super.measureChildWithMargins(child, parentWidthMeasureSpec, widthUsed, parentHeightMeasureSpec, heightUsed)
         }

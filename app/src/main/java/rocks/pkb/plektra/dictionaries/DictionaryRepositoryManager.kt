@@ -2,7 +2,9 @@ package rocks.pkb.plektra.dictionaries
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -16,12 +18,19 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.InputStream
+import java.io.IOException
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import rocks.pkb.plektra.core.suggestions.DictionaryIndex
 
 private const val TAG = "DictionaryRepositoryManager"
 private const val MANIFEST_URL = "https://pkb.rocks/plektra-dict/dicts-manifest.json"
-private val client = OkHttpClient()
+private val client = OkHttpClient.Builder().followSslRedirects(false).build()
+private val dictionaryAsset = Regex(
+    """https://github\.com/pkb-rocks/plektra-dict/releases/download/v[1-9][0-9]*/([a-zA-Z0-9_-]+\.dict)"""
+)
 
 @Serializable
 data class DictionaryManifest(
@@ -77,23 +86,16 @@ object DictionaryRepositoryManager {
                 .header("Accept", "application/json")
                 .build()
             
-            val response = client.newCall(request).execute()
-            
-            if (!response.isSuccessful) {
-                Log.e(TAG, "Failed to fetch manifest: HTTP ${response.code}")
-                return@withContext Result.failure(Exception("HTTP ${response.code}"))
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext Result.failure(IOException("HTTP ${response.code}"))
+                val source = response.body?.source() ?: return@withContext Result.failure(IOException("Missing catalog"))
+                require(!source.request(2L * 1024 * 1024 + 1)) { "Dictionary catalog too large" }
+                val manifest = manifestJson.decodeFromString<DictionaryManifest>(source.readUtf8())
+                require(manifest.schemaVersion == 1 && manifest.items.all(::isValidItem))
+                Result.success(manifest)
             }
-            
-            val body = response.body?.string()
-            if (body.isNullOrBlank()) {
-                Log.e(TAG, "Empty manifest response")
-                return@withContext Result.failure(Exception("Empty response"))
-            }
-            
-            Log.d(TAG, "Manifest response received, size: ${body.length} bytes")
-            val manifest = manifestJson.decodeFromString<DictionaryManifest>(body)
-            Log.d(TAG, "Manifest parsed successfully. Found ${manifest.items.size} dictionaries: ${manifest.items.map { it.filename }.joinToString(", ")}")
-            Result.success(manifest)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: SerializationException) {
             Log.e(TAG, "Failed to parse manifest", e)
             Result.failure(e)
@@ -103,91 +105,87 @@ object DictionaryRepositoryManager {
         }
     }
     
-    /**
-     * Downloads a dictionary from the repository and validates it.
-     */
-    @OptIn(ExperimentalSerializationApi::class)
+    internal fun isValidItem(item: DictionaryItem): Boolean =
+        dictionaryAsset.matchEntire(item.url)?.groupValues?.get(1) == item.filename &&
+            item.bytes in 1..64L * 1024 * 1024 && item.sha256.matches(Regex("[a-fA-F0-9]{64}"))
+
+    /** Keep a working dictionary in place until the complete replacement passes verification. */
     suspend fun downloadDictionary(
         context: Context,
         item: DictionaryItem,
-        onProgress: ((Long, Long) -> Unit)? = null
+        onProgress: ((Long, Long) -> Unit)? = null,
+        onlyIfMissing: Boolean = false
     ): DownloadResult = withContext(Dispatchers.IO) {
+        if (!isValidItem(item)) return@withContext DownloadResult.InvalidFormat
+        val destDir = File(context.filesDir, "dictionaries_serialized/custom")
+        if (!destDir.mkdirs() && !destDir.isDirectory) return@withContext DownloadResult.CopyError
+        val destFile = File(destDir, item.filename)
+        if (onlyIfMissing && destFile.isFile) return@withContext DownloadResult.Success(destFile.name)
+        val staged = try {
+            File.createTempFile("dictionary-", ".tmp", destDir)
+        } catch (_: IOException) {
+            return@withContext DownloadResult.CopyError
+        }
+
         try {
-            val request = Request.Builder()
-                .url(item.url)
-                .build()
-            
-            val response = client.newCall(request).execute()
-            
-            if (!response.isSuccessful) {
-                Log.e(TAG, "Failed to download ${item.filename}: ${response.code}")
-                return@withContext DownloadResult.NetworkError
-            }
-            
-            val body = response.body ?: return@withContext DownloadResult.NetworkError
-            val contentLength = body.contentLength()
-            
-            // Download to temporary file first
-            val tempDir = File(context.cacheDir, "dictionary_downloads").apply { mkdirs() }
-            val tempFile = File(tempDir, "${item.filename}.tmp")
-            
-            body.byteStream().use { input ->
-                tempFile.outputStream().use { output ->
-                    val buffer = ByteArray(8192)
-                    var totalBytesRead = 0L
-                    var bytesRead: Int
-                    
-                    while (input.read(buffer).also { bytesRead = it } != -1) {
-                        output.write(buffer, 0, bytesRead)
-                        totalBytesRead += bytesRead
-                        onProgress?.invoke(totalBytesRead, contentLength)
+            val request = Request.Builder().url(item.url).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext DownloadResult.NetworkError
+                val body = response.body ?: return@withContext DownloadResult.NetworkError
+                if (body.contentLength() >= 0 && body.contentLength() != item.bytes) {
+                    return@withContext DownloadResult.InvalidFormat
+                }
+                body.byteStream().use { input ->
+                    staged.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(16384)
+                        var bytes = 0L
+                        while (true) {
+                            ensureActive()
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            bytes += read
+                            if (bytes > item.bytes) return@withContext DownloadResult.InvalidFormat
+                            output.write(buffer, 0, read)
+                            onProgress?.invoke(bytes, item.bytes)
+                        }
                     }
                 }
             }
-            
-            // Validate SHA256 hash
-            val calculatedHash = calculateSHA256(tempFile)
-            if (calculatedHash.lowercase() != item.sha256.lowercase()) {
-                Log.e(TAG, "Hash mismatch for ${item.filename}. Expected: ${item.sha256}, Got: $calculatedHash")
-                tempFile.delete()
+            if (staged.length() != item.bytes || !calculateSHA256(staged).equals(item.sha256, ignoreCase = true)) {
                 return@withContext DownloadResult.HashMismatch
             }
-            
-            // Validate dictionary format
-            tempFile.inputStream().use { input ->
-                validateDictionaryStream(input)
-            }
-            
-            // Move to final location
-            val destDir = File(context.filesDir, "dictionaries_serialized/custom").apply { mkdirs() }
-            val destFile = File(destDir, item.filename)
-            
-            if (destFile.exists()) {
-                destFile.delete()
-            }
-            
-            if (!tempFile.renameTo(destFile)) {
-                // Fallback: copy if rename fails
-                tempFile.inputStream().use { input ->
-                    destFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                tempFile.delete()
-            }
-            
-            notifyDictionariesChanged(context)
-            Log.i(TAG, "Successfully downloaded and installed ${item.filename}")
+            staged.inputStream().use { StreamingDictionaryValidator.validate(it, emptySet(), checkpoint = { ensureActive() }) }
+            ensureActive()
+            if (publishDictionary(staged, destFile, onlyIfMissing)) notifyDictionariesChanged(context)
             DownloadResult.Success(destFile.name)
-        } catch (e: SerializationException) {
-            Log.e(TAG, "Invalid dictionary format for ${item.filename}", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SerializationException) {
             DownloadResult.InvalidFormat
-        } catch (e: Exception) {
-            Log.e(TAG, "Error downloading ${item.filename}", e)
+        } catch (_: IOException) {
+            DownloadResult.NetworkError
+        } catch (_: Exception) {
             DownloadResult.CopyError
+        } finally {
+            staged.delete()
         }
     }
-    
+
+    /** The caller drops the staging name in finally. A concurrent import always wins over a pack. */
+    internal fun publishDictionary(staged: File, target: File, onlyIfMissing: Boolean): Boolean {
+        if (onlyIfMissing) {
+            try {
+                Files.createLink(target.toPath(), staged.toPath())
+            } catch (e: FileAlreadyExistsException) {
+                if (target.isFile) return false
+                throw e
+            }
+        } else {
+            Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }
+        return true
+    }
+
     /**
      * Calculates SHA256 hash of a file.
      */

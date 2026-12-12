@@ -35,18 +35,18 @@ data class ReleaseNotesSummary(
                 },
                 highlights = when (language) {
                     "de" -> listOf(
-                        "Die Nightly enthält ein lokales deutsch-englisches ONNX-Modell für aktivierte Vorschläge und automatische Korrektur. Vorhandene Schalter bleiben unverändert.",
-                        "Das neue Tipptraining bietet Übungstexte, Tastenkalibrierung und freiwilliges, verschlüsseltes Teilen von Sitzungen.",
+                        "Du kannst sofort mit den eingebauten Wörterbüchern tippen. Unter Sprachpakete kannst du für bessere Vorschläge und Korrekturen ein zweisprachiges Modell laden. Es funktioniert danach offline.",
+                        "Im Tipptraining kannst du mit der Hardware- oder Bildschirmtastatur üben und deine Tasten kalibrieren.",
                         "Textbausteine unterstützen dynamische Platzhalter wie {date}, {time} und {clipboard}."
                     )
                     "it" -> listOf(
-                        "La Nightly include un modello ONNX locale tedesco-inglese per suggerimenti e correzione automatica già attivi. Le impostazioni esistenti restano invariate.",
-                        "Il nuovo allenamento di digitazione offre testi di pratica, calibrazione dei tasti e condivisione crittografata facoltativa delle sessioni.",
+                        "Puoi scrivere subito con i dizionari integrati. Scarica un modello bilingue dai pacchetti lingua per migliorare i suggerimenti e le correzioni anche offline.",
+                        "Allenati con la tastiera fisica o virtuale e calibra i tasti.",
                         "Gli snippet supportano segnaposto dinamici come {date}, {time} e {clipboard}."
                     )
                     else -> listOf(
-                        "Nightly includes an offline German-English ONNX model for enabled suggestions and automatic correction. Existing feature switches remain unchanged.",
-                        "Guided typing training adds practice texts, key calibration, and optional encrypted session sharing.",
+                        "Start typing with the built-in dictionaries. Download an optional bilingual model in Language packs for better suggestions and corrections, even offline.",
+                        "Practice with a physical or on-screen keyboard and calibrate your keys in Typing training.",
                         "Text snippets now support dynamic placeholders such as {date}, {time}, and {clipboard}."
                     )
                 },

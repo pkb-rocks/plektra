@@ -101,6 +101,18 @@ fun AboutScreen(
                 onClick = { openUrl(context, "https://github.com/pkb-rocks/plektra") }
             )
 
+            SettingsNavigationRow(
+                title = stringResource(R.string.about_privacy),
+                icon = Icons.Filled.VerifiedUser,
+                accentRole = SettingsAccentRole.TERTIARY,
+                linkId = SettingLinkIds.ABOUT_PRIVACY,
+                onClick = {
+                    val german = context.resources.configuration.locales[0].language == "de"
+                    val policy = if (german) "privacy.de.md" else "privacy.md"
+                    openUrl(context, "https://github.com/pkb-rocks/plektra/blob/main/docs/$policy")
+                }
+            )
+
             if (BuildConfig.DISTRIBUTION_CHANNEL == "play") {
                 SettingsSectionDivider(
                     label = stringResource(R.string.about_play_build_title),

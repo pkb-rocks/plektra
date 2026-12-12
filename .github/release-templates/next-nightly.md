@@ -11,13 +11,15 @@ If you installed `26.12-nightly.09.233303Z`, update in place. That build was wit
 
 ## New since the November Nightly
 
-- **Suggestions and correction.** The direct APKs include the offline R05a model for German and English. Other languages keep their existing prediction path. Personalization and the add-word button have separate controls. Accepting a suggestion refreshes the next words immediately.
+- **[Language packs](https://pkb.rocks/settings/language.models).** Start with the built-in dictionaries. Download optional bilingual models for corrections and next-word suggestions, then use them offline. Each pack pairs English with German, French, Spanish, Italian, Dutch, Polish, Portuguese or Russian. Select the corresponding dictionaries in your input style.
+- Long German words can be completed while you type. French corrections recognize accents after apostrophes, including when French is your second language.
+- Returning from a search result keeps your query. Switching settings categories preserves your position. The color picker keeps unfinished edits when you rotate the screen.
 - **[Typing training](https://pkb.rocks/settings/advanced.typing_training).** Open Settings → Advanced → Typing training to practice and calibrate. Sharing a session is optional and requires consent on this installation.
 - **Everyday input.** Snippets support date, time and clipboard placeholders. The Romanian dictionary can be imported and custom variations survive layout overrides.
 - **Appearance and hardware.** Compact and two-pane settings, release reminders and a Titan 2 Elite option to keep the keyboard backlight on with the display.
 
 ## Installation
 
-The direct APKs require Android 10 or later on ARM64. Choose **Full** for Clicks launcher-button interception or **No accessibility** to omit that service. Both support TalkBack. They share the package `rocks.pkb.plektra.nightly` and replace each other.
+The direct APKs require Android 10 or later on ARM64. Choose **Full** for the optional Clicks key filter, or **No accessibility** to omit that service. The filter requires your consent and activation in Android settings. They share the package `rocks.pkb.plektra.nightly` and replace each other.
 
 [Getting started](https://github.com/pkb-rocks/plektra/blob/main/docs/getting-started.md) · [Release channels](https://github.com/pkb-rocks/plektra/blob/main/docs/releasing.md)

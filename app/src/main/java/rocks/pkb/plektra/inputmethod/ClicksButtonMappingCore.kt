@@ -66,8 +66,10 @@ internal class ClicksButtonMappingCore {
         }
         val sourceMode = source?.let {
             when (event.action) {
-                KeyEvent.ACTION_DOWN -> deviceModes.getOrPut(it) { requireNotNull(configuredMode) }
-                KeyEvent.ACTION_UP -> deviceModes[it] ?: configuredMode
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
+                    requireNotNull(configuredMode).also { mode -> deviceModes[it] = mode }
+                } else deviceModes[it] ?: SettingsManager.ClicksPowerButtonMode.NATIVE
+                KeyEvent.ACTION_UP -> deviceModes[it] ?: SettingsManager.ClicksPowerButtonMode.NATIVE
                 else -> configuredMode
             }
         }

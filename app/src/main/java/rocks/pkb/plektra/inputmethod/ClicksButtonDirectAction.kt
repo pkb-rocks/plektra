@@ -25,7 +25,7 @@ internal fun SettingsManager.ClicksPowerButtonMode.directActionOrNull(): ClicksB
     }
 
 internal object ClicksButtonDirectActionExecutor {
-    fun execute(context: Context, action: ClicksButtonDirectAction) {
+    fun execute(context: Context, action: ClicksButtonDirectAction): Boolean {
         when (action) {
             ClicksButtonDirectAction.QUICK_LAUNCHER -> QuickLauncherOpener.open(context)
             ClicksButtonDirectAction.OPEN_PLEKTRA -> context.startActivity(
@@ -46,7 +46,8 @@ internal object ClicksButtonDirectActionExecutor {
                 }
             }
             ClicksButtonDirectAction.TOGGLE_EMOJI_PICKER ->
-                ClicksAccessibilityKeyBridge.dispatch(action)
+                return ClicksAccessibilityKeyBridge.dispatch(action)
         }
+        return true
     }
 }

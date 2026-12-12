@@ -7,17 +7,34 @@ internal object ClicksAccessibilityKeyBridge {
     interface Target {
         fun dispatchClicksAccessibilityKeyEvent(event: KeyEvent): Boolean
         fun dispatchClicksDirectAction(action: ClicksButtonDirectAction): Boolean
+        fun cancelClicksKeys(deviceId: Int?)
     }
 
     @Volatile
     private var target: Target? = null
 
+    var onEditorClosed: (() -> Unit)? = null
+
+    fun endEditor(target: Target) {
+        if (this.target !== target) return
+        target.cancelClicksKeys(null)
+        onEditorClosed?.invoke()
+    }
+
+    fun cancel(deviceId: Int? = null) {
+        target?.cancelClicksKeys(deviceId)
+    }
+
     fun register(target: Target) {
+        this.target?.takeIf { it !== target }?.let(::endEditor)
         this.target = target
     }
 
     fun unregister(target: Target) {
-        if (this.target === target) this.target = null
+        if (this.target === target) {
+            endEditor(target)
+            this.target = null
+        }
     }
 
     fun dispatch(event: KeyEvent): Boolean =

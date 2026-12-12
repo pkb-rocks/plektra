@@ -74,8 +74,11 @@ The kaomoji collection and the emoji, symbol and kaomoji pages are adapted from 
 
 License: GNU General Public License version 3.
 
-#### Leipzig Corpora Collection / Wortschatz Leipzig
-Bundled base dictionaries are frequency-list derivatives built mainly from [Leipzig Corpora Collection / Wortschatz Leipzig](https://corpora.uni-leipzig.de/) word-frequency data, with Plektra-specific filtering, normalization, and additions. Downloadable dictionary assets are maintained in the companion [plektra-dict](https://github.com/pkb-rocks/plektra-dict) repository.
+#### Dictionaries and language models
+
+The German, English and Italian word lists derive from [AOSP LatinIME](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/127336e9f29d69607eab55982324b210279ae8c5/NOTICE), including its Lexiteria LLC notice. German rank data adapted from [Hermit Dave’s FrequencyWords](https://github.com/hermitdave/FrequencyWords) is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+Optional [language packs](https://github.com/pkb-rocks/plektra-dict) use [Tatoeba](https://tatoeba.org/) sentences contributed under [CC BY 2.0 France](https://creativecommons.org/licenses/by/2.0/fr/). The models run locally with [ONNX Runtime](https://github.com/microsoft/onnxruntime/blob/v1.23.0/LICENSE) by Microsoft. Several optional dictionaries use [Leipzig Corpora Collection](https://corpora.uni-leipzig.de/) data.
 
 #### eellak GSOC 2019 Greek Morphological Dictionary
 The downloadable Greek base dictionary is derived from the top frequency-ranked entries in the [eellak GSOC 2019 Greek spelling dictionary](https://github.com/eellak/gsoc2019-greek-morpho), with Plektra-specific filtering and normalization. The project source code is GPLv3; the produced morphological database is documented as CC BY-SA 3.0.

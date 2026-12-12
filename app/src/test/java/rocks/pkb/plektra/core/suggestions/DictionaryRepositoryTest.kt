@@ -33,6 +33,36 @@ class DictionaryRepositoryTest {
     }
 
     @Test
+    fun onlyCompoundDictionariesPrepareAnIndexBeforeFirstLookupAndAfterRefresh() {
+        for ((language, target, typo) in listOf(
+            Triple("de", "versicherung", "versicherugn"),
+            Triple("nl", "verzekering", "verzekerign"),
+            Triple("en", "development", "developmetn"),
+            Triple("fr", "gouvernement", "gouvernemetn")
+        )) {
+            val locale = Locale.forLanguageTag(language)
+            val repo = AndroidDictionaryRepository(context, assets, userDictionaryStore, locale)
+            repo.index(listOf(DictionaryEntry(target, 180)))
+            repo.buildSymSpell()
+            repo.isReady = true
+            val compound = language == "de"
+            val analyzer = GermanCompoundAnalyzer({ repo })
+            val session = AnalysisSessionContext("boundary", locale, allowNeuralRerank = false)
+            fun verifyLookup() {
+                assertEquals(language, compound, repo.hasLongWordIndex)
+                val result = analyzer.analyzeWord(typo, session)
+                assertEquals(language, target, result.candidates.firstOrNull()?.word)
+                assertEquals(language, compound, repo.hasLongWordIndex)
+            }
+            verifyLookup()
+            repo.addUserEntryQuick("sonderwort")
+            verifyLookup()
+            kotlinx.coroutines.runBlocking { repo.refreshUserEntries() }
+            verifyLookup()
+        }
+    }
+
+    @Test
     fun testFrequencyScaling() {
         // Test values based on pow(0.75) * 1600.0
         // freq 0 -> (0/255)^0.75 * 1600 = 0 -> coerced to 1

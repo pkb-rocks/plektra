@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
+import android.widget.LinearLayout
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -19,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.inputmethod.aospkeyboard.AospKeyboardView
 import rocks.pkb.plektra.clipboard.ClipboardHistoryManager
 
 /**
@@ -41,6 +43,94 @@ class ImeChromeInsetsTest {
         chrome(captionVisible = true)
         prefs().edit().clear().commit()
         DeviceSpecific.clearTestOverrides()
+    }
+
+    @Test
+    @Config(qualifiers = "w1079dp-h485dp-land-356dpi")
+    fun landscapeReservesEditorSpaceAcrossCaptionChangesAndKeepsAllFiveRows() {
+        // Pixel 7a, 2400 x 1080 at 356 dpi. The original IME frame was 985 px high.
+        val keys = AospKeyboardView(activity).apply {
+            includeNumberRow = true
+            themeOverride = AospKeyboardView.ThemeOverride(
+                0, 0, 0, 0, 0, 0, 0, 0, 0, keyHeightScale = 1.35f, numberRowHeightScale = 0.85f
+            )
+        }
+        val chrome = ImeChromeLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            softwareKeyboardModeActive = true
+            addView(View(activity), -1, 68)
+            addView(View(activity), -1, 111)
+            addView(keys, -1, 742)
+            surfaceView = keys
+        }
+        val metrics = activity.resources.displayMetrics
+        fun measure(limit: Int, bottom: Int) {
+            chrome.setPadding(0, 0, 0, bottom)
+            chrome.measure(View.MeasureSpec.makeMeasureSpec(2282, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
+            chrome.layout(0, 0, chrome.measuredWidth, chrome.measuredHeight)
+            assertEquals(179, keys.top)
+            assertEquals(chrome.height - bottom, keys.bottom)
+            val hits = keys.visibleAccessibilitySnapshots().map { it.bounds }
+            assertEquals(5, hits.map { it.top }.distinct().size)
+            assertTrue(hits.all { it.top >= 0 && it.bottom <= keys.height && it.height() > 0 })
+        }
+        measure(1080, 64)
+        assertEquals(metrics.heightPixels - (144 * metrics.density).toInt(), chrome.height)
+        assertTrue(keys.visibleAccessibilitySnapshots().first { it.resourceName == "plektra_key_q" }
+            .bounds.height() >= 40 * metrics.density)
+        measure(1080, 128)
+        assertEquals((224 * metrics.density).toInt(), keys.height)
+        measure(1080, 208)
+        assertEquals(metrics.heightPixels - kotlin.math.ceil(96 * metrics.density).toInt(), chrome.height)
+        measure(620, 64)
+        assertEquals(620, chrome.height)
+        measure(1080, 64)
+        assertEquals(metrics.heightPixels - (144 * metrics.density).toInt(), chrome.height)
+        assertEquals(742, keys.layoutParams.height)
+        keys.layoutParams = LinearLayout.LayoutParams(-1, 460)
+        measure(1080, 64)
+        assertEquals(460, keys.height)
+
+        chrome.softwareKeyboardModeActive = false
+        keys.layoutParams = LinearLayout.LayoutParams(-1, 742)
+        measure(1080, 64)
+        assertEquals(985, chrome.height)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h400dp-land-xhdpi")
+    fun landscapeBoundsInlinePanelsAndClipboardOverlayToTheirActualHost() {
+        SettingsManager.setSoftwareKeyboardMode(activity, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+        val controller = controller()
+        val chrome = controller.getOrCreateLayout() as ImeChromeLayout
+        controller.update(snapshot())
+        for (state in listOf(snapshot().copy(symPage = 3), snapshot().copy(symPage = 4),
+            snapshot(clipboardOverlay = true), snapshot())) {
+            controller.update(state)
+            dispatchImeInsets(chrome, captionVisible = true)
+            chrome.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(540, View.MeasureSpec.AT_MOST))
+            chrome.layout(0, 0, chrome.measuredWidth, chrome.measuredHeight)
+            val host = chrome.expandedSurfaceView as ImeContentLayout
+            assertTrue(chrome.softwareKeyboardModeActive)
+            assertTrue(chrome.height <= 540)
+            assertEquals(chrome.contentBottom, chrome.surfaceView!!.bottom)
+            assertTrue(host.height > 0)
+            assertEquals(host.height, host.getChildAt(0).height)
+        }
+    }
+
+    @Test
+    fun portraitKeepsPreferredSoftwareHeightEvenWithLittleEditorSpace() {
+        val chrome = ImeChromeLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            softwareKeyboardModeActive = true
+            surfaceView = View(activity).also { addView(it, -1, 1100) }
+        }
+        chrome.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.AT_MOST))
+        assertEquals(1100, chrome.measuredHeight)
     }
 
     @Test

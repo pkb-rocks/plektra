@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: %s <version-name> <version-code> [github-repository] [--variant full|no-accessibility] [--output-apk PATH] [--skip-unit-tests]\n' "$0" >&2
+  printf 'Usage: %s <version-name> <version-code> [github-repository] [--variant full|no-accessibility] [--output-apk PATH] [--fdroid] [--skip-unit-tests]\n' "$0" >&2
   exit 2
 }
 
@@ -24,6 +24,7 @@ if [[ $# -gt 0 && "$1" != --* ]]; then
 fi
 variant=full
 output_apk=
+fdroid=false
 skip_unit_tests=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -37,6 +38,7 @@ while [[ $# -gt 0 ]]; do
       output_apk=$2
       shift 2
       ;;
+    --fdroid) fdroid=true; shift ;;
     --skip-unit-tests)
       skip_unit_tests=true
       shift
@@ -53,10 +55,11 @@ esac
 [[ "$github_repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || \
   fail "github-repository must have the form owner/repository"
 
-root_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 apk="$root_dir/app/build/outputs/apk/$flavor/release/app-$flavor-release-unsigned.apk"
 sha_file="$apk.sha256"
-sdk_root=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}
+source "$root_dir/scripts/release-tools.sh"
+sdk_root=$(release_sdk_root)
 apksigner="$sdk_root/build-tools/36.0.0/apksigner"
 apkanalyzer="$sdk_root/cmdline-tools/latest/bin/apkanalyzer"
 
@@ -69,9 +72,17 @@ if [[ -n "$output_apk" ]]; then
   mkdir -p "$(dirname -- "$output_apk")"
 fi
 
+commit=$(release_source_commit "$root_dir")
+export ANDROID_HOME="${ANDROID_HOME:-$(release_sdk_root)}"
 cd "$root_dir"
 gradle_args=(
+  -PPLEKTRA_GIT_COMMIT="$commit"
+  -PPLEKTRA_GIT_DIRTY=false
   -PPLEKTRA_UNSIGNED_RELEASE_BUILD=true
+  -PPLEKTRA_ABI_FILTERS=arm64-v8a
+  -PPLEKTRA_BUNDLED_LM_DIR=
+  -Pplektra.typingTrainingUploadUrl=
+  -PPLEKTRA_FDROID_BUILD="$fdroid"
   -PPLEKTRA_VERSION_CODE="$version_code"
   -PPLEKTRA_VERSION_NAME="$version_name"
   -PPLEKTRA_GITHUB_REPOSITORY="$github_repository"
@@ -111,12 +122,14 @@ fi
 if [[ "$variant" == "full" && "$service_present" == false ]]; then
   fail "full APK is missing its accessibility service"
 fi
+python3 "$root_dir/scripts/check-apk-native-alignment.py" "$apk"
+python3 "$root_dir/scripts/check-release-archive.py" "$commit" "$apk" "$version_name" "$version_code" "$fdroid"
 if [[ -n "$output_apk" ]]; then
   cp -- "$apk" "$output_apk"
   apk=$output_apk
   sha_file="$apk.sha256"
 fi
-shasum -a 256 "$apk" >"$sha_file"
+release_sha256 "$apk" >"$sha_file"
 
 printf 'Success: unsigned Plektra stable release built and verified.\n'
 printf 'application_id=%s\n' "$actual_app_id"

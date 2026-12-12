@@ -20,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.core.InputContextState
 import rocks.pkb.plektra.core.ModifierStateController
@@ -180,6 +181,12 @@ class QuickLauncherNavModeServiceTest {
             CLICKS_DEVICE_ID,
             125
         )
+        if (!BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) {
+            assertFalse(service.onKeyDown(KeyEvent.KEYCODE_META_LEFT, metaDown))
+            assertFalse(service.onKeyUp(KeyEvent.KEYCODE_META_LEFT, metaUp))
+            assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
+            return
+        }
         assertTrue(service.onKeyDown(KeyEvent.KEYCODE_META_LEFT, metaDown))
         assertTrue(service.onKeyUp(KeyEvent.KEYCODE_META_LEFT, metaUp))
 
@@ -362,6 +369,72 @@ class QuickLauncherNavModeServiceTest {
         assertFalse(navModeController().isNavModeActive())
     }
 
+    @Test
+    fun restoredAndRecommendedLauncherModeRespectsTheBuild() {
+        val expected = if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) {
+            SettingsManager.ClicksPowerButtonMode.QUICK_LAUNCHER
+        } else SettingsManager.ClicksPowerButtonMode.NATIVE
+        SettingsManager.getPreferences(context).edit()
+            .putString("clicks_meta_button_mode", "quick_launcher").commit()
+        assertEquals(expected, SettingsManager.getClicksMetaButtonMode(context))
+        assertTrue(SettingsManager.applyClicksRecommendedButtonModes(context))
+        assertEquals(expected.persistedValue,
+            SettingsManager.getPreferences(context).getString("clicks_meta_button_mode", null))
+        assertEquals(SettingsManager.ClicksPowerButtonMode.QUICK_LAUNCHER, SettingsManager.getClicksButtonMode(context))
+    }
+
+    @Test
+    fun forwardedModifiersCancelWithoutTappingOrAffectingAnotherDevice() {
+        startEditableInput("com.example.chat")
+        fun down(code: Int) = KeyEvent(100L, 100L, KeyEvent.ACTION_DOWN, code, 0, 0, CLICKS_DEVICE_ID, 0)
+        assertTrue(service.dispatchClicksAccessibilityKeyEvent(down(KeyEvent.KEYCODE_SYM)))
+        assertTrue(getField<Boolean>("symTogglePendingOnKeyUp"))
+        service.cancelClicksKeys(CLICKS_DEVICE_ID + 1)
+        assertTrue(getField<Boolean>("symPhysicallyPressed"))
+        service.cancelClicksKeys(CLICKS_DEVICE_ID)
+        assertFalse(getField<Boolean>("symTogglePendingOnKeyUp"))
+        assertFalse(getField<Boolean>("symPhysicallyPressed"))
+        assertTrue(service.dispatchClicksAccessibilityKeyEvent(down(KeyEvent.KEYCODE_ALT_LEFT)))
+        assertTrue(modifierStateController().altPhysicallyPressed)
+        service.onFinishInput()
+        assertFalse(modifierStateController().altPhysicallyPressed)
+        assertFalse(modifierStateController().altPressed)
+        assertFalse(modifierStateController().altOneShot)
+        assertFalse(service.dispatchClicksDirectAction(ClicksButtonDirectAction.TOGGLE_EMOJI_PICKER))
+    }
+
+    @Test
+    fun forwardedTabReachesTheEditorAndRejectionIsReported() {
+        startEditableInput("com.example.chat")
+        val tab = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB)
+        assertFalse(service.dispatchClicksAccessibilityKeyEvent(tab))
+        val received = mutableListOf<Int>()
+        val editor = dummyInputConnection { event -> received.add(event.action) }
+        setField("mInputConnection", editor)
+        setField("mStartedInputConnection", editor)
+        assertTrue(service.dispatchClicksAccessibilityKeyEvent(tab))
+        assertTrue(service.dispatchClicksAccessibilityKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB)))
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), received)
+    }
+
+    @Test
+    fun editorReplacementCancelsTabOnItsOriginalConnectionOnly() {
+        val delivery = ClicksImeKeyDelivery()
+        val events = mutableListOf<KeyEvent>()
+        val first = dummyInputConnection { events.add(it) }
+        val next = dummyInputConnection { error("Unexpected key in replacement editor") }
+        val tab = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB)
+        assertTrue(delivery.dispatch(tab, first) { false })
+        assertFalse(delivery.dispatch(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_TAB), next) {
+            error("Unexpected dispatch to replacement IME session")
+        })
+        delivery.cancel(null) {}
+        delivery.cancel(null) {}
+        assertEquals(2, events.size)
+        assertEquals(KeyEvent.ACTION_UP, events.last().action)
+        assertTrue(events.last().isCanceled)
+    }
+
     private fun openQuickLauncher(): ActivityController<QuickLauncherActivity> {
         val controller = Robolectric.buildActivity(QuickLauncherActivity::class.java).setup()
         openLaunchers += controller
@@ -436,10 +509,11 @@ class QuickLauncherNavModeServiceTest {
         connected += deviceId
     }
 
-    private fun dummyInputConnection(): InputConnection = Proxy.newProxyInstance(
+    private fun dummyInputConnection(send: (KeyEvent) -> Boolean = { false }): InputConnection = Proxy.newProxyInstance(
         InputConnection::class.java.classLoader,
         arrayOf(InputConnection::class.java)
-    ) { _, method, _ ->
+    ) { _, method, args ->
+        if (method.name == "sendKeyEvent") return@newProxyInstance send(args!![0] as KeyEvent)
         when (method.returnType) {
             Boolean::class.javaPrimitiveType -> false
             Int::class.javaPrimitiveType -> 0

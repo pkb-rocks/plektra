@@ -14,6 +14,14 @@ class UpdateCheckerFlavorLogicTest {
         assertEquals(if (reduced) "no-accessibility" else "full", BuildConfig.APK_VARIANT)
         assertEquals(!reduced, BuildConfig.ENABLE_ACCESSIBILITY_SERVICE)
         assertEquals(!reduced, inputDeviceSettingEntries().any { it.id == "clicks.buttons.launcher_button" })
+        assertEquals(!reduced, inputDeviceSettingEntries().any { it.id == "clicks.buttons.key_filter" })
+    }
+
+    @Test
+    fun playTrainingStaysLocalEvenWhenBuildingAlongsideTheDirectNightly() {
+        if (BuildConfig.DISTRIBUTION_CHANNEL == "play") {
+            assertEquals("", BuildConfig.TYPING_TRAINING_UPLOAD_URL)
+        }
     }
 
     @Test

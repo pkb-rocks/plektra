@@ -100,6 +100,12 @@ internal fun KeyboardBarSettingsScreen(
     var slimProfile by remember { mutableStateOf(KeyboardBarConfiguration.read(context).slimProfile) }
     var arrangement by remember { mutableStateOf(KeyboardBarConfiguration.read(context).arrangement) }
     var slimActive by remember { mutableStateOf(SettingsManager.getSlimModeActive(context)) }
+    val requestedSetting = LocalSettingHighlightId.current
+    LaunchedEffect(requestedSetting, LocalSettingLinkSerial.current) {
+        if (requestedSetting == SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS) {
+            editorMode = if (slimActive) KeyboardBarEditorMode.Slim else KeyboardBarEditorMode.Normal
+        }
+    }
     DisposableEffect(context) {
         val preferences = SettingsManager.getPreferences(context)
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -231,7 +237,7 @@ internal fun KeyboardBarSettingsScreen(
             }
             KeyboardBarCheckRow(stringResource(R.string.modifier_indicators_bottom_strip),
                 if (editingSlim) slimProfile.bottomIndicators else SettingsManager.MODIFIER_INDICATOR_BOTTOM_STRIP in indicators,
-                SettingLinkIds.MODIFIERS_INDICATOR_BOTTOM_STRIP) { enabled ->
+                SettingLinkIds.KEYBOARD_THEME_TOGGLE_SHOW_LEDS) { enabled ->
                 setIndicator(SettingsManager.MODIFIER_INDICATOR_BOTTOM_STRIP, enabled)
             }
             KeyboardTextScaleSettingsCard()

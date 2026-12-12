@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clicks_launcher_interception_service_label">Plektra · Filtre de touches Clicks</string>
+    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Filtre de touches Clicks</string>
+    <string name="clicks_filter_description">Pour les raccourcis du Clicks Power Keyboard, donnez votre accord dans Plektra sous « Special buttons ». Android peut transmettre les frappes de tout clavier physique. Seuls les boutons Clicks configurés et leurs combinaisons sont réaffectés.</string>
+    <string name="clicks_filter_enabled">Accès autorisé dans Plektra et activé dans Android. Vérifiez ou retirez votre accord.</string>
+    <string name="clicks_filter_disabled">Filtre inactif. Vérifiez l’accès facultatif pour les raccourcis Clicks.</string>
+    <string name="clicks_access_granted">Filtrage autorisé</string>
+    <string name="clicks_disclosure_title">Autoriser le filtrage des touches ?</string>
+    <string name="clicks_disclosure_body">Android traite certaines touches avant le clavier. Si ce service d’accessibilité facultatif est actif, Android peut transmettre à Plektra les appuis et relâchements de touches de tout clavier physique dans toutes les applications, même dans les champs de mot de passe. Ils peuvent révéler ce que vous tapez. Le service ne lit pas l’écran.\n\nPlektra vérifie l’appareil et les affectations. Seulement sur un Clicks Power Keyboard reconnu, le service exécute les actions attribuées ou transmet les touches réaffectées et les combinaisons avec des boutons maintenus au clavier Plektra actif. Les autres touches restent inchangées.\n\nLe service garde l’état des touches en mémoire, sans journal des frappes ni envoi des événements par le réseau. Le clavier traite la saisie comme d’habitude, y compris dans l’application active et pour l’apprentissage local des mots si activé.\n\nSi vous lancez l’entraînement à la frappe, Plektra enregistre aussi localement les événements transmis pendant les exercices. Dans les versions avec partage, l’envoi des sessions au développeur exige un accord distinct.\n\nPlektra enregistre votre accord sur cet appareil. Si le service est déjà actif dans Android, le filtrage commence dès votre accord. Vous pouvez le retirer ici ou désactiver le service dans les paramètres d’accessibilité Android. Vous pouvez toujours taper sans lui.</string>
+    <string name="clicks_consent">Accepter et ouvrir les paramètres</string>
+    <string name="clicks_decline">Refuser</string>
+    <string name="clicks_manage">Paramètres Android</string>
+    <string name="clicks_revoke">Retirer mon accord</string>
+    <string name="clicks_consent_error">Impossible d’enregistrer votre choix. Réessayez.</string>
+    <string name="clicks_settings_unavailable">Ouvrez Accessibilité dans les paramètres Android pour gérer le service.</string>
+    <string name="clicks_recommended_native_launcher">Rétablir Tab et Alt, attribuer la dictée au micro et QuickLauncher au bouton rouge Clicks. Garder la fonction native de Launcher. Désactiver le verrouillage des majuscules et le mode curseur.</string>
+    <string name="about_privacy">Politique de confidentialité</string>
+</resources>

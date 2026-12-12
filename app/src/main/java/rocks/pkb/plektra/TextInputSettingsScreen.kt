@@ -43,13 +43,7 @@ fun TextInputSettingsScreen(
     onNavModeSettingsClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    var showTextExpansion by remember { mutableStateOf(settingsChild(context, "text") == "expansion") }
-    val linkedSetting = LocalSettingHighlightId.current
-    LaunchedEffect(linkedSetting) {
-        if (linkedSetting != null) {
-            showTextExpansion = linkedSetting.startsWith("text_expansion.")
-        }
-    }
+    val showTextExpansion = settingsChild(context, "text") == "expansion"
 
     var autoCapitalizeFirstLetter by remember {
         mutableStateOf(SettingsManager.getAutoCapitalizeFirstLetter(context))

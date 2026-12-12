@@ -23,11 +23,16 @@ internal object AccessibilitySettingsLauncher {
         if (context.findActivity() == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    fun open(context: Context): Boolean = try {
-        context.startActivity(intent(context))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
+    fun open(context: Context): Boolean {
+        if (!ClicksAccessibilityConsent.granted(context)) return false
+        return try {
+            context.startActivity(intent(context))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     /**

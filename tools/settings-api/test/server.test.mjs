@@ -176,3 +176,22 @@ test("Catalog parity: every Kotlin SettingSpec storageKey in SettingsDomains.kt 
     assert.ok(jsKeys.has(key), `Missing Kotlin storageKey '${key}' in tools/settings-api/catalog.mjs`);
   }
 });
+
+test("Catalog links match the Android targets for each linked SettingSpec", () => {
+  const root = new URL("../../../app/src/main/java/rocks/pkb/plektra/", import.meta.url);
+  const registry = fs.readFileSync(new URL("SettingLinks.kt", root), "utf8");
+  const domains = fs.readFileSync(new URL("settings/SettingsDomains.kt", root), "utf8");
+  const ids = new Map([...registry.matchAll(/const val (\w+)\s*=\s*"([^"]+)"/g)]
+    .map(([, name, id]) => [name, id]));
+  const targets = new Map(SETTINGS_SPECS.map(spec => [spec.id, spec.deepLinkId]));
+  let checked = 0;
+  for (const spec of domains.split(/\bSettingSpec\(/).slice(1)) {
+    const name = spec.match(/deepLinkId\s*=\s*SettingLinkIds\.(\w+)/)?.[1];
+    if (!name) continue;
+    const id = spec.match(/\bid\s*=\s*"([^"]+)"/)?.[1];
+    assert.ok(ids.has(name), `Missing setting link constant ${name}`);
+    assert.equal(targets.get(id), ids.get(name), id);
+    checked++;
+  }
+  assert.ok(checked >= 20);
+});

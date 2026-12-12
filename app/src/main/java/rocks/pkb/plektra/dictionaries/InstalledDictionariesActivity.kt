@@ -6,6 +6,9 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -35,12 +38,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -77,12 +84,20 @@ import kotlinx.serialization.SerializationException
  * and available for download from the online repository.
  */
 class InstalledDictionariesActivity : LocalizedComponentActivity() {
+    companion object {
+        const val EXTRA_SHOW_MODELS = "show_language_models"
+    }
+
+    private val packs: LanguagePacksViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             PlektraTheme(settingsWindow = true) {
                 InstalledDictionariesScreen(
+                    packs = packs,
+                    showModels = intent.getBooleanExtra(EXTRA_SHOW_MODELS, false),
                     modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                     onBack = { finish() }
                 )
@@ -111,24 +126,33 @@ internal enum class DictionarySource {
     Online
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InstalledDictionariesScreen(
+internal fun InstalledDictionariesScreen(
+    packs: LanguagePacksViewModel,
+    showModels: Boolean,
     modifier: Modifier = Modifier,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    var installedDictionaries by remember { mutableStateOf(loadSerializedDictionaries(context)) }
+    var selectedTab by rememberSaveable { mutableStateOf(if (showModels) 1 else 0) }
+    var installedDictionaries by remember { mutableStateOf(emptyList<InstalledDictionary>()) }
     var onlineManifest by remember { mutableStateOf<DictionaryManifest?>(DictionaryRepositoryManager.offlineCatalog(context)) }
     var isLoadingManifest by remember { mutableStateOf(false) }
     var manifestError by remember { mutableStateOf<String?>(null) }
     var downloadingItems by remember { mutableStateOf<Set<String>>(emptySet()) }
     var downloadProgress by remember { mutableStateOf<Map<String, Pair<Long, Long>>>(emptyMap()) }
     var dictionaryToDelete by remember { mutableStateOf<UnifiedDictionaryItem?>(null) }
-    
+
+    val models by packs.state.collectAsStateWithLifecycle()
+    val locales = LocalConfiguration.current.locales
+    val preferred = remember(locales) { (0 until locales.size()).map { locales[it].language } }
+    var modelToDelete by remember { mutableStateOf<LanguagePack?>(null) }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     
-    // Load online manifest on first launch
+    // Load online manifests on first launch
     LaunchedEffect(Unit) {
         Log.d("InstalledDictionaries", "Starting manifest load...")
         isLoadingManifest = true
@@ -145,12 +169,38 @@ fun InstalledDictionariesScreen(
                 Log.e("InstalledDictionaries", "Failed to load manifest: ${error.message}", error)
             }
     }
-    
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 1) packs.open()
+    }
+    var resumeCount by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        resumeCount++
+        packs.onResume()
+    }
+    LaunchedEffect(models.transfer?.id, resumeCount) {
+        if (models.transfer == null) {
+            installedDictionaries = withContext(Dispatchers.IO) { loadSerializedDictionaries(context) }
+        }
+    }
+    LaunchedEffect(models.message) {
+        val message = models.message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(context.getString(message))
+        packs.dismissMessage()
+    }
+
     // Merge installed and online dictionaries
     val unifiedDictionaries = remember(installedDictionaries, onlineManifest, downloadingItems, downloadProgress) {
         mergeDictionaries(installedDictionaries, onlineManifest, downloadingItems, downloadProgress)
     }
-    
+
+    val languagePacks = remember(models.installed, models.catalog, onlineManifest, installedDictionaries, preferred) {
+        languagePacks(
+            models.installed, models.catalog, onlineManifest?.items.orEmpty(),
+            installedDictionaries.map { it.fileName }.toSet(), preferred
+        )
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -159,7 +209,7 @@ fun InstalledDictionariesScreen(
                 val result = importDictionaryFromSaf(context, uri)
                 val message = when (result) {
                     is ImportResult.Success -> {
-                        installedDictionaries = loadSerializedDictionaries(context)
+                        installedDictionaries = withContext(Dispatchers.IO) { loadSerializedDictionaries(context) }
                         context.getString(
                             R.string.installed_dictionaries_import_success,
                             result.fileName
@@ -195,7 +245,7 @@ fun InstalledDictionariesScreen(
     }
     
     fun downloadDictionary(item: DictionaryItem) {
-        if (downloadingItems.contains(item.id)) return
+        if (downloadingItems.contains(item.id) || models.transfer != null) return
         
         coroutineScope.launch {
             downloadingItems = downloadingItems + item.id
@@ -205,7 +255,13 @@ fun InstalledDictionariesScreen(
                 context = context,
                 item = item,
                 onProgress = { downloaded, total ->
-                    downloadProgress = downloadProgress + (item.id to (downloaded to total))
+                    if (downloaded == total || downloaded % (128 * 1024) < 16384) {
+                        coroutineScope.launch {
+                            if (item.id in downloadingItems) {
+                                downloadProgress = downloadProgress + (item.id to (downloaded to total))
+                            }
+                        }
+                    }
                 }
             )
             
@@ -214,7 +270,7 @@ fun InstalledDictionariesScreen(
             
             val message = when (result) {
                 is DownloadResult.Success -> {
-                    installedDictionaries = loadSerializedDictionaries(context)
+                    installedDictionaries = withContext(Dispatchers.IO) { loadSerializedDictionaries(context) }
                     context.getString(R.string.installed_dictionaries_download_success, item.name)
                 }
                 DownloadResult.NetworkError -> context.getString(R.string.installed_dictionaries_download_network_error)
@@ -233,7 +289,7 @@ fun InstalledDictionariesScreen(
             val message = when (result) {
                 is UninstallResult.Success -> {
                     DictionaryRepositoryManager.notifyDictionariesChanged(context)
-                    installedDictionaries = loadSerializedDictionaries(context)
+                    installedDictionaries = withContext(Dispatchers.IO) { loadSerializedDictionaries(context) }
                     context.getString(R.string.installed_dictionaries_uninstall_success, dictionary.displayName)
                 }
                 UninstallResult.NotFound -> context.getString(R.string.installed_dictionaries_uninstall_not_found)
@@ -248,83 +304,121 @@ fun InstalledDictionariesScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             PlektraSettingsHeader(
-                title = stringResource(R.string.installed_dictionaries_title),
+                title = stringResource(R.string.packs_and_dictionaries),
                 onBack = onBack
             ) {
-                if (isLoadingManifest) {
+                val activeLoading = if (selectedTab == 0) isLoadingManifest else models.loading
+                if (activeLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.dp
                     )
                 } else {
-                    IconButton(onClick = { refreshManifest() }) {
+                    IconButton(onClick = {
+                        if (selectedTab == 0) refreshManifest() else packs.refresh()
+                    }) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = stringResource(R.string.installed_dictionaries_refresh)
                         )
                     }
                 }
-                IconButton(onClick = { importLauncher.launch(arrayOf("*/*")) }) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.installed_dictionaries_import)
-                    )
+                if (selectedTab == 0) {
+                    IconButton(enabled = models.transfer == null && downloadingItems.isEmpty(),
+                        onClick = { importLauncher.launch(arrayOf("*/*")) }) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.installed_dictionaries_import)
+                        )
+                    }
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
-        if (unifiedDictionaries.isEmpty() && !isLoadingManifest) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.installed_dictionaries_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (manifestError != null) {
-                        Text(
-                            text = stringResource(R.string.installed_dictionaries_manifest_error),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            SecondaryTabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text(stringResource(R.string.installed_dictionaries_tab_dictionaries)) }
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text(stringResource(R.string.installed_dictionaries_tab_models)) }
+                )
+            }
+
+            if (selectedTab == 0) {
+                if (unifiedDictionaries.isEmpty() && !isLoadingManifest) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.installed_dictionaries_empty),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (manifestError != null) {
+                                Text(
+                                    text = stringResource(R.string.installed_dictionaries_manifest_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(unifiedDictionaries, key = { it.fileName }) { dictionary ->
+                            UnifiedDictionaryItem(
+                                dictionary = dictionary,
+                                onDownload = { onlineItem ->
+                                    if (onlineItem != null) {
+                                        downloadDictionary(onlineItem)
+                                    }
+                                },
+                                onUninstall = { dict ->
+                                    dictionaryToDelete = dict
+                                }
+                            )
+                        }
                     }
                 }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(unifiedDictionaries, key = { it.fileName }) { dictionary ->
-                    UnifiedDictionaryItem(
-                        dictionary = dictionary,
-                        onDownload = { onlineItem ->
-                            if (onlineItem != null) {
-                                downloadDictionary(onlineItem)
-                            }
-                        },
-                        onUninstall = { dict ->
-                            dictionaryToDelete = dict
-                        }
-                    )
-                }
+            } else {
+                LanguagePackList(
+                    models = languagePacks,
+                    state = models,
+                    locale = locales[0],
+                    onEnabled = packs::setEnabled,
+                    onInstall = packs::install,
+                    dictionariesBusy = downloadingItems.isNotEmpty(),
+                    onCancel = packs::cancel,
+                    onRemove = { modelToDelete = it },
+                    onRetry = {
+                        packs.refresh()
+                        if (!isLoadingManifest) refreshManifest()
+                    }
+                )
             }
         }
     }
-    
-    // Uninstall confirmation dialog
+
+    // Uninstall confirmation dialog (dictionaries)
     dictionaryToDelete?.let { dictionary ->
         AlertDialog(
             onDismissRequest = { dictionaryToDelete = null },
@@ -349,6 +443,37 @@ fun InstalledDictionariesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { dictionaryToDelete = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    // Uninstall confirmation dialog (language models)
+    modelToDelete?.let { model ->
+        AlertDialog(
+            onDismissRequest = { modelToDelete = null },
+            title = {
+                Text(stringResource(R.string.installed_models_uninstall_confirm_title))
+            },
+            text = {
+                Text(stringResource(R.string.installed_models_uninstall_confirm_message, model.displayName(locales[0])))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        packs.remove(model)
+                        modelToDelete = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text(stringResource(R.string.installed_dictionaries_uninstall))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { modelToDelete = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             }

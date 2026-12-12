@@ -60,39 +60,45 @@ expected token and certificate when configuring bundle signing; do not rely on
 a fixed PKCS#11 slot index. The bundle-signing helper uses these identities; each channel is registered in
 Play by its first signed bundle upload.
 
-Read the current tracks and bundles:
+### Preparing drafts for the two test tracks
+
+Use the [paired release workflow](release-preparation.md) to prepare and sign both channels
+with a shared UTC build timestamp. Use that same timestamp below. Stable and Nightly have
+separate service accounts, upload keys and Play packages. The manual GitHub workflow
+builds unsigned verification artifacts only.
+
+Read tracks and bundles with `uv run --script scripts/play-release.py --channel stable status`
+or the same command with `--channel nightly`. The helper reuses a tracked edit if available.
+Otherwise it creates and discards a temporary read edit. Use one release workstation at a time.
+Opening a new edit with the same account on a different machine can invalidate an existing edit.
+
+Preview both closed-test drafts together. The script verifies both signed bundles against
+the clean checkout, build plan, packages, version codes, upload certificates and digests.
+Each notes file in `.github/release-templates/play-{stable,nightly}.json` maps language
+codes to text of at most 500 characters.
 
 ```sh
-uv run --script scripts/play-release.py --channel nightly status
-uv run --script scripts/play-release.py --channel stable status
+uv run --script scripts/play-release.py pair 26.12 --timestamp "$stamp" --track alpha
 ```
 
-This creates a temporary API edit to read the app's state, then discards that
-edit. It does not commit app changes.
+Check both plans. To prepare both **uncommitted** edits, repeat the command with
+`--execute APPROVAL`, using the printed approval hash. Changes to either plan invalidate
+the approval. Both account configurations and any pending edits are checked first.
+A failure stops the sequence and the output shows each channel's progress.
+The helper validates the test draft,
+checks the full returned track against the previous releases and the new draft, and refuses
+to replace an unrelated draft. An unexpected extra or missing release stops validation.
+It records progress
+under `~/.local/state/pkb-rocks/google-play/`. Repeating the exact command reconciles the
+remote bundle and draft before retrying an interrupted operation. The returned bundle
+digest and version code must match the signed file. An expired or invalidated edit
+remains in the local history. To explicitly discard a live edit, select the channel
+and run `discard --id EDIT_ID --execute` using the ID from its record.
 
-Prepare release notes as a JSON object mapping language codes to text, with at
-most 500 characters per language. Preview an upload without accessing Google:
-
-```sh
-uv run --script scripts/play-release.py --channel nightly upload path/to/play-nightly.aab \
-  --track alpha --name 26.10-nightly.07.214711Z --notes path/to/notes.json
-```
-
-After reviewing the bundle, account, track, notes, and SHA-256, add `--execute`
-to upload the bundle and prepare a draft test release in an API edit. The helper
-validates the edit and records it under `~/.local/state/pkb-rocks/google-play/`.
-It preserves existing releases, fills an empty draft placeholder, and refuses
-to replace a draft that already contains release information.
-
-`--channel` selects the package and matching service-account key together.
-The default remains Nightly. `play-nightly.py` is a compatibility symlink to the
-same helper, so existing Nightly commands keep working.
-
-The edit remains **uncommitted** and expires at the time reported by Google.
-Saving it to Play Console requires a separate edit commit after review. The
-helper does not submit a release for review or publish it. Do not edit the same
-app in Play Console during an API upload; console changes can invalidate API
-edits. The helper never retries a failed mutation automatically.
+Google returns an expiry time. This is a temporary [API edit](https://developers.google.com/android-publisher/edits).
+It becomes a saved Console change only after a separate commit. Changes in Play Console
+can discard it. The helper never commits the edit, submits the app for review or distributes it.
+The `play-nightly.py` symlink selects Nightly by default.
 
 ## Preparing an unsigned Nightly
 
@@ -133,9 +139,11 @@ release APK in CI. A failing native alignment check blocks delivery.
 
 Both Nightly variants and the representative CI release also check that the
 minified APK retains ONNX Runtime's JNI constructors. During device acceptance,
-type a word and a space with the bundled model active and confirm the next-word
-suggestions appear without restarting the IME. This exercises the native result
-conversion that debug builds with shrinking disabled cannot validate for release.
+install a catalog pack and enable suggestions in the active bar profile. Record
+`adb shell dumpsys activity service <IME-component> plektra-lm` before and after a word
+and a space. Verify that the expected model is loaded and its `neuralCompletedCount`
+increases without restarting the IME. Visible suggestions alone also occur with the
+offline dictionary. Repeat without a model to verify offline typing.
 
 ## Building and signing Play bundles
 

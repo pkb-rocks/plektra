@@ -579,7 +579,6 @@
     <string name="clicks_button_binding_pending">Will be applied when a supported keyboard connection is ready.</string>
     <string name="clicks_button_binding_reading">Reading the current assignment from the keyboard…</string>
     <string name="clicks_button_binding_last_known">Last known assignment; the keyboard is not connected.</string>
-    <string name="clicks_launcher_interception_service_label">Plektra Clicks button interception</string>
     <string name="clicks_launcher_interception_service_description">Intercepts only explicitly configured buttons of a supported Clicks Power Keyboard.</string>
     <string name="clicks_launcher_interception_title">Android Clicks-button interception</string>
     <string name="clicks_launcher_interception_enabled">Enabled. Only explicitly configured buttons of a supported Clicks Power Keyboard are filtered.</string>
@@ -1351,7 +1350,7 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="tutorial_whats_new_docs_button">Open Plektra docs</string>
     <string name="tutorial_whats_new_continue_hint">Continue through the tutorial to review the most useful settings for this release.</string>
     <string name="tutorial_page_welcome_title">Welcome to Plektra</string>
-    <string name="tutorial_page_welcome_description">Plektra is a free, open-source keyboard for Android devices with physical keys. Choose your hardware profile, layout, input surfaces, and shortcuts in Settings.</string>
+    <string name="tutorial_page_welcome_description">Set up your physical keyboard. You can change the layout, key assignments and shortcuts later in Settings.</string>
     <string name="tutorial_t2e_title">Recommended for Titan 2 Elite</string>
     <string name="tutorial_t2e_description">Plektra fits its input surfaces to the Elite’s rounded display.</string>
     <string name="tutorial_t2e_bullet_rounded_corners">Keep rounded corners enabled so the outer controls follow the physical display curve.</string>
@@ -1624,6 +1623,17 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="installed_dictionaries_uninstall_not_found">Dictionary file not found</string>
     <string name="installed_dictionaries_uninstall_cannot_delete_asset">Cannot uninstall built-in dictionaries</string>
     <string name="installed_dictionaries_uninstall_failed">Failed to uninstall dictionary</string>
+    <string name="installed_dictionaries_tab_dictionaries">Dictionaries</string>
+    <string name="installed_dictionaries_tab_models">Language models</string>
+    <string name="installed_models_empty">No language models available yet.</string>
+    <string name="installed_models_manifest_error">Failed to load language model list</string>
+    <string name="installed_models_languages">Languages: %1$s</string>
+    <string name="installed_models_license">License: %1$s</string>
+    <string name="installed_models_bundled_badge">Bundled</string>
+    <string name="installed_models_download_invalid_format">Invalid model bundle</string>
+    <string name="installed_models_uninstall_confirm_title">Uninstall language model</string>
+    <string name="installed_models_uninstall_confirm_message">Are you sure you want to uninstall %1$s? Neural prediction will fall back to classic dictionary suggestions for its languages.</string>
+    <string name="installed_models_uninstall_failed">Failed to uninstall language model</string>
 
     <!-- Clipboard page UI -->
     <string name="clipboard_history_title">Clipboard History</string>
@@ -2156,7 +2166,7 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
 
     <!-- Typing training -->
     <string name="typing_training_title">Typing training</string>
-    <string name="typing_training_settings_description">Record fast, uncorrected typing on the screen keyboard</string>
+    <string name="typing_training_settings_description">Practice on a physical or on-screen keyboard without autocorrection</string>
     <string name="typing_training_description">Type the shown words quickly but attentively. Mistakes stay: auto-correction is off and Backspace does not delete. If you notice a mistake, press Backspace once to mark the word and simply carry on. Touches on the screen keyboard and key presses on a hardware keyboard are stored on this device for later analysis.</string>
     <string name="typing_training_language">Language</string>
     <string name="typing_training_word_list">Word list</string>

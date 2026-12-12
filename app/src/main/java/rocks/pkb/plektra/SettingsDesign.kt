@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -197,25 +198,17 @@ internal object SettingsColors {
         SettingsAccentRole.SECONDARY -> MaterialTheme.colorScheme.secondary
     }
 
-    @Composable
-    fun iconContainer(role: SettingsAccentRole = SettingsAccentRole.PRIMARY): Color = when (role) {
-        SettingsAccentRole.PRIMARY -> MaterialTheme.colorScheme.primaryContainer
-        SettingsAccentRole.TERTIARY -> MaterialTheme.colorScheme.tertiaryContainer
-        SettingsAccentRole.SECONDARY -> MaterialTheme.colorScheme.secondaryContainer
-    }
-
-    @Composable
-    fun onIconContainer(role: SettingsAccentRole = SettingsAccentRole.PRIMARY): Color = when (role) {
-        SettingsAccentRole.PRIMARY -> MaterialTheme.colorScheme.onPrimaryContainer
-        SettingsAccentRole.TERTIARY -> MaterialTheme.colorScheme.onTertiaryContainer
-        SettingsAccentRole.SECONDARY -> MaterialTheme.colorScheme.onSecondaryContainer
+    fun categoryColors(scheme: ColorScheme, role: SettingsAccentRole): Pair<Color, Color> = when (role) {
+        SettingsAccentRole.PRIMARY -> scheme.primaryContainer to scheme.onPrimaryContainer
+        SettingsAccentRole.TERTIARY -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+        SettingsAccentRole.SECONDARY -> scheme.secondaryContainer to scheme.onSecondaryContainer
     }
 
     @Composable fun icon(role: SettingsAccentRole = SettingsAccentRole.PRIMARY): Color = accent(role)
     @Composable fun value(): Color = MaterialTheme.colorScheme.primary
     @Composable fun supportingText(): Color = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable fun sectionDivider(): Color = MaterialTheme.colorScheme.outlineVariant
-    @Composable fun disabled(color: Color): Color = color.copy(alpha = 0.38f)
+    fun disabled(color: Color): Color = color.copy(alpha = 0.38f)
 }
 
 @Composable
@@ -245,8 +238,10 @@ internal fun PlektraSettingsHeader(
     val showBack = onBack != null && !detailRoot
     // The detail pane of a two-pane layout sits next to the list's own search field.
     val searchAvailable = fullscreen && !detailRoot
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    // Dismiss the focusable search window in the same composition that reveals a linked row.
+    val linkSerial = LocalSettingLinkSerial.current
+    var searchOpen by rememberSaveable(linkSerial) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(linkSerial) { mutableStateOf("") }
     val searching = searchAvailable && searchOpen
     val context = LocalContext.current
     val navigator = LocalSettingEntryNavigator.current
@@ -264,7 +259,7 @@ internal fun PlektraSettingsHeader(
     // Results lie over the unchanged page below the header, so closing finds it as it was.
     val resultsPanel: (@Composable () -> Unit)? = if (searching && searchQuery.isNotBlank()) {
         {
-            val results = remember(searchQuery, context) { SettingLinkRegistry.search(context, searchQuery) }
+            val results = rememberSettingSearchResults(searchQuery)
             val pane = stringResource(R.string.settings_search_hint)
             Surface(
                 modifier = Modifier.semantics { paneTitle = pane },
@@ -547,11 +542,16 @@ internal fun SettingsRow(
         alwaysInlineDescription || info != null || it.length <= maxInline
     }
     val popupText = info ?: description?.takeIf { inlineDescription == null }
-    val titleColor = MaterialTheme.colorScheme.onSurface.let { if (enabled) it else SettingsColors.disabled(it) }
-    val supportColor = SettingsColors.supportingText().let { if (enabled) it else SettingsColors.disabled(it) }
-    val valueColor = SettingsColors.value().let { if (enabled) it else SettingsColors.disabled(it) }
-    val iconColor = SettingsColors.icon(accentRole).let { if (enabled) it else SettingsColors.disabled(it) }
-    val selectedBg = MaterialTheme.colorScheme.secondaryContainer
+    // A selected category uses its own container pair, including secondary and tertiary roles.
+    val (selectedBg, selectedFg) = SettingsColors.categoryColors(MaterialTheme.colorScheme, accentRole)
+    fun rowColor(normal: Color): Color {
+        val foreground = if (selected) selectedFg else normal
+        return if (enabled) foreground else SettingsColors.disabled(foreground)
+    }
+    val titleColor = rowColor(MaterialTheme.colorScheme.onSurface)
+    val supportColor = rowColor(SettingsColors.supportingText())
+    val valueColor = rowColor(SettingsColors.value())
+    val iconColor = rowColor(SettingsColors.icon(accentRole))
     val materialBg = if (selected) selectedBg else MaterialTheme.colorScheme.surfaceContainerLow
 
     val outerModifier = when (style) {
@@ -603,9 +603,10 @@ internal fun SettingsRow(
             val hasVectorOrPainter = icon != null || iconPainter != null
             when {
                 hasVectorOrPainter && style == AppSettingsStyle.MATERIAL && useIconBadge -> {
-                    val badgeBg = SettingsColors.iconContainer(accentRole)
-                        .let { if (enabled) it else it.copy(alpha = 0.38f) }
-                    val badgeFg = SettingsColors.onIconContainer(accentRole)
+                    // Reverse the pair so the badge remains visible on the selected row.
+                    val badgeBg = (if (selected) selectedFg else selectedBg)
+                        .let { if (enabled) it else SettingsColors.disabled(it) }
+                    val badgeFg = (if (selected) selectedBg else selectedFg)
                         .let { if (enabled) it else SettingsColors.disabled(it) }
                     Box(
                         modifier = Modifier

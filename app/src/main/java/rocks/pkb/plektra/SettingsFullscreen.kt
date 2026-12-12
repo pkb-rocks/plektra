@@ -1,6 +1,5 @@
 package rocks.pkb.plektra
 
-import android.content.Intent
 import android.graphics.Rect
 import android.view.View
 import android.view.Window
@@ -94,12 +93,6 @@ internal val LocalDisplayCutoutRects = staticCompositionLocalOf<List<Rect>?> { n
  * row on the current page in place; elsewhere the result opens through its setting link.
  */
 internal val LocalSettingEntryNavigator = staticCompositionLocalOf<((SettingEntry) -> Unit)?> { null }
-
-internal fun openSettingEntryByLink(context: android.content.Context, entry: SettingEntry) {
-    context.startActivity(Intent(context, SettingsActivity::class.java).apply {
-        data = android.net.Uri.parse("plektra://setting/${entry.id}")
-    })
-}
 
 /** The cutouts the header must avoid: the real ones while the status bar is hidden, else none. */
 @Composable

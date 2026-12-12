@@ -972,6 +972,47 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun acceptingCafeEndsGermanMultiTapBeforeTheNextE() {
+        configureSearchComposer()
+        useLayout("german_multitap_qwertz")
+        enableEmojiBar()
+        val field = android.widget.EditText(RuntimeEnvironment.getApplication())
+        val editor = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+        setField(service, "mInputConnection", editor)
+        setField(service, "mStartedInputConnection", editor)
+        val cycle = getField<MultiTapController>(service, "multiTapController")
+        editor.commitText("😄:caf", 1)
+        pressKey(KeyEvent.KEYCODE_E, 3000L)
+        assertEquals("😄:cafe", field.text.toString())
+        assertTrue(cycle.state.active)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3100L)
+        assertEquals("😄☕", field.text.toString())
+        assertFalse(cycle.state.active)
+        pressKey(KeyEvent.KEYCODE_E, 3200L)
+        assertEquals("😄☕e", field.text.toString())
+        pressKey(KeyEvent.KEYCODE_E, 3300L)
+        assertEquals("😄☕€", field.text.toString())
+    }
+
+    @Test
+    fun rejectedGermanMultiTapDoesNotArmALongPressOrReplaceExistingText() {
+        useLayout("german_multitap_qwertz")
+        SettingsManager.setLongPressModifier(service, "shift")
+        recorder.textBeforeCursor = "Test"
+        recorder.commitResult = false
+        val key = KeyEvent.KEYCODE_A
+        service.onKeyDown(key, keyEvent(KeyEvent.ACTION_DOWN, key, 3000L, 3000L))
+        assertFalse(getField<AlternateCharacterManager>(service, "alternateCharacterManager").hasPendingPress(key))
+        service.onKeyUp(key, keyEvent(KeyEvent.ACTION_UP, key, 3000L, 3030L))
+        assertFalse(getField<MultiTapController>(service, "multiTapController").state.active)
+        assertEquals("Test", recorder.textBeforeCursor)
+        recorder.commitResult = true
+        pressKey(KeyEvent.KEYCODE_A, 3100L)
+        assertEquals("Testa", recorder.textBeforeCursor)
+        assertTrue(recorder.deleteSurroundingTextCalls.isEmpty())
+    }
+
+    @Test
     fun shiftedShortcodeDelimiterDoesNotTurnTheNextPlainEnterIntoShiftEnter() {
         configureSearchComposer()
         enableEmojiBar()
@@ -2723,6 +2764,198 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         }
     }
 
+    private fun focusShortcutChat() {
+        SettingsManager.setAppEnterBehaviorOverrides(service, listOf(SettingsManager.AppEnterBehaviorOverride(
+            "chat.test", SettingsManager.ENTER_BEHAVIOR_ENTER_NEWLINE_CTRL_SEND,
+            additionalSendShortcut = SettingsManager.ENTER_ADDITIONAL_SEND_SHORTCUT_SYM_ENTER
+        )))
+        focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            "chat.test", EditorInfo.IME_ACTION_SEND)
+        recorder.performEditorActionResult = true
+    }
+
+    private fun detachKeyboard(device: Int) {
+        getField<android.hardware.input.InputManager.InputDeviceListener>(service, "inputDeviceListener")
+            .onInputDeviceRemoved(device)
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun rejectedForwardedShiftCanStillBeDeliveredNativelyWithBothFilters() {
+        try {
+            connectClicks()
+            SettingsManager.setBounceKeysEnabled(service, true)
+            SettingsManager.setBounceKeysModifierKeysEnabled(service, true)
+            focusShortcutChat()
+            val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+            val down = clicksKey(shift, KeyEvent.ACTION_DOWN)
+            recorder.sendKeyEventResult = false
+            assertFalse(service.dispatchClicksAccessibilityKeyEvent(down))
+            assertFalse(modifierController().shiftPhysicallyPressed)
+            recorder.sendKeyEventResult = true
+            service.onKeyDown(shift, down)
+            assertTrue(modifierController().shiftPhysicallyPressed)
+            service.onKeyUp(shift, clicksKey(shift, KeyEvent.ACTION_UP))
+            assertTrue(modifierController().shiftOneShot)
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun profileSwitchKeepsIndependentAccessoryHold() {
+        try {
+            connectClicks()
+            focusShortcutChat()
+            val tab = KeyEvent.KEYCODE_TAB
+            service.onKeyDown(tab, clicksKey(tab, KeyEvent.ACTION_DOWN))
+            assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+            SettingsManager.setPhysicalKeyboardProfileOverride(service, "Q25")
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+            service.onKeyUp(tab, clicksKey(tab, KeyEvent.ACTION_UP))
+            assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    fun rejectedForwardedCtrlDoesNotOwnTheNativeRelease() {
+        focusShortcutChat()
+        val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+        val down = clicksKey(ctrl, KeyEvent.ACTION_DOWN)
+        val sym = KeyEvent.KEYCODE_SYM
+        assertTrue(service.dispatchClicksAccessibilityKeyEvent(clicksKey(sym, KeyEvent.ACTION_DOWN)))
+        recorder.sendKeyEventResult = false
+        assertFalse(service.dispatchClicksAccessibilityKeyEvent(down))
+        service.cancelClicksKeys(42)
+        recorder.sendKeyEventResult = true
+        service.onKeyDown(ctrl, down)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3050L)
+        service.onKeyUp(ctrl, clicksKey(ctrl, KeyEvent.ACTION_UP))
+        pressKey(KeyEvent.KEYCODE_ENTER, 3500L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertFalse(modifierController().ctrlPhysicallyPressed)
+    }
+
+    @Test
+    fun profileSwitchWhileRemappedCtrlIsHeldDoesNotBlockAnotherCtrlRelease() {
+        focusShortcutChat()
+        SettingsManager.setPhysicalKeyboardProfileOverride(service, "Q25")
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val shift = KeyEvent.KEYCODE_SHIFT_RIGHT
+        service.onKeyDown(shift, clicksKey(shift, KeyEvent.ACTION_DOWN))
+        assertTrue(modifierController().ctrlPhysicallyPressed)
+        SettingsManager.setPhysicalKeyboardProfileOverride(service, "KEY2")
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        service.onKeyUp(shift, clicksKey(shift, KeyEvent.ACTION_UP))
+        val ctrl = KeyEvent.KEYCODE_CTRL_RIGHT
+        service.onKeyDown(ctrl, clicksKey(ctrl, KeyEvent.ACTION_DOWN))
+        pressKey(KeyEvent.KEYCODE_ENTER, 3050L)
+        service.onKeyUp(ctrl, clicksKey(ctrl, KeyEvent.ACTION_UP))
+        pressKey(KeyEvent.KEYCODE_ENTER, 3500L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertFalse(modifierController().ctrlPhysicallyPressed)
+    }
+
+    @Test
+    fun heldShiftCannotRestoreCtrlAfterItsDeviceDisappears() {
+        focusShortcutChat()
+        val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        service.onKeyDown(ctrl, clicksKey(ctrl, KeyEvent.ACTION_DOWN))
+        service.onKeyDown(shift, clicksKey(shift, KeyEvent.ACTION_DOWN, 43))
+        assertTrue(modifierController().ctrlOneShot)
+        detachKeyboard(42)
+        assertTrue(modifierController().shiftPhysicallyPressed)
+        service.onKeyUp(shift, KeyEvent.changeTimeRepeat(clicksKey(shift, KeyEvent.ACTION_UP, 43), 3500L, 0))
+        pressKey(KeyEvent.KEYCODE_ENTER, 3800L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertFalse(modifierController().ctrlOneShot)
+    }
+
+    @Test
+    fun canceledNativeCtrlIsNotATapBeforePlainEnter() {
+        focusShortcutChat()
+        val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+        service.onKeyDown(ctrl, clicksKey(ctrl, KeyEvent.ACTION_DOWN))
+        assertFalse(service.onKeyUp(ctrl,
+            KeyEvent.changeFlags(clicksKey(ctrl, KeyEvent.ACTION_UP), KeyEvent.FLAG_CANCELED)))
+        detachKeyboard(42)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3500L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        service.onKeyDown(ctrl, clicksKey(ctrl, KeyEvent.ACTION_DOWN, 43))
+        service.onKeyUp(ctrl, clicksKey(ctrl, KeyEvent.ACTION_UP, 43))
+        assertTrue(modifierController().ctrlOneShot)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3900L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+    }
+
+    @Test
+    fun directSymIsReleasedOnlyWhenItsLastKeyboardDetaches() {
+        focusShortcutChat()
+        val sym = KeyEvent.KEYCODE_SYM
+        service.onKeyDown(sym, clicksKey(sym, KeyEvent.ACTION_DOWN))
+        service.onKeyDown(sym, clicksKey(sym, KeyEvent.ACTION_DOWN, 43))
+        detachKeyboard(42)
+        assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+        detachKeyboard(43)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3550L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertFalse(getField<Boolean>(service, "symTogglePendingOnKeyUp"))
+        assertFalse(symLayout().isSymActive())
+    }
+
+    @Test
+    fun holdingShiftDoesNotRestoreExplicitlyDisabledCtrl() {
+        focusShortcutChat()
+        val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        fun event(code: Int, action: Int, time: Long) =
+            KeyEvent.changeTimeRepeat(clicksKey(code, action), time, 0)
+        service.onKeyDown(ctrl, event(ctrl, KeyEvent.ACTION_DOWN, 3000L))
+        service.onKeyUp(ctrl, event(ctrl, KeyEvent.ACTION_UP, 3100L))
+        assertTrue(modifierController().ctrlOneShot)
+        service.onKeyDown(ctrl, event(ctrl, KeyEvent.ACTION_DOWN, 3900L))
+        service.onKeyDown(shift, event(shift, KeyEvent.ACTION_DOWN, 3940L))
+        service.onKeyUp(ctrl, event(ctrl, KeyEvent.ACTION_UP, 3990L))
+        assertFalse(modifierController().ctrlOneShot)
+        service.onKeyUp(shift, event(shift, KeyEvent.ACTION_UP, 4400L))
+        pressKey(KeyEvent.KEYCODE_ENTER, 4600L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertFalse(modifierController().ctrlOneShot)
+    }
+
+    @Test
+    fun ctrlShiftPasteLeavesPlainEnterAsNewlineRegardlessOfReleaseOrder() {
+        for (shiftFirst in listOf(true, false)) {
+            focusShortcutChat()
+            val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+            val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+            service.onKeyDown(ctrl, clicksKey(ctrl, KeyEvent.ACTION_DOWN))
+            service.onKeyDown(shift, clicksKey(shift, KeyEvent.ACTION_DOWN))
+            val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_CTRL_ON
+            pressKey(KeyEvent.KEYCODE_V, 3050L, meta)
+            val first = if (shiftFirst) shift else ctrl
+            val last = if (shiftFirst) ctrl else shift
+            service.onKeyUp(first, KeyEvent.changeTimeRepeat(clicksKey(first, KeyEvent.ACTION_UP), 3180L, 0))
+            service.onKeyUp(last, KeyEvent.changeTimeRepeat(clicksKey(last, KeyEvent.ACTION_UP), 3520L, 0))
+            pressKey(KeyEvent.KEYCODE_ENTER, 3800L)
+            assertTrue("Unexpected editor action after releasing $first first", recorder.editorActions.isEmpty())
+            assertEquals("\n", recorder.committedTexts.last())
+            assertFalse(modifierController().ctrlOneShot)
+            assertFalse(modifierController().ctrlPhysicallyPressed)
+        }
+    }
+
     @Test
     fun clicksRestartAfterReleasedCtrlSpaceDoesNotSend() {
         SettingsManager.setAppEnterBehaviorOverride(service, "chat.test",
@@ -3263,6 +3496,79 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertTrue(service.onKeyUp(KeyEvent.KEYCODE_W,
             keyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_W, 30100L, 30300L)))
         assertEquals(List(4) { KeyEvent.KEYCODE_1 }, recorder.sentKeyEvents.map { it.keyCode })
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun disconnectBeforeShiftLongPressKeepsTheLetterAndAllowsTheSameKeyOnTheBuiltInKeyboard() {
+        useLayout("qwerty")
+        SettingsManager.setLongPressModifier(service, "shift")
+        SettingsManager.setLongPressThreshold(service, 50L)
+        val listener = getField<android.hardware.input.InputManager.InputDeviceListener>(service, "inputDeviceListener")
+        val manager = getField<AlternateCharacterManager>(service, "alternateCharacterManager")
+        val key = KeyEvent.KEYCODE_A
+        try {
+            ShadowConnectedInputDevices.devices = mapOf(
+                42 to ShadowConnectedInputDevices.externalKeyboard(42, "External keyboard")
+            )
+            listener.onInputDeviceAdded(42)
+            service.onKeyDown(key, clicksKey(key, KeyEvent.ACTION_DOWN, deviceId = 42))
+            assertEquals("a", recorder.textBeforeCursor)
+            assertTrue(manager.hasPendingPress(key))
+            listener.onInputDeviceRemoved(43)
+            assertTrue(manager.hasPendingPress(key))
+            ShadowConnectedInputDevices.reset()
+            listener.onInputDeviceRemoved(42)
+            assertFalse(manager.hasPendingPress(key))
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(60, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals("a", recorder.textBeforeCursor)
+            fun builtIn(action: Int, time: Long) =
+                KeyEvent(3500L, time, action, key, 0, 0, 0, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD)
+            service.onKeyDown(key, builtIn(KeyEvent.ACTION_DOWN, 3500L))
+            service.onKeyUp(key, builtIn(KeyEvent.ACTION_UP, 3530L))
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(60, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals("aa", recorder.textBeforeCursor)
+            assertEquals(listOf("a", "a"), recorder.committedTexts)
+            assertFalse(manager.hasPendingPress(key))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    private fun closeGreekShortcodeWithTappedShift(): android.widget.EditText {
+        configureSearchComposer()
+        useLayout("greek")
+        enableEmojiBar()
+        val field = android.widget.EditText(RuntimeEnvironment.getApplication())
+        val editor = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+        setField(service, "mInputConnection", editor)
+        setField(service, "mStartedInputConnection", editor)
+        editor.commitText(":smile", 1)
+        tapShift(3000L)
+        assertTrue(modifierController().shiftOneShot)
+        assertFalse(modifierController().shiftPhysicallyPressed)
+        pressKey(KeyEvent.KEYCODE_Q, 3100L)
+        assertEquals(":smile:", field.text.toString())
+        assertFalse(modifierController().shiftOneShot)
+        return field
+    }
+
+    @Test
+    fun greekShortcodeConsumesTappedShiftBeforePlainEnter() {
+        val field = closeGreekShortcodeWithTappedShift()
+        pressKey(KeyEvent.KEYCODE_ENTER, 3200L)
+        assertEquals("😀", field.text.toString())
+    }
+
+    @Test
+    fun greekShortcodeStillAllowsAnExplicitShiftEnter() {
+        val field = closeGreekShortcodeWithTappedShift()
+        getField<TextExpansionController>(service, "textExpansionController").refresh()
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        service.onKeyDown(shift, keyEvent(KeyEvent.ACTION_DOWN, shift, 4000L, 4000L))
+        pressKey(KeyEvent.KEYCODE_ENTER, 4100L, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+        service.onKeyUp(shift, keyEvent(KeyEvent.ACTION_UP, shift, 4000L, 4200L))
+        assertEquals(":smile:\n", field.text.toString())
     }
 
     @Test

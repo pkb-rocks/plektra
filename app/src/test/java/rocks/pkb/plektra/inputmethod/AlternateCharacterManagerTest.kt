@@ -212,6 +212,7 @@ class AlternateCharacterManagerTest {
         val manager = AlternateCharacterManager(context.assets, unsetPrefs, context)
         val controller = MultiTapController(android.os.Handler(Looper.getMainLooper()), MultiTapController.TIMEOUT_MS)
         // The IME wires its multi-tap controller the same way.
+        manager.onAnchoredReplacement = controller::onAnchoredReplacement
         manager.onLongPressApplied = controller::endCycleFor
         val recorder = RecordingInputConnection(extractedTextAvailable = true, textBeforeCursorAvailable = true)
         val inputConnection = recorder.asProxy()
@@ -615,6 +616,39 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
+    fun disconnectCancelsOnlyTheRemovedKeyboardsTimersIncludingMultiTap() {
+        SettingsManager.setLongPressModifier(context, "shift")
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val recorder = RecordingInputConnection()
+        val editor = recorder.asProxy()
+        val a = KeyEvent.KEYCODE_A
+        val b = KeyEvent.KEYCODE_B
+        val c = KeyEvent.KEYCODE_C
+        val applied = mutableListOf<Int>()
+        manager.onLongPressApplied = { applied.add(it) }
+        manager.onNormalCharCommitted = { error("Disconnect must not simulate key-up") }
+        fun down(key: Int, device: Int) {
+            val event = KeyEvent(100L, 100L, KeyEvent.ACTION_DOWN, key, 0, 0, device, 0)
+            manager.handleKeyWithAltMapping(key, event, false, editor)
+        }
+        down(a, 42)
+        editor.commitText("b", 1)
+        manager.scheduleLongPressOnly(b, editor, "b", deviceId = 42)
+        down(c, 43)
+        assertEquals("abc", recorder.text)
+        manager.cancelDevicePresses(42)
+        assertFalse(manager.hasPendingPress(a))
+        assertFalse(manager.hasPendingPress(b))
+        assertTrue(manager.hasPendingPress(c))
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        assertEquals("abC", recorder.text)
+        assertEquals(listOf(c), applied)
+        assertFalse(manager.handleKeyUp(a, false))
+        assertFalse(manager.handleKeyUp(b, false))
+        assertTrue(manager.handleKeyUp(c, false))
+    }
+
+    @Test
     fun shiftLongPress_onOverlappingKeys_replacesEachInsertion() {
         SettingsManager.setLongPressModifier(context, "shift")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)
@@ -941,7 +975,7 @@ class AlternateCharacterManagerTest {
                     editsOutsideBatch++
                 }
                 when (method.name) {
-                    "commitText" -> if (commitThrows) {
+                    "commitText", "setComposingText" -> if (commitThrows) {
                         throw IllegalStateException("editor gone")
                     } else if (!commitResult) false else {
                         val committed = args?.getOrNull(0)?.toString().orEmpty()
@@ -957,6 +991,10 @@ class AlternateCharacterManagerTest {
                                 text.substring(selectionEnd)
                             selectionStart += committed.length
                             selectionEnd = selectionStart
+                        }
+                        if (method.name == "setComposingText") {
+                            composingStart = selectionStart - committed.length
+                            composingEnd = selectionStart
                         }
                         true
                     }

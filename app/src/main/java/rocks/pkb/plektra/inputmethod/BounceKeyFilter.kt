@@ -75,6 +75,14 @@ class BounceKeyFilter {
         return null
     }
 
+    /** The same down may arrive natively if the editor declined the forwarded event. */
+    fun discardRejectedDown(event: KeyEvent) {
+        val key = identityFor(event.keyCode, event)
+        val recorded = lastAcceptedDownByKey[key]?.eventTime ?: return
+        if (event.eventTime > 0 && recorded != event.eventTime) return
+        if (activeAcceptedDowns.remove(key)) lastAcceptedDownByKey.remove(key)
+    }
+
     fun shouldConsumeKeyUp(keyCode: Int, event: KeyEvent?): SuppressedEvent? {
         if (event == null) return null
 

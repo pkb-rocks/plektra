@@ -53,6 +53,26 @@ class LanguagePackProfileTest {
     }
 
     @Test
+    fun consecutiveOfflineAttemptsHaveDistinctNoticeKeysAndDoNotHideSuccess() {
+        val packs = LanguagePacksViewModel(ApplicationProvider.getApplicationContext())
+        val item = DictionaryItem("fr_base", "fr_base.dict", "", 100L, "", "", "Français", "", "fr")
+        fun complete(result: DownloadResult) {
+            packs.downloadDictionary(item) { _, _, _ -> result }
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        complete(DownloadResult.NetworkError)
+        val first = packs.state.value.dictionaryNotices.single()
+        complete(DownloadResult.NetworkError)
+        complete(DownloadResult.Success(item.filename))
+        packs.dismissDictionaryNotice()
+        val second = packs.state.value.dictionaryNotices.first()
+        assertEquals(first.result, second.result)
+        org.junit.Assert.assertNotEquals(first, second)
+        packs.dismissDictionaryNotice()
+        assertEquals(DownloadResult.Success(item.filename), packs.state.value.dictionaryNotices.single().result)
+    }
+
+    @Test
     fun downloadAndUseFollowsTheActiveBarOnEveryResume() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         SettingsManager.setExperimentalSuggestionsEnabled(app, true)

@@ -77,7 +77,8 @@ internal fun missingSuggestionSetting(engine: Boolean, bar: Boolean): String? = 
 }
 
 internal data class PackTransfer(val id: String, val done: Long, val total: Long)
-internal data class DictionaryNotice(val name: String, val result: DownloadResult)
+// Equal failures from two requests must advance the snackbar effect independently.
+internal class DictionaryNotice(val name: String, val result: DownloadResult)
 internal data class LanguagePackState(
     val installed: List<InstalledModel> = emptyList(),
     val catalog: List<ModelItem> = emptyList(),

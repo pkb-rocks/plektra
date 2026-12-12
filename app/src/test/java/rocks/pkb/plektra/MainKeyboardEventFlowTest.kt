@@ -2,11 +2,14 @@ package rocks.pkb.plektra
 
 import android.os.Looper
 import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.ViewModelProvider
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -168,16 +171,29 @@ class MainKeyboardEventFlowTest {
             action = "GESTURE_END", keyCodeName = "GESTURE_UP",
             outputKeyCodeName = "native:swipe:sx=321", resolvedLayout = "qwerty"
         )
-        val events = listOf(RecordedKeyboardEvent(1, 1, null, key), RecordedKeyboardEvent(2, 2, 1, gesture))
         DebugCaptureStore.clearAll()
         try {
+            val recorder = KeyboardDebugRecorder()
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+            recorder.start()
+            val oldTime = requireNotNull(recorder.recording).startedAtUptimeMs - 1
+            recorder.recordEvent(gesture.copy(eventTimeUptimeMs = oldTime, outputKeyCodeName = "probeprivateOldGesture"))
+            DebugCaptureStore.recordRawTrackpadEvent(
+                "probeprivateOldProvider", "test", "end", "up", "accepted", eventTimeUptimeMs = oldTime
+            )
+            recorder.recordEvent(key)
+            recorder.recordEvent(gesture)
             DebugCaptureStore.recordSuggestionsUpdated(
                 listOf(SuggestionResult("sampleCandidate", 1, 1.0, SuggestionSource.MAIN))
             )
             DebugCaptureStore.recordRawTrackpadEvent("sampleProvider", "test", "end", "up", "accepted")
+            recorder.stop()
+            recorder.recordEvent(gesture.copy(outputKeyCodeName = "probeprivateLateGesture"))
             for (suggestions in listOf(false, true)) {
                 for (trackpad in listOf(false, true)) {
-                    val report = buildKeyboardDebugReport(context, 1, events, suggestions, trackpad)
+                    val report = buildKeyboardDebugReport(
+                        context, recorder.recording, recorder.events, suggestions, trackpad
+                    )
                     assertTrue(report.contains("event_count=2"))
                     assertTrue(report.contains("key=KEYCODE_A(${KeyEvent.KEYCODE_A}) scan=30"))
                     assertTrue(report.contains("unicode_effective=65('A')"))
@@ -193,5 +209,96 @@ class MainKeyboardEventFlowTest {
         } finally {
             DebugCaptureStore.clearAll()
         }
+    }
+
+    private fun captureSample(tag: String) {
+        DebugCaptureStore.recordSuggestionsUpdated(
+            listOf(SuggestionResult("candidate$tag", 1, 1.0, SuggestionSource.MAIN))
+        )
+        DebugCaptureStore.recordRawTrackpadEvent("provider$tag", "test", "end", "up", "accepted")
+    }
+
+    private fun reportFor(recording: DebugCaptureStore.Recording?) =
+        buildKeyboardDebugReport(RuntimeEnvironment.getApplication(), recording, emptyList(), true, true)
+
+    @Test fun optionalDataIsLimitedToOneRecordingEvenWhenExportedLater() {
+        DebugCaptureStore.clearAll()
+        try {
+            val recorder = KeyboardDebugRecorder()
+            captureSample("Before")
+            recorder.start()
+            val first = requireNotNull(recorder.recording)
+            captureSample("During")
+            val live = reportFor(first)
+            assertFalse(live.contains("candidateBefore"))
+            assertFalse(live.contains("providerBefore"))
+            assertTrue(live.contains("candidateDuring"))
+            assertTrue(live.contains("providerDuring"))
+            recorder.stop()
+            // Outside traffic must neither enter the report nor evict the recorded samples.
+            repeat(210) { captureSample("After") }
+            val stopped = reportFor(first)
+            assertFalse(stopped.contains("candidateAfter"))
+            assertFalse(stopped.contains("providerAfter"))
+            assertTrue(stopped.contains("candidateDuring"))
+            assertTrue(stopped.contains("providerDuring"))
+
+            recorder.start()
+            captureSample("Second")
+            val second = reportFor(recorder.recording)
+            assertFalse(second.contains("candidateDuring"))
+            assertFalse(second.contains("providerDuring"))
+            assertTrue(second.contains("candidateSecond"))
+            assertTrue(second.contains("providerSecond"))
+            for (other in listOf(first, null)) {
+                val unrelated = reportFor(other)
+                assertFalse(unrelated.contains("candidateSecond"))
+                assertFalse(unrelated.contains("providerSecond"))
+            }
+            val running = requireNotNull(recorder.recording)
+            recorder.viewerReport = second
+            recorder.clear()
+            captureSample("AfterClear")
+            assertFalse(running.active.value)
+            assertNull(recorder.recording)
+            assertNull(recorder.viewerReport)
+            assertTrue(DebugCaptureStore.suggestionsSnapshot(running).isEmpty())
+            assertTrue(DebugCaptureStore.rawTrackpadEventsSnapshot(running).isEmpty())
+        } finally {
+            DebugCaptureStore.clearAll()
+        }
+    }
+
+    @Test fun rotationRetainsRecordingAndStoppedSamplesUntilActivityFinishes() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        fun recorder() = ViewModelProvider(activity.get())[KeyboardDebugRecorder::class.java]
+        val first = recorder()
+        first.start()
+        val recording = requireNotNull(first.recording)
+        try {
+            captureSample("First")
+            activity.recreate()
+            assertSame(recording, recorder().recording)
+            captureSample("Rotated")
+            recorder().stop()
+            activity.recreate()
+            captureSample("Stopped")
+            assertSame(recording, recorder().recording)
+            assertFalse(recording.active.value)
+            val report = reportFor(recorder().recording)
+            for (prefix in listOf("candidate", "provider")) {
+                assertTrue(report.contains(prefix + "First"))
+                assertTrue(report.contains(prefix + "Rotated"))
+                assertFalse(report.contains(prefix + "Stopped"))
+            }
+            recorder().start()
+            captureSample("Final")
+        } finally {
+            activity.pause().stop().destroy()
+        }
+        val finished = requireNotNull(first.recording)
+        assertFalse(finished.active.value)
+        assertTrue(DebugCaptureStore.suggestionsSnapshot(finished).isEmpty())
+        assertTrue(DebugCaptureStore.rawTrackpadEventsSnapshot(finished).isEmpty())
     }
 }

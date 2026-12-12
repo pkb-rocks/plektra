@@ -801,7 +801,8 @@ class InputEventRouterModifierE2ETest {
         }
 
         assertEquals(listOf("E", "È", "É"), inputConnectionRecorder.committedTexts)
-        assertEquals(2, inputConnectionRecorder.deleteSurroundingTextCalls)
+        assertEquals("É", inputConnectionRecorder.textBeforeCursor)
+        assertEquals(0, inputConnectionRecorder.deleteSurroundingTextCalls)
     }
 
     @Test
@@ -1361,6 +1362,7 @@ class InputEventRouterModifierE2ETest {
         var commitTextCalls = 0
         var deleteSurroundingTextCalls = 0
         var textBeforeCursor: String = ""
+        private var composingStart: Int? = null
         /** Most characters the editor returns before the cursor; 0 returns null. */
         var textBeforeCursorLimit: Int = Int.MAX_VALUE
         var textBeforeCursorCalls = 0
@@ -1379,7 +1381,8 @@ class InputEventRouterModifierE2ETest {
                         val text = args?.getOrNull(0)?.toString()
                         if (text != null) {
                             committedTexts += text
-                            textBeforeCursor += text
+                            textBeforeCursor = textBeforeCursor.take(composingStart ?: textBeforeCursor.length) + text
+                            composingStart = null
                         }
                         true
                     }
@@ -1412,9 +1415,18 @@ class InputEventRouterModifierE2ETest {
                         if (textBeforeCursorLimit == 0) null else textBeforeCursor.takeLast(n)
                     }
                     "getTextAfterCursor" -> ""
+                    "setComposingRegion" -> {
+                        composingStart = args?.get(0) as Int
+                        true
+                    }
+                    "finishComposingText" -> {
+                        composingStart = null
+                        true
+                    }
                     "getExtractedText" -> ExtractedText().apply {
-                        selectionStart = 0
-                        selectionEnd = 0
+                        text = textBeforeCursor
+                        selectionStart = textBeforeCursor.length
+                        selectionEnd = selectionStart
                     }
                     else -> defaultValue(method.returnType)
                 }

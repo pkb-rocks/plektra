@@ -1,5 +1,7 @@
 package rocks.pkb.plektra.inputmethod
 
+import android.os.SystemClock
+import kotlinx.coroutines.flow.MutableStateFlow
 import rocks.pkb.plektra.core.suggestions.SuggestionResult
 
 object DebugCaptureStore {
@@ -68,6 +70,38 @@ object DebugCaptureStore {
     private val suggestions = ArrayDeque<SuggestionsSnapshot>()
     private val rawTrackpadEvents = ArrayDeque<RawTrackpadEvent>()
     private var imeContextSnapshot: ImeContextSnapshot? = null
+
+    // Identity separates recordings even when stop and restart happen in the same clock tick.
+    internal class Recording {
+        val startedAtMs = System.currentTimeMillis()
+        val startedAtUptimeMs = SystemClock.uptimeMillis()
+        val active = MutableStateFlow(true)
+    }
+
+    private var current: Recording? = null
+
+    @Synchronized
+    internal fun startRecording(): Recording {
+        discardRecording()
+        return Recording().also { current = it }
+    }
+
+    @Synchronized
+    internal fun stopRecording(recording: Recording) {
+        recording.active.value = false
+    }
+
+    @Synchronized
+    internal fun releaseRecording(recording: Recording) {
+        if (current === recording) discardRecording()
+    }
+
+    private fun discardRecording() {
+        current?.active?.value = false
+        current = null
+        suggestions.clear()
+        rawTrackpadEvents.clear()
+    }
 
     @Synchronized
     fun recordAutoCorrectionAttempt(
@@ -153,6 +187,7 @@ object DebugCaptureStore {
 
     @Synchronized
     fun recordSuggestionsUpdated(suggestionResults: List<SuggestionResult>) {
+        if (current?.active?.value != true) return
         val entries = suggestionResults.map { result ->
             SuggestionEntry(
                 candidate = result.candidate,
@@ -207,6 +242,8 @@ object DebugCaptureStore {
         source: Int = 0,
         eventTimeUptimeMs: Long = 0L
     ) {
+        val recording = current ?: return
+        if (!recording.active.value || (eventTimeUptimeMs > 0 && eventTimeUptimeMs < recording.startedAtUptimeMs)) return
         rawTrackpadEvents.addLast(
             RawTrackpadEvent(
                 timestampMs = System.currentTimeMillis(),
@@ -236,10 +273,12 @@ object DebugCaptureStore {
     fun autoCorrectionsSnapshot(): List<AutoCorrectionEvent> = autoCorrections.toList()
 
     @Synchronized
-    fun suggestionsSnapshot(): List<SuggestionsSnapshot> = suggestions.toList()
+    internal fun suggestionsSnapshot(recording: Recording?): List<SuggestionsSnapshot> =
+        if (recording != null && recording === current) suggestions.toList() else emptyList()
 
     @Synchronized
-    fun rawTrackpadEventsSnapshot(): List<RawTrackpadEvent> = rawTrackpadEvents.toList()
+    internal fun rawTrackpadEventsSnapshot(recording: Recording?): List<RawTrackpadEvent> =
+        if (recording != null && recording === current) rawTrackpadEvents.toList() else emptyList()
 
     @Synchronized
     fun imeContextSnapshot(): ImeContextSnapshot? = imeContextSnapshot
@@ -247,8 +286,7 @@ object DebugCaptureStore {
     @Synchronized
     fun clearAll() {
         autoCorrections.clear()
-        suggestions.clear()
-        rawTrackpadEvents.clear()
+        discardRecording()
         imeContextSnapshot = null
     }
 }

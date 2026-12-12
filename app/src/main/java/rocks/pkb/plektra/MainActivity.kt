@@ -18,6 +18,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.lifecycle.ViewModel
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -80,6 +82,8 @@ import java.util.Locale
 import java.util.TimeZone
 
 class MainActivity : LocalizedComponentActivity() {
+
+    internal val debugRecorder by viewModels<KeyboardDebugRecorder>()
 
     data class KeyEventInfo(
         val keyCode: Int,
@@ -259,6 +263,46 @@ internal data class RecordedKeyboardEvent(
     val event: KeyboardEventTracker.KeyEventInfo
 )
 
+// Keep the recording across rotation without putting typed text or a report into saved state.
+internal class KeyboardDebugRecorder : ViewModel() {
+    var recording by mutableStateOf<DebugCaptureStore.Recording?>(null)
+        private set
+    val events = mutableStateListOf<RecordedKeyboardEvent>()
+    var viewerReport by mutableStateOf<String?>(null)
+
+    fun start() {
+        viewerReport = null
+        events.clear()
+        recording = DebugCaptureStore.startRecording()
+    }
+
+    fun recordEvent(event: KeyboardEventTracker.KeyEventInfo) {
+        val session = recording ?: return
+        if (!session.active.value) return
+        val eventUptime = event.eventTimeUptimeMs.takeIf { it > 0L }
+        if (eventUptime != null && eventUptime < session.startedAtUptimeMs) return
+        val nowWall = System.currentTimeMillis()
+        val wallTimestampMs = eventUptime?.let { nowWall - (SystemClock.uptimeMillis() - it) } ?: nowWall
+        val deltaMs = events.lastOrNull()?.wallTimestampMs?.let { (wallTimestampMs - it).coerceAtLeast(0L) }
+        events.add(RecordedKeyboardEvent(wallTimestampMs, eventUptime, deltaMs, event))
+    }
+
+    fun stop() {
+        recording?.let { DebugCaptureStore.stopRecording(it) }
+    }
+
+    fun clear() {
+        DebugCaptureStore.clearAll()
+        recording = null
+        events.clear()
+        viewerReport = null
+    }
+
+    override fun onCleared() {
+        recording?.let { DebugCaptureStore.releaseRecording(it) }
+    }
+}
+
 private const val DEBUG_REPORT_TEXT_SHARE_MAX_EVENTS = 250
 private const val DEBUG_REPORT_TEXT_SHARE_MAX_BYTES = 500 * 1024
 
@@ -389,14 +433,11 @@ fun KeyboardSetupScreen(
     var displayedLastKeyEvent by remember { mutableStateOf<KeyboardEventTracker.KeyEventInfo?>(null) }
     var lastNonBackKeyEvent by remember { mutableStateOf<KeyboardEventTracker.KeyEventInfo?>(null) }
     var ignoreKeyboardCloseBackEvent by rememberSaveable { mutableStateOf(true) }
-    var isRecording by rememberSaveable { mutableStateOf(false) }
-    var recordStartedAtMs by rememberSaveable { mutableStateOf<Long?>(null) }
-    var lastRecordedAtMs by rememberSaveable { mutableStateOf<Long?>(null) }
+    val recorder = activity.debugRecorder
+    val isRecording = recorder.recording?.active?.collectAsState()?.value == true
+    val recordedEvents = recorder.events
     var includeSuggestionsInExport by rememberSaveable { mutableStateOf(false) }
     var includeRawTrackpadInExport by rememberSaveable { mutableStateOf(false) }
-    var showDebugReportViewer by rememberSaveable { mutableStateOf(false) }
-    var latestDebugReport by rememberSaveable { mutableStateOf("") }
-    val recordedEvents = remember { mutableStateListOf<RecordedKeyboardEvent>() }
 
     // State for IME status
     var isPlektraEnabled by remember { mutableStateOf(false) }
@@ -445,22 +486,7 @@ fun KeyboardSetupScreen(
         if (event.keyCode != KeyEvent.KEYCODE_BACK) {
             lastNonBackKeyEvent = event
         }
-        if (isRecording) {
-            val nowWall = System.currentTimeMillis()
-            val nowUptime = SystemClock.uptimeMillis()
-            val eventUptime = event.eventTimeUptimeMs.takeIf { it > 0L }
-            val wallTimestampMs = eventUptime?.let { nowWall - (nowUptime - it) } ?: nowWall
-            val deltaMs = lastRecordedAtMs?.let { previous -> (wallTimestampMs - previous).coerceAtLeast(0L) }
-            recordedEvents.add(
-                RecordedKeyboardEvent(
-                    wallTimestampMs = wallTimestampMs,
-                    uptimeTimestampMs = eventUptime,
-                    deltaMs = deltaMs,
-                    event = event
-                )
-            )
-            lastRecordedAtMs = wallTimestampMs
-        }
+        recorder.recordEvent(event)
     }
 
     // Keep the latest useful debug event visible when keyboard close/navigation emits BACK.
@@ -506,7 +532,7 @@ fun KeyboardSetupScreen(
     val buildCurrentReport: () -> String = {
         buildKeyboardDebugReport(
             context = context,
-            recordStartedAtMs = recordStartedAtMs,
+            recording = recorder.recording,
             events = recordedEvents,
             includeSuggestions = includeSuggestionsInExport,
             includeRawTrackpad = includeRawTrackpadInExport
@@ -684,15 +710,7 @@ fun KeyboardSetupScreen(
             ) {
                 OutlinedButton(
                     onClick = {
-                        if (isRecording) {
-                            isRecording = false
-                        } else {
-                            recordedEvents.clear()
-                            val startTime = System.currentTimeMillis()
-                            recordStartedAtMs = startTime
-                            lastRecordedAtMs = null
-                            isRecording = true
-                        }
+                        if (recorder.recording?.active?.value == true) recorder.stop() else recorder.start()
                     }
                 ) {
                     Text(
@@ -705,13 +723,7 @@ fun KeyboardSetupScreen(
                 }
                 OutlinedButton(
                     onClick = {
-                        recordedEvents.clear()
-                        DebugCaptureStore.clearAll()
-                        recordStartedAtMs = null
-                        lastRecordedAtMs = null
-                        isRecording = false
-                        showDebugReportViewer = false
-                        latestDebugReport = ""
+                        recorder.clear()
                         displayedLastKeyEvent = null
                     }
                 ) {
@@ -719,8 +731,7 @@ fun KeyboardSetupScreen(
                 }
                 OutlinedButton(
                     onClick = {
-                        latestDebugReport = buildCurrentReport()
-                        showDebugReportViewer = true
+                        recorder.viewerReport = buildCurrentReport()
                     }
                 ) {
                     Text(stringResource(R.string.debug_recorder_view))
@@ -786,7 +797,7 @@ fun KeyboardSetupScreen(
                 )
                 Text(
                     text = "${stringResource(R.string.debug_recorder_started_at)}${
-                        recordStartedAtMs?.let { formatDebugTimestamp(it) } ?: "n/a"
+                        recorder.recording?.startedAtMs?.let { formatDebugTimestamp(it) } ?: "n/a"
                     }",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
@@ -946,10 +957,10 @@ fun KeyboardSetupScreen(
             }
         }
 
-        if (showDebugReportViewer) {
+        recorder.viewerReport?.let { latestDebugReport ->
             DebugReportViewerDialog(
                 report = latestDebugReport,
-                onDismiss = { showDebugReportViewer = false },
+                onDismiss = { recorder.viewerReport = null },
                 onCopy = { copyReportToClipboard(latestDebugReport) },
                 onShare = { shareReport(latestDebugReport) }
             )
@@ -1075,7 +1086,7 @@ private fun formatNullable(value: Boolean?): String = value?.toString() ?: "n/a"
 
 internal fun buildKeyboardDebugReport(
     context: Context,
-    recordStartedAtMs: Long?,
+    recording: DebugCaptureStore.Recording?,
     events: List<RecordedKeyboardEvent>,
     includeSuggestions: Boolean,
     includeRawTrackpad: Boolean
@@ -1088,8 +1099,8 @@ internal fun buildKeyboardDebugReport(
         val label = type.name.lowercase()
         return autoCorrections.count { it.type == label }
     }
-    val suggestionsSnapshots = if (includeSuggestions) DebugCaptureStore.suggestionsSnapshot() else emptyList()
-    val rawTrackpadEvents = if (includeRawTrackpad) DebugCaptureStore.rawTrackpadEventsSnapshot() else emptyList()
+    val suggestionsSnapshots = if (includeSuggestions) DebugCaptureStore.suggestionsSnapshot(recording) else emptyList()
+    val rawTrackpadEvents = if (includeRawTrackpad) DebugCaptureStore.rawTrackpadEventsSnapshot(recording) else emptyList()
     val filteredSuggestionsRows = if (includeSuggestions) buildFilteredSuggestionRows(suggestionsSnapshots) else emptyList()
     val suggestionFilterMode = "empty_hidden,dedupe_consecutive"
     val inputDevices = keyboardInputDevicesSnapshot()
@@ -1172,7 +1183,7 @@ internal fun buildKeyboardDebugReport(
         }
         appendLine()
         appendLine("[recording]")
-        appendLine("started_at=${recordStartedAtMs?.let { formatDebugTimestamp(it) } ?: "n/a"}")
+        appendLine("started_at=${recording?.startedAtMs?.let { formatDebugTimestamp(it) } ?: "n/a"}")
         appendLine("event_count=${events.size}")
         appendLine("include_suggestions=$includeSuggestions")
         appendLine("include_raw_trackpad=$includeRawTrackpad")

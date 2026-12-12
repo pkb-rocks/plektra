@@ -6,6 +6,7 @@ import android.content.res.AssetManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
@@ -39,6 +40,7 @@ class AlternateCharacterManager(
     var onBoundaryTextRequested: ((String, InputConnection) -> Boolean)? = null
     // Callback invoked with the key code once a long press changed the key's text in the editor.
     var onLongPressApplied: ((Int) -> Unit)? = null
+    var onAnchoredReplacement: ((InputConnection, Pair<Int, Int>, Int) -> Unit)? = null
 
     companion object {
         private const val TAG = "AlternateCharacterManager"
@@ -84,7 +86,7 @@ class AlternateCharacterManager(
     private val symKeyMapUppercase = mutableMapOf<Int, String>()
     private val symKeyMap2Uppercase = mutableMapOf<Int, String>()
 
-    private val pressedKeys = ConcurrentHashMap<Int, Long>()
+    private val pressDeviceIds = ConcurrentHashMap<Int, Int>()
     private val longPressRunnables = ConcurrentHashMap<Int, Runnable>()
     private val longPressTrace = LongPressTimerTrace()
     private val longPressActivated = ConcurrentHashMap<Int, Boolean>()
@@ -194,7 +196,7 @@ class AlternateCharacterManager(
         }
     }
 
-    fun hasPendingPress(keyCode: Int): Boolean = pressedKeys.containsKey(keyCode)
+    fun hasPendingPress(keyCode: Int): Boolean = pressDeviceIds.containsKey(keyCode)
 
     fun addAltKeyMapping(keyCode: Int, character: String) {
         altModifierMappings[keyCode] = character
@@ -208,7 +210,7 @@ class AlternateCharacterManager(
         longPressRunnables.values.forEach { handler.removeCallbacks(it) }
         longPressTrace.cancelAll("reset")
         longPressRunnables.clear()
-        pressedKeys.clear()
+        pressDeviceIds.clear()
         longPressActivated.clear()
         insertedNormalChars.clear()
         insertedTextAnchors.clear()
@@ -247,16 +249,30 @@ class AlternateCharacterManager(
         return rows.joinToString("\n")
     }
 
-    private fun beginPress(keyCode: Int) {
-        // A repeated key-down can arrive without a key-up for the previous insertion.
+    /** A disconnected keyboard cannot send key-up. Discard its holds without reporting a tap. */
+    fun cancelDevicePresses(deviceId: Int, onCancelled: (Int) -> Unit = {}) {
+        pressDeviceIds.filterValues { it == deviceId }.keys.forEach { keyCode ->
+            discardPress(keyCode, "device_removed")
+            onCancelled(keyCode)
+        }
+    }
+
+    private fun discardPress(keyCode: Int, reason: String) {
+        pressDeviceIds.remove(keyCode)
+        longPressActivated.remove(keyCode)
         longPressRunnables.remove(keyCode)?.let {
             handler.removeCallbacks(it)
-            longPressTrace.cancelled(keyCode, "new_press")
+            longPressTrace.cancelled(keyCode, reason)
         }
         insertedNormalChars.remove(keyCode)
         insertedTextAnchors.remove(keyCode)
         keyPressWasShifted.remove(keyCode)
-        pressedKeys[keyCode] = System.currentTimeMillis()
+    }
+
+    private fun beginPress(keyCode: Int, deviceId: Int) {
+        // A repeated key-down can arrive without a key-up for the previous insertion.
+        if (hasPendingPress(keyCode)) discardPress(keyCode, "new_press")
+        pressDeviceIds[keyCode] = deviceId
         longPressActivated[keyCode] = false
     }
 
@@ -268,7 +284,7 @@ class AlternateCharacterManager(
         shiftOneShot: Boolean = false,
         layoutChar: Char? = null // Optional character from keyboard layout
     ): Boolean {
-        beginPress(keyCode)
+        beginPress(keyCode, event?.deviceId ?: KeyCharacterMap.VIRTUAL_KEYBOARD)
 
         // Use centralized character retrieval from layout manager when key is mapped
         var normalChar = if (LayoutMappingRepository.isMapped(keyCode)) {
@@ -376,23 +392,17 @@ class AlternateCharacterManager(
     }
 
     fun handleKeyUp(keyCode: Int, symKeyActive: Boolean, shiftPressed: Boolean = false): Boolean {
-        val pressStartTime = pressedKeys.remove(keyCode)
-        val wasLongPressActivated = longPressActivated.remove(keyCode) ?: false
-        val insertedChar = insertedNormalChars.remove(keyCode)
-        insertedTextAnchors.remove(keyCode)
-        keyPressWasShifted.remove(keyCode)
-        
-        longPressRunnables.remove(keyCode)?.let {
-            handler.removeCallbacks(it)
-            longPressTrace.cancelled(keyCode, "key_up")
-        }
+        val wasPressed = hasPendingPress(keyCode)
+        val wasLongPressActivated = longPressActivated[keyCode] == true
+        val insertedChar = insertedNormalChars[keyCode]
+        discardPress(keyCode, "key_up")
 
         // If the long press did NOT trigger and we had inserted a normal char, notify tracking
         if (!wasLongPressActivated && insertedChar != null) {
             onNormalCharCommitted?.invoke(insertedChar)
         }
 
-        return pressStartTime != null && !symKeyActive
+        return wasPressed && !symKeyActive
     }
 
     fun cancelPendingLongPress(keyCode: Int) {
@@ -410,9 +420,10 @@ class AlternateCharacterManager(
     fun scheduleLongPressOnly(
         keyCode: Int,
         inputConnection: InputConnection,
-        insertedChar: String
+        insertedChar: String,
+        deviceId: Int = KeyCharacterMap.VIRTUAL_KEYBOARD
     ) {
-        beginPress(keyCode)
+        beginPress(keyCode, deviceId)
         insertedNormalChars[keyCode] = insertedChar
         captureInsertedTextAnchor(inputConnection, insertedChar)?.let { anchor ->
             insertedTextAnchors[keyCode] = anchor
@@ -562,8 +573,8 @@ class AlternateCharacterManager(
 
         val traceGeneration = longPressTrace.scheduled(keyCode, longPressThreshold, longPressMode)
         val runnable = Runnable {
-            longPressTrace.fired(traceGeneration, pressedKeys.containsKey(keyCode))
-            if (!pressedKeys.containsKey(keyCode)) return@Runnable
+            longPressTrace.fired(traceGeneration, pressDeviceIds.containsKey(keyCode))
+            if (!pressDeviceIds.containsKey(keyCode)) return@Runnable
             val insertedChar = insertedNormalChars[keyCode]
             val layout = LayoutMappingRepository.getLayout()
             val replacement = resolveLongPressText(
@@ -826,6 +837,9 @@ class AlternateCharacterManager(
     ): ReplacementOutcome {
         inputConnection.beginBatchEdit()
         try {
+            // A multi-tap editor without cursor offsets may still be composing this letter.
+            // Android excludes the composing span from deleteSurroundingText.
+            inputConnection.finishComposingText()
             if (!inputConnection.deleteSurroundingText(length, 0)) return ReplacementOutcome.UNCHANGED
             return if (commitAtCursor()) ReplacementOutcome.REPLACED else ReplacementOutcome.REMOVED
         } finally {
@@ -872,6 +886,7 @@ class AlternateCharacterManager(
         replacement: String
     ) {
         val lengthDelta = replacement.length - (range.second - range.first)
+        onAnchoredReplacement?.invoke(inputConnection, range, lengthDelta)
         for ((key, anchor) in insertedTextAnchors) {
             if (anchor.inputConnection !== inputConnection || anchor.targetEnd <= range.first) continue
             val relativeStart = range.first - anchor.textStart

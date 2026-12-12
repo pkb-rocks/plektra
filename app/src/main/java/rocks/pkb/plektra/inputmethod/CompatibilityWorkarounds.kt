@@ -85,6 +85,14 @@ internal class ClicksPowerShiftTapFilter {
         return null
     }
 
+    /** The same down may arrive natively if the editor declined the forwarded event. */
+    fun discardRejectedDown(event: KeyEvent) {
+        val key = KeyIdentity(event.deviceId, event.keyCode)
+        val recorded = lastAcceptedDownTimes[key] ?: return
+        if (event.eventTime > 0 && recorded != event.eventTime) return
+        if (activeAcceptedDowns.remove(key)) lastAcceptedDownTimes.remove(key)
+    }
+
     fun shouldConsumeKeyUp(keyCode: Int, event: KeyEvent?): SuppressedEvent? {
         if (event == null || !isShiftKey(keyCode)) return null
 

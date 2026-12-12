@@ -3,7 +3,10 @@ package rocks.pkb.plektra.inputmethod
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import android.widget.EditText
 import rocks.pkb.plektra.data.layout.LayoutMapping
 import rocks.pkb.plektra.data.layout.TapMapping
 import org.junit.Assert.assertEquals
@@ -15,7 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.lang.reflect.Proxy
+import org.robolectric.RuntimeEnvironment
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -43,7 +46,7 @@ class MultiTapControllerTest {
             timeoutMs = 400L
         )
         recorder = RecordingInputConnection()
-        inputConnection = recorder.asProxy()
+        inputConnection = recorder
     }
 
     @Test
@@ -65,6 +68,7 @@ class MultiTapControllerTest {
     }
 
     @Test
+    @Config(sdk = [29, 33])
     fun `second tap within timeout replaces previous character and cycles variant`() {
         controller.handleTap(
             keyCode = KeyEvent.KEYCODE_A,
@@ -83,8 +87,9 @@ class MultiTapControllerTest {
         assertTrue(result.handled)
         assertEquals("ä", result.committedText)
         assertTrue(result.replacedInWindow)
-        assertEquals(1, recorder.deleteSurroundingTextCalls)
-        assertEquals(listOf(1 to 0), recorder.deleteSurroundingTextArgs)
+        assertEquals(0, recorder.deleteSurroundingTextCalls)
+        assertEquals("ä", recorder.field.text.toString())
+        assertEquals(listOf(0 to 1), recorder.regions)
         assertEquals(listOf("a", "ä"), recorder.committedTexts)
         assertEquals(1, controller.state.tapIndex)
     }
@@ -132,47 +137,139 @@ class MultiTapControllerTest {
         assertTrue(recorder.committedTexts.isEmpty())
     }
 
-    private class RecordingInputConnection {
-        val committedTexts = mutableListOf<String>()
-        var deleteSurroundingTextCalls = 0
-        val deleteSurroundingTextArgs = mutableListOf<Pair<Int, Int>>()
+    private fun tap() = controller.handleTap(KeyEvent.KEYCODE_A, multiTapMapping, false, inputConnection)
 
-        fun asProxy(): InputConnection {
-            return Proxy.newProxyInstance(
-                InputConnection::class.java.classLoader,
-                arrayOf(InputConnection::class.java)
-            ) { _, method, args ->
-                when (method.name) {
-                    "commitText" -> {
-                        val text = args?.getOrNull(0)?.toString()
-                        if (text != null) committedTexts += text
-                        true
-                    }
-                    "deleteSurroundingText" -> {
-                        deleteSurroundingTextCalls++
-                        val before = args?.getOrNull(0) as? Int ?: 0
-                        val after = args.getOrNull(1) as? Int ?: 0
-                        deleteSurroundingTextArgs += before to after
-                        true
-                    }
-                    "beginBatchEdit", "endBatchEdit", "finishComposingText" -> true
-                    else -> defaultValue(method.returnType)
-                }
-            } as InputConnection
+    @Test
+    @Config(sdk = [29, 33])
+    fun replacingSelectedTextThenPickingVariationRetainsThePrefix() {
+        recorder.commitText("Tx", 1)
+        recorder.field.setSelection(1, 2)
+        assertEquals("a", tap().committedText)
+        assertEquals("Ta", recorder.field.text.toString())
+        VariationButtonHandler.createVariationClickListener(
+            "ä", recorder, recorder.field.context
+        ).onClick(recorder.field)
+        assertEquals("Tä", recorder.field.text.toString())
+    }
+
+    @Test
+    fun secondTapCyclesAtStartOfReversedSelection() {
+        recorder.commitText("Tex!", 1)
+        recorder.field.setSelection(3, 1)
+        tap()
+        assertTrue(tap().replacedInWindow)
+        assertEquals(listOf(1 to 2), recorder.regions)
+        assertEquals("Tä!", recorder.field.text.toString())
+    }
+
+    @Test
+    fun rejectedInitialTapDoesNotAdoptAnExistingMatchingSuffix() {
+        recorder.commitText("Testa", 1)
+        recorder.rejectCommit = true
+        val rejected = tap()
+        assertTrue(rejected.handled)
+        assertEquals(null, rejected.committedText)
+        assertFalse(controller.state.active)
+        recorder.rejectCommit = false
+        assertEquals("a", tap().committedText)
+        assertEquals("Testaa", recorder.field.text.toString())
+        assertTrue(recorder.regions.isEmpty())
+        assertEquals(0, recorder.deleteSurroundingTextCalls)
+    }
+
+    @Test
+    fun rejectedVariantLeavesTheFirstTapAndReleasesTheComposingRegion() {
+        for (refuseRegion in listOf(false, true)) {
+            recorder = RecordingInputConnection()
+            inputConnection = recorder
+            recorder.commitText("Test", 1)
+            tap()
+            recorder.rejectRegion = refuseRegion
+            recorder.rejectCommit = !refuseRegion
+            val rejected = tap()
+            assertTrue(rejected.handled)
+            assertFalse(rejected.replacedInWindow)
+            assertEquals(null, rejected.committedText)
+            assertFalse(controller.state.active)
+            assertEquals("Testa", recorder.field.text.toString())
+            assertEquals(0, recorder.batchDepth)
+            assertEquals(0, recorder.deleteSurroundingTextCalls)
+            recorder.rejectCommit = false
+            recorder.commitText("!", 1)
+            assertEquals("Testa!", recorder.field.text.toString())
+        }
+    }
+
+    @Test
+    fun movingToAnotherIdenticalLetterOrChangingTheSuffixStartsANewCycle() {
+        recorder.commitText("a ", 1)
+        tap()
+        recorder.field.setSelection(1)
+        assertFalse(tap().replacedInWindow)
+        assertEquals("aa a", recorder.field.text.toString())
+        recorder.field.setText("a☕ a")
+        recorder.field.setSelection(2)
+        assertFalse(tap().replacedInWindow)
+        assertEquals("a☕a a", recorder.field.text.toString())
+        assertEquals(0, recorder.deleteSurroundingTextCalls)
+    }
+
+    @Test
+    fun unreadableEditorCanCycleButRejectingAComposingUpdateKeepsItsText() {
+        inputConnection = object : InputConnectionWrapper(recorder, false) {
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+            override fun getExtractedText(request: android.view.inputmethod.ExtractedTextRequest?, flags: Int) = null
+            override fun getTextBeforeCursor(n: Int, flags: Int) = null
+            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean =
+                !recorder.rejectCommit && super.setComposingText(text, newCursorPosition)
+        }
+        recorder.commitText("Test", 1)
+        tap()
+        assertTrue(tap().replacedInWindow)
+        assertEquals("Testä", recorder.field.text.toString())
+        recorder.rejectCommit = true
+        assertEquals(null, tap().committedText)
+        assertFalse(controller.state.active)
+        recorder.rejectCommit = false
+        recorder.commitText("!", 1)
+        assertEquals("Testä!", recorder.field.text.toString())
+        assertEquals(0, recorder.deleteSurroundingTextCalls)
+    }
+
+    private class RecordingInputConnection(
+        val field: EditText = EditText(RuntimeEnvironment.getApplication())
+    ) : InputConnectionWrapper(checkNotNull(field.onCreateInputConnection(EditorInfo())), false) {
+        val committedTexts = mutableListOf<String>()
+        val regions = mutableListOf<Pair<Int, Int>>()
+        var deleteSurroundingTextCalls = 0
+        var rejectCommit = false
+        var rejectRegion = false
+        var batchDepth = 0
+
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+            if (rejectCommit) return false
+            committedTexts.add(text.toString())
+            return super.commitText(text, newCursorPosition)
         }
 
-        private fun defaultValue(type: Class<*>): Any? {
-            return when {
-                type == Boolean::class.javaPrimitiveType -> false
-                type == Int::class.javaPrimitiveType -> 0
-                type == Long::class.javaPrimitiveType -> 0L
-                type == Float::class.javaPrimitiveType -> 0f
-                type == Double::class.javaPrimitiveType -> 0.0
-                type == Short::class.javaPrimitiveType -> 0.toShort()
-                type == Byte::class.javaPrimitiveType -> 0.toByte()
-                type == Char::class.javaPrimitiveType -> 0.toChar()
-                else -> null
-            }
+        override fun setComposingRegion(start: Int, end: Int): Boolean {
+            regions.add(start to end)
+            return !rejectRegion && super.setComposingRegion(start, end)
+        }
+
+        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            deleteSurroundingTextCalls++
+            return super.deleteSurroundingText(beforeLength, afterLength)
+        }
+
+        override fun beginBatchEdit(): Boolean {
+            batchDepth++
+            return super.beginBatchEdit()
+        }
+
+        override fun endBatchEdit(): Boolean {
+            batchDepth--
+            return super.endBatchEdit()
         }
     }
 }

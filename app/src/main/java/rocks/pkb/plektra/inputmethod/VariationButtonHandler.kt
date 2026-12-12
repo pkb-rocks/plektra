@@ -24,6 +24,8 @@ object VariationButtonHandler {
          */
         fun onVariationSelected(variation: String)
 
+        fun beforeVariationEdit() {}
+
         fun onBoundaryTextRequested(
             variation: String,
             inputConnection: InputConnection
@@ -60,6 +62,8 @@ object VariationButtonHandler {
                 Log.w(TAG, "No inputConnection available to insert variation")
                 return@OnClickListener
             }
+            // deleteSurroundingText skips an active composing span.
+            listener?.beforeVariationEdit()
             if (handleBoundaryBeforeCommit(variation, inputConnection, listener)) {
                 listener?.onVariationSelected(variation)
                 return@OnClickListener
@@ -121,6 +125,8 @@ object VariationButtonHandler {
                 Log.w(TAG, "No inputConnection available to insert static variation")
                 return@OnClickListener
             }
+            // deleteSurroundingText skips an active composing span.
+            listener?.beforeVariationEdit()
             if (handleBoundaryBeforeCommit(variation, inputConnection, listener)) {
                 listener?.onVariationSelected(variation)
                 return@OnClickListener

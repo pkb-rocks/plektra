@@ -141,11 +141,11 @@ internal fun InstalledDictionariesScreen(
     var onlineManifest by remember { mutableStateOf<DictionaryManifest?>(DictionaryRepositoryManager.offlineCatalog(context)) }
     var isLoadingManifest by remember { mutableStateOf(false) }
     var manifestError by remember { mutableStateOf<String?>(null) }
-    var downloadingItems by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var downloadProgress by remember { mutableStateOf<Map<String, Pair<Long, Long>>>(emptyMap()) }
     var dictionaryToDelete by remember { mutableStateOf<UnifiedDictionaryItem?>(null) }
 
     val models by packs.state.collectAsStateWithLifecycle()
+    val downloadProgress = models.dictionaryProgress
+    val downloadingItems = downloadProgress.keys
     val locales = LocalConfiguration.current.locales
     val preferred = remember(locales) { (0 until locales.size()).map { locales[it].language } }
     var modelToDelete by remember { mutableStateOf<LanguagePack?>(null) }
@@ -179,7 +179,7 @@ internal fun InstalledDictionariesScreen(
         resumeCount++
         packs.onResume()
     }
-    LaunchedEffect(models.transfer?.id, resumeCount) {
+    LaunchedEffect(models.transfer?.id, resumeCount, models.dictionaryRevision) {
         // A transfer can survive rotation. Read the local inventory even while it is running.
         installedDictionaries = withContext(Dispatchers.IO) { loadSerializedDictionaries(context) }
         inventoryReady = true
@@ -188,6 +188,20 @@ internal fun InstalledDictionariesScreen(
         val message = models.message ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(context.getString(message))
         packs.dismissMessage()
+    }
+
+    val notice = models.dictionaryNotices.firstOrNull()
+    LaunchedEffect(notice) {
+        if (notice == null) return@LaunchedEffect
+        val message = when (notice.result) {
+            is DownloadResult.Success -> context.getString(R.string.installed_dictionaries_download_success, notice.name)
+            DownloadResult.NetworkError -> context.getString(R.string.installed_dictionaries_download_network_error)
+            DownloadResult.InvalidFormat -> context.getString(R.string.installed_dictionaries_download_invalid_format)
+            DownloadResult.HashMismatch -> context.getString(R.string.installed_dictionaries_download_hash_mismatch)
+            DownloadResult.CopyError -> context.getString(R.string.installed_dictionaries_download_failed)
+        }
+        snackbarHostState.showSnackbar(message)
+        packs.dismissDictionaryNotice()
     }
 
     // Merge installed and online dictionaries
@@ -242,45 +256,6 @@ internal fun InstalledDictionariesScreen(
                     isLoadingManifest = false
                     Log.e("InstalledDictionaries", "Failed to refresh manifest: ${error.message}", error)
                 }
-        }
-    }
-    
-    fun downloadDictionary(item: DictionaryItem) {
-        if (downloadingItems.contains(item.id) || models.transfer != null) return
-        
-        coroutineScope.launch {
-            downloadingItems = downloadingItems + item.id
-            downloadProgress = downloadProgress - item.id
-            
-            val result = DictionaryRepositoryManager.downloadDictionary(
-                context = context,
-                item = item,
-                onProgress = { downloaded, total ->
-                    if (downloaded == total || downloaded % (128 * 1024) < 16384) {
-                        coroutineScope.launch {
-                            if (item.id in downloadingItems) {
-                                downloadProgress = downloadProgress + (item.id to (downloaded to total))
-                            }
-                        }
-                    }
-                }
-            )
-            
-            downloadingItems = downloadingItems - item.id
-            downloadProgress = downloadProgress - item.id
-            
-            val message = when (result) {
-                is DownloadResult.Success -> {
-                    installedDictionaries = withContext(Dispatchers.IO) { loadSerializedDictionaries(context) }
-                    context.getString(R.string.installed_dictionaries_download_success, item.name)
-                }
-                DownloadResult.NetworkError -> context.getString(R.string.installed_dictionaries_download_network_error)
-                DownloadResult.InvalidFormat -> context.getString(R.string.installed_dictionaries_download_invalid_format)
-                DownloadResult.HashMismatch -> context.getString(R.string.installed_dictionaries_download_hash_mismatch)
-                DownloadResult.CopyError -> context.getString(R.string.installed_dictionaries_download_failed)
-            }
-            
-            snackbarHostState.showSnackbar(message)
         }
     }
     
@@ -394,7 +369,7 @@ internal fun InstalledDictionariesScreen(
                                 dictionary = dictionary,
                                 onDownload = { onlineItem ->
                                     if (onlineItem != null) {
-                                        downloadDictionary(onlineItem)
+                                        packs.downloadDictionary(onlineItem)
                                     }
                                 },
                                 onUninstall = { dict ->

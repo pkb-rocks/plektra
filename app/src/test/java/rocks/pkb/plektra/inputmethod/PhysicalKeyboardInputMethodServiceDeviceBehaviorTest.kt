@@ -962,6 +962,122 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertFalse(hasLanguages())
     }
 
+    private fun enableEmojiBar() {
+        val app = RuntimeEnvironment.getApplication()
+        SettingsManager.setEmojiShortcodesEnabled(app, true)
+        SettingsManager.setEmojiSymbolsPresentation(app, ExpansionPresentation.SUGGESTION_BAR)
+        SettingsManager.setEmojiSymbolsActivationPolicy(app, ExpansionActivationPolicy(false, false, false, true))
+        SettingsManager.setEmojiSymbolsExactOnClose(app, false)
+        setField(service, "emojiShortcodeSource", EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true }))
+    }
+
+    @Test
+    fun shiftedShortcodeDelimiterDoesNotTurnTheNextPlainEnterIntoShiftEnter() {
+        configureSearchComposer()
+        enableEmojiBar()
+        val modifiers = modifierController()
+        modifiers.clearShiftState(resetPressedState = true)
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        val shiftMeta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        val router = getField<InputEventRouter>(service, "inputEventRouter")
+        fun typeColon(time: Long) {
+            service.onKeyDown(shift, keyEvent(KeyEvent.ACTION_DOWN, shift, time, time))
+            assertTrue(modifiers.shiftPhysicallyPressed)
+            assertTrue(modifiers.shiftOneShot)
+            // Supply the resolved character so this exercises the hardware pipeline
+            // independently of the test host's virtual key map.
+            val semicolon = KeyEvent.KEYCODE_SEMICOLON
+            assertTrue(router.handleTextInputPipeline(
+                context = service,
+                keyCode = semicolon,
+                event = keyEvent(KeyEvent.ACTION_DOWN, semicolon, time + 10, time + 10, shiftMeta),
+                inputConnection = inputConnection,
+                shouldDisableSuggestions = false,
+                shouldDisableAutoCorrect = false,
+                shouldDisableAutoCapitalize = false,
+                shouldDisableDoubleSpaceToPeriod = false,
+                isAutoCorrectEnabled = false,
+                textInputController = getField(service, "textInputController"),
+                autoCorrectionManager = getField(service, "autoCorrectionManager"),
+                inputContextState = getField(service, "inputContextState"),
+                enableShiftOneShot = null,
+                typedText = ":",
+                updateStatusBar = {}
+            ))
+            assertTrue(modifiers.shiftPhysicallyPressed)
+            service.onKeyUp(shift, keyEvent(KeyEvent.ACTION_UP, shift, time, time + 40))
+            assertFalse(modifiers.shiftOneShot)
+        }
+
+        recorder.textBeforeCursor = "😄👋"
+        typeColon(3000L)
+        recorder.textBeforeCursor += "Smile"
+        modifiers.registerNonModifierKey()
+        typeColon(4000L)
+        assertEquals("😄👋:Smile:", recorder.textBeforeCursor)
+        pressKey(KeyEvent.KEYCODE_ENTER, 4200L)
+        assertEquals(listOf(":", ":", "😀"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    @Test
+    fun explicitShiftEnterStillInsertsNewlineWithVisibleEmojiMatches() {
+        configureSearchComposer()
+        enableEmojiBar()
+        modifierController().clearShiftState(resetPressedState = true)
+        recorder.textBeforeCursor = "😄👋:Smile:"
+        getField<TextExpansionController>(service, "textExpansionController").refresh()
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        service.onKeyDown(shift, keyEvent(KeyEvent.ACTION_DOWN, shift, 3000L, 3000L))
+        pressKey(KeyEvent.KEYCODE_ENTER, 3100L, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+        service.onKeyUp(shift, keyEvent(KeyEvent.ACTION_UP, shift, 3000L, 3200L))
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    @Test
+    fun slimShortcodeRefreshReplacesAnAlreadyRenderedEmptyRowAndClearsItAgain() {
+        val app = RuntimeEnvironment.getApplication()
+        val configuration = rocks.pkb.plektra.KeyboardBarConfiguration
+        configuration.setSlimProfile(app, configuration.read(app).slimProfile.copy(suggestions = true))
+        SettingsManager.setStatusBarPresentationMode(app, SettingsManager.StatusBarPresentationMode.SLIM)
+        SettingsManager.setSoftwareKeyboardMode(app, SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL)
+        SettingsManager.setExperimentalSuggestionsEnabled(app, true)
+        enableEmojiBar()
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        bars.setSlimModeActive(true)
+        bars.getInputView()
+        val status = getField<StatusBarController>(bars, "inputStatusBar")
+        val row = getField<Any>(status, "fullSuggestionsBar")
+        fun buttons() = getField<List<android.widget.TextView>>(row, "suggestionButtons")
+        val expansion = getField<TextExpansionController>(service, "textExpansionController")
+        val render = service.javaClass.getDeclaredMethod("updateStatusBarText").apply { isAccessible = true }
+
+        // The delimiter resets ordinary suggestions synchronously. Run the delayed
+        // expansion callback only after the resulting empty strip has been cached.
+        recorder.textBeforeCursor = "😄👋:Smile:"
+        render.invoke(service)
+        val before = getField<StatusBarController.StatusSnapshot>(service, "lastRenderedStatusSnapshot")
+        assertEquals(3, buttons().size)
+        assertTrue(buttons().all { it.text.isBlank() })
+        expansion.refresh()
+        assertEquals(before, getField<StatusBarController.StatusSnapshot>(service, "lastRenderedStatusSnapshot"))
+        assertEquals(3, buttons().size)
+        assertTrue(buttons().all { it.text.endsWith(":smile:") && it.isClickable && it.visibility == android.view.View.VISIBLE })
+        // A later ordinary refresh must not overwrite the expansion.
+        render.invoke(service)
+        assertTrue(buttons().all { it.text.endsWith(":smile:") })
+        expansion.clear()
+        assertEquals(3, buttons().size)
+        assertTrue(buttons().all { it.text.isBlank() })
+
+        // Hardware Enter revalidates the editor even before a new delayed refresh.
+        pressKey(KeyEvent.KEYCODE_ENTER, 3000L)
+        assertEquals(listOf("😀"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertTrue(recorder.sentKeyEvents.none { it.keyCode == KeyEvent.KEYCODE_ENTER })
+    }
+
     @Test
     fun appEnter_automaticCapitalizationStillAcceptsAnEmojiInsteadOfSubmitting() {
         val app = RuntimeEnvironment.getApplication()
@@ -2574,6 +2690,92 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         } finally {
             ShadowConnectedInputDevices.reset()
         }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun clicksNativeDisconnectDropsCtrlBeforeEnter() {
+        SettingsManager.setAppEnterBehaviorOverride(service, "chat.test",
+            SettingsManager.ENTER_BEHAVIOR_ENTER_NEWLINE_CTRL_SEND)
+        try {
+            for (removed in listOf(false, true)) {
+                focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                    "chat.test", EditorInfo.IME_ACTION_SEND)
+                recorder.performEditorActionResult = true
+                val listener = connectClicks()
+                for (key in listOf(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_CTRL_LEFT)) {
+                    service.onKeyDown(key, clicksKey(key, KeyEvent.ACTION_DOWN))
+                }
+                assertTrue(modifierController().ctrlPhysicallyPressed)
+                assertTrue(getField<Boolean>(service, "symPhysicallyPressed"))
+                listener.onInputDeviceRemoved(43)
+                assertTrue(modifierController().ctrlPhysicallyPressed)
+                ShadowConnectedInputDevices.reset()
+                if (removed) listener.onInputDeviceRemoved(42) else listener.onInputDeviceChanged(42)
+                assertFalse(getField<Boolean>(service, "symPhysicallyPressed"))
+                pressKey(KeyEvent.KEYCODE_ENTER, 3500L)
+                assertTrue(recorder.editorActions.isEmpty())
+                assertEquals(listOf("\n"), recorder.committedTexts)
+                assertFalse(modifierController().ctrlPhysicallyPressed)
+            }
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    fun clicksRestartAfterReleasedCtrlSpaceDoesNotSend() {
+        SettingsManager.setAppEnterBehaviorOverride(service, "chat.test",
+            SettingsManager.ENTER_BEHAVIOR_ENTER_NEWLINE_CTRL_SEND)
+        SettingsManager.setCtrlSpaceLayoutSwitchEnabled(service, true)
+        focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            "chat.test", EditorInfo.IME_ACTION_SEND)
+        recorder.performEditorActionResult = true
+        val ctrl = KeyEvent.KEYCODE_CTRL_RIGHT
+        service.onKeyDown(ctrl, clicksKey(ctrl, KeyEvent.ACTION_DOWN, 43))
+        pressKey(KeyEvent.KEYCODE_SPACE, 3100L)
+        service.onKeyUp(ctrl, clicksKey(ctrl, KeyEvent.ACTION_UP, 43))
+        assertFalse(modifierController().ctrlPhysicallyPressed)
+        cancelClicksChord(KeyEvent.KEYCODE_CTRL_LEFT, restart = true)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3600L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+    }
+
+    @Test
+    fun clicksInterruptPreservesSameSideShiftOnAnotherDevice() {
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        service.onKeyDown(shift, clicksKey(shift, KeyEvent.ACTION_DOWN, 43))
+        assertTrue(modifierController().shiftPhysicallyPressed)
+        cancelClicksChord(shift, restart = false)
+        assertTrue(modifierController().shiftPhysicallyPressed)
+        service.onKeyUp(shift, clicksKey(shift, KeyEvent.ACTION_UP, 43))
+        assertFalse(modifierController().shiftPhysicallyPressed)
+    }
+
+    @Test
+    fun softwareAltEnterChangesLayoutWithoutSending() {
+        focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT, "chat.test", EditorInfo.IME_ACTION_SEND)
+        recorder.performEditorActionResult = true
+        SettingsManager.setAltEnterLayoutSwitchEnabled(service, true)
+        val bar = getField<CandidatesBarController>(service, "candidatesBarController")
+        val key = KeyEvent.KEYCODE_ALT_LEFT
+        service.onKeyDown(key, clicksKey(key, KeyEvent.ACTION_DOWN))
+        assertTrue(modifierController().altPhysicallyPressed)
+        val snapshot = StatusBarController.StatusSnapshot(
+            capsLockEnabled = false, shiftPhysicallyPressed = false, shiftOneShot = false,
+            ctrlLatchActive = false, ctrlPhysicallyPressed = false, ctrlOneShot = false,
+            ctrlLatchFromNavMode = false, altLatchActive = false, altPhysicallyPressed = true,
+            altOneShot = false, symPage = 0, activeKeyboardLayoutName = "qwerty"
+        )
+        assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection, snapshot))
+        assertTrue(recorder.editorActions.isEmpty())
+        assertTrue(recorder.committedTexts.isEmpty())
+        assertFalse(modifierController().altPhysicallyPressed)
+        assertFalse(getField<Boolean>(service, "consumeEnterUntilKeyUp"))
+        service.onKeyUp(key, clicksKey(key, KeyEvent.ACTION_UP))
+        pressKey(KeyEvent.KEYCODE_ENTER, 3500L)
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
     }
 
     private fun cancelClicksChord(modifier: Int, restart: Boolean) {

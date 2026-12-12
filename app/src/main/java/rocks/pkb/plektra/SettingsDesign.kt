@@ -71,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +88,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -149,11 +149,6 @@ internal object SettingsText {
     @Composable
     fun inlineDescriptionMaxChars(): Int =
         (110f / LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt()
-}
-
-/** Receives section headings and their coordinates for [SettingsSectionScrollColumn]. */
-internal fun interface SettingsSectionIndex {
-    fun onSection(label: String, level: SettingsHeadingLevel, coordinates: LayoutCoordinates)
 }
 
 internal val LocalSettingsSectionIndex = staticCompositionLocalOf<SettingsSectionIndex?> { null }
@@ -446,14 +441,18 @@ internal fun SettingsSectionDivider(
     }
     val lineColor = SettingsColors.sectionDivider().copy(alpha = 0.72f)
     val sectionIndex = LocalSettingsSectionIndex.current
+    val registration = if (sectionIndex != null && level == SettingsHeadingLevel.SECTION) {
+        val id = remember { Any() }
+        DisposableEffect(sectionIndex, id) {
+            onDispose { sectionIndex.remove(id) }
+        }
+        Modifier.onPlaced { sectionIndex.onSection(id, label, it) }
+    } else Modifier
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (sectionIndex != null) Modifier.onPlaced { sectionIndex.onSection(label, level, it) }
-                else Modifier
-            )
+            .then(registration)
             .then(
                 if (expandable) Modifier.clickable(role = Role.Button) { onExpandedChange!!(expanded != true) }
                 else Modifier

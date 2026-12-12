@@ -32,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import rocks.pkb.plektra.dictionaries.InstalledDictionariesActivity
@@ -55,6 +56,48 @@ class SettingLinkWarmStartTest {
             InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, intent)
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-port")
+    fun clicksDisclosureSurvivesRecreationWithoutGrantingConsentOrReopeningAfterDecline() {
+        if (!BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) return
+        RuntimeEnvironment.setFontScale(1.5f)
+        val scenario = compose.activityRule.scenario
+        scenario.onActivity { activity ->
+            SettingsManager.setClicksBluetoothPermissionExplained(activity)
+            // Start on the parent page so a replayed link cannot reopen Special buttons for us.
+            activity.intent.putSettingsPage(
+                SettingsPage(SettingsDestination.KeyboardsDevices,
+                    keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)
+            )
+        }
+        scenario.recreate()
+        row(R.string.clicks_button_bindings_title).performScrollTo().performClick()
+        row(R.string.clicks_launcher_interception_title).performScrollTo().performClick()
+        row(R.string.clicks_disclosure_title).assertIsDisplayed()
+
+        RuntimeEnvironment.setQualifiers("+w800dp-h400dp-land")
+        scenario.recreate()
+        val config = compose.activity.resources.configuration
+        assertEquals(android.content.res.Configuration.ORIENTATION_LANDSCAPE, config.orientation)
+        assertEquals(1.5f, config.fontScale, 0.01f)
+        row(R.string.clicks_disclosure_title).assertIsDisplayed()
+        row(R.string.clicks_consent).assertIsDisplayed()
+        compose.runOnIdle {
+            assertFalse(ClicksAccessibilityConsent.granted(compose.activity))
+            assertNull(shadowOf(compose.activity).nextStartedActivity)
+        }
+        row(R.string.clicks_decline).performClick()
+        row(R.string.clicks_launcher_interception_title).assertIsDisplayed()
+
+        scenario.recreate()
+        row(R.string.clicks_disclosure_title).assertDoesNotExist()
+        row(R.string.clicks_launcher_interception_title).assertIsDisplayed()
+        compose.runOnIdle {
+            assertFalse(ClicksAccessibilityConsent.granted(compose.activity))
+            assertNull(shadowOf(compose.activity).nextStartedActivity)
+        }
     }
 
     @Test

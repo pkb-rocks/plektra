@@ -5,7 +5,9 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +30,36 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsPageTransitionTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun identicalSectionTitlesKeepIndependentPositionsUntilTheirDividerLeaves() {
+        var showSecond by mutableStateOf(true)
+        var gap by mutableStateOf(40.dp)
+        lateinit var index: SettingsSectionIndex
+        compose.setContent {
+            SettingsSectionScrollColumn {
+                index = requireNotNull(LocalSettingsSectionIndex.current)
+                SettingsSectionDivider("About")
+                Spacer(Modifier.height(gap))
+                if (showSecond) SettingsSectionDivider("About")
+            }
+        }
+
+        val initial = compose.runOnIdle { index.ordered.value }
+        assertEquals(listOf("About", "About"), initial.map { it.first })
+        assertTrue(initial[0].second < initial[1].second)
+
+        compose.runOnIdle { gap = 80.dp }
+        val moved = compose.runOnIdle { index.ordered.value }
+        assertEquals(2, moved.size)
+        assertEquals(initial.first(), moved.first())
+        assertTrue(moved.last().second > initial.last().second)
+
+        compose.runOnIdle { showSecond = false }
+        compose.runOnIdle { assertEquals(listOf(initial.first()), index.ordered.value) }
+        compose.runOnIdle { showSecond = true }
+        compose.runOnIdle { assertEquals(moved, index.ordered.value) }
+    }
 
     @Test
     fun navigationNeverExposesABlankFrameEvenWhenReversed() {

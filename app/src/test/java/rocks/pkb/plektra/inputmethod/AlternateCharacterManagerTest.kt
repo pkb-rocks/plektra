@@ -433,6 +433,55 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
+    fun rejectedInitialCommitCannotArmALongPressAgainstAnExistingIdenticalSuffix() {
+        SettingsManager.setLongPressModifier(context, "alt")
+        val key = KeyEvent.KEYCODE_A
+        for ((snapshot, readable) in listOf(true to true, false to true, false to false)) {
+            for (repeat in listOf(false, true)) {
+                val recorder = RecordingInputConnection(snapshot, readable)
+                val editor = recorder.asProxy()
+                val manager = AlternateCharacterManager(context.assets, prefs, context).apply {
+                    addAltKeyMapping(key, ":")
+                    onBoundaryTextRequested = { _, _ -> false }
+                    onLongPressApplied = { error("Rejected key triggered a replacement") }
+                    onAltCharInserted = { error("Rejected key reported an alternate") }
+                    onNormalCharCommitted = { error("Rejected key reported a normal commit") }
+                }
+                fun press() = assertTrue(manager.handleKeyWithAltMapping(
+                    key, KeyEvent(KeyEvent.ACTION_DOWN, key), false, editor
+                ))
+                if (repeat) press() else editor.commitText("a", 1)
+                assertEquals("a", recorder.text)
+                recorder.commitResult = false
+                press()
+                assertEquals(2, recorder.commitAttempts)
+                // Only the second 'a' was refused. The editor would accept deletion and a colon.
+                recorder.commitResult = true
+                shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+                assertTrue(manager.handleKeyUp(key, symKeyActive = false))
+                assertFalse(manager.hasPendingPress(key))
+                assertEquals("a", recorder.text)
+                assertEquals(2, recorder.commitAttempts)
+                assertTrue(recorder.deleteCalls.isEmpty())
+                assertTrue(recorder.composingRegions.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun rejectedDirectAltCommitDoesNotReportAnInsertionOrFallThrough() {
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val recorder = RecordingInputConnection().apply { commitResult = false }
+        manager.onAltCharInserted = { error("Editor refused the mapped text") }
+        val key = KeyEvent.KEYCODE_A
+        assertTrue(manager.handleAltCombination(key, recorder.asProxy(), null, mapOf(key to "x")) { _, _ ->
+            error("Must not retry the key")
+        })
+        assertEquals(1, recorder.commitAttempts)
+        assertEquals("", recorder.text)
+    }
+
+    @Test
     fun altLongPress_whenEditorRejectsDeletion_insertsNothing() {
         SettingsManager.setLongPressModifier(context, "alt")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)

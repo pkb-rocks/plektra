@@ -81,7 +81,7 @@ fun AboutScreen(
                 .navigationBarsPadding()
         ) {
             SettingsSectionDivider(
-                label = stringResource(R.string.settings_group_plektra),
+                label = stringResource(R.string.app_name),
                 accentRole = SettingsAccentRole.TERTIARY
             )
             SettingsNavigationRow(

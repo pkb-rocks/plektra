@@ -51,6 +51,7 @@ class InputEventRouter(
     var editorSession: EditorSession? = null
     var isPrimaryEditorConnection: ((InputConnection) -> Boolean)? = null
     var onCommitText: (() -> Unit)? = null
+    var onShortcodeColonCommitted: (() -> Unit)? = null
 
     private fun isSuggestionDebugLoggingEnabled(): Boolean =
         SettingsManager.isSuggestionDebugLoggingEnabled(context)
@@ -951,6 +952,7 @@ class InputEventRouter(
             onCommitText?.invoke()
             val committed = commitToEditor(input, ":")
             if (committed) {
+                onShortcodeColonCommitted?.invoke()
                 DeferredPunctuationSpaceTracker.clear()
                 AutoSpaceTracker.clear()
                 suggestionController?.onContextReset()

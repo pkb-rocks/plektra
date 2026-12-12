@@ -23,7 +23,8 @@ class AutoReplaceController(
     private val keyboardLayoutProvider: () -> String = { "qwertz" },
     private val contextSnapshotProvider: () -> Pair<String, String> = { "ime-autoreplace" to "" },
     private val cachedCompoundAnalysisProvider: (String) -> WordAnalysisResult? = { null },
-    private val frenchRepositoryProvider: () -> DictionaryRepository? = { null }
+    private val frenchRepositoryProvider: () -> DictionaryRepository? = { null },
+    private val secondaryGermanRepositoryProvider: () -> DictionaryRepository? = { null }
 ) {
     private fun triggerFromBoundaryChar(boundaryChar: Char?): DebugCaptureStore.AutoCorrectionTrigger {
         return when (boundaryChar) {
@@ -232,6 +233,31 @@ class AutoReplaceController(
             return true
         }
         return false
+    }
+
+    // A primary dictionary hit can arrive before the suggestion worker. Secondary German
+    // may veto it even with repairs off, but cannot supply a replacement.
+    private fun secondaryGermanVetoes(word: String, personalized: Boolean): Boolean {
+        if (word.length !in 6..48) return false
+        val german = secondaryGermanRepositoryProvider()?.takeIf { it.isReady } ?: return false
+        val cached = cachedCompoundAnalysisProvider(word)
+        if (cached?.autoReplaceBlocked == true || cached?.verdict == WordVerdict.VALID_COMPOUND) return true
+
+        // A non-blocking cache entry may belong to another language. Require a real
+        // split in German alone, not just a plausible inflection of a single stem.
+        val analysis = wordAnalyzer?.analyzeWordWithSnapshots(
+            word = word,
+            session = AnalysisSessionContext(
+                sessionId = "ime-secondary-de",
+                locale = Locale.GERMAN,
+                usePersonalization = personalized,
+                allowNeuralRerank = false,
+                recognitionOnly = true
+            ),
+            primaryRepository = german,
+            maxCandidates = 1
+        ) ?: return false
+        return analysis.verdict == WordVerdict.VALID_COMPOUND && analysis.exactSegments.size >= 2
     }
 
     fun handleBoundary(
@@ -541,7 +567,10 @@ class AutoReplaceController(
         } else {
             null
         }
-        if (compoundAnalysis?.autoReplaceBlocked == true || compoundAnalysis?.verdict == WordVerdict.VALID_COMPOUND) {
+        if (compoundAnalysis?.autoReplaceBlocked == true || compoundAnalysis?.verdict == WordVerdict.VALID_COMPOUND ||
+            (legacyShouldReplace && !isKnownWord && analysisLocale.language != "de" &&
+                secondaryGermanVetoes(lookupWord, settings.personalizationEnabled))
+        ) {
             val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
             return ReplaceResult(false, boundaryCommitted)
         }

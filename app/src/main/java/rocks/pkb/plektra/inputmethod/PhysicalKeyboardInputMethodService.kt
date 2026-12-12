@@ -353,7 +353,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val imeSubtypeRegistry = ImeSubtypeRegistry(this, PhysicalKeyboardInputMethodService::class.java)
     private var modifierStateBeforeHold: rocks.pkb.plektra.core.ModifierStateController.LogicalState? = null
     private var variationInteractedDuringHold: Boolean = false
-    private var modifierDownTimes = mutableMapOf<Int, Long>()
+    // The same side may be held by two keyboards or by the accessibility and native routes.
+    private data class ModifierPress(val code: Int, val deviceId: Int? = null, val forwarded: Boolean = false)
+    private val modifierDownTimes = mutableMapOf<ModifierPress, Long>()
     private var otherKeyInteractedDuringHold: Boolean = false
     private var shiftLayerLatched: Boolean = false
     private var altModifierLayerLatched: Boolean = false
@@ -425,7 +427,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         override fun onInputDeviceRemoved(deviceId: Int) {
             clicksPowerShiftTapFilter.resetDevice(deviceId)
             accidentalKeyPressFilter.resetDevice(deviceId)
-            clicksPowerButtonEventMapper.resetDevice(deviceId, ::cancelClicksKey)
+            cancelDeviceKeys(deviceId)
             val clicksDisconnected = connectedClicksInputDeviceIds.remove(deviceId)
             if (
                 clicksDisconnected &&
@@ -452,7 +454,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 connectedClicksInputDeviceIds += deviceId
             } else {
                 // A metadata refresh on a still-connected keyboard must preserve the down mapping.
-                clicksPowerButtonEventMapper.resetDevice(deviceId, ::cancelClicksKey)
+                if (wasClicksKeyboard || device == null) cancelDeviceKeys(deviceId)
                 connectedClicksInputDeviceIds -= deviceId
             }
             if (!wasClicksKeyboard && isClicksKeyboard && ::keyboardVisibilityController.isInitialized) {
@@ -2144,7 +2146,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 candidatesBarController.clearExpansionSuggestions()
                 keyboardVisibilityController.onKeyboardBarConfigurationChanged()
             },
-            requestSurfaceUpdate = { updateStatusBarText() },
+            requestSurfaceUpdate = {
+                // Expansion labels live outside StatusSnapshot. A delimiter may already
+                // have rendered the same word suggestions before the shortcode refresh.
+                invalidateRenderedStatusSnapshot()
+                updateStatusBarText()
+            },
             onCommitted = {
                 markSelectionUpdateSkipAfterCommit()
                 suggestionController.onContextReset()
@@ -2159,6 +2166,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         )
         inputEventRouter.textExpansionController = textExpansionController
+        inputEventRouter.onShortcodeColonCommitted = {
+            // Shift+semicolon took the shortcode path before ordinary key handling
+            // could consume Shift. Keep the physical hold for a real Shift+Enter.
+            if (modifierStateController.shiftPhysicallyPressed) modifierStateController.consumeShiftOneShot()
+        }
         prepareEnabledExpansionAssets()
         candidatesBarController.onAddUserWord = { word ->
             if (shiftLayerLatched || altModifierLayerLatched) {
@@ -2893,6 +2905,17 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         serviceCreated = true
     }
 
+    private fun cycleLayoutForAltEnter() {
+        modifierStateController.clearAltState(resetPressedState = true)
+        SubtypeCycler.cycleToNextSubtype(
+            context = this,
+            imeServiceClass = PhysicalKeyboardInputMethodService::class.java,
+            assets = assets,
+            showToast = SettingsManager.isToastOnLayoutSwitchEnabled(this)
+        )
+        updateStatusBarText()
+    }
+
     private fun hasExpansionModifier(event: KeyEvent?, keyCode: Int): Boolean {
         // Automatic sentence casing is not a request for Shift+Enter.
         val shifted = shiftOneShot && (keyCode != KeyEvent.KEYCODE_ENTER ||
@@ -2913,6 +2936,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
         // Before first unlock the plain text pipeline owns all boundaries.
         if (text == "\n" && !directBootLocked) {
+            if (altPhysicallyPressed && !isCtrlModifierActive(null) && !symPhysicallyPressed &&
+                SettingsManager.isAltEnterLayoutSwitchEnabled(this)
+            ) {
+                cycleLayoutForAltEnter()
+                return true
+            }
             val manualShift = shiftOneShot && !modifierStateController.shiftOneShotAutomatic
             if (!hasExpansionModifier(null, KeyEvent.KEYCODE_ENTER) &&
                 ::textExpansionController.isInitialized &&
@@ -3011,7 +3040,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 modifierStateBeforeHold = modifierStateController.captureLogicalState()
                 variationInteractedDuringHold = false
                 otherKeyInteractedDuringHold = false
-                modifierDownTimes[keyCode] = SystemClock.uptimeMillis()
+                modifierDownTimes[ModifierPress(keyCode)] = SystemClock.uptimeMillis()
                 val result = modifierStateController.handleCtrlKeyDown(
                     keyCode,
                     isInputViewActive,
@@ -3028,7 +3057,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 modifierStateBeforeHold = modifierStateController.captureLogicalState()
                 variationInteractedDuringHold = false
                 otherKeyInteractedDuringHold = false
-                modifierDownTimes[keyCode] = SystemClock.uptimeMillis()
+                modifierDownTimes[ModifierPress(keyCode)] = SystemClock.uptimeMillis()
                 if (symLayoutController.isSymActive()) {
                     symLayoutController.closeSymPage()
                 }
@@ -3039,7 +3068,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 true
             }
             KEYCODE_SYM -> {
-                modifierDownTimes[keyCode] = SystemClock.uptimeMillis()
+                modifierDownTimes[ModifierPress(keyCode)] = SystemClock.uptimeMillis()
                 dispatchSoftwareKeyboardSyntheticKey(keyCode, KeyEvent.ACTION_DOWN)
             }
             else -> false
@@ -3049,7 +3078,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private fun handleSoftwareKeyboardModifierKeyUp(keyCode: Int): Boolean {
         return when (keyCode) {
             KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> {
-                val downTime = modifierDownTimes[keyCode] ?: 0L
+                val downTime = modifierDownTimes[ModifierPress(keyCode)] ?: 0L
                 val now = SystemClock.uptimeMillis()
                 val holdDuration = if (downTime > 0L) now - downTime else 0L
                 val wasTap = holdDuration < 300L && !otherKeyInteractedDuringHold && !variationInteractedDuringHold
@@ -3062,7 +3091,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 if (result.shouldUpdateStatusBar || wasTap || shortcutUsedDuringHold) {
                     updateStatusBarText()
                 }
-                modifierDownTimes.remove(keyCode)
+                modifierDownTimes.remove(ModifierPress(keyCode))
                 variationInteractedDuringHold = false
                 otherKeyInteractedDuringHold = false
                 modifierStateBeforeHold = null
@@ -3073,20 +3102,20 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 if (result.shouldUpdateStatusBar || result.shouldRefreshStatusBar) {
                     updateStatusBarText()
                 }
-                modifierDownTimes.remove(keyCode)
+                modifierDownTimes.remove(ModifierPress(keyCode))
                 variationInteractedDuringHold = false
                 otherKeyInteractedDuringHold = false
                 modifierStateBeforeHold = null
                 true
             }
             KEYCODE_SYM -> {
-                val downTime = modifierDownTimes[keyCode] ?: 0L
+                val downTime = modifierDownTimes[ModifierPress(keyCode)] ?: 0L
                 val now = SystemClock.uptimeMillis()
                 val holdDuration = if (downTime > 0L) now - downTime else 0L
                 if (holdDuration >= AospKeyboardView.SYM_HOLD_MIN_MS && symLayoutController.currentSymPage() == 0) {
                     symChordUsedSinceKeyDown = true
                 }
-                modifierDownTimes.remove(keyCode)
+                modifierDownTimes.remove(ModifierPress(keyCode))
                 // Keep AOSP-rendered text SYM pages synchronous: the held-SYM preview and the
                 // activated SYM page use the same view, so posting KEY_UP would draw one frame
                 // of the base keyboard between them. Overlay pages replace the touched view and
@@ -3521,6 +3550,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
      * @param preserveNavMode If true, keeps Ctrl latch active when nav mode is enabled.
      */
     private fun resetModifierStates(preserveNavMode: Boolean = false) {
+        modifierDownTimes.clear()
         shiftLayerLatched = false
         altModifierLayerLatched = false
         lastShiftTapUpTime = 0L
@@ -4488,11 +4518,23 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun cancelClicksKeys(deviceId: Int?) {
-        clicksDelivery.cancel(deviceId, ::cancelClicksKey)
+        clicksDelivery.cancel(deviceId) { (device, code) ->
+            cancelPressedKey(ModifierPress(code, device, forwarded = true))
+        }
     }
 
-    private fun cancelClicksKey(code: Int) {
-        // Native and accessibility mappings can hold the same layer on different keyboards.
+    private fun cancelDeviceKeys(deviceId: Int) {
+        clicksPowerButtonEventMapper.resetDevice(deviceId) { code ->
+            cancelPressedKey(ModifierPress(code, deviceId))
+        }
+        cancelClicksKeys(deviceId)
+        // Ctrl and Shift need not be remapped. A detached keyboard never sends their ups.
+        modifierDownTimes.keys.filter { it.deviceId == deviceId }.forEach(::cancelPressedKey)
+    }
+
+    private fun cancelPressedKey(press: ModifierPress) {
+        val code = press.code
+        val wasDown = modifierDownTimes.remove(press) != null
         if (clicksPowerButtonEventMapper.holdsModifier(code) || clicksDelivery.isHeld(code)) return
         // Do not synthesize a tap, latch or picker action on cancellation.
         when (code) {
@@ -4502,17 +4544,17 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 symChordUsedSinceKeyDown = false
             }
             KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> {
-                if (!releaseClicksModifier(code, KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT)) return
+                if (!wasDown || modifierStillHeld(code)) return
                 modifierStateController.clearShiftState(resetPressedState = true)
                 lastShiftTapUpTime = 0L
                 shiftLayerLatched = false
             }
             KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> {
-                if (!releaseClicksModifier(code, KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT)) return
+                if (!wasDown || modifierStillHeld(code)) return
                 modifierStateController.clearCtrlState(resetPressedState = true)
             }
             KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> {
-                if (!releaseClicksModifier(code, KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT)) return
+                if (!wasDown || modifierStillHeld(code)) return
                 modifierStateController.clearAltState(resetPressedState = true)
                 lastAltTapUpTime = 0L
                 altModifierLayerLatched = false
@@ -4522,14 +4564,20 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 return
             }
         }
+        if (modifierDownTimes.isEmpty()) modifierStateBeforeHold = null
         updateStatusBarText()
     }
 
-    private fun releaseClicksModifier(code: Int, left: Int, right: Int): Boolean {
-        if (modifierDownTimes.remove(code) == null) return false
-        if (left in modifierDownTimes || right in modifierDownTimes) return false
-        if (modifierDownTimes.isEmpty()) modifierStateBeforeHold = null
-        return true
+    private fun modifierStillHeld(code: Int): Boolean = modifierDownTimes.keys.any { press ->
+        when (code) {
+            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT ->
+                press.code == KeyEvent.KEYCODE_SHIFT_LEFT || press.code == KeyEvent.KEYCODE_SHIFT_RIGHT
+            KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT ->
+                press.code == KeyEvent.KEYCODE_CTRL_LEFT || press.code == KeyEvent.KEYCODE_CTRL_RIGHT
+            KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT ->
+                press.code == KeyEvent.KEYCODE_ALT_LEFT || press.code == KeyEvent.KEYCODE_ALT_RIGHT
+            else -> false
+        }
     }
 
     override fun dispatchClicksDirectAction(action: ClicksButtonDirectAction): Boolean {
@@ -5160,7 +5208,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             modifierStateBeforeHold = modifierStateController.captureLogicalState()
             variationInteractedDuringHold = false
             otherKeyInteractedDuringHold = false
-            modifierDownTimes[keyCode] = event.eventTime
+            modifierDownTimes[ModifierPress(keyCode, event.deviceId, dispatchingClicksAccessibilityKeyEvent)] = event.eventTime
         } else if (!isModifierKey && event?.repeatCount == 0) {
             if (
                 CompatibilityWorkarounds.isClicksPowerSyntheticShiftChord(
@@ -5169,10 +5217,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                         physicalKeyboardProfileOverride
                     ).profileId,
                     event = event,
-                    activeShiftDownTimes = sequenceOf(
-                        modifierDownTimes[KeyEvent.KEYCODE_SHIFT_LEFT],
-                        modifierDownTimes[KeyEvent.KEYCODE_SHIFT_RIGHT]
-                    ).filterNotNull()
+                    activeShiftDownTimes = modifierDownTimes.asSequence().filter { (press, _) ->
+                        press.deviceId == event.deviceId && (press.code == KeyEvent.KEYCODE_SHIFT_LEFT ||
+                            press.code == KeyEvent.KEYCODE_SHIFT_RIGHT)
+                    }.map { it.value }
                 )
             ) {
                 modifierStateBeforeHold?.let(modifierStateController::restoreLogicalState)
@@ -5283,17 +5331,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     (event.isAltPressed || altPhysicallyPressed))
         ) {
             consumeEnterUntilKeyUp = true
-            modifierStateController.clearAltState(resetPressedState = true)
-
-            val showToast = SettingsManager.isToastOnLayoutSwitchEnabled(this)
-            SubtypeCycler.cycleToNextSubtype(
-                context = this,
-                imeServiceClass = PhysicalKeyboardInputMethodService::class.java,
-                assets = assets,
-                showToast = showToast
-            )
-
-            updateStatusBarText()
+            cycleLayoutForAltEnter()
             return true
         }
 
@@ -5581,9 +5619,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return keyCode != KeyEvent.KEYCODE_BACK
     }
 
-    private fun handleAltModifierKeyUp(keyCode: Int, event: KeyEvent?, allowVisualLayer: Boolean) {
+    private fun handleAltModifierKeyUp(keyCode: Int, event: KeyEvent?, downTime: Long, allowVisualLayer: Boolean) {
         if (altPressed) {
-            val downTime = modifierDownTimes[keyCode] ?: 0L
             val holdDuration = if (downTime > 0) event?.eventTime?.minus(downTime) ?: 0L else 0L
             val isLongHold = holdDuration > 300L
             val stickyEnabled = allowVisualLayer && SettingsManager.isStaticVariationBarLayerStickyEnabled(this)
@@ -5625,7 +5662,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             if (otherKeyInteractedDuringHold) altOneShot = false
             variationInteractedDuringHold = false
             otherKeyInteractedDuringHold = false
-            modifierDownTimes.remove(keyCode)
         }
     }
 
@@ -5697,6 +5733,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return true
         }
 
+        // A shortcut may already have cleared the logical flag, even though its up is still due.
+        val modifierDownTime = if (isPureModifierKey(keyCode) && event != null) {
+            val press = ModifierPress(keyCode, event.deviceId, dispatchingClicksAccessibilityKeyEvent)
+            val started = modifierDownTimes.remove(press)
+            if (modifierStillHeld(keyCode)) return super.onKeyUp(keyCode, event)
+            started ?: 0L
+        } else 0L
+
         // Check if we have an editable field at the start (same logic as onKeyDown)
         val info = currentInputEditorInfo
         val ic = currentInputConnection
@@ -5727,7 +5771,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (keyEventTextOutput.consumeKeyUp(keyCode)) return true
         if (!hasEditableField && KeyEventInputPolicy.appliesTo(info) &&
             (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT)) {
-            handleAltModifierKeyUp(keyCode, event, allowVisualLayer = false)
+            handleAltModifierKeyUp(keyCode, event, modifierDownTime, allowVisualLayer = false)
             return true
         }
 
@@ -5769,7 +5813,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Handle Shift release for double-tap
         if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT) {
             if (shiftPressed) {
-                val downTime = modifierDownTimes[keyCode] ?: 0L
+                val downTime = modifierDownTime
                 val holdDuration = if (downTime > 0) event?.eventTime?.minus(downTime) ?: 0L else 0L
                 val isLongHold = holdDuration > 300L
                 val stickyEnabled = SettingsManager.isStaticVariationBarLayerStickyEnabled(this)
@@ -5807,7 +5851,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 }
                 variationInteractedDuringHold = false
                 otherKeyInteractedDuringHold = false
-                modifierDownTimes.remove(keyCode)
             }
             return super.onKeyUp(keyCode, event)
         }
@@ -5815,7 +5858,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Handle Ctrl release for double-tap
         if (keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT) {
             if (ctrlPressed) {
-                val downTime = modifierDownTimes[keyCode] ?: 0L
+                val downTime = modifierDownTime
                 val holdDuration = if (downTime > 0) event?.eventTime?.minus(downTime) ?: 0L else 0L
                 val isLongHold = holdDuration > 300L
                 val shortcutUsedDuringHold = otherKeyInteractedDuringHold
@@ -5844,14 +5887,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     ctrlOneShot = false
                     updateStatusBarText()
                 }
-                modifierDownTimes.remove(keyCode)
             }
             return super.onKeyUp(keyCode, event)
         }
         
         // Handle Alt release for double-tap
         if (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT) {
-            handleAltModifierKeyUp(keyCode, event, allowVisualLayer = true)
+            handleAltModifierKeyUp(keyCode, event, modifierDownTime, allowVisualLayer = true)
             return super.onKeyUp(keyCode, event)
         }
 

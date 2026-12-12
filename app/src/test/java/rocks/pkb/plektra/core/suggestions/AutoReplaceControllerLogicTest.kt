@@ -982,6 +982,37 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
+    fun secondaryGermanVetoHonorsWorkerBlockAndRechecksInconclusiveCache() {
+        val english = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("handbell", 240)
+        }
+        val german = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Hand", 180)
+            addTestEntry("Ball", 180)
+        }
+        val context = RuntimeEnvironment.getApplication()
+        for ((word, blocked) in listOf("Handbxll" to true, "Handball" to false)) {
+            val controller = AutoReplaceController(
+                english, SuggestionEngine(english, Locale.ENGLISH),
+                settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true) },
+                localeProvider = { Locale.ENGLISH },
+                secondaryGermanRepositoryProvider = { german },
+                wordAnalyzer = GermanCompoundAnalyzer({ english }),
+                cachedCompoundAnalysisProvider = {
+                    WordAnalysisResult(it, WordVerdict.AMBIGUOUS, autoReplaceBlocked = blocked)
+                }
+            )
+            val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
+            val connection = FakeInputConnection(context, word)
+            val result = controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, connection)
+            assertFalse(word, result.replaced)
+            assertEquals("$word ", connection.text)
+        }
+    }
+
+    @Test
     fun dutchExactCompoundsVetoNearMatchesAtSpaceEvenWhenCompoundRepairIsDisabled() {
         val context = RuntimeEnvironment.getApplication()
         val locale = Locale.forLanguageTag("nl-NL")

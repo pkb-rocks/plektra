@@ -149,6 +149,10 @@ class SuggestionController(
                 (listOf(dictionaryRepository) + activeExtraSuggestionEngines().map { it.repository })
                     .allowsAccentPromotion(word, personalized)
             },
+            secondaryGermanRepositoryProvider = {
+                if (!isEnabled()) null
+                else activeExtraSuggestionEngines().firstOrNull { it.locale.language == "de" }?.repository
+            },
             frenchRepositoryProvider = {
                 if (!isEnabled()) null
                 else if (currentLocale.language == "fr") dictionaryRepository.takeIf { it.isReady }

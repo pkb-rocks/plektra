@@ -30,7 +30,7 @@ internal class ClicksImeKeyDelivery {
 
     fun isHeld(code: Int): Boolean = held.keys.any { it.second == code }
 
-    fun cancel(deviceId: Int?, releaseModifier: (Int) -> Unit) {
+    fun cancel(deviceId: Int?, releaseModifier: (Pair<Int, Int>) -> Unit) {
         val cancelled = held.filterKeys { deviceId == null || it.first == deviceId }
         held.keys.removeAll(cancelled.keys)
         for ((key, press) in cancelled) {
@@ -39,7 +39,7 @@ internal class ClicksImeKeyDelivery {
                 KeyEvent(press.downTime, android.os.SystemClock.uptimeMillis(), KeyEvent.ACTION_UP,
                     code, 0, 0, device, 0, KeyEvent.FLAG_CANCELED, android.view.InputDevice.SOURCE_KEYBOARD)
             )
-            if (!isHeld(code)) releaseModifier(code)
+            releaseModifier(key)
         }
     }
 }

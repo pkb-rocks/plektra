@@ -153,6 +153,43 @@ class TextExpansionControllerTest {
     }
 
     @Test
+    @Config(sdk = [29, 33])
+    fun correctingAnUnmatchedShortcodeRestoresTheTypedFrenchSeparator() {
+        val app = RuntimeEnvironment.getApplication()
+        SettingsManager.setFrenchPunctuationSpacing(app, true)
+        SettingsManager.setFrenchPunctuationOnlyFrenchLayouts(app, false)
+        val source = EmojiShortcodeSource(app.assets, EmojiAvailability.bundledFont { true })
+        val config = config(source, enabled = true).copy(
+            presentation = ExpansionPresentation.SUGGESTION_BAR, exactOnClose = true
+        )
+        for (typo in listOf("x", "-")) {
+            val editor = checkNotNull(EditText(app).onCreateInputConnection(EditorInfo()))
+            var visible = false
+            val controller = TextExpansionController(
+                context = app, handler = Handler(Looper.getMainLooper()),
+                inputConnectionProvider = { editor }, inputContextProvider = { editableState },
+                anchorProvider = { null }, configsProvider = { listOf(config) },
+                showSuggestionBar = { _, _ -> visible = true }, clearSuggestionBar = { visible = false },
+                requestSurfaceUpdate = {}, onCommitted = {}
+            )
+            fun colon() = assertTrue(controller.handleShortcodeColon(editor) { editor.commitText(":", 1) })
+            editor.commitText("Bonjour ", 1)
+            colon()
+            editor.commitText("tada", 1)
+            controller.refresh()
+            assertTrue(visible)
+            editor.commitText(typo, 1)
+            controller.scheduleRefresh()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            assertFalse(visible)
+            assertEquals("Bonjour\u202F:tada$typo", editor.getTextBeforeCursor(100, 0).toString())
+            editor.deleteSurroundingText(1, 0)
+            colon()
+            assertEquals("Bonjour 🎉", editor.getTextBeforeCursor(100, 0).toString())
+        }
+    }
+
+    @Test
     fun automaticCloseWithoutAnAbsoluteCursorKeepsTheEntireShortcode() {
         val app = RuntimeEnvironment.getApplication()
         val editor = object : BaseInputConnection(View(app), true) {

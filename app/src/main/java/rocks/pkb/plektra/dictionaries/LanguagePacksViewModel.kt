@@ -77,6 +77,7 @@ internal fun missingSuggestionSetting(engine: Boolean, bar: Boolean): String? = 
 }
 
 internal data class PackTransfer(val id: String, val done: Long, val total: Long)
+internal data class DictionaryNotice(val name: String, val result: DownloadResult)
 internal data class LanguagePackState(
     val installed: List<InstalledModel> = emptyList(),
     val catalog: List<ModelItem> = emptyList(),
@@ -86,6 +87,9 @@ internal data class LanguagePackState(
     val missingSetting: String? = null,
     val removing: Boolean = false,
     val transfer: PackTransfer? = null,
+    val dictionaryProgress: Map<String, Pair<Long, Long>> = emptyMap(),
+    val dictionaryNotices: List<DictionaryNotice> = emptyList(),
+    val dictionaryRevision: Int = 0,
     val message: Int? = null
 )
 
@@ -142,8 +146,40 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
 
     fun cancel() = download?.cancel()
 
+    fun dismissDictionaryNotice() = mutable.update { it.copy(dictionaryNotices = it.dictionaryNotices.drop(1)) }
+
+    fun downloadDictionary(
+        item: DictionaryItem,
+        fetch: suspend (android.content.Context, DictionaryItem, ((Long, Long) -> Unit)?) -> DownloadResult =
+            DictionaryRepositoryManager::downloadDictionary
+    ) {
+        if (mutable.value.transfer != null || item.id in mutable.value.dictionaryProgress) return
+        fun progress(done: Long, total: Long) {
+            mutable.update { it.copy(dictionaryProgress = it.dictionaryProgress + (item.id to (done to total))) }
+        }
+        progress(0, item.bytes)
+        viewModelScope.launch {
+            try {
+                val result = fetch(context, item) { done, total ->
+                    val last = mutable.value.dictionaryProgress[item.id]?.first ?: 0L
+                    if (done == total || done - last >= 128 * 1024) progress(done, total)
+                }
+                mutable.update {
+                    it.copy(
+                        dictionaryNotices = it.dictionaryNotices + DictionaryNotice(item.name, result),
+                        dictionaryRevision = if (result is DownloadResult.Success) it.dictionaryRevision + 1
+                            else it.dictionaryRevision
+                    )
+                }
+            } finally {
+                mutable.update { it.copy(dictionaryProgress = it.dictionaryProgress - item.id) }
+            }
+        }
+    }
+
     fun install(pack: LanguagePack) {
-        if (mutable.value.transfer != null || mutable.value.removing || pack.downloadBytes == 0L) return
+        val state = mutable.value
+        if (state.transfer != null || state.removing || state.dictionaryProgress.isNotEmpty() || pack.downloadBytes == 0L) return
         val activate = pack.installed == null && !mutable.value.enabled && mutable.value.missingSetting == null
         mutable.update { it.copy(transfer = PackTransfer(pack.id, 0, pack.downloadBytes), message = null) }
         download = viewModelScope.launch {

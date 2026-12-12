@@ -67,6 +67,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -158,7 +159,7 @@ fun ClicksPowerKeyboardSettingsScreen(
     }
     var backlightSlider by remember { mutableStateOf(100f) }
     var reserveSlider by remember { mutableStateOf(0f) }
-    var mappingPage by remember { mutableStateOf<ClicksMappingPage?>(null) }
+    var mappingPage by rememberSaveable { mutableStateOf<ClicksMappingPage?>(null) }
     val settingHighlight = LocalSettingHighlightId.current
     var showRequestedHostSlots by remember { mutableStateOf(settingHighlight == "clicks.host_slots") }
     androidx.compose.runtime.LaunchedEffect(settingHighlight) {
@@ -170,7 +171,7 @@ fun ClicksPowerKeyboardSettingsScreen(
     var hostSlotToEdit by remember { mutableStateOf<Int?>(null) }
     var buttonBindingsInProgress by remember { mutableStateOf(emptySet<String>()) }
     var buttonBindingResult by remember { mutableStateOf<Int?>(null) }
-    var showClicksDisclosure by remember { mutableStateOf(false) }
+    var showClicksDisclosure by rememberSaveable { mutableStateOf(false) }
     var clicksConsent by remember { mutableStateOf(ClicksAccessibilityConsent.granted(context)) }
     var launcherInterceptionEnabled by remember {
         mutableStateOf(isClicksLauncherInterceptionEnabled(context))

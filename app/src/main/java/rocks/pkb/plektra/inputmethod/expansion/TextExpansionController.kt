@@ -123,8 +123,7 @@ class TextExpansionController(
             config to query
         }
         val latest = candidates.maxByOrNull { (_, query) -> query.tokenStart } ?: run {
-            // The refresh can run between the opening colon and the first letter.
-            if (text.endsWith("$NARROW_NO_BREAK_SPACE:")) clearMatches() else clear()
+            clearUnmatchedQuery(text)
             return false
         }
         val matching = candidates.filter { (_, query) ->
@@ -132,7 +131,7 @@ class TextExpansionController(
         }
         val matches = engine.collect(latest.second, matching.map { it.first.source })
         if (matches.isEmpty()) {
-            clear()
+            clearUnmatchedQuery(text)
             return false
         }
         val queryChanged = activeQuery?.token != latest.second.token ||
@@ -195,6 +194,20 @@ class TextExpansionController(
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER ->
                 acceptIfEnabled(config.activationPolicy.acceptWithEnter, exact, consumeOnRejection = true)
             else -> false
+        }
+    }
+
+    private fun clearUnmatchedQuery(text: String) {
+        // An empty or mistyped shortcode may still be corrected. The replacement
+        // checks the original absolute position and separator again before editing.
+        if (frenchSpacing == null) return clear()
+        val colon = text.lastIndexOf(':')
+        if (colon > 0 && text[colon - 1] == NARROW_NO_BREAK_SPACE &&
+            text.substring(colon + 1).none { it.isWhitespace() }
+        ) {
+            clearMatches()
+        } else {
+            clear()
         }
     }
 

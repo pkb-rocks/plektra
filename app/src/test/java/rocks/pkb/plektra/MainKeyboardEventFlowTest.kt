@@ -11,6 +11,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import rocks.pkb.plektra.core.suggestions.SuggestionResult
+import rocks.pkb.plektra.core.suggestions.SuggestionSource
+import rocks.pkb.plektra.inputmethod.DebugCaptureStore
 import rocks.pkb.plektra.inputmethod.KeyboardEventTracker
 
 @RunWith(RobolectricTestRunner::class)
@@ -111,5 +114,84 @@ class MainKeyboardEventFlowTest {
             view.active = false
             assertTrue(view.heldLabels().isEmpty())
         } finally { KeyboardEventTracker.removeListener(listener) }
+    }
+
+    @Test fun debugReportIncludesResolvedControlsWithoutStoredTextOrCorrectionHistory() {
+        val context = RuntimeEnvironment.getApplication()
+        val snippets = mapOf("probeprivateshortcut" to "probeprivateExpansion")
+        val corrections = mapOf("probeprivateTypo" to "probeprivateReplacement")
+        SettingsManager.saveSnippets(context, snippets)
+        SettingsManager.saveCustomAutoCorrections(context, "probeprivateLanguage", corrections)
+        SettingsManager.setSnippetsEnabled(context, true)
+        SettingsManager.setAutoCorrectEnabled(context, false)
+        SettingsManager.getPreferences(context).edit()
+            .putStringSet("probeprivateFutureSetting", setOf("probeprivateSetValue"))
+            .putBoolean("probeprivateDynamicKey", true)
+            .apply()
+
+        DebugCaptureStore.clearAll()
+        try {
+            DebugCaptureStore.recordAutoCorrectionAttempt(
+                before = "probeprivateBefore", after = "probeprivateAfter",
+                trigger = DebugCaptureStore.AutoCorrectionTrigger.SPACE,
+                source = "probeprivateSource", reason = "probeprivateReason", kind = "probeprivateKind"
+            )
+            DebugCaptureStore.recordAutoCorrectionApplied("probeprivateOriginal", "probeprivateCorrected")
+            DebugCaptureStore.updateImeContext(
+                "probeprivatePackage", 1, "probeprivateLocale", "probeprivateLayout", "probeprivateProfile"
+            )
+            for (optIn in listOf(false, true)) {
+                val report = buildKeyboardDebugReport(context, null, emptyList(), optIn, optIn)
+                assertFalse(report.contains("probeprivate", ignoreCase = true))
+                assertTrue(report.contains("snippets_enabled=true"))
+                assertTrue(report.contains("auto_correct_enabled=false"))
+                assertTrue(report.contains("resolved_layout=custom"))
+                assertTrue(report.contains("[autocorrections]\nattempts=1\ncommits=1"))
+            }
+            assertEquals(snippets, SettingsManager.getSnippets(context))
+            assertEquals(corrections, SettingsManager.getCustomAutoCorrections(context, "probeprivateLanguage"))
+        } finally {
+            DebugCaptureStore.clearAll()
+        }
+    }
+
+    @Test fun debugReportKeepsKeyEventsAndGatesSuggestionsAndTrackpadIndependently() {
+        val context = RuntimeEnvironment.getApplication()
+        val key = KeyboardEventTracker.KeyEventInfo(
+            keyCode = KeyEvent.KEYCODE_A, keyCodeName = "KEYCODE_A", action = "KEY_DOWN", origin = "activity",
+            scanCode = 30, deviceId = 1, source = 0, flags = 0, repeatCount = 0, metaState = 0,
+            unicodeChar = 97, rawUnicodeChar = 97, effectiveUnicodeChar = 65,
+            isAltPressed = false, isShiftPressed = true, isCtrlPressed = false,
+            resolvedLayout = "probeprivateLayout", outputKeyCodeName = "app:probeprivatePackage"
+        )
+        val gesture = key.copy(
+            action = "GESTURE_END", keyCodeName = "GESTURE_UP",
+            outputKeyCodeName = "native:swipe:sx=321", resolvedLayout = "qwerty"
+        )
+        val events = listOf(RecordedKeyboardEvent(1, 1, null, key), RecordedKeyboardEvent(2, 2, 1, gesture))
+        DebugCaptureStore.clearAll()
+        try {
+            DebugCaptureStore.recordSuggestionsUpdated(
+                listOf(SuggestionResult("sampleCandidate", 1, 1.0, SuggestionSource.MAIN))
+            )
+            DebugCaptureStore.recordRawTrackpadEvent("sampleProvider", "test", "end", "up", "accepted")
+            for (suggestions in listOf(false, true)) {
+                for (trackpad in listOf(false, true)) {
+                    val report = buildKeyboardDebugReport(context, 1, events, suggestions, trackpad)
+                    assertTrue(report.contains("event_count=2"))
+                    assertTrue(report.contains("key=KEYCODE_A(${KeyEvent.KEYCODE_A}) scan=30"))
+                    assertTrue(report.contains("unicode_effective=65('A')"))
+                    assertTrue(report.contains("layout=qwerty"))
+                    assertFalse(report.contains("probeprivate", ignoreCase = true))
+                    assertEquals(suggestions, report.contains("[suggestions]"))
+                    assertEquals(suggestions, report.contains("sampleCandidate"))
+                    assertEquals(trackpad, report.contains("[raw_trackpad]"))
+                    assertEquals(trackpad, report.contains("sampleProvider"))
+                    assertEquals(trackpad, report.contains("sx=321"))
+                }
+            }
+        } finally {
+            DebugCaptureStore.clearAll()
+        }
     }
 }

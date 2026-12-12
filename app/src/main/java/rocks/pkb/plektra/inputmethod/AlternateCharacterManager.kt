@@ -247,6 +247,19 @@ class AlternateCharacterManager(
         return rows.joinToString("\n")
     }
 
+    private fun beginPress(keyCode: Int) {
+        // A repeated key-down can arrive without a key-up for the previous insertion.
+        longPressRunnables.remove(keyCode)?.let {
+            handler.removeCallbacks(it)
+            longPressTrace.cancelled(keyCode, "new_press")
+        }
+        insertedNormalChars.remove(keyCode)
+        insertedTextAnchors.remove(keyCode)
+        keyPressWasShifted.remove(keyCode)
+        pressedKeys[keyCode] = System.currentTimeMillis()
+        longPressActivated[keyCode] = false
+    }
+
     fun handleKeyWithAltMapping(
         keyCode: Int,
         event: KeyEvent?,
@@ -255,8 +268,7 @@ class AlternateCharacterManager(
         shiftOneShot: Boolean = false,
         layoutChar: Char? = null // Optional character from keyboard layout
     ): Boolean {
-        pressedKeys[keyCode] = System.currentTimeMillis()
-        longPressActivated[keyCode] = false
+        beginPress(keyCode)
 
         // Use centralized character retrieval from layout manager when key is mapped
         var normalChar = if (LayoutMappingRepository.isMapped(keyCode)) {
@@ -294,9 +306,10 @@ class AlternateCharacterManager(
                 normalChar.firstOrNull()?.let { onAltCharInserted?.invoke(it) }
                 return true
             }
-            inputConnection.commitText(normalChar, 1)
+            // An identical suffix may belong to earlier text. Consume the key without
+            // arming a replacement or reporting a normal commit when the editor refused it.
+            if (!inputConnection.commitText(normalChar, 1)) return true
             insertedNormalChars[keyCode] = normalChar
-            insertedTextAnchors.remove(keyCode)
             captureInsertedTextAnchor(inputConnection, normalChar)?.let { anchor ->
                 insertedTextAnchors[keyCode] = anchor
             }
@@ -353,8 +366,7 @@ class AlternateCharacterManager(
                 }
             }
             AutoSpaceTracker.clear()
-            inputConnection.commitText(altChar, 1)
-            if (altChar.isNotEmpty()) {
+            if (inputConnection.commitText(altChar, 1) && altChar.isNotEmpty()) {
                 onAltCharInserted?.invoke(altChar[0])
             }
             true
@@ -400,10 +412,8 @@ class AlternateCharacterManager(
         inputConnection: InputConnection,
         insertedChar: String
     ) {
-        pressedKeys[keyCode] = System.currentTimeMillis()
-        longPressActivated[keyCode] = false
+        beginPress(keyCode)
         insertedNormalChars[keyCode] = insertedChar
-        insertedTextAnchors.remove(keyCode)
         captureInsertedTextAnchor(inputConnection, insertedChar)?.let { anchor ->
             insertedTextAnchors[keyCode] = anchor
         }

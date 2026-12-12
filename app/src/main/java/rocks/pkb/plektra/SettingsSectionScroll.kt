@@ -47,7 +47,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -88,6 +87,30 @@ internal enum class SectionJumpSides { Both, Start, End }
 
 internal val LocalSectionJumpSides = androidx.compose.runtime.staticCompositionLocalOf { SectionJumpSides.Both }
 
+/** Each mounted divider owns one entry, even when translated titles coincide. */
+internal class SettingsSectionIndex {
+    private val sections = mutableStateMapOf<Any, Pair<String, Float>>()
+    var contentCoordinates: LayoutCoordinates? = null
+    val ordered = derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+        sections.values.sortedBy { it.second }
+    }
+
+    fun onSection(id: Any, label: String, coordinates: LayoutCoordinates) {
+        val root = contentCoordinates ?: return
+        if (!coordinates.isAttached || !root.isAttached) return
+        val y = root.localPositionOf(coordinates, Offset.Zero).y
+        // Placement can run on every scroll frame. Only publish actual changes.
+        val previous = sections[id]
+        if (previous == null || previous.first != label || previous.second != y) {
+            sections[id] = label to y
+        }
+    }
+
+    fun remove(id: Any) {
+        sections.remove(id)
+    }
+}
+
 @Composable
 internal fun SettingsSectionScrollColumn(
     modifier: Modifier = Modifier,
@@ -95,24 +118,8 @@ internal fun SettingsSectionScrollColumn(
     reserveTrackSpace: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val sections = remember { mutableStateMapOf<String, Float>() }
-    var contentCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val index = remember {
-        SettingsSectionIndex { label, level, coordinates ->
-            if (level != SettingsHeadingLevel.SECTION) return@SettingsSectionIndex
-            val root = contentCoordinates ?: return@SettingsSectionIndex
-            if (!coordinates.isAttached || !root.isAttached) return@SettingsSectionIndex
-            // Headings report on every scroll frame; only a real move may touch state,
-            // otherwise the whole page would recompose while scrolling.
-            val y = root.localPositionOf(coordinates, Offset.Zero).y
-            if (sections[label] != y) sections[label] = y
-        }
-    }
-    val ordered by remember {
-        derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
-            sections.entries.sortedBy { it.value }.map { it.key to it.value }
-        }
-    }
+    val index = remember { SettingsSectionIndex() }
+    val ordered by index.ordered
     val density = LocalDensity.current
     val topMargin = with(density) { 8.dp.toPx() }
     // Where the reading anchor stands between two headings, as a continuous section index.
@@ -196,7 +203,7 @@ internal fun SettingsSectionScrollColumn(
                     // A narrow gutter keeps the dot row clear of the rows' content.
                     .padding(end = if (reserveTrackSpace || ordered.size >= MIN_SECTIONS) DOT_GUTTER else 0.dp)
                     // onPlaced fires on relayout only, not on every scroll frame.
-                    .onPlaced { contentCoordinates = it },
+                    .onPlaced { index.contentCoordinates = it },
                 content = content
             )
         }

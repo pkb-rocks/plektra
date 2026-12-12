@@ -334,6 +334,51 @@ class SuggestionControllerReplacementReadinessTest {
     }
 
     @Test
+    fun secondaryGermanProtectsHandballAtSpaceBeforeAnyWorkerResult() {
+        for (repairs in listOf(false, true)) {
+            val english = FakeDictionaryRepository().apply {
+                isReady = true
+                addTestEntry("handbell", 240)
+            }
+            val german = FakeDictionaryRepository().apply {
+                isReady = true
+                addTestEntry("Hand", 180)
+                addTestEntry("Ball", 180)
+            }
+            var languages = listOf(Locale.ENGLISH, Locale.GERMAN)
+            val controller = SuggestionController(
+                context, context.assets,
+                settingsProvider = {
+                    SuggestionSettings(
+                        autoReplaceOnSpaceEnter = true,
+                        compoundSuggestionsEnabled = false,
+                        compoundAutocorrectEnabled = repairs
+                    )
+                },
+                onSuggestionsUpdated = {},
+                currentLocale = Locale.ENGLISH,
+                activeSuggestionLocalesProvider = { languages },
+                dictionaryRepositoryFactory = { _, _, _, locale, _ ->
+                    if (locale.language == "de") german else english
+                }
+            )
+            controllers.add(controller)
+            fun checkSpace(word: String, expected: String) {
+                val input = FakeInputConnection(context, "We play $word")
+                val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input)
+                assertEquals("repairs=$repairs, languages=$languages", "We play $expected ", input.text)
+                assertTrue(result.committed)
+                assertEquals(word != expected, result.replaced)
+            }
+
+            checkSpace("Handball", "Handball")
+            checkSpace("Handbxll", "Handbell")
+            languages = listOf(Locale.ENGLISH)
+            checkSpace("Handball", "Handbell")
+        }
+    }
+
+    @Test
     fun englishContextKeepsGermanCompoundSuggestionsWithGermanPrimary() {
         checkCompoundSwitch(Locale.GERMAN, Locale.ENGLISH)
     }

@@ -50,6 +50,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import rocks.pkb.plektra.R
+import rocks.pkb.plektra.data.layout.JsonLayoutLoader
 import rocks.pkb.plektra.inputmethod.DebugCaptureStore
 import rocks.pkb.plektra.inputmethod.KeyboardEventTracker
 import rocks.pkb.plektra.inputmethod.NotificationHelper
@@ -251,7 +252,7 @@ internal fun isDarkHeaderBehindStatusBar(
     return visibleHeaderBottomPx > statusBarMidpointPx
 }
 
-private data class RecordedKeyboardEvent(
+internal data class RecordedKeyboardEvent(
     val wallTimestampMs: Long,
     val uptimeTimestampMs: Long?,
     val deltaMs: Long?,
@@ -994,14 +995,6 @@ private fun formatUnicodeForDebug(unicode: Int): String {
     return "$unicode('$printable')"
 }
 
-private fun flattenPreferenceValue(value: Any?): String {
-    return when (value) {
-        null -> "null"
-        is Set<*> -> value.map { it.toString() }.sorted().joinToString(prefix = "[", postfix = "]")
-        else -> value.toString()
-    }
-}
-
 private fun sha256Hex(input: String): String {
     val digest = MessageDigest.getInstance("SHA-256")
     val bytes = digest.digest(input.toByteArray(Charsets.UTF_8))
@@ -1012,8 +1005,6 @@ private fun formatHexInt(value: Int): String = "0x${value.toUInt().toString(16)}
 
 private data class KeyboardInputDeviceDebugInfo(
     val id: Int,
-    val name: String,
-    val descriptor: String,
     val vendorId: Int,
     val productId: Int,
     val keyboardType: Int,
@@ -1036,8 +1027,6 @@ private fun keyboardInputDevicesSnapshot(): List<KeyboardInputDeviceDebugInfo> {
         rows.add(
             KeyboardInputDeviceDebugInfo(
                 id = device.id,
-                name = device.name ?: "unknown",
-                descriptor = device.descriptor ?: "unknown",
                 vendorId = device.vendorId,
                 productId = device.productId,
                 keyboardType = device.keyboardType,
@@ -1084,7 +1073,7 @@ private fun buildFilteredSuggestionRows(
 
 private fun formatNullable(value: Boolean?): String = value?.toString() ?: "n/a"
 
-private fun buildKeyboardDebugReport(
+internal fun buildKeyboardDebugReport(
     context: Context,
     recordStartedAtMs: Long?,
     events: List<RecordedKeyboardEvent>,
@@ -1093,19 +1082,27 @@ private fun buildKeyboardDebugReport(
 ): String {
     val nowMs = System.currentTimeMillis()
     val tz = TimeZone.getDefault()
-    val prefs = SettingsManager.getPreferences(context)
     val imeContext = DebugCaptureStore.imeContextSnapshot()
     val autoCorrections = DebugCaptureStore.autoCorrectionsSnapshot()
+    fun correctionCount(type: DebugCaptureStore.AutoCorrectionType): Int {
+        val label = type.name.lowercase()
+        return autoCorrections.count { it.type == label }
+    }
     val suggestionsSnapshots = if (includeSuggestions) DebugCaptureStore.suggestionsSnapshot() else emptyList()
     val rawTrackpadEvents = if (includeRawTrackpad) DebugCaptureStore.rawTrackpadEventsSnapshot() else emptyList()
     val filteredSuggestionsRows = if (includeSuggestions) buildFilteredSuggestionRows(suggestionsSnapshots) else emptyList()
     val suggestionFilterMode = "empty_hidden,dedupe_consecutive"
     val inputDevices = keyboardInputDevicesSnapshot()
     val resolvedPhysicalProfile = DeviceSpecific.physicalKeyboardName()
-    val settingsDump = prefs.all.entries
-        .sortedBy { it.key }
-        .joinToString("\n") { (key, value) -> "$key=${flattenPreferenceValue(value)}" }
+    // Custom layout IDs can contain personal names. Only disclose IDs shipped with the app.
+    val bundledLayouts = JsonLayoutLoader.getAvailableLayouts(context.assets).toSet()
+    fun reportLayout(id: String?): String = when (id) {
+        null -> "n/a"
+        in bundledLayouts -> id
+        else -> "custom"
+    }
 
+    val snapshotProfile = SettingsManager.canonicalPhysicalKeyboardProfileOverride(imeContext?.physicalProfileOverride)
     val header = buildString {
         appendLine("=== Plektra Keyboard Debug Export ===")
         appendLine("exported_at=${formatDebugTimestamp(nowMs)}")
@@ -1165,7 +1162,7 @@ private fun buildKeyboardDebugReport(
         } else {
             inputDevices.forEach { device ->
                 appendLine(
-                    "id=${device.id} name='${device.name}' descriptor='${device.descriptor}' " +
+                    "id=${device.id} " +
                         "vendor_id=${device.vendorId} product_id=${device.productId} " +
                         "keyboard_type=${device.keyboardType} sources=${device.sources} " +
                         "sources_hex=${formatHexInt(device.sources)} " +
@@ -1184,15 +1181,24 @@ private fun buildKeyboardDebugReport(
         appendLine()
         appendLine("[ime_context]")
         appendLine("captured_at=${imeContext?.timestampMs?.let { formatDebugTimestamp(it) } ?: "n/a"}")
-        appendLine("target_package=${imeContext?.packageName ?: "n/a"}")
         appendLine("input_type=${imeContext?.inputType?.toString() ?: "n/a"}")
-        appendLine("subtype_locale=${imeContext?.subtypeLocale ?: "n/a"}")
-        appendLine("resolved_layout=${imeContext?.resolvedLayout ?: "n/a"}")
-        appendLine("profile_override_snapshot=${imeContext?.physicalProfileOverride ?: "n/a"}")
+        appendLine("resolved_layout=${reportLayout(imeContext?.resolvedLayout)}")
+        appendLine("profile_override_snapshot=${snapshotProfile ?: "n/a"}")
         appendLine("resolved_physical_profile_snapshot=$resolvedPhysicalProfile")
         appendLine()
         appendLine("[settings_snapshot]")
-        appendLine(settingsDump.ifBlank { "(empty)" })
+        // Only resolved controls belong here. Preference keys and values can both contain user text.
+        appendLine("software_keyboard_mode=${SettingsManager.getSoftwareKeyboardMode(context).storageValue}")
+        appendLine("shift_tap_latches=${SettingsManager.getShiftTapLatches(context)}")
+        appendLine("alt_tap_latches=${SettingsManager.getAltTapLatches(context)}")
+        appendLine("ctrl_tap_latches=${SettingsManager.getCtrlTapLatches(context)}")
+        appendLine("bounce_keys_enabled=${SettingsManager.getBounceKeysEnabled(context)}")
+        appendLine("auto_capitalize_first_letter=${SettingsManager.getAutoCapitalizeFirstLetter(context)}")
+        appendLine("double_space_to_period=${SettingsManager.getDoubleSpaceToPeriod(context)}")
+        appendLine("snippets_enabled=${SettingsManager.getSnippetsEnabled(context)}")
+        appendLine("auto_correct_enabled=${SettingsManager.getAutoCorrectEnabled(context)}")
+        appendLine("auto_replace_on_space_enter=${SettingsManager.getAutoReplaceOnSpaceEnter(context)}")
+        appendLine("suggestions_enabled=${SettingsManager.getSuggestionsEnabled(context)}")
         appendLine("resolved_mid_word_quote_to_apostrophe=${SettingsManager.getMidWordQuoteToApostrophe(context)}")
         appendLine("resolved_french_punctuation_spacing=${SettingsManager.getFrenchPunctuationSpacing(context)}")
         appendLine("resolved_comma_space=${SettingsManager.getCommaSpace(context)}")
@@ -1201,21 +1207,9 @@ private fun buildKeyboardDebugReport(
         appendLine("resolved_space_after_punctuation=${SettingsManager.getSpaceAfterPunctuation(context)}")
         appendLine()
         appendLine("[autocorrections]")
-        if (autoCorrections.isEmpty()) {
-            appendLine("(no autocorrections recorded)")
-        } else {
-            autoCorrections.forEach { entry ->
-                val details = buildString {
-                    entry.distance?.let { append(" distance=$it") }
-                    entry.kind?.let { append(" kind=$it") }
-                }
-                appendLine(
-                    "${formatDebugTimestamp(entry.timestampMs)} | type=${entry.type} trigger=${entry.trigger} " +
-                        "source=${entry.source} outcome=${entry.outcome} before='${entry.before}' " +
-                        "after='${entry.after ?: "n/a"}' reason='${entry.reason ?: "n/a"}'$details"
-                )
-            }
-        }
+        // The correction buffer can predate the recording. Never copy words or free-form metadata.
+        appendLine("attempts=${correctionCount(DebugCaptureStore.AutoCorrectionType.ATTEMPT)}")
+        appendLine("commits=${correctionCount(DebugCaptureStore.AutoCorrectionType.COMMIT)}")
         if (includeSuggestions) {
             appendLine()
             appendLine("[suggestions]")
@@ -1262,11 +1256,15 @@ private fun buildKeyboardDebugReport(
         events.map { entry ->
             val event = entry.event
             val deltaPart = entry.deltaMs?.let { "+${it}ms" } ?: "start"
-            val outputPart = if (event.outputKeyCodeName != null) {
-                " output=${event.outputKeyCodeName}${event.outputKeyCode?.let { "($it)" } ?: ""}"
-            } else {
-                ""
+            // Synthetic gestures also attach raw coordinates to the output label.
+            val output = when {
+                event.action.startsWith("GESTURE_") && !includeRawTrackpad -> null
+                event.outputKeyCodeName?.startsWith("app:") == true -> "app"
+                else -> event.outputKeyCodeName
             }
+            val outputPart = output?.let { name ->
+                " output=$name${event.outputKeyCode?.let { "($it)" } ?: ""}"
+            }.orEmpty()
             "${formatDebugTimestamp(entry.wallTimestampMs)} | $deltaPart | ${event.action} | " +
                 "origin=${event.origin} " +
                 "key=${event.keyCodeName}(${event.keyCode}) scan=${event.scanCode} " +
@@ -1279,7 +1277,7 @@ private fun buildKeyboardDebugReport(
                 "shift=${event.isShiftPressed} ctrl=${event.isCtrlPressed} " +
                 "altLatch=${formatNullable(event.altLatchActive)} altOneShot=${formatNullable(event.altOneShot)} " +
                 "shiftLatch=${formatNullable(event.shiftLatchActive)} ctrlLatch=${formatNullable(event.ctrlLatchActive)} " +
-                "symPage=${event.symPage?.toString() ?: "n/a"} layout=${event.resolvedLayout ?: "n/a"} " +
+                "symPage=${event.symPage?.toString() ?: "n/a"} layout=${reportLayout(event.resolvedLayout)} " +
                 "eventUptimeMs=${entry.uptimeTimestampMs?.toString() ?: "n/a"} " +
                 "sourceHex=${formatHexInt(event.source)} flagsHex=${formatHexInt(event.flags)}$outputPart"
         }

@@ -153,6 +153,9 @@ def package_model_zip(lang: str, onnx_path: Path, tokenizer_json: Path, license_
         "onnxSha256": contract["sha256"], "tokenizerSha256": sha256_file(tokenizer_json),
         "correspondingSource": source, "packagingRevision": head, "training": training, "metrics": metrics,
     }
+    if legacy:
+        meta["historicalMetrics"] = meta.pop("metrics")
+        meta["onnxBytes"] = onnx_path.stat().st_size
     link = f"{UPSTREAM}/blob/{source['gitRevision']}/{source['script']}"
     card = f"""# Plektra · {meta['name']}
 
@@ -173,6 +176,9 @@ See model_meta.json for training and validation details. Timing reflects the exp
 """
     if legacy:
         card += "\nThe original trainer was archived after training. Export stack traces were removed.\n"
+        card += ("Historical measurements describe the original unstripped export. Perplexity used unweighted "
+                 "batch losses. Parity covered only the final position of ten English prompts. "
+                 "These data may overlap with later test sets. The current byte count is onnxBytes.\n")
     target = bundles_dir / f"plektra_lm_{model_id}.zip"
     write_archive(target, {
         ONNX: onnx_path.read_bytes(), TOKENIZER: tokenizer_json.read_bytes(),

@@ -210,10 +210,58 @@ def log_probs(values: np.ndarray) -> np.ndarray:
     return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
 
 
+def correction_parity(model, tokenizer, session, languages: list[str]) -> dict:
+    """Compare complete-word margins on distinct typo/target pairs, in nats."""
+    path = Path(__file__).with_name("plektra_public_regression_v2.jsonl")
+    profiles = {f"{lang}_en" for lang in languages if lang != "en"}
+    errors = []
+    reversals = 0
+    multi_token = 0
+    seen = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        case = json.loads(line)
+        if case["lang_profile"] not in profiles or not case.get("should_change"):
+            continue
+        key = (case["context"], case["typed"], case["gold"])
+        if key in seen:
+            continue
+        seen.add(key)
+        context = tokenizer.encode(key[0], add_special_tokens=False)
+        if not context:
+            raise ValueError(f"Empty correction context for {case['id']}")
+        scores = []
+        splits = []
+        for word in key[1:]:
+            ids = tokenizer.encode(key[0] + " " + word, add_special_tokens=False)
+            if not len(context) < len(ids) <= 256 or ids[:len(context)] != context:
+                raise ValueError(f"Invalid correction token boundary for {case['id']}")
+            batch = np.array([ids], dtype=np.int64)
+            original = model(input_ids=torch.from_numpy(batch), use_cache=False).logits[0].numpy()
+            compressed = session.run(["logits"], {"input_ids": batch})[0][0]
+            if original.shape != compressed.shape or len(original) != len(ids):
+                raise ValueError("Missing sequence positions in correction probe")
+            rows = np.arange(len(context) - 1, len(ids) - 1)
+            tokens = ids[len(context):]
+            splits.append(len(tokens))
+            scores.append([float(log_probs(x[rows])[np.arange(len(tokens)), tokens].sum())
+                           for x in (original, compressed)])
+        if max(splits) > 1:
+            multi_token += 1
+        reference, measured = np.subtract(scores[1], scores[0])
+        errors.append(abs(float(reference - measured)))
+        if abs(reference) >= 1.8 and reference * measured <= 0:
+            reversals += 1
+    return {"pairs": len(errors), "multi_token_pairs": multi_token, "strong_reversals": reversals,
+            "margin_error_p95": float(np.percentile(errors, 95)) if errors else None}
+
+
 def parity_accepted(result: dict) -> bool:
     # Preserve next-token decisions and the sum used to rank a complete word.
     # Limit p95 score error to one third of the 1.8-nat reference margin.
-    return (result["positions"] > result["num_prompts"] >= 12 and result["word_scores"] >= 12
+    corrections = result["corrections"]
+    return (corrections["pairs"] >= 8 and corrections["multi_token_pairs"] >= 6
+            and corrections["strong_reversals"] == 0 and corrections["margin_error_p95"] <= 0.60
+            and result["positions"] > result["num_prompts"] >= 12 and result["word_scores"] >= 12
             and min(result["top1_agreement"], result["all_top1_agreement"]) >= 0.90
             and result["kl_div_mean"] <= 0.01 and result["word_score_error_p95"] <= 0.60
             and result["prefix_kl_mean"] <= 0.01)
@@ -225,6 +273,7 @@ def evaluate_parity(
     onnx_path: Path,
     prompts: list[str],
     threads: int = 2,
+    languages: list[str] | None = None,
 ) -> dict:
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = threads
@@ -271,9 +320,12 @@ def evaluate_parity(
             before, after = log_probs(short), output[len(ctx) - 1]
             prefix_kls.append(float(np.sum(np.exp(before) * (before - after))))
 
+        corrections = correction_parity(pt_model, tokenizer, sess, languages or ["de", "fr", "en"])
+
     if not scores:
         raise ValueError("No complete words in parity sample")
     result = {
+        "corrections": corrections,
         "num_prompts": len(lats), "word_scores": len(scores), "positions": positions,
         "load_ms": round(load_ms, 2), "top1_agreement": final_hits / len(lats),
         "all_top1_agreement": all_hits / positions,
@@ -293,20 +345,22 @@ def export_clean_int8(
     out_onnx: Path,
     quant_mode: str = "weight_only_down",
     parity_prompts: list[str] | None = None,
+    languages: list[str] | None = None,
 ) -> dict:
     out_onnx.parent.mkdir(parents=True, exist_ok=True)
     if not parity_prompts:
         raise ValueError("Parity prompts required before export")
     with tempfile.TemporaryDirectory(dir=out_onnx.parent) as tmp:
         staged = Path(tmp) / out_onnx.name
-        result = _export(ckpt_dir, staged, quant_mode, parity_prompts)
+        result = _export(ckpt_dir, staged, quant_mode, parity_prompts, languages)
         if not result["parity"]["passed"]:
             raise ValueError(f"Quantization parity failed: {result['parity']}")
         staged.replace(out_onnx)
         return result
 
 
-def _export(ckpt_dir: Path, out_onnx: Path, quant_mode: str, parity_prompts: list[str]) -> dict:
+def _export(ckpt_dir: Path, out_onnx: Path, quant_mode: str, parity_prompts: list[str],
+            languages: list[str] | None) -> dict:
     fp32_raw = out_onnx.parent / "_tmp_fp32_raw.onnx"
     int8_raw = out_onnx.parent / "_tmp_int8_raw.onnx"
 
@@ -362,7 +416,7 @@ def _export(ckpt_dir: Path, out_onnx: Path, quant_mode: str, parity_prompts: lis
     if contract["leak_count"]:
         raise ValueError("ONNX still contains local paths")
 
-    parity = evaluate_parity(model, tokenizer, out_onnx, parity_prompts)
+    parity = evaluate_parity(model, tokenizer, out_onnx, parity_prompts, languages=languages)
 
     return {
         "quant_mode": quant_mode,

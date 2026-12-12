@@ -76,7 +76,8 @@ done
 The author split uses the same fixed seed across languages. The trainer excludes
 the held-out sentences and the v2 regression cases, including all accepted
 next-word completions. It also checks normalized text, four-word overlaps and
-direct translation links before fitting the tokenizer. Additional local exclusion
+direct translation links before fitting the tokenizer. Two- and three-word
+probes are matched inside longer sentences and synthetic examples too. Additional local exclusion
 files can be passed via `--extra-eval-blocklist`. Standard sampling doubles the
 weight of German long-word examples and increases French accent/apostrophe examples
 by a factor of 1.4 in expectation.
@@ -94,7 +95,11 @@ All bilingual packs use 8,192 BPE tokens. The Android scorer expects finite logi
 for **each** token (shape `[1, sequence_length, 8192]`). The original German preview
 with a single output position is unsuitable. The refined export checks multiple
 sequence lengths, compares the quantized model to PyTorch throughout each prompt,
-and measures word-score error and prefix drift. The mixed export compresses the
+and measures word-score error and prefix drift. It compares the log-probability
+margin for each distinct typo and correction in the language's regression cases.
+At least eight pairs, including six with a multi-token word, must be scored.
+The 95th percentile of the absolute margin error must be at most 0.60 nats.
+A preference of at least 1.8 nats must keep its direction. The mixed export compresses the
 eight FFN down-projection weight matrices with per-column INT8 scales while keeping
 their activation inputs in floating point.
 

@@ -400,7 +400,7 @@ def main() -> None:
         if not phrases:
             raise ValueError(f"No parity prompts for {language}")
         prompts.extend(" ".join(words[:max(2, len(words) // 2)]) for words in phrases[:50])
-    export = export_clean_int8(best_ckpt, onnx_path, parity_prompts=prompts)
+    export = export_clean_int8(best_ckpt, onnx_path, parity_prompts=prompts, languages=[lang, "en"])
 
     metrics = {
         "train_seconds": round(train_s, 1),

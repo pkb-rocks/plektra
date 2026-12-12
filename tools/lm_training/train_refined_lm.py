@@ -77,41 +77,59 @@ def assign_author_bucket(author: str, seed: int = SPLIT_SEED) -> str:
     return "eval_public"
 
 
-def load_external_blocklists(extra_eval_files: list[Path]) -> tuple[set[str], set[str], set[tuple[str, ...]], set[int]]:
+def matches_excluded_phrase(text: str, excluded: set[tuple[str, ...]]) -> bool:
+    words = [w.casefold() for w in WORD_RE.findall(text)]
+    for i in range(len(words) - 1):
+        for size in (2, 3, 4):
+            if i + size <= len(words) and tuple(words[i:i + size]) in excluded:
+                return True
+    return False
+
+
+def load_external_blocklists(extra_eval_files: list[Path]) -> tuple[
+    set[str], set[str], set[tuple[str, ...]], set[int], list[str]
+]:
+    hashes: list[str] = []
     authors: set[str] = set()
     norms: set[str] = set()
-    fourgrams: set[tuple[str, ...]] = set()
+    phrases: set[tuple[str, ...]] = set()
     sids: set[int] = set()
     for p in extra_eval_files:
-        if not p.is_file() or not p.read_bytes().strip():
+        data = p.read_bytes()
+        if not data.strip():
             raise ValueError(f"Missing or empty exclusion file: {p.name}")
-        with p.open("r", encoding="utf-8") as f:
-            for line in f:
-                if not line.strip():
-                    continue
-                row = json.loads(line)
-                if "author" in row and row["author"]:
-                    authors.add(str(row["author"]))
-                gid = row.get("group_id", "")
-                if gid.startswith("tatoeba_user:"):
-                    authors.add(gid.split(":", 1)[1])
-                if "sid" in row and isinstance(row["sid"], int):
-                    sids.add(row["sid"])
-                for field in ("text", "context"):
-                    val = row.get(field)
-                    if val:
-                        norms.add(norm_key(val))
-                        fourgrams.update(word_4grams(val))
-                answers = set(row.get("acceptable_targets", []))
-                if row.get("task") == "rerank":
-                    answers.update([row["gold"], row["typed"], *row["distractors"]])
-                elif "gold" in row:
-                    answers.add(row["gold"])
-                for target in answers:
-                    full = f"{row['context']} {target}"
-                    norms.add(norm_key(full))
-                    fourgrams.update(word_4grams(full))
-    return authors, norms, fourgrams, sids
+        hashes.append(hashlib.sha256(data).hexdigest())
+        for line in data.decode("utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if "author" in row and row["author"]:
+                authors.add(str(row["author"]))
+            gid = row.get("group_id", "")
+            if gid.startswith("tatoeba_user:"):
+                authors.add(gid.split(":", 1)[1])
+            if "sid" in row and isinstance(row["sid"], int):
+                sids.add(row["sid"])
+            for field in ("text", "context"):
+                val = row.get(field)
+                if val:
+                    norms.add(norm_key(val))
+                    phrases.update(word_4grams(val))
+            answers = set(row.get("acceptable_targets", []))
+            if row.get("task") == "rerank":
+                answers.update([row["gold"], row["typed"], *row["distractors"]])
+            elif "gold" in row:
+                answers.add(row["gold"])
+            for target in answers:
+                full = f"{row['context']} {target}"
+                norms.add(norm_key(full))
+                # Even a two-word probe can occur inside a longer training sentence.
+                words = tuple(w.casefold() for w in WORD_RE.findall(full))
+                if len(words) in (2, 3):
+                    phrases.add(words)
+                else:
+                    phrases.update(word_4grams(full))
+    return authors, norms, phrases, sids, hashes
 
 
 def load_links_graph(links_tar_bz2: Path, eval_sids: set[int], train_sids: set[int]) -> tuple[set[int], list[tuple[int, int]]]:
@@ -456,8 +474,8 @@ def main() -> None:
     excluded = [Path(__file__).with_name("plektra_public_regression_v2.jsonl")]
     excluded.extend(args.eval_dir / f"tatoeba_heldout_{lang}_en.jsonl" for lang in langs if lang != "en")
     excluded.extend(args.extra_eval_blocklist)
-    ext_authors, ext_norms, ext_4grams, ext_sids = load_external_blocklists(excluded)
-    print(f"[{args.model_id}] External blocklist: authors={len(ext_authors)}, norms={len(ext_norms)}, 4grams={len(ext_4grams)}", flush=True)
+    ext_authors, ext_norms, ext_phrases, ext_sids, exclusion_hashes = load_external_blocklists(excluded)
+    print(f"[{args.model_id}] External blocklist: authors={len(ext_authors)}, norms={len(ext_norms)}, phrases={len(ext_phrases)}", flush=True)
 
     # Parse full Tatoeba files
     raw_by_lang: dict[str, list[dict]] = {}
@@ -487,15 +505,15 @@ def main() -> None:
     eval_sids = ext_sids | {r["sid"] for r in dev_rows + val_rows}
     eval_authors = ext_authors | {r["author"] for r in dev_rows + val_rows}
     eval_norms = set(ext_norms) | {norm_key(r["text"]) for r in dev_rows + val_rows}
-    eval_4grams = set(ext_4grams)
+    eval_phrases = set(ext_phrases)
     for r in dev_rows + val_rows:
-        eval_4grams.update(word_4grams(r["text"]))
+        eval_phrases.update(word_4grams(r["text"]))
 
     train_sids_all = {r["sid"] for rows in train_candidates.values() for r in rows}
     print(f"[{args.model_id}] Scanning Tatoeba links.tar.bz2 for 1-hop eval blocking & train pairs...", flush=True)
     blocked_sids, train_edges = load_links_graph(args.raw_dir / "links.tar.bz2", eval_sids, train_sids_all)
 
-    # Filter train strictly against blocked_sids, eval_authors, eval_norms, eval_4grams, and deduplicate globally
+    # Filter train strictly against blocked_sids, eval_authors, eval_norms, eval_phrases, and deduplicate globally
     by_lang_clean: dict[str, list[dict]] = {}
     seen_train_norms: set[str] = set()
     dropped_counts: dict[str, int] = {}
@@ -512,7 +530,7 @@ def main() -> None:
                 or r["author"] in eval_authors
                 or nk in eval_norms
                 or nk in seen_train_norms
-                or (word_4grams(r["text"]) & eval_4grams)
+                or matches_excluded_phrase(r["text"], eval_phrases)
             ):
                 dropped += 1
                 continue
@@ -565,7 +583,7 @@ def main() -> None:
     del train_edges, train_candidates, raw_by_lang, train_sids_all, clean_train_sids, seen_train_norms
     cs_texts = synthesize_train_codeswitch(by_lang_clean, clean_edges, langs, args.codeswitch_ratio, args.seed)
     cs_texts = [text for text in cs_texts
-                if norm_key(text) not in eval_norms and word_4grams(text).isdisjoint(eval_4grams)]
+                if norm_key(text) not in eval_norms and not matches_excluded_phrase(text, eval_phrases)]
     train_texts.extend(cs_texts)
     rng.shuffle(train_texts)
 
@@ -605,7 +623,8 @@ def main() -> None:
         "codeswitch_ratio": args.codeswitch_ratio, "compound_upsample": args.compound_upsample,
         "fr_diacritic_upsample": args.fr_diacritic_upsample,
         "inputs": {f.name: sha256_file(f) for f in raw_files},
-        "eval_exclusions": [sha256_file(p) for p in excluded],
+        "eval_exclusions": exclusion_hashes,
+        "exclusion_version": 2,
         "train_texts_sha256": digest.hexdigest(), "tokenizer_sha256": sha256_file(tok_json),
     }
     tokenizer = PreTrainedTokenizerFast.from_pretrained(tok_dir)
@@ -691,7 +710,7 @@ def main() -> None:
         ckpt_dir=best_ckpt,
         out_onnx=onnx_out,
         quant_mode=args.quant_mode,
-        parity_prompts=parity_prompts,
+        parity_prompts=parity_prompts, languages=langs,
     )
 
     metrics = {

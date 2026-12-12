@@ -434,7 +434,7 @@ def eval_regression_suite(sess: ort.InferenceSession, tok: KotlinParityTokenizer
 
 def verified_exclusions(meta: dict, heldout_paths: list[Path]) -> bool:
     training = meta.get("training", {})
-    if "languages" not in training:
+    if "languages" not in training or training.get("exclusion_version") != 2:
         # The earlier author split assigns prolific contributors to training.
         return False
     excluded = set(training.get("eval_exclusions", []))

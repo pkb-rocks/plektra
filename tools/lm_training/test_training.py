@@ -55,7 +55,7 @@ class TrainingTests(TestCase):
         with TemporaryDirectory() as folder:
             cases = Path(folder) / "cases.jsonl"
             cases.write_text('{"context":"Thank you very","acceptable_targets":["much","kindly"]}', encoding="utf-8")
-            _, norms, grams, _ = load_external_blocklists([cases])
+            _, norms, grams, _, _ = load_external_blocklists([cases])
             for completion in ("Thank you very much!", "Thank you very kindly"):
                 self.assertIn(norm_key(completion), norms)
                 self.assertTrue(word_4grams(completion) <= grams)
@@ -66,13 +66,27 @@ class TrainingTests(TestCase):
     def test_reject_training_on_either_side_of_a_short_context_comparison(self):
         from train_refined_lm import load_external_blocklists, norm_key, word_4grams
         path = Path(__file__).with_name("plektra_public_regression_v2.jsonl")
-        _, norms, grams, _ = load_external_blocklists([path])
+        _, norms, grams, _, _ = load_external_blocklists([path])
         for context, words in (("Er hat ein", ["altes", "älteres", "alles"]),
                                ("Je prends un", ["café", "cafe", "cafés", "cape"])):
             for word in words:
                 phrase = f"{context} {word}"
                 self.assertIn(norm_key(phrase), norms)
                 self.assertTrue(word_4grams(phrase + " Auto") & grams)
+
+    def test_short_french_probes_are_filtered_inside_longer_sentences(self):
+        from train_refined_lm import (
+            load_external_blocklists,
+            matches_excluded_phrase,
+            sha256_file,
+        )
+        path = Path(__file__).with_name("plektra_public_regression_v2.jsonl")
+        _, _, phrases, _, digests = load_external_blocklists([path])
+        self.assertEqual(digests, [sha256_file(path)])
+        for text in ("Cet été il pleut.", "Le petit garçon dort.", "Je voudrais être heureux.",
+                     "Puis cet ete il pleut.", "Le petit garcon dort."):
+            self.assertTrue(matches_excluded_phrase(text, phrases), text)
+        self.assertFalse(matches_excluded_phrase("Cet incroyable voyage reste inoubliable.", phrases))
 
     def test_evaluation_distinguishes_legacy_and_matching_exclusions(self):
         from evaluate_lm import REG_PATH, sha256_file, verified_exclusions
@@ -81,7 +95,7 @@ class TrainingTests(TestCase):
             cases.write_bytes(b"sample")
             self.assertFalse(verified_exclusions({"training": {"lang": "fr"}}, [cases]))
             meta = {"training": {"languages": ["fr", "en"],
-                                 "eval_exclusions": [sha256_file(p) for p in (cases, REG_PATH)]}}
+                                 "exclusion_version": 2, "eval_exclusions": [sha256_file(p) for p in (cases, REG_PATH)]}}
             self.assertTrue(verified_exclusions(meta, [cases]))
             cases.write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "exclusions"):
@@ -134,7 +148,13 @@ class TrainingTests(TestCase):
             session.return_value.run.side_effect = lambda _, inputs: [result[:, :inputs["input_ids"].shape[1]]]
             def check():
                 return evaluate_parity(model, tokenizer, Path(__file__), ["one word"] * 12)
+            metrics = {"pairs": 12, "multi_token_pairs": 10, "strong_reversals": 0, "margin_error_p95": 0.1}
+            corrections = self.enterContext(patch("sanitize_and_export_onnx.correction_parity", return_value=metrics))
             self.assertTrue(check()["passed"])
+            for bad in ({"pairs": 1}, {"multi_token_pairs": 0}, {"strong_reversals": 1}, {"margin_error_p95": 1.0}):
+                corrections.return_value = metrics | bad
+                self.assertFalse(check()["passed"])
+            corrections.return_value = metrics
             result[0, 0] = [0., 0., 9.]
             measured = check()
             self.assertEqual(measured["top1_agreement"], 1.)
@@ -142,6 +162,30 @@ class TrainingTests(TestCase):
             result[0, 0, 1] = np.nan
             with self.assertRaisesRegex(ValueError, "Non-finite"):
                 check()
+
+    def test_correction_margin_uses_every_position_and_distinct_pairs(self):
+        import json
+
+        import numpy as np
+        from sanitize_and_export_onnx import correction_parity
+        case = {"lang_profile": "de_en", "should_change": True, "id": "test",
+                "context": "das", "gold": "Wort", "typed": "Wrot"}
+        ids = {"das": [0], "das Wort": [0, 1, 2], "das Wrot": [0, 2, 1]}
+        tokenizer = Mock()
+        tokenizer.encode.side_effect = lambda text, **_: ids[text]
+        model = Mock()
+        logits = torch.tensor([[[0., 0., 0.], [0., 0., 4.], [0., 0., 0.]]])
+        model.return_value.logits = logits
+        session = Mock()
+        session.run.return_value = [logits.numpy().copy()]
+        with patch("sanitize_and_export_onnx.Path.read_text", return_value=(json.dumps(case) + "\n") * 12):
+            def check():
+                return correction_parity(model, tokenizer, session, ["de", "en"])
+            self.assertEqual({"pairs": 1, "multi_token_pairs": 1, "strong_reversals": 0,
+                              "margin_error_p95": 0.0}, check())
+            session.run.return_value[0][0, 1] = np.array([0., 4., 0.])
+            self.assertEqual(1, check()["strong_reversals"])
+            self.assertAlmostEqual(8.0, check()["margin_error_p95"])
 
     def test_failed_parity_leaves_previous_export_untouched(self):
         from sanitize_and_export_onnx import export_clean_int8

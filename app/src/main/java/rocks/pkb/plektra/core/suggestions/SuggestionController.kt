@@ -280,6 +280,8 @@ class SuggestionController(
     private val cursorHandler = Handler(Looper.getMainLooper())
     private var cursorRunnable: Runnable? = null
     private val cursorDebounceMs = 120L
+    // A range is display-only. Empty means pending or unreadable, null means no range.
+    private var selectionPreview: String? = null
     private var pendingAddUserWord: String? = null
     private data class CompoundSnapshot(
         val word: String, val editor: Long, val generation: Int, val analysis: WordAnalysisResult
@@ -376,6 +378,7 @@ class SuggestionController(
             Log.d("PlektraIME", "trackerWordChanged='$word' len=${word.length}")
         }
 
+        val preview = selectionPreview != null
         val wordSnapshot = word
         val editor = editorSessionGenerationProvider()
         val (sessionIdSnapshot, boundedContextSnapshot) = currentBoundedContextSnapshot("")
@@ -383,7 +386,7 @@ class SuggestionController(
         val layoutSnapshot = keyboardLayoutProvider()
         val primaryRepository = dictionaryRepository
         // Bounded hash lookup stays strictly outside publishLock.
-        val initialPendingCandidate = addWordCandidateFor(wordSnapshot, primaryRepository, settings)
+        val initialPendingCandidate = if (preview) null else addWordCandidateFor(wordSnapshot, primaryRepository, settings)
 
         var generation = 0
         var epoch = 0L
@@ -435,13 +438,13 @@ class SuggestionController(
                 !preCheckSettings.suggestionsEnabled ||
                 generation != suggestionGeneration.get() ||
                 !epochCoordinator.isEpochCurrent(epoch) ||
-                tracker.currentWord != wordSnapshot ||
+                (selectionPreview ?: tracker.currentWord) != wordSnapshot ||
                 (personalizedSnapshot && !preCheckSettings.personalizationEnabled)
             ) {
                 return
             }
             // Repository lookup runs strictly outside publishLock.
-            val pendingCandidate = addWordCandidateFor(wordSnapshot, primaryRepository, preCheckSettings)
+            val pendingCandidate = if (preview) null else addWordCandidateFor(wordSnapshot, primaryRepository, preCheckSettings)
 
             synchronized(publishLock) {
                 val currentSettings = settingsProvider()
@@ -451,7 +454,7 @@ class SuggestionController(
                     !currentSettings.suggestionsEnabled ||
                     generation != suggestionGeneration.get() ||
                     !epochCoordinator.isEpochCurrent(epoch) ||
-                    tracker.currentWord != wordSnapshot ||
+                    (selectionPreview ?: tracker.currentWord) != wordSnapshot ||
                     (personalizedSnapshot && !currentSettings.personalizationEnabled)
                 ) {
                     return
@@ -459,7 +462,9 @@ class SuggestionController(
                 val committed = epochCoordinator.commitOnce(
                     SuggestionSnapshot(inputEpoch = epoch, slots = next)
                 ) { snapshot ->
-                    lastWorkerCompoundAnalysis = analysis?.let { CompoundSnapshot(wordSnapshot, editor, generation, it) }
+                    lastWorkerCompoundAnalysis = if (preview) null else analysis?.let {
+                        CompoundSnapshot(wordSnapshot, editor, generation, it)
+                    }
                     pendingAddUserWord = if (currentSettings.showAddWordButton) pendingCandidate else null
                     latestSuggestionsPersonalized = personalizedSnapshot && snapshot.slots.isNotEmpty()
                     latestSuggestions.set(snapshot.slots)
@@ -723,6 +728,7 @@ class SuggestionController(
     var suggestionsListener: ((List<SuggestionResult>) -> Unit)? = onSuggestionsUpdated
 
     fun onCharacterCommitted(text: CharSequence, inputConnection: InputConnection?) {
+        if (selectionPreview != null) resetSuggestions()
         if (!isEnabled()) return
         if (debugLogging) {
             val caller = Throwable().stackTrace.getOrNull(1)?.let { "${it.className}#${it.methodName}:${it.lineNumber}" }
@@ -745,6 +751,7 @@ class SuggestionController(
     }
 
     fun refreshFromInputConnection(inputConnection: InputConnection?) {
+        if (selectionPreview != null) resetSuggestions()
         if (!isEnabled()) return
         reviewPendingUnknownWordOnDelete(inputConnection)
         tracker.onBackspace()
@@ -779,7 +786,8 @@ class SuggestionController(
             )
         }
         val boundaryChar = boundaryCharOverride ?: boundaryCharFor(keyCode, event)
-        if (inputConnection != null && boundaryChar != null && boundaryChar in Punctuation.BOUNDARY &&
+        if (inputConnection != null && boundaryChar != null &&
+            (boundaryChar in Punctuation.BOUNDARY || (selectionPreview != null && boundaryChar.isWhitespace())) &&
             !hasCollapsedCursor(inputConnection)
         ) {
             // A selection edit does not complete the preceding word. If the editor
@@ -795,7 +803,7 @@ class SuggestionController(
             }
             unknownWordLearner.discard()
             autoReplaceController.clearLastReplacement()
-            onContextReset()
+            resetSuggestions()
             return AutoReplaceController.ReplaceResult(replaced = false, committed = accepted)
         }
         ensureDictionaryLoaded()
@@ -879,6 +887,7 @@ class SuggestionController(
         inputConnection: InputConnection?,
         committedSuggestion: String? = null
     ) {
+        if (selectionPreview != null) resetSuggestions()
         if (!isEnabled()) return
         cursorRunnable?.let { cursorHandler.removeCallbacks(it) }
         cursorRunnable = null
@@ -932,6 +941,39 @@ class SuggestionController(
         return true
     }
 
+    fun onSelectionChanged(
+        inputConnection: InputConnection?, start: Int, end: Int, previousRightEdge: Int = -1
+    ) {
+        // Selecting the current word and collapsing back to the same caret is not a
+        // sentence boundary. A move elsewhere cannot inherit the old word pair.
+        val sameEdge = previousRightEdge >= 0 && maxOf(start, end) == previousRightEdge
+        if (start == end) {
+            if (selectionPreview != null) resetSuggestions(keepSentence = sameEdge)
+            return
+        }
+        unknownWordLearner.discard()
+        autoReplaceController.clearLastReplacement()
+        resetSuggestions(keepSentence = sameEdge)
+        if (inputConnection == null || !isEnabled() || !isStorageAvailable() ||
+            !settingsProvider().suggestionsEnabled) return
+        selectionPreview = ""
+        if (minOf(start, end) < 0) return
+        val length = maxOf(start, end) - minOf(start, end)
+        if (length !in 1..48) return
+        val editor = editorSessionGenerationProvider()
+        cursorRunnable = Runnable {
+            cursorRunnable = null
+            if (editor != editorSessionGenerationProvider() || !isEnabled() ||
+                !isStorageAvailable() || !settingsProvider().suggestionsEnabled) return@Runnable
+            val word = extractWordAtCursor(inputConnection, selectionLength = length) ?: return@Runnable
+            if (word.length > 48) return@Runnable
+            selectionPreview = word
+            if (dictionaryRepository.isReady) updateSuggestionsForWord(word)
+            else schedulePrimaryDictionaryLoad(refreshAfterLoad = true)
+        }
+        cursorHandler.postDelayed(cursorRunnable!!, cursorDebounceMs)
+    }
+
     fun onCursorMoved(inputConnection: InputConnection?) {
         if (!isEnabled()) return
         ensureDictionaryLoaded()
@@ -979,6 +1021,11 @@ class SuggestionController(
     }
 
     fun onContextReset() {
+        resetSuggestions(newSentence = true)
+    }
+
+    private fun resetSuggestions(keepSentence: Boolean = false, newSentence: Boolean = false) {
+        selectionPreview = null
         dismissedNextWords = emptySet()
         pendingPrimaryRefreshAfterLoad = false
         pendingExtraRefreshAfterLoad = false
@@ -988,9 +1035,11 @@ class SuggestionController(
         cancelPendingWordSuggestions()
         tracker.onContextChanged()
         pendingAddUserWord = null
-        previousCompletedWord = null
-        sentenceStartPending = true
-        neutralSentenceStart = false
+        if (!keepSentence) {
+            previousCompletedWord = null
+            sentenceStartPending = newSentence
+            neutralSentenceStart = false
+        }
         publishEmptySuggestions()
     }
 
@@ -1261,6 +1310,10 @@ class SuggestionController(
             }
         }
         ensureDictionaryLoaded(refreshAfterLoad = true)
+        selectionPreview?.let {
+            if (it.isNotEmpty()) updateSuggestionsForWord(it)
+            return
+        }
         val activeWord = tracker.currentWord.takeIf { it.isNotBlank() }
             ?: extractWordAtCursor(inputConnection)?.takeIf { it.isNotBlank() }
         if (activeWord != null) {
@@ -1772,10 +1825,10 @@ class SuggestionController(
                             }
                             if (!pendingExtraRefreshAfterLoad || !isEnabled()) return@post
                             pendingExtraRefreshAfterLoad = false
-                            val word = tracker.currentWord
+                            val word = selectionPreview ?: tracker.currentWord
                             if (word.isNotBlank()) {
                                 updateSuggestionsForWord(word)
-                            } else if (previousCompletedWord == null) {
+                            } else if (selectionPreview == null && previousCompletedWord == null) {
                                 publishSentenceStartPredictionsOrStarter()
                             }
                         }
@@ -1861,13 +1914,19 @@ class SuggestionController(
 
     private fun extractWordAtCursor(
         inputConnection: InputConnection?,
-        includeAfterCursor: Boolean = true
+        includeAfterCursor: Boolean = true,
+        selectionLength: Int = 0
     ): String? {
         if (inputConnection == null) return null
         return try {
-            val before = inputConnection.getTextBeforeCursor(CURSOR_WORD_CONTEXT_CHARS, 0)?.toString() ?: ""
+            val selected = if (selectionLength == 0) "" else {
+                inputConnection.getSelectedText(0)?.toString()?.takeIf { it.length == selectionLength } ?: return null
+            }
+            val left = inputConnection.getTextBeforeCursor(CURSOR_WORD_CONTEXT_CHARS, 0)?.toString()
+            val before = if (selectionLength == 0) left.orEmpty() else (left ?: return null) + selected
             val after = if (includeAfterCursor) {
-                inputConnection.getTextAfterCursor(CURSOR_WORD_CONTEXT_CHARS, 0)?.toString() ?: ""
+                inputConnection.getTextAfterCursor(CURSOR_WORD_CONTEXT_CHARS, 0)?.toString()
+                    ?: if (selectionLength > 0) return null else ""
             } else {
                 ""
             }
@@ -1895,6 +1954,8 @@ class SuggestionController(
                     break
                 }
             }
+            // The entire range must belong to one word, including its unselected edges.
+            if (start > before.length - selectionLength) return null
             val word = before.substring(start) + after.substring(0, end)
             if (word.isBlank()) null else word
         } catch (_: Exception) {
@@ -1955,13 +2016,13 @@ class SuggestionController(
             if (publishInitialContext(inputConnection)) return
         }
 
-        val word = tracker.currentWord
+        val word = selectionPreview ?: tracker.currentWord
         val previous = previousCompletedWord
         if (word.isNotBlank()) {
             updateSuggestionsForWord(word)
-        } else if (previous == null) {
+        } else if (previous == null && selectionPreview == null) {
             publishSentenceStartPredictionsOrStarter()
-        } else {
+        } else if (previous != null) {
             publishNextWordPredictions(previous)
         }
     }

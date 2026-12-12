@@ -4531,6 +4531,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             disableEmojiSearchInputCapture()
         }
         
+        if (cursorPositionChanged && (!collapsedSelection || oldSelStart != oldSelEnd)) {
+            val editor = if (collapsedSelection || state.shouldDisableSuggestions) null else currentInputConnection
+            suggestionController.onSelectionChanged(editor, newSelStart, newSelEnd, maxOf(oldSelStart, oldSelEnd))
+        }
         if (cursorPositionChanged && collapsedSelection && !shouldSkipForCommit) {
             if (!forwardByOne) {
                 DeferredPunctuationSpaceTracker.clear()
@@ -4551,6 +4555,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             if (collapsedSelection) textExpansionController.scheduleRefresh()
             else textExpansionController.clear()
         }
+        if (cursorPositionChanged && !collapsedSelection) scheduleStatusBarTextUpdate(delayMs = 0)
         if (SettingsManager.isSuggestionDebugLoggingEnabled(this)) {
             Log.d(
                 TAG,

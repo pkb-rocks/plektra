@@ -320,6 +320,139 @@ class SuggestionSpacingBehaviorTest {
         }
     }
 
+    // Finish the dictionary worker but leave publication queued on the paused main looper.
+    private fun awaitWordWorker(controller: SuggestionController) {
+        val ref = getField(controller, "suggestionJob") as java.util.concurrent.atomic.AtomicReference<*>
+        val job = ref.get() as kotlinx.coroutines.Job
+        runBlocking { kotlinx.coroutines.withTimeout(5000L) { job.join() } }
+    }
+
+    @Test
+    fun directSelectionReplacesStaleStripEvenWithQueuedWordAndCursorRefresh() {
+        withSwipeService { service, controller, repository ->
+            val main = shadowOf(android.os.Looper.getMainLooper())
+            val info = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+            val editor = ReplacementEditor(context, "left hel right")
+            repository.addTestEntry("rights", 250)
+            repository.addTestEntry("hello", 250)
+            bindServiceForSuggestionSwipe(service, editor, info, emptyList())
+            val publish = service.javaClass.getDeclaredMethod("handleSuggestionsUpdated", List::class.java)
+                .apply { isAccessible = true }
+            controller.suggestionsListener = { publish.invoke(service, it) }
+            fun strip() = (getField(service, "latestSuggestionResults") as List<*>)
+                .map { (it as SuggestionResult).candidate }
+
+            controller.readInitialContext(editor)
+            awaitWordWorker(controller)
+            main.idle()
+            assertTrue("rights" in strip())
+            controller.readInitialContext(editor)
+            awaitWordWorker(controller)
+            controller.onCursorMoved(editor)
+            editor.field.setSelection(5, 8)
+            service.onUpdateSelection(14, 14, 5, 8, -1, -1)
+            assertTrue(strip().isEmpty())
+            main.idle()
+            assertTrue(strip().isEmpty())
+            main.idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
+            awaitWordWorker(controller)
+            main.idle()
+            assertEquals("hello", strip().first())
+            assertTrue(controller.pendingAddWord() == null)
+            assertEquals("", (getField(controller, "tracker") as CurrentWordTracker).currentWord)
+            assertEquals("left hel right", editor.text)
+
+            editor.field.setSelection(6, 7)
+            service.onUpdateSelection(5, 8, 6, 7, -1, -1)
+            assertTrue(strip().isEmpty())
+            main.idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
+            awaitWordWorker(controller)
+            main.idle()
+            assertEquals("hello", strip().first())
+            renderSingleSuggestionButton(editor, strip().first()).performClick()
+            assertEquals("left hello right", editor.text)
+        }
+    }
+
+    @Test
+    fun multiwordUnreadableAndFinishedSelectionsCannotPublishOrLearn() {
+        withSwipeService { service, controller, repository ->
+            val main = shadowOf(android.os.Looper.getMainLooper())
+            val info = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+            val editor = object : ReplacementEditor(context, "left hel right") {
+                var readable = true
+                var reads = 0
+                override fun getSelectedText(flags: Int): CharSequence? {
+                    reads++
+                    return if (readable) super.getSelectedText(flags) else null
+                }
+            }
+            repository.addTestEntry("hello", 250)
+            bindServiceForSuggestionSwipe(service, editor, info, emptyList())
+            fun select(start: Int, end: Int) {
+                val oldStart = editor.field.selectionStart
+                val oldEnd = editor.field.selectionEnd
+                editor.field.setSelection(start, end)
+                service.onUpdateSelection(oldStart, oldEnd, start, end, -1, -1)
+            }
+            fun settleEmpty() {
+                main.idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertTrue(controller.currentSuggestions().isEmpty())
+                assertTrue(controller.pendingAddWord() == null)
+                assertTrue(controller.pendingUnknownWordForTests == null)
+                assertTrue((getField(controller, "suggestionJob") as java.util.concurrent.atomic.AtomicReference<*>).get() == null)
+            }
+            select(5, 8)
+            main.idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
+            awaitWordWorker(controller)
+            select(0, 8)
+            settleEmpty()
+            editor.readable = false
+            select(5, 8)
+            settleEmpty()
+            editor.readable = true
+            select(6, 7)
+            controller.onInputFinished()
+            val reads = editor.reads
+            settleEmpty()
+            assertEquals(reads, editor.reads)
+
+            info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            bindServiceForSuggestionSwipe(service, editor, info, emptyList())
+            select(5, 8)
+            val restrictedReads = editor.reads
+            settleEmpty()
+            assertEquals(restrictedReads, editor.reads)
+            assertEquals("left hel right", editor.text)
+        }
+    }
+
+    @Test
+    fun spaceOverSelectionOnlyReplacesTheMarkedText() {
+        val editor = ReplacementEditor(context, "left helpox right")
+        val repository = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("hello", 250)
+        }
+        val controller = SuggestionController(
+            context, context.assets, { SuggestionSettings(autoReplaceOnSpaceEnter = true, autoLearnThreshold = 1) },
+            onSuggestionsUpdated = {}, dictionaryRepositoryFactory = { _, _, _, _, _ -> repository }
+        )
+        try {
+            editor.field.setSelection(10, 11)
+            controller.onSelectionChanged(editor, 10, 11)
+            val result = controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, editor)
+            assertFalse(result.replaced)
+            assertTrue(result.committed)
+            assertEquals("left helpo  right", editor.text)
+            assertTrue(controller.pendingUnknownWordForTests == null)
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertTrue(controller.currentSuggestions().isEmpty())
+        } finally {
+            controller.destroy()
+        }
+    }
+
     @Test
     fun staleTapAcrossWordsCannotSwallowEitherNeighbor() {
         val original = "Anna wohnt in Berl"

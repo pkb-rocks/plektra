@@ -617,6 +617,44 @@ class SuggestionControllerNextWordTest {
     }
 
     @Test
+    fun selectingAndDeselectingCurrentWordKeepsItsSentenceContext() {
+        val controller = newController(SuggestionSettings(autoReplaceOnSpaceEnter = false))
+        typeWord(controller, "left")
+        pressSpace(controller)
+        typeWord(controller, "right")
+        val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), "left right")
+        editor.field.setSelection(5, 10)
+        controller.onSelectionChanged(editor, 5, 10, previousRightEdge = 10)
+        shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS)
+        editor.field.setSelection(10)
+        controller.onSelectionChanged(null, 10, 10, previousRightEdge = 10)
+        controller.onCursorMoved(editor)
+        shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, editor).committed)
+        controller.flushNextWordLearningForTests()
+        assertEquals("left right ", editor.text)
+        assertEquals(listOf("right"), store.predict("de-DE", "left", 3).map { it.word })
+        assertEquals(listOf("left"), store.predict("de-DE", "__sentence_start__", 3).map { it.word })
+    }
+
+    @Test
+    fun movingSelectionToAnotherWordDoesNotTeachTheOldContextOrANewSentence() {
+        val controller = newController(SuggestionSettings(autoReplaceOnSpaceEnter = false))
+        typeWord(controller, "left")
+        pressSpace(controller)
+        val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), "one two left ")
+        editor.field.setSelection(4, 7)
+        controller.onSelectionChanged(editor, 4, 7, previousRightEdge = 13)
+        editor.field.setSelection(7)
+        controller.onSelectionChanged(null, 7, 7, previousRightEdge = 7)
+        controller.onCursorMoved(editor)
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, editor).committed)
+        controller.flushNextWordLearningForTests()
+        assertTrue(store.predict("de-DE", "left", 3).isEmpty())
+        assertEquals(listOf("left"), store.predict("de-DE", "__sentence_start__", 3).map { it.word })
+    }
+
+    @Test
     fun learnsSentenceStartAndPredictsItBeforeStarterFallback() {
         fakeRepository.addTestEntry("ich", 220)
         fakeRepository.addTestEntry("dann", 210)

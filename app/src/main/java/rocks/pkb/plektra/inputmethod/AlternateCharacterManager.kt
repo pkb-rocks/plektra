@@ -257,6 +257,12 @@ class AlternateCharacterManager(
         }
     }
 
+    fun cancelDevicePress(deviceId: Int, keyCode: Int): Boolean {
+        if (pressDeviceIds[keyCode] != deviceId) return false
+        discardPress(keyCode, "cancel")
+        return true
+    }
+
     private fun discardPress(keyCode: Int, reason: String) {
         pressDeviceIds.remove(keyCode)
         longPressActivated.remove(keyCode)

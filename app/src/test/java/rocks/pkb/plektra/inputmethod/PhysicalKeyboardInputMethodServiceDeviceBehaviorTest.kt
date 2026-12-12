@@ -2782,11 +2782,13 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     @Test
     @Config(shadows = [ShadowConnectedInputDevices::class])
     fun rejectedForwardedShiftCanStillBeDeliveredNativelyWithBothFilters() {
+        SettingsManager.setAutoCapitalizeFirstLetter(service, false)
         try {
             connectClicks()
             SettingsManager.setBounceKeysEnabled(service, true)
             SettingsManager.setBounceKeysModifierKeysEnabled(service, true)
             focusShortcutChat()
+            assertFalse(modifierController().shiftOneShot)
             val shift = KeyEvent.KEYCODE_SHIFT_LEFT
             val down = clicksKey(shift, KeyEvent.ACTION_DOWN)
             recorder.sendKeyEventResult = false
@@ -2914,6 +2916,152 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun rejectedForwardedShiftCanStillDisableAutomaticCasing() {
+        focusShortcutChat()
+        val modifiers = modifierController()
+        modifiers.requestShiftOneShotFromAutoCap()
+        assertTrue(modifiers.shiftOneShotAutomatic)
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        val down = clicksKey(shift, KeyEvent.ACTION_DOWN)
+        recorder.sendKeyEventResult = false
+        assertFalse(service.dispatchClicksAccessibilityKeyEvent(down))
+        assertTrue(modifiers.shiftOneShotAutomatic)
+        recorder.sendKeyEventResult = true
+        service.onKeyDown(shift, down)
+        service.onKeyUp(shift, clicksKey(shift, KeyEvent.ACTION_UP))
+        assertFalse(modifiers.shiftOneShot)
+        assertFalse(modifiers.capsLockEnabled)
+    }
+
+    @Test
+    fun declinedCtrlTapDisablesAnAlreadyActiveOneShotOnNativeRetry() {
+        focusShortcutChat()
+        SettingsManager.setBounceKeysEnabled(service, true)
+        SettingsManager.setBounceKeysModifierKeysEnabled(service, true)
+        val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+        service.onKeyDown(ctrl, clicksKey(ctrl, KeyEvent.ACTION_DOWN))
+        service.onKeyUp(ctrl, clicksKey(ctrl, KeyEvent.ACTION_UP))
+        assertTrue(modifierController().ctrlOneShot)
+        val sym = KeyEvent.KEYCODE_SYM
+        assertTrue(service.dispatchClicksAccessibilityKeyEvent(
+            KeyEvent.changeTimeRepeat(clicksKey(sym, KeyEvent.ACTION_DOWN), 3900L, 0)))
+        val down = KeyEvent.changeTimeRepeat(clicksKey(ctrl, KeyEvent.ACTION_DOWN), 3950L, 0)
+        recorder.sendKeyEventResult = false
+        assertFalse(service.dispatchClicksAccessibilityKeyEvent(down))
+        service.cancelClicksKeys(42)
+        recorder.sendKeyEventResult = true
+        service.onKeyDown(ctrl, down)
+        service.onKeyUp(ctrl, KeyEvent.changeTimeRepeat(clicksKey(ctrl, KeyEvent.ACTION_UP), 4020L, 0))
+        pressKey(KeyEvent.KEYCODE_ENTER, 4500L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertFalse(modifierController().ctrlOneShot)
+    }
+
+    @Test
+    fun canceledFilteredBounceCannotStealAFutureNativeRelease() {
+        focusShortcutChat()
+        SettingsManager.setBounceKeysEnabled(service, true)
+        SettingsManager.setBounceKeysModifierKeysEnabled(service, true)
+        SettingsManager.setBounceKeysDelayMs(service, 100)
+        val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+        fun event(action: Int, time: Long) = KeyEvent.changeTimeRepeat(clicksKey(ctrl, action), time, 0)
+        service.onKeyDown(ctrl, event(KeyEvent.ACTION_DOWN, 3000L))
+        service.onKeyUp(ctrl, KeyEvent.changeFlags(event(KeyEvent.ACTION_UP, 3020L), KeyEvent.FLAG_CANCELED))
+        assertTrue(service.dispatchClicksAccessibilityKeyEvent(event(KeyEvent.ACTION_DOWN, 3050L)))
+        assertFalse(modifierController().ctrlPhysicallyPressed)
+        service.cancelClicksKeys(42)
+        service.onKeyDown(ctrl, event(KeyEvent.ACTION_DOWN, 3800L))
+        assertTrue(modifierController().ctrlPhysicallyPressed)
+        assertFalse(service.onKeyUp(ctrl, event(KeyEvent.ACTION_UP, 4200L)))
+        assertFalse(modifierController().ctrlPhysicallyPressed)
+        pressKey(KeyEvent.KEYCODE_ENTER, 4500L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+    }
+
+    @Test
+    fun symCopyConsumesHeldCtrlAndShiftBeforeEnter() {
+        focusShortcutChat()
+        SettingsManager.setSymEditShortcutsEnabled(service, true)
+        val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        val sym = KeyEvent.KEYCODE_SYM
+        fun press(code: Int, time: Long) = service.onKeyDown(code,
+            KeyEvent.changeTimeRepeat(clicksKey(code, KeyEvent.ACTION_DOWN), time, 0))
+        fun release(code: Int, time: Long) = service.onKeyUp(code,
+            KeyEvent.changeTimeRepeat(clicksKey(code, KeyEvent.ACTION_UP), time, 0))
+        press(sym, 3000L)
+        press(shift, 3030L)
+        press(ctrl, 3070L)
+        press(KeyEvent.KEYCODE_C, 3100L)
+        release(KeyEvent.KEYCODE_C, 3120L)
+        release(ctrl, 3160L)
+        release(sym, 3200L)
+        release(shift, 3450L)
+        assertEquals(listOf(android.R.id.copy), recorder.contextMenuActions)
+        pressKey(KeyEvent.KEYCODE_ENTER, 3700L)
+        assertTrue(recorder.editorActions.isEmpty())
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertFalse(modifierController().ctrlOneShot)
+    }
+
+    @Test
+    fun cancelForwardedKeyBeforeLongPressKeepsTheOriginalLetter() {
+        useLayout("german_multitap_qwertz")
+        SettingsManager.setLongPressModifier(service, "shift")
+        SettingsManager.setLongPressThreshold(service, 50L)
+        val a = KeyEvent.KEYCODE_A
+        assertTrue(service.dispatchClicksAccessibilityKeyEvent(clicksKey(a, KeyEvent.ACTION_DOWN)))
+        assertEquals("a", recorder.textBeforeCursor)
+        val manager = getField<AlternateCharacterManager>(service, "alternateCharacterManager")
+        assertTrue(manager.hasPendingPress(a))
+        service.cancelClicksKeys(43)
+        assertTrue(manager.hasPendingPress(a))
+        service.cancelClicksKeys(42)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(60, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(manager.hasPendingPress(a))
+        assertEquals("a", recorder.textBeforeCursor)
+    }
+
+    @Test
+    fun ctrlShiftShortcutLeavesTheNextEnterUnderManualControl() {
+        SettingsManager.setAutoCapitalizeFirstLetter(service, false)
+        for (manual in listOf(false, true)) {
+            SettingsManager.setAppEnterBehaviorOverride(service, "chat.test",
+                SettingsManager.ENTER_BEHAVIOR_ENTER_SEND_SHIFT_NEWLINE)
+            focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                "chat.test", EditorInfo.IME_ACTION_SEND)
+            recorder.performEditorActionResult = true
+            val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
+            val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+            fun dispatch(code: Int, action: Int, time: Long, meta: Int = 0) {
+                val key = KeyEvent(time, time, action, code, 0, meta, 42, 0, 0, android.view.InputDevice.SOURCE_KEYBOARD)
+                if (action == KeyEvent.ACTION_DOWN) service.onKeyDown(code, key) else service.onKeyUp(code, key)
+            }
+            assertFalse(modifierController().shiftOneShot)
+            dispatch(ctrl, KeyEvent.ACTION_DOWN, 3000L)
+            dispatch(shift, KeyEvent.ACTION_DOWN, 3040L, KeyEvent.META_CTRL_ON)
+            val meta = KeyEvent.META_SHIFT_ON or KeyEvent.META_CTRL_ON
+            dispatch(KeyEvent.KEYCODE_V, KeyEvent.ACTION_DOWN, 3080L, meta)
+            dispatch(KeyEvent.KEYCODE_V, KeyEvent.ACTION_UP, 3100L, meta)
+            dispatch(shift, KeyEvent.ACTION_UP, 3180L, KeyEvent.META_CTRL_ON)
+            dispatch(ctrl, KeyEvent.ACTION_UP, 3210L)
+            if (manual) {
+                dispatch(shift, KeyEvent.ACTION_DOWN, 4200L)
+                dispatch(shift, KeyEvent.ACTION_UP, 4310L)
+            }
+            pressKey(KeyEvent.KEYCODE_ENTER, 4650L)
+            if (manual) {
+                assertTrue(recorder.editorActions.isEmpty())
+                assertEquals("\n", recorder.committedTexts.last())
+            } else {
+                assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+            }
+        }
+    }
+
+    @Test
     fun holdingShiftDoesNotRestoreExplicitlyDisabledCtrl() {
         focusShortcutChat()
         val ctrl = KeyEvent.KEYCODE_CTRL_LEFT
@@ -2948,6 +3096,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             val last = if (shiftFirst) ctrl else shift
             service.onKeyUp(first, KeyEvent.changeTimeRepeat(clicksKey(first, KeyEvent.ACTION_UP), 3180L, 0))
             service.onKeyUp(last, KeyEvent.changeTimeRepeat(clicksKey(last, KeyEvent.ACTION_UP), 3520L, 0))
+            assertFalse(modifierController().shiftOneShot)
             pressKey(KeyEvent.KEYCODE_ENTER, 3800L)
             assertTrue("Unexpected editor action after releasing $first first", recorder.editorActions.isEmpty())
             assertEquals("\n", recorder.committedTexts.last())

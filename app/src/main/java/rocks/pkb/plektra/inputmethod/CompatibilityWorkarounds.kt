@@ -80,6 +80,8 @@ internal class ClicksPowerShiftTapFilter {
             }
         }
 
+        // A cancelled, filtered bounce may never produce an up. The new press owns its release.
+        suppressedKeyUps.remove(identity)
         lastAcceptedDownTimes[identity] = now
         activeAcceptedDowns += identity
         return null

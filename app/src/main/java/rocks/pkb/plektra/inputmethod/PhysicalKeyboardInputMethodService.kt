@@ -4557,6 +4557,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val editor = currentInputConnection ?: return false
         dispatchingClicksAccessibilityKeyEvent = true
         return try {
+            val previousHold = modifierStateBeforeHold
+            val rollback = if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                isPureModifierKey(event.keyCode) && event.keyCode != KEYCODE_SYM
+            ) modifierStateController.checkpointBeforeForwardedModifier() else null
             var attemptedDown = false
             val accepted = clicksDelivery.dispatch(event, editor) {
                 if (it.action == KeyEvent.ACTION_DOWN) {
@@ -4570,6 +4574,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 clicksPowerShiftTapFilter.discardRejectedDown(event)
                 bounceKeyFilter.discardRejectedDown(event)
                 cancelPressedKey(ModifierPress(event.keyCode, event.deviceId, forwarded = true))
+                if (rollback != null) {
+                    modifierStateBeforeHold = previousHold
+                    rollback()
+                    updateStatusBarText()
+                }
             }
             accepted
         } finally {
@@ -4579,6 +4588,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     override fun cancelClicksKeys(deviceId: Int?) {
         clicksDelivery.cancel(deviceId) { (device, code) ->
+            if (::alternateCharacterManager.isInitialized && alternateCharacterManager.cancelDevicePress(device, code) &&
+                multiTapController.state.lastKeyCode == code
+            ) multiTapController.finalizeCycle()
             cancelPressedKey(ModifierPress(code, device, forwarded = true))
         }
     }
@@ -5160,6 +5172,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             val action = SymEditShortcuts.perform(keyCode, altActive, currentInputConnection)
             if (action != null) {
                 symChordUsedSinceKeyDown = true
+                // This path returns before normal typing records use of the held modifiers.
+                otherKeyInteractedDuringHold = true
+                modifierStateController.registerNonModifierKey()
                 consumedSymEditKeys.add(keyCode_)
                 KeyboardEventTracker.notifyKeyEvent(
                     keyCode = keyCode,
@@ -5908,7 +5923,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     updateStatusBarText()
                 } else {
                     val result = modifierStateController.handleShiftKeyUp(keyCode)
-                    if (result.shouldUpdateStatusBar) {
+                    // Shortcuts such as Ctrl+Shift+V bypass the character commit path.
+                    val consumed = otherKeyInteractedDuringHold &&
+                        !modifierStateController.shiftOneShotAutomatic && modifierStateController.consumeShiftOneShot()
+                    if (result.shouldUpdateStatusBar || consumed) {
                         updateStatusBarText()
                     }
                     val isQuickTap = holdDuration < 300L && !variationInteractedDuringHold && !otherKeyInteractedDuringHold

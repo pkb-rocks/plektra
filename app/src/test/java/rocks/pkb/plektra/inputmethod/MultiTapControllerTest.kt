@@ -153,6 +153,72 @@ class MultiTapControllerTest {
     }
 
     @Test
+    @Config(sdk = [29, 33])
+    fun pickingVariationAfterSelectionReplacementOnlyReportsAnAcceptedCommit() {
+        for (reject in listOf(true, false)) {
+            recorder = RecordingInputConnection()
+            inputConnection = recorder
+            recorder.commitText("Tx", 1)
+            recorder.field.setSelection(1, 2)
+            assertEquals("a", tap().committedText)
+            assertEquals("Ta", recorder.field.text.toString())
+            assertTrue(controller.state.active)
+            recorder.rejectCommit = reject
+            val events = mutableListOf<String>()
+            val listener = object : VariationButtonHandler.OnVariationSelectedListener {
+                override fun beforeVariationEdit() {
+                    assertEquals("Ta", recorder.field.text.toString())
+                    events.add("before")
+                    controller.finalizeCycle()
+                }
+
+                override fun onVariationSelected(variation: String) {
+                    assertEquals("Tä", recorder.field.text.toString())
+                    events.add(variation)
+                }
+            }
+            VariationButtonHandler.createVariationClickListener(
+                "ä", recorder, recorder.field.context, listener
+            ).onClick(recorder.field)
+            assertFalse(controller.state.active)
+            assertEquals(if (reject) listOf("before") else listOf("before", "ä"), events)
+            assertEquals(listOf(1 to 2), recorder.regions)
+            assertEquals(0, recorder.deleteSurroundingTextCalls)
+            assertEquals(0, recorder.batchDepth)
+            val expected = if (reject) "Ta" else "Tä"
+            assertEquals(expected, recorder.field.text.toString())
+            recorder.rejectCommit = false
+            recorder.commitText("!", 1)
+            assertEquals("$expected!", recorder.field.text.toString())
+        }
+    }
+
+    @Test
+    fun pickingVariationWithoutPositionsAfterFinalizingCompositionPreservesTheLetter() {
+        inputConnection = object : InputConnectionWrapper(recorder, false) {
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) = null
+            override fun getExtractedText(request: android.view.inputmethod.ExtractedTextRequest?, flags: Int) = null
+        }
+        recorder.commitText("Tx", 1)
+        recorder.field.setSelection(1, 2)
+        assertEquals("a", tap().committedText)
+        assertEquals("Ta", recorder.field.text.toString())
+        assertTrue(controller.state.active)
+        val listener = object : VariationButtonHandler.OnVariationSelectedListener {
+            override fun beforeVariationEdit() = controller.finalizeCycle()
+            override fun onVariationSelected(variation: String) = error("No verified replacement")
+        }
+        VariationButtonHandler.createVariationClickListener(
+            "ä", inputConnection, recorder.field.context, listener
+        ).onClick(recorder.field)
+        assertFalse(controller.state.active)
+        assertEquals("Ta", recorder.field.text.toString())
+        assertEquals(0, recorder.deleteSurroundingTextCalls)
+        recorder.commitText("!", 1)
+        assertEquals("Ta!", recorder.field.text.toString())
+    }
+
+    @Test
     fun secondTapCyclesAtStartOfReversedSelection() {
         recorder.commitText("Tex!", 1)
         recorder.field.setSelection(3, 1)

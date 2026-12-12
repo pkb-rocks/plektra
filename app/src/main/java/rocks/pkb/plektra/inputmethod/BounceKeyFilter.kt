@@ -70,6 +70,8 @@ class BounceKeyFilter {
             }
         }
 
+        // A cancelled, filtered bounce may never produce an up. The new press owns its release.
+        suppressedKeyUps.remove(identity)
         lastAcceptedDownByKey[identity] = LastAcceptedDown(now, category)
         activeAcceptedDowns.add(identity)
         return null

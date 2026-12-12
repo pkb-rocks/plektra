@@ -37,7 +37,7 @@ class ModifierStateController(
         var automaticOneShot: Boolean = false
             private set
 
-        private var lastTapTime: Long = 0
+        var lastTapTime: Long = 0
 
         fun tap(
             now: Long = System.currentTimeMillis(),
@@ -156,6 +156,24 @@ class ModifierStateController(
         val layoutGeneration: Int = 0,
         val fieldGeneration: Int = 0
     )
+
+    /** A declined forwarded down is retried natively. Count that tap exactly once. */
+    internal fun checkpointBeforeForwardedModifier(): () -> Unit {
+        val logical = captureLogicalState()
+        val ctrlRelease = ctrlState.lastReleaseTime
+        val altRelease = altState.lastReleaseTime
+        val shiftTap = shiftStateMachine.lastTapTime
+        val modifier = lastModifierKeyCode
+        val consecutive = lastKeyWasModifier
+        return {
+            restoreLogicalState(logical)
+            ctrlState.lastReleaseTime = ctrlRelease
+            altState.lastReleaseTime = altRelease
+            shiftStateMachine.lastTapTime = shiftTap
+            lastModifierKeyCode = modifier
+            lastKeyWasModifier = consecutive
+        }
+    }
 
     fun captureLogicalState(): LogicalState {
         return LogicalState(

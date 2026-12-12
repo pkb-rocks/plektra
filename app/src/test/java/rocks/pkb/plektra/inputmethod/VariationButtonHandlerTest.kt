@@ -3,7 +3,12 @@ package rocks.pkb.plektra.inputmethod
 import android.content.Context
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import android.widget.EditText
+import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.core.AutoSpaceTracker
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +64,95 @@ class VariationButtonHandlerTest {
             assertEquals(listOf("?"), requested)
             assertEquals(listOf("?"), selected)
             assertEquals("the?", inputConnection.text)
+        }
+    }
+
+    @Test
+    fun staleContextualVariationDoesNotReplaceOtherLettersOrSplitAnEmoji() {
+        val context = RuntimeEnvironment.getApplication()
+        val field = EditText(context)
+        val editor = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+        val listener = object : VariationButtonHandler.OnVariationSelectedListener {
+            override fun onVariationSelected(variation: String) = error("No matching base")
+        }
+        editor.commitText("Ta", 1)
+        val click = VariationButtonHandler.createVariationClickListener("ä", editor, context, listener)
+        for (text in listOf("Test", "Ta😀", "")) {
+            field.setText(text)
+            field.setSelection(text.length)
+            click.onClick(field)
+            assertEquals(text, field.text.toString())
+        }
+    }
+
+    @Test
+    fun explicitSelectionReplacesOnlyTheSelectionAndReportsSuccessOnce() {
+        val context = RuntimeEnvironment.getApplication()
+        val field = EditText(context)
+        val editor = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+        editor.commitText("Tex!", 1)
+        field.setSelection(3, 1)
+        val selected = mutableListOf<String>()
+        val listener = object : VariationButtonHandler.OnVariationSelectedListener {
+            override fun onVariationSelected(variation: String) { selected.add(variation) }
+        }
+        VariationButtonHandler.createVariationClickListener("ä", editor, context, listener).onClick(field)
+        assertEquals("Tä!", field.text.toString())
+        assertEquals(listOf("ä"), selected)
+    }
+
+    @Test
+    fun refusedRegionAndRejectedStaticCommitsLeaveTextAndCallbacksUntouched() {
+        val context = RuntimeEnvironment.getApplication()
+        val field = EditText(context)
+        val editor = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+        editor.commitText("Ta", 1)
+        val rejecting = object : InputConnectionWrapper(editor, false) {
+            override fun setComposingRegion(start: Int, end: Int) = false
+            override fun commitText(text: CharSequence?, newCursorPosition: Int) = false
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+                error("Never delete the original")
+        }
+        val listener = object : VariationButtonHandler.OnVariationSelectedListener {
+            override fun onVariationSelected(variation: String) = error("Editor refused the edit")
+        }
+        VariationButtonHandler.createVariationClickListener("ä", rejecting, context, listener).onClick(field)
+        for (text in listOf("ä", "(", "?")) {
+            VariationButtonHandler.createStaticVariationClickListener(text, rejecting, context, listener).onClick(field)
+        }
+        assertEquals("Ta", field.text.toString())
+    }
+
+    @Test
+    fun autoSpacePunctuationKeepsTheSpaceWhenTheEditorRejectsReplacement() {
+        val context = RuntimeEnvironment.getApplication()
+        val previous = SettingsManager.getAutoSpacePunctuation(context)
+        try {
+            SettingsManager.setAutoSpacePunctuation(context, "!")
+            for (reject in listOf(true, false)) {
+                val field = EditText(context)
+                val editor = checkNotNull(field.onCreateInputConnection(EditorInfo()))
+                editor.commitText("Test ", 1)
+                AutoSpaceTracker.markAutoSpace()
+                val connection = object : InputConnectionWrapper(editor, false) {
+                    override fun commitText(text: CharSequence?, newCursorPosition: Int) =
+                        !reject && super.commitText(text, newCursorPosition)
+                    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+                        error("Never delete before committing punctuation")
+                }
+                val selected = mutableListOf<String>()
+                val listener = object : VariationButtonHandler.OnVariationSelectedListener {
+                    override fun onVariationSelected(variation: String) { selected.add(variation) }
+                }
+                VariationButtonHandler.createStaticVariationClickListener(
+                    "!", connection, context, listener
+                ).onClick(field)
+                assertEquals(if (reject) "Test " else "Test! ", field.text.toString())
+                assertEquals(if (reject) emptyList() else listOf("!"), selected)
+            }
+        } finally {
+            AutoSpaceTracker.clear()
+            SettingsManager.setAutoSpacePunctuation(context, previous)
         }
     }
 

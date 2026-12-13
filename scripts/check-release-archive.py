@@ -25,7 +25,11 @@ def check(path, version, code, fdroid, package=None):
         if any(n.upper().startswith('META-INF/') and n.upper().endswith(('.SF', '.RSA', '.DSA', '.EC'))
                for n in names):
             raise ValueError('Unexpected JAR signature')
-        if not package:
+        if package:
+            r8 = json.loads(archive.read('BUNDLE-METADATA/com.android.tools/r8.json'))
+            if {'buildTimeNs', 'numberOfThreads'}.intersection(r8.get('compilation', {})):
+                raise ValueError('Non-reproducible R8 compilation metrics in Play bundle')
+        else:
             # apksigner verify also fails on damaged signatures. Reject a signing block independently.
             with open(path, 'rb') as raw:
                 raw.seek(max(0, archive.start_dir - 16))

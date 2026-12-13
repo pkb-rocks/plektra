@@ -13,23 +13,25 @@ Both tools retain their existing batch behavior when run without arguments.
 
 Use [local release preparation](../docs/release-preparation.md) for a matched
 Stable and Nightly pair, interactive PIV signing and verified GitHub drafts.
-This also prepares Full Play AABs and unsigned F-Droid comparison APKs.
+This also prepares Full Play AABs, F-Droid recipes and developer-signed verification APKs.
 Publication and Play distribution remain maintainer actions.
 
 ```sh
-version=$(date -u +%y.%m)
-stamp=$(date -u +%Y%m%d.%H%M%S)
-python3 scripts/release.py check "$version" --timestamp "$stamp"
+python3 scripts/release.py stamp
+# Include gradle/release.properties in the reviewed upstream release commit.
+python3 scripts/release.py prepare
+python3 scripts/release.py check
+python3 scripts/release.py reproduce
 ```
 
-Keep these values for `prepare`, `sign` and `drafts`. For example, Stable
-26.12 uses code 26120000. The Nightly code comes from `nightly-version.sh`.
-Use the same timestamp after an interruption. Only matching verified jobs
-are reused.
+The version file supplies both channels through signing and draft creation.
+Use the same commit when resuming an interrupted job. Only matching verified jobs are reused.
 
 ## Individual unsigned builds
 
 ```sh
+version=$(date -u +%y.%m)
+stamp=$(date -u +%Y%m%d.%H%M%S)
 scripts/build-nightly-release-unsigned.sh "$version" release/nightly-full.apk --timestamp "$stamp"
 scripts/build-nightly-release-unsigned.sh "$version" release/nightly-fdroid.apk --timestamp "$stamp" --fdroid
 scripts/build-stable-release-unsigned.sh 26.12 26120000 --output-apk release/stable-full.apk

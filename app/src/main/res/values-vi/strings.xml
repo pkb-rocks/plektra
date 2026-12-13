@@ -1082,4 +1082,6 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="update_reminder_every_3_days">3 ngày một lần cho đến khi cài đặt</string>
     <string name="update_reminder_weekly">Hằng tuần cho đến khi cài đặt</string>
     <string name="update_reminder_off">Tắt</string>
+    <string name="sym_pages_content_title">Trang biểu tượng cảm xúc và ký hiệu</string>
+    <string name="sym_emoji_appearance_title">Giao diện biểu tượng cảm xúc</string>
 </resources>

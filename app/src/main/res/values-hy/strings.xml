@@ -1084,4 +1084,6 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="update_reminder_every_3_days">3 օրը մեկ՝ մինչև տեղադրումը</string>
     <string name="update_reminder_weekly">Շաբաթը մեկ՝ մինչև տեղադրումը</string>
     <string name="update_reminder_off">Անջատված</string>
+    <string name="sym_pages_content_title">Էմոջիների և նշանների էջեր</string>
+    <string name="sym_emoji_appearance_title">Էմոջիների տեսք</string>
 </resources>

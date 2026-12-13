@@ -114,6 +114,97 @@ class CatalogGuardTest(unittest.TestCase):
             report.write_text('<testsuite name="example.SampleTest" tests="2" skipped="1"/>')
             self.assertIn('2 tests, 1 skipped', catalog.verify_results(directory, ['example.SampleTest']))
 
+    def test_required_age_interop_cannot_hide_behind_passing_tests(self):
+        cls, method = catalog.AGE_TEST
+        with tempfile.TemporaryDirectory() as tmp, patch.dict('os.environ', PLEKTRA_REQUIRE_AGE_CLI='true'):
+            path = Path(tmp) / 'TEST-age.xml'
+            path.write_text(f'<testsuite name="{cls}" tests="2" skipped="1"><testcase name="other"/>'
+                            f'<testcase name="{method}"><skipped/></testcase></testsuite>')
+            with self.assertRaisesRegex(ValueError, 'age CLI'):
+                catalog.verify_results(path.parent, [cls])
+            path.write_text(path.read_text().replace('<skipped/>', '').replace('skipped="1"', 'skipped="0"'))
+            catalog.verify_results(path.parent, [cls])
+
+    def test_require_v3_models_rejects_missing_or_skipped_model_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            expected = sorted({cls for cls, _ in catalog.V3_MODEL_TESTS})
+            by_class = {}
+            for cls, method in catalog.V3_MODEL_TESTS:
+                by_class.setdefault(cls, []).append(method)
+            for cls, methods in by_class.items():
+                cases = ''.join(f'<testcase classname="{cls}" name="{m}"/>' for m in methods)
+                (directory / f'TEST-{cls}.xml').write_text(
+                    f'<testsuite name="{cls}" tests="{len(methods)}">{cases}</testsuite>')
+            summary = catalog.verify_results(directory, expected, require_v3_models=True)
+            self.assertIn('9 v3 model tests verified', summary)
+
+            # Skipping any single v3 model test must fail closed.
+            first_cls, first_method = catalog.V3_MODEL_TESTS[0]
+            xml_path = directory / f'TEST-{first_cls}.xml'
+            xml_path.write_text(
+                f'<testsuite name="{first_cls}" tests="2" skipped="1">'
+                f'<testcase classname="{first_cls}" name="otherTest"/>'
+                f'<testcase classname="{first_cls}" name="{first_method}"><skipped/></testcase>'
+                f'</testsuite>')
+            with self.assertRaisesRegex(ValueError, first_method):
+                catalog.verify_results(directory, expected, require_v3_models=True)
+
+            # Requesting --require-v3-models without the v3 classes in selection must fail.
+            other_dir = directory / 'other'
+            other_dir.mkdir()
+            (other_dir / 'TEST-example.OtherTest.xml').write_text('<testsuite name="example.OtherTest" tests="1"/>')
+            with self.assertRaisesRegex(ValueError, 'not in selection'):
+                catalog.verify_results(other_dir, ['example.OtherTest'], require_v3_models=True)
+
+    def test_multi_topic_and_targeted_class_cli_invoke_gradle_once(self):
+        found = {
+            'unit': {
+                'example.SpeechTest': 'test',
+                'example.EditTest': 'test',
+                'example.DebugOnlyTest': 'testDebug',
+            },
+            'instrumented': {},
+        }
+        curated = {
+            'unit': {
+                'speech': ['example.SpeechTest'],
+                'editing': ['example.EditTest', 'example.DebugOnlyTest'],
+            },
+            'instrumented': {},
+        }
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(catalog, 'ROOT', Path(tmp)), \
+                patch.object(catalog, 'discover', return_value=found), \
+                patch.object(catalog.json, 'loads', return_value=curated), \
+                patch.object(catalog.subprocess, 'run') as run:
+            def execute(command, **kwargs):
+                selected = [command[i + 1] for i, arg in enumerate(command) if arg == '--tests']
+                task = command[1].split(':')[-1]
+                directory = Path(tmp) / 'app/build/test-results' / task
+                directory.mkdir(parents=True)
+                for cls in selected:
+                    (directory / f'TEST-{cls}.xml').write_text(f'<testsuite name="{cls}" tests="1"/>')
+                return type('Result', (), {'returncode': 0})()
+            run.side_effect = execute
+            with patch('sys.argv', ['ci-tests.py', 'run', '--topics', 'speech,editing,unsorted']):
+                self.assertEqual(0, catalog.main())
+            run.assert_called_once()
+            cmd = run.call_args.args[0]
+            self.assertEqual(
+                ['example.SpeechTest', 'example.EditTest', 'example.DebugOnlyTest'],
+                [cmd[i + 1] for i, arg in enumerate(cmd) if arg == '--tests'])
+
+            run.reset_mock()
+            with patch('sys.argv', ['ci-tests.py', 'run', '--variant', 'NightlyRelease',
+                                    '--class', 'example.SpeechTest', '--class', 'example.DebugOnlyTest']):
+                self.assertEqual(0, catalog.main())
+            run.assert_called_once()
+            cmd = run.call_args.args[0]
+            self.assertEqual(':app:testNightlyReleaseUnitTest', cmd[1])
+            self.assertEqual(['example.SpeechTest'],
+                             [cmd[i + 1] for i, arg in enumerate(cmd) if arg == '--tests'])
+
 
 class LintGuardTest(unittest.TestCase):
     def test_lint_paths_are_portable_and_source_changes_are_new_findings(self):
@@ -143,11 +234,15 @@ class LintGuardTest(unittest.TestCase):
 
 paths = module('ci_paths', SCRIPTS / 'ci-paths.py')
 variants = module('ci_variants', SCRIPTS / 'ci-variants.py')
+lm_bundles = module('ci_lm_bundles', SCRIPTS / 'ci-lm-bundles.py')
 
 
 class PathSelectionTest(unittest.TestCase):
     def test_only_clear_documentation_skips_android(self):
         self.assertEqual((False, False), paths.selection(['README.md', 'docs/setup.md']))
+        doc_plan = paths.plan(['README.md', 'docs/setup.md'], event='pull_request')
+        self.assertFalse(doc_plan['android'])
+        self.assertEqual([], doc_plan['shards'])
         for changed in ([], ['new/unknown.file'], ['app/src/main/README.md'], ['CMakeLists.txt'],
                         ['README.md', 'app/src/main/Example.kt']):
             with self.subTest(changed=changed):
@@ -156,10 +251,138 @@ class PathSelectionTest(unittest.TestCase):
     def test_release_sources_rules_dependencies_and_toolchain_build_minified_release(self):
         for changed in ('app/src/release/DebugShowcaseExport.kt', 'app/proguard-rules.pro',
                         'gradle/libs.versions.toml', 'app/build.gradle.kts', 'gradle.properties',
-                        'gradle/wrapper/gradle-wrapper.properties', '.github/workflows/ci.yml'):
+                        'gradle/wrapper/gradle-wrapper.properties', '.github/workflows/ci.yml',
+                        'app/src/main/java/rocks/pkb/plektra/core/suggestions/OnnxLmReranker.kt'):
             with self.subTest(changed=changed):
                 self.assertEqual((True, True), paths.selection([changed]))
         self.assertEqual((True, False), paths.selection(['app/src/main/Example.kt']))
+
+    def test_focused_pr_selects_complete_affected_topics_without_full_suite(self):
+        speech = paths.plan(['app/src/main/java/rocks/pkb/plektra/inputmethod/speech/SpeechApiClient.kt'],
+                            event='pull_request')
+        self.assertTrue(speech['android'])
+        self.assertFalse(speech['full'])
+        self.assertFalse(speech['v3_models'])
+        self.assertEqual(['speech', 'unsorted'], speech['topics'])
+        self.assertEqual(1, len(speech['shards']))
+        self.assertEqual('speech,unsorted', speech['shards'][0]['topics'])
+
+        backup = paths.plan(['app/src/main/java/rocks/pkb/plektra/backup/ZipHelper.kt'], event='pull_request')
+        self.assertFalse(backup['full'])
+        self.assertEqual(['data-backup', 'unsorted'], backup['topics'])
+        self.assertTrue(backup['shards'][0]['needs_age'])
+
+    def test_model_changes_require_v3_models_on_suggestions_shard(self):
+        for changed in (
+            ['app/src/main/assets/common/model_catalog.json'],
+            ['app/src/main/java/rocks/pkb/plektra/inputmethod/suggestions/SuggestionButtonHandler.kt'],
+            ['app/src/main/java/rocks/pkb/plektra/core/suggestions/ByteLevelBpeTokenizer.kt'],
+            ['app/src/test/java/rocks/pkb/plektra/core/suggestions/StatelessWordScorerTest.kt'],
+        ):
+            with self.subTest(changed=changed):
+                p = paths.plan(changed, event='pull_request')
+                self.assertTrue(p['android'])
+                self.assertTrue(p['v3_models'])
+                self.assertIn('suggestions', p['topics'])
+                v3_shards = [s for s in p['shards'] if s['v3_models']]
+                self.assertEqual(1, len(v3_shards))
+                self.assertIn('suggestions', v3_shards[0]['topics'].split(','))
+
+    def test_shared_risks_unknown_paths_main_and_manual_dispatch_run_full_with_v3(self):
+        for event, changed in (
+            ('pull_request', ['app/src/main/java/rocks/pkb/plektra/backup/BackupManager.kt']),
+            ('pull_request', ['app/src/main/java/rocks/pkb/plektra/backup/BackupContract.kt']),
+            ('workflow_dispatch', ['README.md']),
+            ('pull_request', ['app/src/main/java/rocks/pkb/plektra/SettingsManager.kt']),
+            ('pull_request', ['app/src/main/java/rocks/pkb/plektra/inputmethod/PhysicalKeyboardInputMethodService.kt']),
+            ('pull_request', ['app/src/main/res/values/strings.xml']),
+            ('pull_request', ['new/unknown.file']),
+            ('push', ['app/src/main/java/rocks/pkb/plektra/inputmethod/speech/SpeechApiClient.kt']),
+            ('workflow_dispatch', ['app/src/main/java/rocks/pkb/plektra/inputmethod/speech/SpeechApiClient.kt']),
+        ):
+            with self.subTest(event=event, changed=changed):
+                p = paths.plan(changed, event=event)
+                self.assertTrue(p['full'])
+                self.assertTrue(p['v3_models'])
+                self.assertEqual(3, len(p['shards']))
+                self.assertEqual(1, sum(1 for s in p['shards'] if s['v3_models']))
+
+
+class LmBundlesGuardTest(unittest.TestCase):
+    def _write_catalog(self, directory, payload=b'zip-bytes'):
+        import hashlib, json
+        digest = hashlib.sha256(payload).hexdigest()
+        cat_path = directory / 'model_catalog.json'
+        cat_path.write_text(json.dumps({
+            'schemaVersion': 1,
+            'releaseTag': 'v3',
+            'items': [{
+                'id': 'de_en',
+                'filename': 'plektra_lm_de_en.zip',
+                'url': 'https://example.invalid/v3/plektra_lm_de_en.zip',
+                'bytes': len(payload),
+                'sha256': digest,
+            }],
+        }), encoding='utf-8')
+        return cat_path, digest
+
+    def test_env_dir_verifies_offline_and_fails_closed_on_tampering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = b'verified-model-bundle'
+            cat_path, digest = self._write_catalog(root, payload)
+            bundles = root / 'local-bundles'
+            bundles.mkdir()
+            (bundles / 'plektra_lm_de_en.zip').write_bytes(payload)
+            (bundles / 'plektra_lm_de_en.zip.sha256').write_text(f'{digest}  plektra_lm_de_en.zip\n')
+            resolved = lm_bundles.ensure_bundles(
+                cat_path, env={'PLEKTRA_LM_BUNDLES_DIR': str(bundles)},
+                opener=lambda *a, **kw: self.fail('must not access network'))
+            self.assertEqual(bundles.resolve(), resolved)
+
+            (bundles / 'plektra_lm_de_en.zip').write_bytes(b'X' * len(payload))
+            with self.assertRaisesRegex(ValueError, 'Missing or invalid v3 model bundle'):
+                lm_bundles.ensure_bundles(cat_path, env={'PLEKTRA_LM_BUNDLES_DIR': str(bundles)})
+
+    def test_cache_download_verifies_sha256_and_reuses_cache(self):
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = b'downloaded-model-zip'
+            cat_path, digest = self._write_catalog(root, payload)
+            cache = root / 'cache'
+            calls = []
+
+            class FakeResponse(io.BytesIO):
+                def __enter__(self): return self
+                def __exit__(self, *args): self.close()
+
+            def fake_open(req, timeout=120):
+                calls.append(req.full_url)
+                return FakeResponse(data_to_serve)
+
+            data_to_serve = b'corrupt'
+            with self.assertRaisesRegex(ValueError, 'Size mismatch'):
+                lm_bundles.ensure_bundles(cat_path, cache_dir=cache, env={}, opener=fake_open)
+            self.assertFalse((cache / 'plektra_lm_de_en.zip').exists())
+
+            data_to_serve = b'X' * len(payload)
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                lm_bundles.ensure_bundles(cat_path, cache_dir=cache, env={}, opener=fake_open)
+            self.assertFalse((cache / 'plektra_lm_de_en.zip').exists())
+
+            calls.clear()
+            data_to_serve = payload
+            resolved = lm_bundles.ensure_bundles(cat_path, cache_dir=cache, env={}, opener=fake_open)
+            self.assertEqual(cache.resolve(), resolved)
+            self.assertEqual(1, len(calls))
+            self.assertIn(digest, (cache / 'plektra_lm_de_en.zip.sha256').read_text())
+
+            # Second call hits cache without network.
+            resolved2 = lm_bundles.ensure_bundles(
+                cat_path, cache_dir=cache, env={},
+                opener=lambda *a, **kw: self.fail('expected cache hit'))
+            self.assertEqual(cache.resolve(), resolved2)
 
 
 class DuplicateReportTest(unittest.TestCase):
@@ -173,16 +396,14 @@ class DuplicateReportTest(unittest.TestCase):
 
 
 class WorkflowTopicTest(unittest.TestCase):
-    def test_missing_extra_and_duplicate_steps_fail(self):
-        topics = {'unit': {'editing': ['example.SampleTest']}}
-        editing = '        run: python3 scripts/ci-tests.py run --topic editing\n'
-        unsorted = '        run: python3 scripts/ci-tests.py run --topic unsorted\n'
-        valid = editing + unsorted
-        catalog.validate_workflow(topics, valid)
-        for workflow in ('', editing, unsorted + editing, valid + valid,
-                         valid + valid.replace('editing', 'speech')):
-            with self.subTest(workflow=workflow), self.assertRaises(ValueError):
-                catalog.validate_workflow(topics, workflow)
+    def test_real_workflow_and_shard_coverage_validate(self):
+        import json
+        real_catalog = json.loads((SCRIPTS.parent / 'ci/test-topics.json').read_text())
+        real_workflow = (SCRIPTS.parent / '.github/workflows/ci.yml').read_text()
+        catalog.validate_workflow(real_catalog, real_workflow)
+        for snippet in ('scripts/ci-paths.py', 'scripts/ci-lm-bundles.py', '--require-v3-models'):
+            with self.subTest(removed=snippet), self.assertRaises(ValueError):
+                catalog.validate_workflow(real_catalog, real_workflow.replace(snippet, ''))
 
 
 class VariantContractTest(unittest.TestCase):

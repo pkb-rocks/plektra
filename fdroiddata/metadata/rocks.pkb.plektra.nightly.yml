@@ -17,9 +17,9 @@ RepoType: git
 Repo: https://github.com/pkb-rocks/plektra.git
 
 Builds:
-  - versionName: 26.12-nightly.09.233303Z
-    versionCode: 1796859183
-    commit: 88534d4e6d9fb559e2147aae4067a9d411b7ac75
+  - versionName: 26.12-nightly.13.020548Z
+    versionCode: 1797127548
+    commit: 364b203de3dc541c50d712755fd27a88b6f7a6dc
     subdir: app
     gradle:
       - nightly
@@ -27,15 +27,11 @@ Builds:
       - PLEKTRA_FDROID_BUILD=true
       - PLEKTRA_UNSIGNED_RELEASE_BUILD=true
       - PLEKTRA_VERSION_NAME=26.12
-      - PLEKTRA_NIGHTLY_VERSION_CODE=1796859183
-      - PLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.09.233303Z
+      - PLEKTRA_NIGHTLY_VERSION_CODE=1797127548
+      - PLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.13.020548Z
       - plektra.typingTrainingUploadUrl=https://plektra.pkb.rocks
-
-MaintainerNotes: |-
-  Only use nightly/vYY.MM-nightly.DD.HHmmssZ tags. Upstream injects version codes and
-  names at build time. Update the Gradle properties and commit together.
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: 26.12-nightly.09.233303Z
-CurrentVersionCode: 1796859183
+CurrentVersion: 26.12-nightly.13.020548Z
+CurrentVersionCode: 1797127548

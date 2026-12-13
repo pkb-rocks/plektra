@@ -1,6 +1,11 @@
 package rocks.pkb.plektra.inputmethod
 
+import android.os.SystemClock
+import android.text.InputType
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 
 /**
  * Central registry for narrow app- and device-specific compatibility workarounds.
@@ -10,6 +15,31 @@ import android.view.KeyEvent
 internal object CompatibilityWorkarounds {
     const val TELEGRAM_PACKAGE_NAME = "org.telegram.messenger"
     const val CLICKS_POWER_PROFILE_ID = "clicks_power"
+
+    // Perplexity 2.108.0 accepts a keyboard Enter in the question composer, but treats
+    // a virtual Enter as a newline. Defer to the normal path if it advertises an action.
+    fun isPerplexityComposer(info: EditorInfo?): Boolean {
+        if (info?.packageName != "ai.perplexity.app.android" ||
+            info.actionId != 0 || info.actionLabel != null ||
+            info.imeOptions != (EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_ENTER_ACTION)
+        ) return false
+        // Guest composer on the Titan 2 Elite (0x2c001) and Pixel 7a (0x22c001).
+        val composer = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+        // onStartInput adds NO_SUGGESTIONS to editable fields.
+        val type = info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS.inv()
+        return type == composer || type == (composer or 0x200000)
+    }
+
+    fun sendPerplexitySoftwareEnter(ic: InputConnection) {
+        // Use the default key map (device 0, scan 0). Never re-send or fall back to
+        // another submit action after dispatch, even if the editor declines the pair.
+        val now = SystemClock.uptimeMillis()
+        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0,
+            0, 0, 0, 0, InputDevice.SOURCE_KEYBOARD)
+        ic.sendKeyEvent(down)
+        ic.sendKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
+    }
 
     /**
      * Clicks Power emits some SYM chords as a synthetic Shift+key macro in one input frame.

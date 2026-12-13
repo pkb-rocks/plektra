@@ -1,9 +1,9 @@
 # Releasing
 
-Plektra uses calendar versions.
+Use [local release preparation](release-preparation.md) for a matched pair and [F-Droid verification](fdroid.md) for automatic updates. Plektra uses calendar versions.
 
 - Stable: `YY.MM`, for example `26.10`
-- Stable correction: `YY.MM.N`, for example `26.10.1`
+- Stable tag: `vYY.MM`, for example `v26.10`
 - Nightly: `YY.MM-nightly.DD.HHmmssZ`
 - Nightly tag: `nightly/vYY.MM-nightly.DD.HHmmssZ`
 
@@ -49,7 +49,7 @@ Both RSA4096 upload keys were generated on the maintainer's YK1 token:
 | Stable | `83` | Once per session | Every signature |
 | Nightly | `84` | Never | Never |
 
-Nightly can sign unattended on the local Mac while the token is connected.
+The Nightly upload key can sign unattended while the token is connected.
 Stable requires the maintainer's PIN and physical touch. The private keys remain
 on the token. Existing APK signing keys retain their original policies.
 

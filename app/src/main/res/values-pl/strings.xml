@@ -1088,4 +1088,6 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="update_reminder_every_3_days">Co 3 dni aż do instalacji</string>
     <string name="update_reminder_weekly">Co tydzień aż do instalacji</string>
     <string name="update_reminder_off">Wyłączone</string>
+    <string name="sym_pages_content_title">Strony emoji i symboli</string>
+    <string name="sym_emoji_appearance_title">Wygląd emoji</string>
 </resources>

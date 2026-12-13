@@ -1,49 +1,34 @@
 # Local Stable and Nightly preparation
 
-Run from the root of a clean release checkout on Linux or macOS. Use a single
-UTC timestamp for all stages. This entry point handles monthly versions, with
-one Stable and one Nightly from the same commit.
+Prepare the monthly Stable and a timestamped Nightly together on Linux. Signing stays on the local YubiKey. Only the explicitly approved GitHub draft stage uploads files.
 
-## Inspect the plan
+## Set the versions once
+
+Run this in the upstream checkout while preparing the normal release commit.
 
 ```sh
-version=$(date -u +%y.%m)
-stamp=$(date -u +%Y%m%d.%H%M%S)
-python3 scripts/release.py check "$version" --timestamp "$stamp"
+python3 scripts/release.py stamp
 ```
 
-Choose the matching UTC month. For a reproducible plan example use
-`version=26.12` and `stamp=20261212.120000`. This yields `v26.12` (26120000) and
-`nightly/v26.12-nightly.12.120000Z` (1797076800). Nightly values come from
-`nightly-version.sh`. Pick a fresh timestamp for a real release.
-The plan rejects the withdrawn 9 December Nightly, downgrades against the
-F-Droid recipes, reuse of a code on another commit and codes outside
-1–2,100,000,000.
+This takes one UTC reading and writes [gradle/release.properties](../gradle/release.properties). Review and include that file in the release commit. The remaining commands read the same values. For a scheduled release, pass both the month and UTC timestamp, for example `stamp 27.01 --timestamp 20270101.000000`. That example yields `v27.01` (27010000) and `nightly/v27.01-nightly.01.000000Z` (1798761600). For a separate Nightly within an already tagged month use `stamp --nightly-only` and the [individual Nightly build](releasing.md#preparing-an-unsigned-nightly). Never reuse a published version code for a different commit.
 
-Before preparation, `check` prints the eight build commands without running
-them or checking installed tools. After preparation it also checks the source
-revision and the complete unsigned checksum list. It never signs or uploads.
-
-Use Python 3.11.4+ with tar extraction filters, Bash, Git, JDK 21 on PATH (align JAVA_HOME if set), Android
-SDK 36 with Build Tools 36.0.0 and latest command-line tools, and bundletool
-at `~/.local/share/agent-tools/android/bundletool.jar`. SDK discovery uses
-ANDROID_SDK_ROOT, then ANDROID_HOME, then `~/Android/Sdk` on Linux or
-`~/Library/Android/sdk` on macOS. Use a dedicated checkout with private local
-files excluded from Git status. Avoid simultaneous builds in that checkout.
+Use a clean checkout of the reviewed commit. The reference environment is Linux, Temurin 17, Android SDK 36, Build Tools 36.0.0, command-line tools and bundletool 1.18.3 at `~/.local/share/agent-tools/android/bundletool.jar`. Use Python 3.11.4+ with tar extraction filters, Bash, Git, age and age-keygen. Set JAVA_HOME and PATH consistently. Keep the same JDK distribution and build for both passes. JVM compression libraries can produce different ZIP bytes for identical uncompressed entries. The release asset cache records the Java vendor and runtime version.
 
 ## Prepare and review
 
 ```sh
-python3 scripts/release.py prepare "$version" --timestamp "$stamp"
-python3 scripts/release.py check "$version" --timestamp "$stamp"
+python3 scripts/release.py prepare
+python3 scripts/release.py check
 ```
+
+Before preparation, `check` prints the plan without building. Afterwards it validates the commit, build commands and unsigned checksums. The release tools reject the withdrawn Nightly, downgrades against the reference recipes and reused codes on a different commit.
 
 The new directory `release/<nightly-version>/` contains the commit and
 versions, unsigned checksums and two channel directories, each with
 
 - `github/` for Full and NoAccessibility APKs, extracted SBOMs and source archive
 - `play/` for the Full AAB
-- `fdroid/` for the unsigned Full comparison APK only
+- `fdroid/` for the unsigned F-Droid build and a local candidate recipe
 
 Preparation extracts the pinned commit with `git archive` into a temporary
 directory for the build. Ignored assets, generated outputs and local SDK
@@ -51,7 +36,7 @@ properties stay in the original checkout. Set ANDROID_HOME or ANDROID_SDK_ROOT
 if the SDK is outside the standard location. Each build explicitly sets and
 checks the commit and clean state in generated BuildConfig.
 
-Each build runs its unit suite with explicit unsigned and F-Droid flags.
+The pair runs one full StableDebug suite with the [nine public model tests](../ci/README.md#public-v3-lm-bundles-and-mandatory-model-tests) and age interoperability. The first run downloads and verifies the eight model bundles unless PLEKTRA_LM_BUNDLES_DIR points at an existing local collection. Generated manifests and build flags cover every flavor. NightlyRelease and both Play releases also exercise their channel-specific code.
 The helpers check package, version, debuggability, accessibility service,
 signature absence and embedded SBOM. APK checks include native alignment
 and Nightly JNI constructors. Play uses bundletool validation. Builds pin
@@ -73,6 +58,16 @@ again. Completed jobs are reused only if the plan, hashes and linked files
 match. A changed commit or configuration requires a fresh timestamp.
 Investigate mismatched files before proceeding.
 
+## Rebuild independently
+
+```sh
+python3 scripts/release.py reproduce
+```
+
+This extracts the same commit again and rebuilds all six APKs and both AABs in a new directory with the Gradle build cache disabled. It compares each unsigned file against the prepared SHA-256 list and stops on a mismatch. The source archives and SBOMs are covered by the preparation checksums. The separate [F-Droid verification](fdroid.md) checks the developer-signed reference APK against an independently built package.
+
+AGP includes R8 diagnostics in Play bundles. The Play release tasks omit the elapsed build time and worker count from that report before packaging. The R8 version, options, optimization statistics and DEX checksums remain available. The archive check rejects bundles containing either runtime metric. The comparison covers every byte, including the remaining metadata.
+
 ## Approve local signing
 
 Use the established local APK ceremony files and Play upload manifest. Install
@@ -83,13 +78,13 @@ Set `PLEKTRA_YKMAN_PYTHON` to an interpreter with ykman, yubikit and cryptograph
 if the invoking Python lacks them.
 
 ```sh
-python3 scripts/release.py sign "$version" --timestamp "$stamp"
+python3 scripts/release.py sign
 ```
 
-Review the six signing targets and checksum list in your terminal. One
+Review the eight signing targets and checksum list in your terminal. One
 approval covers the batch. Before each signature the helper makes a private
 read-only copy, verifies its SHA-256 against the approved list and uses that
-same copy for payload comparison. Device interaction remains separate. Both pending
+same copy for payload comparison. Device interaction remains separate. All pending
 Nightly APKs share one hidden PIN prompt through the existing pipe-based
 signer. Other signatures retain their own prompts. Confirm every requested
 physical touch. A failure stops the batch without automatic PIN retries. Resolve the
@@ -98,7 +93,7 @@ payload verification before reuse. If a signed bundle exists but its
 `.aab.sha256` file is missing, repeat `sign`. After verifying the bundle the
 helper creates the missing checksum without signing again. Conflicting
 checksums stop the run. Preview commands leave files unchanged.
-F-Droid APKs remain unsigned.
+The signed F-Droid APK goes into the channel’s `github/` directory. Its unsigned input is preserved. Both signers use `--alignment-preserved true`. This keeps the original ZIP headers so F-Droid can transfer the signature to its own rebuild. The local verifier rejects a changed F-Droid ZIP layout even when all extracted files match.
 
 ## Preview and create GitHub drafts
 
@@ -111,7 +106,7 @@ its own release.
 
 ```sh
 drafts() {
-  python3 scripts/release.py drafts "$version" --timestamp "$stamp" \
+  python3 scripts/release.py drafts \
     --stable-notes "$HOME/releases/stable.md" \
     --nightly-notes "$HOME/releases/nightly.md" "$@"
 }
@@ -120,12 +115,12 @@ drafts
 
 The local preview repeats signature, payload and checksum verification.
 Standard output contains one JSON document. Diagnostics go to standard error.
-Review both entries in `plans`, including the tags, commit, Markdown and six
+Review both entries in `plans`, including the tags, commit, Markdown and eight
 files per channel. The single `approval` value binds both plans, including
 the original Markdown hashes and ordered asset checksums. The Full APK
-comes first, followed by NoAccessibility, the source archive, both SBOMs and
+comes first, followed by NoAccessibility, the F-Droid reference APK, the source archive, three SBOMs and
 `SHA256SUMS.txt`. Omitting both notes options retains the local file listing.
-Play bundles and F-Droid APKs stay out of GitHub. After review, replace the
+Play bundles stay local. After review, replace the
 placeholder with the 64-character `approval` value from that preview.
 
 ```sh

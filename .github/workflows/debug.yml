@@ -36,7 +36,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Make Gradle executable
         run: chmod +x ./gradlew
@@ -49,9 +50,23 @@ jobs:
           chmod +x ./scripts/nightly-version.sh
           ./scripts/nightly-version.sh "$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Run canonical Stable Debug unit tests
+      - uses: ./.github/actions/setup-age
+      - name: Hash public v3 LM catalog
+        id: lm
+        run: echo "hash=$(python3 scripts/ci-lm-bundles.py --catalog-hash)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache public v3 LM bundles
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/plektra/lm-bundles
+          key: plektra-lm-bundles-${{ steps.lm.outputs.hash }}
+
+      - name: Run canonical Stable Debug unit tests with mandatory v3 models
         run: |
-          python3 scripts/ci-tests.py run --variant StableDebug \
+          bundles=$(python3 scripts/ci-lm-bundles.py)
+          PLEKTRA_LM_BUNDLES_DIR="$bundles" python3 scripts/ci-tests.py run --variant StableDebug \
+            --require-v3-models \
+            --gradle-arg=--build-cache \
             --gradle-arg=-PPLEKTRA_VERSION_NAME="$VERSION" \
             --gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_CODE=${{ steps.nightly_meta.outputs.version_code }} \
             --gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.${{ steps.nightly_meta.outputs.nightly_suffix }}
@@ -59,10 +74,26 @@ jobs:
       - name: Check generated variant contracts
         run: python3 scripts/ci-variants.py
 
+      - name: Compile Nightly Release and run flavor smokes
+        run: |
+          python3 scripts/ci-tests.py run --variant NightlyRelease \
+            --report-name flavor-smoke \
+            --class rocks.pkb.plektra.FlavorBuildConfigTest \
+            --class rocks.pkb.plektra.ImeIdentityTest \
+            --class rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest \
+            --class rocks.pkb.plektra.settings.SettingsEngineTest \
+            --class rocks.pkb.plektra.training.TypingTrainingSharingLinkTest \
+            --gradle-arg=--build-cache \
+            --gradle-arg=-PPLEKTRA_UNSIGNED_RELEASE_BUILD=true \
+            --gradle-arg=-Pplektra.typingTrainingUploadUrl=https://plektra.pkb.rocks \
+            --gradle-arg=-PPLEKTRA_VERSION_NAME="$VERSION" \
+            --gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_CODE=${{ steps.nightly_meta.outputs.version_code }} \
+            --gradle-arg=-PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.${{ steps.nightly_meta.outputs.nightly_suffix }}
+
       - name: Build and verify unsigned Nightly APK
         run: |
           scripts/build-nightly-release-unsigned.sh "$VERSION" release/nightly-unsigned.apk \
-            --timestamp "${{ steps.nightly_meta.outputs.timestamp }}"
+            --timestamp "${{ steps.nightly_meta.outputs.timestamp }}" --skip-unit-tests
 
       - name: Upload Nightly build artifacts
         uses: actions/upload-artifact@v4

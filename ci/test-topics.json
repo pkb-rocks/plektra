@@ -98,6 +98,7 @@
       "rocks.pkb.plektra.SettingLinkRegistryTest",
       "rocks.pkb.plektra.SettingLinkWarmStartTest",
       "rocks.pkb.plektra.SettingsPageTransitionTest",
+      "rocks.pkb.plektra.SymCustomizationScreenTest",
       "rocks.pkb.plektra.TutorialControlsTest",
       "rocks.pkb.plektra.SettingsCategoryColorsTest",
       "rocks.pkb.plektra.SettingsHeaderCutoutLayoutTest",

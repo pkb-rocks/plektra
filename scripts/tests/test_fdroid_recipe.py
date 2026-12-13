@@ -68,3 +68,40 @@ class FdroidRecipeTest(unittest.TestCase):
             with patch.object(recipe, "verify_tag") as verify:
                 self.assertEqual(recipe.render(channel, tag, commit), source)
                 verify.assert_called_once_with(tag, commit)
+
+    def test_updater_copies_a_version_independent_recipe_for_each_channel(self):
+        releases = {
+            "stable": ("27.01", "27010000", "v27.01"),
+            "nightly": ("27.01-nightly.01.000000Z", "1798761600", "nightly/v27.01-nightly.01.000000Z"),
+        }
+        stamp = recipe.release_properties(releases)
+        read = recipe.subprocess.check_output
+
+        def from_tag(command, **kwargs):
+            if command[0] != "git":
+                return read(command, **kwargs)
+            self.assertEqual(["git", "show", f"{SHA}:gradle/release.properties"], command)
+            return stamp
+
+        for channel, (version, code, tag) in releases.items():
+            with self.subTest(channel=channel), patch.object(recipe, "verify_tag"), \
+                    patch.object(recipe.subprocess, "check_output", side_effect=from_tag):
+                text = recipe.render(channel, tag, SHA)
+                self.assertIn("AutoUpdateMode: Version\n", text)
+                pattern = text.split("UpdateCheckMode: Tags ")[1].splitlines()[0]
+                self.assertRegex(tag, pattern)
+                for other in ("v27.01.1", "nightly/v27.01", releases["nightly" if channel == "stable" else "stable"][2]):
+                    self.assertNotRegex(other, pattern)
+                props = text.split("    gradleprops:\n")[1].split("\n\n")[0]
+                self.assertNotIn("VERSION_", props)
+                self.assertIn("PLEKTRA_GIT_DIRTY=false", props)
+                self.assertRegex(text, r"AllowedAPKSigningKeys: [0-9a-f]{64}\n")
+                binary = text.split("Binaries: ")[1].splitlines()[0].replace("%v", version)
+                self.assertEqual(f"https://github.com/pkb-rocks/plektra/releases/download/{tag}/Plektra-{version}-fdroid.apk",
+                                 binary)
+                source, code_rx, name_source, name_rx = text.split("UpdateCheckData: ")[1].splitlines()[0].split("|")
+                self.assertEqual((source, name_source), ("gradle/release.properties", ""))
+                self.assertEqual(recipe.re.search(code_rx, stamp)[1], code)
+                self.assertEqual(recipe.re.search(name_rx, tag)[1], version)
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    recipe.automated_recipe("", channel, version, int(code) + 1, SHA)

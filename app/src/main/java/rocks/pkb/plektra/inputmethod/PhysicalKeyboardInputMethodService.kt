@@ -201,6 +201,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     // Each keyboard owns its key-up, even if a different Enter is pressed in the meantime.
     private val consumedEnterKeys = mutableSetOf<EnterKey>()
+    // Let Android deliver the original pair to the editor, but never a repeat.
+    private val nativeEnterKeys = mutableSetOf<EnterKey>()
     private val consumedLanguageSwitchKeys = mutableSetOf<Int>()
     // Keys whose Sym+C/V/X/A edit action ran: their repeats and release must not type.
     private val consumedSymEditKeys = mutableSetOf<Int>()
@@ -1544,6 +1546,16 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 info != null && info.inputType and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
             ) {
                 return commitEnterNewline(keyCode, ic, event, "shift_enter_newline")
+            }
+            if (event == null && !shifted && !ctrlActiveForEnter &&
+                !altPhysicallyPressed && !symPhysicallyPressed && CompatibilityWorkarounds.isPerplexityComposer(info)
+            ) {
+                if (ic === currentInputConnection) {
+                    ic.finishComposingText()
+                    CompatibilityWorkarounds.sendPerplexitySoftwareEnter(ic)
+                    suggestionController.onContextReset()
+                }
+                return true
             }
             return false
         }
@@ -4667,6 +4679,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     private fun cancelDeviceKeys(deviceId: Int) {
         consumedEnterKeys.removeAll { it.deviceId == deviceId }
+        nativeEnterKeys.removeAll { it.deviceId == deviceId }
         alternateCharacterManager.cancelDevicePresses(deviceId) {}
         multiTapController.cancelDevice(deviceId)
         clicksPowerButtonEventMapper.resetDevice(deviceId) { code ->
@@ -4942,7 +4955,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
-        if (keyCode == KeyEvent.KEYCODE_ENTER && enterKey(event) in consumedEnterKeys) return true
+        if (keyCode == KeyEvent.KEYCODE_ENTER &&
+            (enterKey(event) in consumedEnterKeys || enterKey(event) in nativeEnterKeys)
+        ) return true
         // Handle long press even when the keyboard is hidden but we still have a valid InputConnection.
         val inputConnection = currentInputConnection
         if (inputConnection == null) {
@@ -5009,8 +5024,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (keyCode == KeyEvent.KEYCODE_ENTER) {
             // Keep repeats on the action chosen for this press, even if a modifier was released.
             val enter = enterKey(event)
-            if ((event?.repeatCount ?: 0) == 0) consumedEnterKeys.remove(enter)
-            else if (enter in consumedEnterKeys) return true
+            if ((event?.repeatCount ?: 0) == 0) {
+                consumedEnterKeys.remove(enter)
+                nativeEnterKeys.remove(enter)
+            } else if (enter in consumedEnterKeys || enter in nativeEnterKeys) return true
         }
         clicksPowerShiftTapFilter.shouldConsumeKeyDown(
             isClicksPowerKeyboard = DeviceSpecific.resolveInputProfile(
@@ -5573,6 +5590,28 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             updateStatusBarText()
         }
 
+        // A committed newline consumes the original key before Perplexity can submit.
+        // Leave explicit shortcuts, app overrides and virtual key events on their usual paths.
+        if (keyCode == KeyEvent.KEYCODE_ENTER && event != null && ic != null &&
+            CompatibilityWorkarounds.isPerplexityComposer(info) && resolveAppEnterBehavior(info) == null &&
+            event.deviceId >= 0 && event.isFromSource(InputDevice.SOURCE_KEYBOARD) &&
+            event.flags and KeyEvent.FLAG_SOFT_KEYBOARD == 0 && !dispatchingClicksAccessibilityKeyEvent &&
+            !languageCtrl && !ctrlActiveBeforePrelude && !languageAlt && !event.isMetaPressed &&
+            !event.isSymPressed && !symPhysicallyPressed && !symTogglePendingOnKeyUp &&
+            !navModeController.isNavModeActive()
+        ) {
+            if (manualShiftOneShot || isShiftModifierActive(event)) {
+                return commitEnterNewline(keyCode, ic, event, "shift_enter_newline")
+            }
+            if (event.hasNoModifiers()) {
+                if (event.repeatCount > 0) return true
+                nativeEnterKeys.add(enterKey(event))
+                ic.finishComposingText()
+                suggestionController.onContextReset()
+                return false
+            }
+        }
+
         if (handleEnterAsEditorAction(
                 keyCode,
                 info,
@@ -5868,6 +5907,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (remapped.consume) return true
         val keyCode = remapped.keyCode
         val event = remapped.event
+        if (keyCode == KeyEvent.KEYCODE_ENTER && nativeEnterKeys.remove(enterKey(event))) {
+            bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
+            return false
+        }
         if (keyCode == KeyEvent.KEYCODE_ENTER && consumedEnterKeys.remove(enterKey(event))) {
             bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
             return true

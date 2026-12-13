@@ -1045,6 +1045,10 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         )
         row4.addView(
             createSoftwareSymbolControl("", keyHeight, fixedKeyWidth, iconRes = R.drawable.keyboard_return_24) {
+                val info = (context as? android.inputmethodservice.InputMethodService)?.currentInputEditorInfo
+                if (CompatibilityWorkarounds.isPerplexityComposer(info) &&
+                    host.onSoftwareKeyboardTextInput?.invoke("\n", inputConnection, snapshot) == true
+                ) return@createSoftwareSymbolControl
                 host.beforeDirectSoftwareEdit?.invoke()
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))

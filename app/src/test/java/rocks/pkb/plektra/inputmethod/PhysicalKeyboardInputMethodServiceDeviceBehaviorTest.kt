@@ -778,6 +778,110 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertFalse(recorder.committedTexts.contains("\n"))
     }
 
+    private fun focusPerplexity(type: Int = 0x2c001, pkg: String = "ai.perplexity.app.android") {
+        focusNewField(RecordingInputConnection().apply { textBeforeCursor = "2+2" },
+            inputType = type, packageName = pkg, imeOptions = 0x42000000)
+    }
+
+    private fun externalEnter(action: Int, repeat: Int = 0, meta: Int = 0, id: Int = 129) =
+        KeyEvent(3000L, 3000L + 100L * repeat, action, KeyEvent.KEYCODE_ENTER, repeat,
+            meta, id, 28, KeyEvent.FLAG_FROM_SYSTEM, android.view.InputDevice.SOURCE_KEYBOARD)
+
+    @Test
+    fun perplexityAppDefaultForwardsOneOriginalEnterPairAndConsumesRepeats() {
+        val enter = KeyEvent.KEYCODE_ENTER
+        for (type in listOf(0x2c001, 0x22c001)) {
+            focusPerplexity(type)
+            assertFalse(service.onKeyDown(enter, externalEnter(KeyEvent.ACTION_DOWN)))
+            assertTrue(service.onKeyDown(enter, externalEnter(KeyEvent.ACTION_DOWN, repeat = 1)))
+            assertTrue(service.onKeyDown(enter, externalEnter(KeyEvent.ACTION_DOWN, repeat = 2,
+                meta = KeyEvent.META_SHIFT_ON)))
+            assertFalse(service.onKeyUp(enter, externalEnter(KeyEvent.ACTION_UP)))
+            assertEquals("2+2", recorder.textBeforeCursor)
+            assertTrue(recorder.editorActions.isEmpty())
+            assertTrue(recorder.sentKeyEvents.isEmpty())
+            assertEquals(0, recorder.commitAttempts)
+        }
+    }
+
+    @Test
+    fun perplexityShiftAndExplicitRulesTakePriorityOverNativeEnter() {
+        focusPerplexity()
+        val enter = KeyEvent.KEYCODE_ENTER
+        assertTrue(service.onKeyDown(enter, externalEnter(KeyEvent.ACTION_DOWN, meta = KeyEvent.META_SHIFT_ON)))
+        assertTrue(service.onKeyDown(enter, externalEnter(KeyEvent.ACTION_DOWN, repeat = 1)))
+        assertTrue(service.onKeyUp(enter, externalEnter(KeyEvent.ACTION_UP)))
+        assertEquals("2+2\n", recorder.textBeforeCursor)
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+        assertTrue(recorder.editorActions.isEmpty())
+
+        configureAppEnterOverride("ai.perplexity.app.android", SettingsManager.ENTER_SEND_STRATEGY_EDITOR_ACTION)
+        focusPerplexity()
+        recorder.performEditorActionResult = true
+        assertTrue(service.onKeyDown(enter, externalEnter(KeyEvent.ACTION_DOWN)))
+        assertTrue(service.onKeyUp(enter, externalEnter(KeyEvent.ACTION_UP)))
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun perplexitySoftEnterSendsExactlyOnePairAndShiftCommitsOnlyANewline() {
+        focusPerplexity(0x22c001)
+        val bar = getField<CandidatesBarController>(service, "candidatesBarController")
+        val snapshot = StatusBarController.StatusSnapshot(
+            capsLockEnabled = false, shiftPhysicallyPressed = false, shiftOneShot = false,
+            ctrlLatchActive = false, ctrlPhysicallyPressed = false, ctrlOneShot = false,
+            ctrlLatchFromNavMode = false, altLatchActive = false, altPhysicallyPressed = false,
+            altOneShot = false, symPage = 0, activeKeyboardLayoutName = "qwerty"
+        )
+        modifierController().clearShiftState(resetPressedState = true)
+        bar.onSoftwareKeyboardShiftTapped!!.invoke()
+        bar.onSoftwareKeyboardNonShiftInteraction!!.invoke()
+        assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection, snapshot.copy(shiftOneShot = true)))
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+        recorder.sendKeyEventResult = false
+        assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection, snapshot))
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), recorder.sentKeyEvents.map { it.action })
+        assertTrue(recorder.sentKeyEvents.all {
+            it.keyCode == KeyEvent.KEYCODE_ENTER && it.deviceId == 0 && it.scanCode == 0 &&
+                it.source == android.view.InputDevice.SOURCE_KEYBOARD && it.metaState == 0 && it.repeatCount == 0
+        })
+        assertEquals(listOf("\n"), recorder.committedTexts)
+        assertTrue(recorder.editorActions.isEmpty())
+
+        val old = inputConnection
+        focusPerplexity()
+        assertTrue(bar.onSoftwareKeyboardTextInput!!.invoke("\n", old, snapshot))
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+        focusPerplexity(pkg = "other.composer")
+        assertFalse(bar.onSoftwareKeyboardTextInput!!.invoke("\n", inputConnection, snapshot))
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+    }
+
+    @Test
+    fun perplexityPassThroughOnlyMatchesTheObservedQuestionEditor() {
+        focusPerplexity()
+        assertTrue(CompatibilityWorkarounds.isPerplexityComposer(editorInfo))
+        editorInfo.actionLabel = "Custom"
+        assertFalse(CompatibilityWorkarounds.isPerplexityComposer(editorInfo))
+        editorInfo.actionLabel = null
+        editorInfo.actionId = 42
+        assertFalse(CompatibilityWorkarounds.isPerplexityComposer(editorInfo))
+        editorInfo.actionId = 0
+        editorInfo.imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        assertFalse(CompatibilityWorkarounds.isPerplexityComposer(editorInfo))
+        editorInfo.imeOptions = 0x42000000
+        editorInfo.inputType = 0x2c001 or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        assertFalse(CompatibilityWorkarounds.isPerplexityComposer(editorInfo))
+        editorInfo.inputType = InputType.TYPE_CLASS_TEXT
+        assertFalse(CompatibilityWorkarounds.isPerplexityComposer(editorInfo))
+        focusPerplexity(pkg = "other.composer")
+        assertFalse(CompatibilityWorkarounds.isPerplexityComposer(editorInfo))
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ENTER, externalEnter(KeyEvent.ACTION_DOWN)))
+        assertEquals("2+2\n", recorder.textBeforeCursor)
+    }
+
     @Test
     fun appEnter_perplexityGuestFieldDoesNotAdvertiseAnActionButHonorsManualSend() {
         // Perplexity 2.108.0 guest composer on Android 17, actionId = 0.

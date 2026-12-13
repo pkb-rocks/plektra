@@ -1,11 +1,10 @@
 package rocks.pkb.plektra.dictionaries
 
-import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
-import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -54,7 +53,7 @@ class LanguagePackProfileTest {
 
     @Test
     fun consecutiveOfflineAttemptsHaveDistinctNoticeKeysAndDoNotHideSuccess() {
-        val packs = LanguagePacksViewModel(ApplicationProvider.getApplicationContext())
+        val packs = LanguagePacksViewModel(RuntimeEnvironment.getApplication())
         val item = DictionaryItem("fr_base", "fr_base.dict", "", 100L, "", "", "Français", "", "fr")
         fun complete(result: DownloadResult) {
             packs.downloadDictionary(item) { _, _, _ -> result }
@@ -74,7 +73,7 @@ class LanguagePackProfileTest {
 
     @Test
     fun downloadAndUseFollowsTheActiveBarOnEveryResume() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
+        val app = RuntimeEnvironment.getApplication()
         SettingsManager.setExperimentalSuggestionsEnabled(app, true)
         val viewModel = LanguagePacksViewModel(app)
         for (normal in listOf(true, false)) {

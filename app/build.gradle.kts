@@ -496,6 +496,8 @@ android {
         unitTests.all {
             // Gradle's 512 MB default runs out on the full Robolectric suite (OutOfMemoryError mid-run).
             it.maxHeapSize = "2g"
+            // In the full suite, shared Robolectric state can prevent later Compose tests from reaching idle.
+            it.forkEvery = 24
             // A new or changed acceptance bundle must invalidate cached JVM results.
             providers.environmentVariable("PLEKTRA_LM_BUNDLES_DIR").orNull?.let { dir ->
                 it.inputs.files(fileTree(dir) { include("plektra_lm_*.zip", "*.sha256") })

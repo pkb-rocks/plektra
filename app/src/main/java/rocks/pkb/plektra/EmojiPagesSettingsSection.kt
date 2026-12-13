@@ -4,13 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,11 +15,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import rocks.pkb.plektra.data.emoji.EmojiRendering
 import rocks.pkb.plektra.data.emoji.EmojiSkinTone
@@ -39,42 +34,7 @@ fun EmojiPagesSettingsSection() {
     var kaomoji by remember { mutableStateOf(EmojiPagesSettings.kaomojiPlacement(context)) }
     var pickerExtras by remember { mutableStateOf(EmojiPagesSettings.pickerSymbolsAndKaomoji(context)) }
 
-    ChoiceRow(
-        id = "sym.emoji_style",
-        title = stringResource(R.string.emoji_style_title),
-        description = stringResource(R.string.emoji_style_description)
-    ) {
-        EmojiRendering.Style.entries.forEach { option ->
-            FilterChip(
-                selected = style == option,
-                onClick = {
-                    style = option
-                    EmojiRendering.setStyle(context, option)
-                },
-                label = {
-                    Text(
-                        stringResource(
-                            if (option == EmojiRendering.Style.NOTO) R.string.emoji_style_noto else R.string.emoji_style_system
-                        )
-                    )
-                }
-            )
-        }
-    }
-
-    ChoiceRow(id = "sym.emoji_skin_tone", title = stringResource(R.string.emoji_skin_tone_title)) {
-        (0..EmojiSkinTone.MODIFIERS.size).forEach { tone ->
-            FilterChip(
-                selected = skinTone == tone,
-                onClick = {
-                    skinTone = tone
-                    EmojiSkinTone.set(context, tone)
-                },
-                label = { Text(SKIN_TONE_SAMPLE + EmojiSkinTone.MODIFIERS.getOrElse(tone - 1) { "" }) }
-            )
-        }
-    }
-
+    SettingsSectionDivider(stringResource(R.string.sym_pages_content_title))
     SwitchRow(
         id = "sym.emoji_pages",
         title = stringResource(R.string.emoji_pages_emoji_title),
@@ -124,6 +84,43 @@ fun EmojiPagesSettingsSection() {
         pickerExtras = it
         EmojiPagesSettings.setPickerSymbolsAndKaomoji(context, it)
     }
+
+    SettingsSectionDivider(stringResource(R.string.sym_emoji_appearance_title))
+    ChoiceRow(
+        id = "sym.emoji_style",
+        title = stringResource(R.string.emoji_style_title),
+        description = stringResource(R.string.emoji_style_description)
+    ) {
+        EmojiRendering.Style.entries.forEach { option ->
+            FilterChip(
+                selected = style == option,
+                onClick = {
+                    style = option
+                    EmojiRendering.setStyle(context, option)
+                },
+                label = {
+                    Text(
+                        stringResource(
+                            if (option == EmojiRendering.Style.NOTO) R.string.emoji_style_noto else R.string.emoji_style_system
+                        )
+                    )
+                }
+            )
+        }
+    }
+
+    ChoiceRow(id = "sym.emoji_skin_tone", title = stringResource(R.string.emoji_skin_tone_title)) {
+        (0..EmojiSkinTone.MODIFIERS.size).forEach { tone ->
+            FilterChip(
+                selected = skinTone == tone,
+                onClick = {
+                    skinTone = tone
+                    EmojiSkinTone.set(context, tone)
+                },
+                label = { Text(SKIN_TONE_SAMPLE + EmojiSkinTone.MODIFIERS.getOrElse(tone - 1) { "" }) }
+            )
+        }
+    }
 }
 
 private const val SKIN_TONE_SAMPLE = "👋" // 👋
@@ -137,7 +134,7 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     SettingsToggleRow(title = title, description = description, checked = checked,
-        onCheckedChange = onCheckedChange, dependent = true, linkId = id)
+        onCheckedChange = onCheckedChange, linkId = id)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -150,7 +147,7 @@ private fun ChoiceRow(
 ) {
     Column(
         modifier = Modifier.settingRow(id).fillMaxWidth().padding(
-            start = SettingsSpace.textInsetWithIcon, end = SettingsSpace.edge,
+            start = SettingsSpace.edge, end = SettingsSpace.edge,
             top = SettingsSpace.rowVertical, bottom = 4.dp
         )
     ) {

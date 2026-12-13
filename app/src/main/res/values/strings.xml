@@ -349,6 +349,8 @@
     <string name="modifier_control_nav_mode_title">Control in Nav Mode</string>
     <string name="modifier_control_nav_mode_description">Ctrl is currently configured as a Nav Mode modifier. Open Nav Mode to change its key assignments and behaviour.</string>
     <string name="sym_modifiers_deeplink_description">Choose which SYM layer Alt uses in Modifier settings.</string>
+    <string name="sym_pages_content_title">Emoji and symbol pages</string>
+    <string name="sym_emoji_appearance_title">Emoji appearance</string>
     <string name="sym_behavior_section_title">SYM behaviour and display</string>
     <string name="sym_edit_emoji_layer_title">Edit Emoji Layer</string>
     <string name="sym_edit_symbols_layer_title">Edit Symbols Layer</string>

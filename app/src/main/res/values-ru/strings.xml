@@ -1088,4 +1088,6 @@ Nav Mode использует физическое положение клави
     <string name="update_reminder_every_3_days">Каждые 3 дня до установки</string>
     <string name="update_reminder_weekly">Еженедельно до установки</string>
     <string name="update_reminder_off">Выключены</string>
+    <string name="sym_pages_content_title">Страницы эмодзи и символов</string>
+    <string name="sym_emoji_appearance_title">Внешний вид эмодзи</string>
 </resources>

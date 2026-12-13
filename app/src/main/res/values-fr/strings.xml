@@ -1086,4 +1086,6 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="update_reminder_every_3_days">Tous les 3 jours jusqu’à l’installation</string>
     <string name="update_reminder_weekly">Chaque semaine jusqu’à l’installation</string>
     <string name="update_reminder_off">Désactivés</string>
+    <string name="sym_pages_content_title">Pages des émojis et des symboles</string>
+    <string name="sym_emoji_appearance_title">Apparence des émojis</string>
 </resources>

@@ -1088,4 +1088,6 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="update_reminder_every_3_days">Кожні 3 дні до встановлення</string>
     <string name="update_reminder_weekly">Щотижня до встановлення</string>
     <string name="update_reminder_off">Вимкнено</string>
+    <string name="sym_pages_content_title">Сторінки емодзі та символів</string>
+    <string name="sym_emoji_appearance_title">Вигляд емодзі</string>
 </resources>

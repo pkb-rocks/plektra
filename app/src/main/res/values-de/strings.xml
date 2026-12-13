@@ -215,6 +215,8 @@
     <string name="modifiers_section_alt_modifier">Alt-Taste</string>
     <string name="modifiers_section_indicators">Modifier-Anzeigen</string>
     <string name="sym_modifiers_deeplink_description">Wählen Sie in den Modifier-Einstellungen, welchen SYM-Layer Alt verwendet.</string>
+    <string name="sym_pages_content_title">Emoji- und Symbolseiten</string>
+    <string name="sym_emoji_appearance_title">Emoji-Darstellung</string>
     <string name="sym_behavior_section_title">SYM-Verhalten und Anzeige</string>
     <string name="sym_edit_emoji_layer_title">Emoji-Layer bearbeiten</string>
     <string name="sym_edit_symbols_layer_title">Symbol-Layer bearbeiten</string>

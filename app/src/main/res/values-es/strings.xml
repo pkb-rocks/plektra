@@ -1086,4 +1086,6 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="update_reminder_every_3_days">Cada 3 días hasta instalarla</string>
     <string name="update_reminder_weekly">Cada semana hasta instalarla</string>
     <string name="update_reminder_off">Desactivados</string>
+    <string name="sym_pages_content_title">Páginas de emojis y símbolos</string>
+    <string name="sym_emoji_appearance_title">Apariencia de los emojis</string>
 </resources>

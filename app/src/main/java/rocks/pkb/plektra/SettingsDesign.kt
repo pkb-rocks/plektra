@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -92,6 +91,10 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -736,8 +739,13 @@ internal fun SettingsToggleRow(
         dependent = dependent,
         alwaysInlineDescription = alwaysInlineDescription,
         modifier = modifier
-            .settingRow(linkId)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+            // The same gesture detector must own taps and long presses for the link sheet.
+            .settingRow(linkId, if (enabled) ({ onCheckedChange(!checked) }) else null)
+            .semantics(mergeDescendants = true) {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+                if (!enabled) disabled()
+            },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 extra?.invoke()
@@ -786,8 +794,12 @@ internal fun SettingsRadioChoice(
     Row(
         modifier = outer
             .then(modifier)
-            .settingRow(linkId)
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+            .settingRow(linkId, onSelect.takeIf { enabled })
+            .semantics(mergeDescendants = true) {
+                role = Role.RadioButton
+                this.selected = selected
+                if (!enabled) disabled()
+            }
             .heightIn(min = 52.dp)
             .padding(
                 horizontal = if (style == AppSettingsStyle.MATERIAL) 12.dp else SettingsSpace.edge,

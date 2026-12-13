@@ -321,6 +321,8 @@
     <string name="modifier_control_nav_mode_title">Control στο Nav Mode</string>
     <string name="modifier_control_nav_mode_description">Το Ctrl είναι αυτήν τη στιγμή ρυθμισμένο ως τροποποιητής Nav Mode. Ανοίξτε το Nav Mode για να αλλάξετε τις αντιστοιχίσεις πλήκτρων και τη συμπεριφορά του.</string>
     <string name="sym_modifiers_deeplink_description">Επιλέξτε ποιο επίπεδο SYM χρησιμοποιεί το Alt στις ρυθμίσεις τροποποιητών.</string>
+    <string name="sym_pages_content_title">Σελίδες emoji και συμβόλων</string>
+    <string name="sym_emoji_appearance_title">Εμφάνιση emoji</string>
     <string name="sym_behavior_section_title">Συμπεριφορά και εμφάνιση SYM</string>
     <string name="sym_edit_emoji_layer_title">Επεξεργασία επιπέδου Emoji</string>
     <string name="sym_edit_symbols_layer_title">Επεξεργασία επιπέδου συμβόλων</string>

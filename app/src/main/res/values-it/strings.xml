@@ -1264,4 +1264,6 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="update_reminder_every_3_days">Ogni 3 giorni finché non è installata</string>
     <string name="update_reminder_weekly">Ogni settimana finché non è installata</string>
     <string name="update_reminder_off">Disattivati</string>
+    <string name="sym_pages_content_title">Pagine di emoji e simboli</string>
+    <string name="sym_emoji_appearance_title">Aspetto delle emoji</string>
 </resources>

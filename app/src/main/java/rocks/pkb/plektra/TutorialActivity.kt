@@ -454,7 +454,7 @@ private fun TutorialPage(
     modifier: Modifier = Modifier,
     text: String? = null,
     icon: ImageVector? = null,
-    iconContent: (@Composable () -> Unit)? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
@@ -477,10 +477,10 @@ private fun TutorialPage(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 when {
-                    iconContent != null -> iconContent()
+                    headerContent != null -> headerContent()
                     icon != null -> TutorialIconSurface(icon = icon)
                 }
-                if (iconContent != null || icon != null) {
+                if (headerContent != null || icon != null) {
                     Spacer(modifier = Modifier.height(if (compact) 10.dp else 20.dp))
                 }
                 Text(
@@ -703,7 +703,7 @@ fun TutorialWhatsNewPageContent(
 
     TutorialPage(
         title = stringResource(R.string.tutorial_whats_new_title, releaseRange),
-        icon = Icons.Filled.AutoAwesome,
+        headerContent = { LanguagePackSetupCard(isUpdate = true) },
         modifier = modifier,
         action = {
             TutorialActionButton(
@@ -718,7 +718,6 @@ fun TutorialWhatsNewPageContent(
             page.summary.highlights.forEach { highlight ->
                 ReleaseNoteRow(text = highlight, icon = Icons.Filled.Star, prominent = true)
             }
-            LanguagePackSetupCard(isUpdate = true)
             TypingTrainingWhatsNewCard()
             page.summary.improvements.forEach { improvement ->
                 ReleaseNoteRow(text = improvement, icon = Icons.Filled.CheckCircle, prominent = false)
@@ -831,7 +830,7 @@ fun TutorialWelcomePageContent(
     TutorialPage(
         title = stringResource(R.string.tutorial_page_welcome_title),
         modifier = modifier,
-        iconContent = {
+        headerContent = {
             Image(
                 painter = painterResource(id = R.drawable.tutorial_plektra_logo),
                 contentDescription = null,
@@ -1657,7 +1656,7 @@ fun TutorialLedIndicatorPageContent(
         title = stringResource(R.string.tutorial_page_led_title),
         text = stringResource(R.string.tutorial_page_led_description),
         modifier = modifier,
-        iconContent = {
+        headerContent = {
             TutorialIconSurface(
                 icon = Icons.Filled.Lightbulb,
                 backgroundAlpha = backgroundAlpha,

@@ -454,7 +454,7 @@ private fun TutorialPage(
     modifier: Modifier = Modifier,
     text: String? = null,
     icon: ImageVector? = null,
-    headerContent: (@Composable () -> Unit)? = null,
+    iconContent: (@Composable () -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
@@ -477,10 +477,10 @@ private fun TutorialPage(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 when {
-                    headerContent != null -> headerContent()
+                    iconContent != null -> iconContent()
                     icon != null -> TutorialIconSurface(icon = icon)
                 }
-                if (headerContent != null || icon != null) {
+                if (iconContent != null || icon != null) {
                     Spacer(modifier = Modifier.height(if (compact) 10.dp else 20.dp))
                 }
                 Text(
@@ -703,7 +703,6 @@ fun TutorialWhatsNewPageContent(
 
     TutorialPage(
         title = stringResource(R.string.tutorial_whats_new_title, releaseRange),
-        headerContent = { LanguagePackSetupCard(isUpdate = true) },
         modifier = modifier,
         action = {
             TutorialActionButton(
@@ -714,6 +713,8 @@ fun TutorialWhatsNewPageContent(
             )
         }
     ) {
+        LanguagePackSetupCard(isUpdate = true)
+        Spacer(modifier = Modifier.height(4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             page.summary.highlights.forEach { highlight ->
                 ReleaseNoteRow(text = highlight, icon = Icons.Filled.Star, prominent = true)
@@ -830,7 +831,7 @@ fun TutorialWelcomePageContent(
     TutorialPage(
         title = stringResource(R.string.tutorial_page_welcome_title),
         modifier = modifier,
-        headerContent = {
+        iconContent = {
             Image(
                 painter = painterResource(id = R.drawable.tutorial_plektra_logo),
                 contentDescription = null,
@@ -901,7 +902,10 @@ private fun LanguagePackSetupCard(isUpdate: Boolean) {
                 fontWeight = FontWeight.SemiBold
             )
             Text(stringResource(R.string.packs_setup_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = { openSettingEntryByLink(context, SettingLinkIds.LANGUAGE_MODELS) }) {
+            Button(
+                onClick = { openSettingEntryByLink(context, SettingLinkIds.LANGUAGE_MODELS) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text(stringResource(R.string.packs_choose))
             }
         }
@@ -1656,7 +1660,7 @@ fun TutorialLedIndicatorPageContent(
         title = stringResource(R.string.tutorial_page_led_title),
         text = stringResource(R.string.tutorial_page_led_description),
         modifier = modifier,
-        headerContent = {
+        iconContent = {
             TutorialIconSurface(
                 icon = Icons.Filled.Lightbulb,
                 backgroundAlpha = backgroundAlpha,

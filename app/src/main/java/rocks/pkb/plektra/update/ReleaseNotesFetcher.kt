@@ -31,17 +31,14 @@ data class ReleaseNotesSummary(
                 title = "Plektra $version",
                 highlights = when (language) {
                     "de" -> listOf(
-                        "Wähle deine Schreibsprachen. Die Wörterbücher funktionieren sofort. In den Sprachpaketen kannst du ein Modell für eine oder zwei Sprachen laden und offline nutzen.",
                         "Dein persönliches Wörterbuch kann häufig verwendete Wörter direkt auf dem Gerät lernen.",
                         "Trainiere Tempo und Genauigkeit in 19 Sprachen."
                     )
                     "it" -> listOf(
-                        "Scegli le lingue in cui scrivi. I dizionari sono subito disponibili. Scarica un modello per una o due lingue dai pacchetti lingua e usalo anche offline.",
                         "Il dizionario personale può imparare sul dispositivo le parole che usi spesso.",
                         "Esercita velocità e precisione in 19 lingue."
                     )
                     else -> listOf(
-                        "Choose the languages you type in. The built-in dictionaries work straight away. Download a model for one or two languages from Language packs to use it offline.",
                         "Your personal dictionary can learn the words you use often, right on your device.",
                         "Practice speed and accuracy in 19 languages."
                     )

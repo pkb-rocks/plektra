@@ -703,7 +703,6 @@ fun TutorialWhatsNewPageContent(
 
     TutorialPage(
         title = stringResource(R.string.tutorial_whats_new_title, releaseRange),
-        icon = Icons.Filled.AutoAwesome,
         modifier = modifier,
         action = {
             TutorialActionButton(
@@ -714,11 +713,12 @@ fun TutorialWhatsNewPageContent(
             )
         }
     ) {
+        LanguagePackSetupCard(isUpdate = true)
+        Spacer(modifier = Modifier.height(4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             page.summary.highlights.forEach { highlight ->
                 ReleaseNoteRow(text = highlight, icon = Icons.Filled.Star, prominent = true)
             }
-            LanguagePackSetupCard(isUpdate = true)
             TypingTrainingWhatsNewCard()
             page.summary.improvements.forEach { improvement ->
                 ReleaseNoteRow(text = improvement, icon = Icons.Filled.CheckCircle, prominent = false)
@@ -902,7 +902,10 @@ private fun LanguagePackSetupCard(isUpdate: Boolean) {
                 fontWeight = FontWeight.SemiBold
             )
             Text(stringResource(R.string.packs_setup_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = { openSettingEntryByLink(context, SettingLinkIds.LANGUAGE_MODELS) }) {
+            Button(
+                onClick = { openSettingEntryByLink(context, SettingLinkIds.LANGUAGE_MODELS) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text(stringResource(R.string.packs_choose))
             }
         }

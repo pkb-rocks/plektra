@@ -1384,7 +1384,6 @@ object SettingLinkRegistry {
             destinationTitles[route.destination]?.let(::add)
         }
         if (route.symCustomization) add(R.string.sym_customize_title)
-        if (route.languageModels) add(R.string.installed_dictionaries_title)
         if ("advanced" in route.childPages) add(R.string.trackpad_gestures_title)
         if ("trackpad" in route.childPages) add(R.string.trackpad_sensitivity_title)
         if ("text" in route.childPages) add(R.string.text_expansion_title)

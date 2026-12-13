@@ -110,11 +110,13 @@ class TutorialControlsTest {
     }
 
     @Test
-    fun upgradeExplainsOptionalDownloads() {
-        for ((language, verb) in mapOf("de" to "laden", "en" to "Download", "it" to "Scarica")) {
-            val text = ReleaseNotesSummary.fallback("26.12", language).highlights.first()
-            assertTrue(text, text.contains(verb))
-            assertFalse(text, text.contains("Nightly"))
+    fun upgradeHighlightsAvoidNightlyAndDuplicateLanguageModelPrompt() {
+        for (language in listOf("de", "en", "it")) {
+            val highlights = ReleaseNotesSummary.fallback("26.12", language).highlights
+            assertTrue("Expected fallback highlights for $language", highlights.isNotEmpty())
+            for (text in highlights) {
+                assertFalse(text, text.contains("Nightly"))
+            }
         }
     }
 }

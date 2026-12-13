@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="packs_and_dictionaries">Sprachpakete</string>
-    <string name="packs_setup_title">Bessere Vorschläge in zwei Sprachen</string>
+    <string name="packs_setup_title">Wortvorschläge ohne Internet</string>
     <string name="packs_update_title">Neue Sprachmodelle</string>
-    <string name="packs_setup_body">Wähle zu Englisch eine zweite Sprache für Korrekturen und Wortvorschläge. Nach dem Download läuft das Modell offline. Du kannst diesen Schritt überspringen und mit den integrierten Wörterbüchern tippen.</string>
+    <string name="packs_setup_body">Wähle ein Paket für eine Sprache oder eine Kombination mit Englisch. Nach dem Download funktionieren Korrekturen und Folgewortvorschläge offline. Du kannst auch bei den integrierten Wörterbüchern bleiben.</string>
     <string name="packs_choose">Sprachen auswählen</string>
-    <string name="packs_overview">Jedes Paket kombiniert eine Sprache mit Englisch. Vorschläge und Korrekturen entstehen auf deinem Gerät. Welche Sprachen du zusammen nutzt, legst du im Eingabestil fest.</string>
+    <string name="packs_overview">Für eine Schreibsprache genügt das Einzelpaket. Für ein Paket mit Englisch wählst du beide Sprachen im Eingabestil aus. Vorschläge entstehen auf deinem Gerät.</string>
     <string name="packs_enable">Installierte Modelle verwenden</string>
     <string name="packs_input_styles">Eingabesprachen verwalten</string>
     <string name="packs_offline">Updates konnten nicht geprüft werden. Installierte Pakete funktionieren weiterhin offline.</string>

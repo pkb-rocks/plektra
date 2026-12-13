@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -64,6 +65,12 @@ import rocks.pkb.plektra.update.showUpdateDialog
 import rocks.pkb.plektra.update.UpdateCheckWorker
 import rocks.pkb.plektra.update.shouldUseGithubUpdateChecks
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
@@ -228,7 +235,7 @@ class MainActivity : LocalizedComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
-                        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                        contentWindowInsets = mainContentWindowInsets()
                     ) { innerPadding ->
                         KeyboardSetupScreen(
                             modifier = Modifier
@@ -308,6 +315,7 @@ private const val DEBUG_REPORT_TEXT_SHARE_MAX_BYTES = 500 * 1024
 
 @Composable
 private fun DebugReportViewerDialog(
+    options: @Composable () -> Unit,
     report: String,
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
@@ -361,6 +369,7 @@ private fun DebugReportViewerDialog(
                         Text(stringResource(R.string.debug_recorder_share))
                     }
                 }
+                options()
                 SelectionContainer {
                     Column(
                         modifier = Modifier
@@ -393,6 +402,20 @@ private fun debugReportLineColor(line: String, colors: ColorScheme): Color {
         " | " in line -> colors.onSurface
         "=" in line -> colors.secondary
         else -> colors.onSurfaceVariant
+    }
+}
+
+@Composable
+internal fun NotificationPermissionEffect(launch: (String) -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    var requested by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!requested && !NotificationHelper.hasNotificationPermission(context)) {
+            // A fold or rotation can recreate the screen while the system dialog is open.
+            requested = true
+            launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 }
 
@@ -436,6 +459,7 @@ fun KeyboardSetupScreen(
     val recorder = activity.debugRecorder
     val isRecording = recorder.recording?.active?.collectAsState()?.value == true
     val recordedEvents = recorder.events
+    var showShareOptions by rememberSaveable { mutableStateOf(false) }
     var includeSuggestionsInExport by rememberSaveable { mutableStateOf(false) }
     var includeRawTrackpadInExport by rememberSaveable { mutableStateOf(false) }
 
@@ -466,14 +490,7 @@ fun KeyboardSetupScreen(
         }
     }
 
-    // Request notification permission when the composable is created (Android 13+ only)
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (!NotificationHelper.hasNotificationPermission(context)) {
-                requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-    }
+    NotificationPermissionEffect { requestPermissionLauncher.launch(it) }
 
     // Connect state to the global tracker
     LaunchedEffect(Unit) {
@@ -568,6 +585,9 @@ fun KeyboardSetupScreen(
     }
 
     Box(modifier = modifier) {
+        // Over the scrolling content, so the status band never needs room of its own.
+        HomeStatusBand(scrollOffsetPx = scrollState.value, statusBarHeightPx = statusBarTopPx,
+            onDarkHeader = statusBarOnDarkHeader)
         Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -704,83 +724,18 @@ fun KeyboardSetupScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        if (recorder.recording?.active?.value == true) recorder.stop() else recorder.start()
-                    }
-                ) {
-                    Text(
-                        if (isRecording) {
-                            stringResource(R.string.debug_recorder_stop)
-                        } else {
-                            stringResource(R.string.debug_recorder_record)
-                        }
-                    )
-                }
-                OutlinedButton(
-                    onClick = {
-                        recorder.clear()
-                        displayedLastKeyEvent = null
-                    }
-                ) {
-                    Text(stringResource(R.string.debug_recorder_clear))
-                }
-                OutlinedButton(
-                    onClick = {
-                        recorder.viewerReport = buildCurrentReport()
-                    }
-                ) {
-                    Text(stringResource(R.string.debug_recorder_view))
-                }
-                OutlinedButton(
-                    onClick = {
-                        val report = buildCurrentReport()
-                        shareReport(report)
-                    }
-                ) {
-                    Text(stringResource(R.string.debug_recorder_share))
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = includeSuggestionsInExport,
-                    onClick = {
-                        includeSuggestionsInExport = !includeSuggestionsInExport
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.debug_recorder_include_suggestions),
-                            style = MaterialTheme.typography.labelSmall,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = includeRawTrackpadInExport,
-                    onClick = {
-                        includeRawTrackpadInExport = !includeRawTrackpadInExport
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.debug_recorder_include_raw_trackpad),
-                            style = MaterialTheme.typography.labelSmall,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            RecorderActions(
+                recording = isRecording,
+                onRecord = { if (recorder.recording?.active?.value == true) recorder.stop() else recorder.start() },
+                onClear = {
+                    recorder.clear()
+                    displayedLastKeyEvent = null
+                    includeSuggestionsInExport = false
+                    includeRawTrackpadInExport = false
+                },
+                onView = { recorder.viewerReport = buildCurrentReport() },
+                onShare = { showShareOptions = true }
+            )
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -795,14 +750,13 @@ fun KeyboardSetupScreen(
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    text = "${stringResource(R.string.debug_recorder_started_at)}${
-                        recorder.recording?.startedAtMs?.let { formatDebugTimestamp(it) } ?: "n/a"
-                    }",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                recorder.recording?.startedAtMs?.let { time ->
+                    Text(
+                        stringResource(R.string.debug_recorder_started_at) + formatDebugTimestamp(time),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -957,8 +911,34 @@ fun KeyboardSetupScreen(
             }
         }
 
+        HomeFooter()
+
+        val options: @Composable () -> Unit = {
+            ExportOptions(includeSuggestionsInExport, includeRawTrackpadInExport) { suggestions, trackpad ->
+                includeSuggestionsInExport = suggestions
+                includeRawTrackpadInExport = trackpad
+                if (recorder.viewerReport != null) recorder.viewerReport = buildCurrentReport()
+            }
+        }
+        if (showShareOptions) {
+            AlertDialog(
+                onDismissRequest = { showShareOptions = false },
+                title = { Text(stringResource(R.string.debug_recorder_share)) },
+                text = options,
+                confirmButton = {
+                    TextButton(onClick = {
+                        showShareOptions = false
+                        shareReport(buildCurrentReport())
+                    }) { Text(stringResource(R.string.debug_recorder_share)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showShareOptions = false }) { Text(stringResource(android.R.string.cancel)) }
+                }
+            )
+        }
         recorder.viewerReport?.let { latestDebugReport ->
             DebugReportViewerDialog(
+                options = options,
                 report = latestDebugReport,
                 onDismiss = { recorder.viewerReport = null },
                 onCopy = { copyReportToClipboard(latestDebugReport) },
@@ -966,6 +946,84 @@ fun KeyboardSetupScreen(
             )
         }
         }
+    }
+}
+
+@Composable
+internal fun HomeFooter() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            BuildConfig.VERSION_NAME.substringBefore("-nightly"),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SupportPlektraButton()
+    }
+}
+
+@Composable
+internal fun RecorderActions(
+    recording: Boolean,
+    onRecord: () -> Unit,
+    onClear: () -> Unit,
+    onView: () -> Unit,
+    onShare: () -> Unit
+) {
+    val labels = listOf(
+        stringResource(if (recording) R.string.debug_recorder_stop else R.string.debug_recorder_record),
+        stringResource(R.string.debug_recorder_clear),
+        stringResource(R.string.debug_recorder_view),
+        stringResource(R.string.debug_recorder_share)
+    )
+    val actions = listOf(onRecord, onClear, onView, onShare)
+    val icons = listOf(if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
+        Icons.Filled.DeleteOutline, Icons.Filled.Visibility, Icons.Filled.Share)
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val available = constraints.maxWidth
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val showLabels = labels.all {
+                measurer.measure(it, style, maxLines = 1).size.width + with(density) { 6.dp.roundToPx() } <= available / 4
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                labels.forEachIndexed { index, label ->
+                    val tint = when {
+                        index == 0 && recording -> MaterialTheme.colorScheme.error
+                        index == 0 -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    TextButton(
+                        onClick = actions[index],
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        if (showLabels) Text(label, style = style, color = tint, maxLines = 1)
+                        else Icon(icons[index], contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExportOptions(suggestions: Boolean, trackpad: Boolean, onChange: (Boolean, Boolean) -> Unit) {
+    Column {
+        FilterChip(
+            selected = suggestions, onClick = { onChange(!suggestions, trackpad) },
+            label = { Text(stringResource(R.string.debug_recorder_include_suggestions)) }
+        )
+        FilterChip(
+            selected = trackpad, onClick = { onChange(suggestions, !trackpad) },
+            label = { Text(stringResource(R.string.debug_recorder_include_raw_trackpad)) }
+        )
     }
 }
 
@@ -1371,4 +1429,45 @@ private fun checkImeStatus(
         android.util.Log.e("MainActivity", "Error checking IME status", e)
         callback(false, false)
     }
+}
+
+/**
+ * Insets of the scrolling home content: the system bars at the sides and below, and an open IME
+ * below. The union keeps the larger bottom value, so the IME's height counts once, never added
+ * to the navigation bar, and a closed IME leaves the content's end where it always was.
+ */
+@Composable
+internal fun mainContentWindowInsets(): WindowInsets =
+    WindowInsets.systemBars.union(WindowInsets.ime).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+
+/** How the status band over the scrolling home content looks: opacity and which surface it continues. */
+internal data class HomeStatusBandLook(val alpha: Float, val headerBehind: Boolean)
+
+/**
+ * Transparent at rest, so the header shows as designed; within the first quarter of a status bar
+ * height of scrolling it turns opaque, short enough for pages that scroll only a little, continuing the header's top while the header is still under the status
+ * bar and the page afterwards, so clock and icons never sit on scrolled text.
+ */
+internal fun homeStatusBandLook(scrollOffsetPx: Int, statusBarHeightPx: Int, onDarkHeader: Boolean): HomeStatusBandLook {
+    if (statusBarHeightPx <= 0 || scrollOffsetPx <= 0) return HomeStatusBandLook(0f, onDarkHeader)
+    val fade = (statusBarHeightPx / 4f).coerceAtLeast(1f)
+    return HomeStatusBandLook((scrollOffsetPx / fade).coerceIn(0f, 1f), onDarkHeader)
+}
+
+@Composable
+private fun BoxScope.HomeStatusBand(scrollOffsetPx: Int, statusBarHeightPx: Int, onDarkHeader: Boolean) {
+    val look = homeStatusBandLook(scrollOffsetPx, statusBarHeightPx, onDarkHeader)
+    if (look.alpha <= 0f) return
+    val theme = rocks.pkb.plektra.ui.theme.LocalResolvedAppTheme.current
+    val headerTop = if (theme.useSmokePalette) Color(0xFF2F2E2C) else Color(0xFF332515)
+    val color = if (look.headerBehind) headerTop else MaterialTheme.colorScheme.background
+    val height = with(LocalDensity.current) { statusBarHeightPx.toDp() }
+    Box(
+        Modifier
+            .align(Alignment.TopStart)
+            .zIndex(1f)
+            .fillMaxWidth()
+            .height(height)
+            .background(color.copy(alpha = look.alpha))
+    )
 }

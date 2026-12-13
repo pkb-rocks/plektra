@@ -127,7 +127,7 @@ internal fun VirtualKeyboardBehaviorSettingsScreen(
                         .clickable { showCtrlShortcutDisplay = true },
                     headlineContent = { Text(stringResource(R.string.software_ctrl_shortcut_display_title)) },
                     supportingContent = { Text(ctrlDisplayLabel(ctrlShortcutDisplay)) },
-                    leadingContent = { Icon(Icons.Filled.Keyboard, null, tint = MaterialTheme.colorScheme.primary) },
+                    leadingContent = { Icon(Icons.Filled.Keyboard, null, tint = SettingsColors.icon()) },
                     trailingContent = { Icon(Icons.Default.ArrowDropDown, null) }
                 )
                 DropdownMenu(
@@ -179,7 +179,7 @@ internal fun VirtualKeyboardBehaviorSettingsScreen(
                     Icon(
                         imageVector = Icons.Filled.Keyboard,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = SettingsColors.icon(),
                         modifier = Modifier.size(24.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -489,7 +489,7 @@ private fun ModifierTapLatchRow(
                 Icon(
                     imageVector = Icons.Filled.Keyboard,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = SettingsColors.icon(),
                     modifier = Modifier.size(24.dp)
                 )
             }

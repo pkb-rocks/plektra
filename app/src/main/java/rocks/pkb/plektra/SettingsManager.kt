@@ -249,6 +249,8 @@ object SettingsManager {
     const val KEY_APP_THEME_MODE = "app_theme_mode"
     const val KEY_APP_DARK_SURFACE_STYLE = "app_dark_surface_style"
     const val KEY_APP_DYNAMIC_COLOR = "app_dynamic_color"
+    const val KEY_APP_SMOKE_PALETTE = "app_smoke_palette"
+    const val KEY_APP_URBANIST_FONT = "app_urbanist_font"
     const val KEY_APP_SETTINGS_FULLSCREEN = "app_settings_fullscreen"
     const val KEY_APP_SETTINGS_STYLE = "app_settings_style"
     private const val KEY_APP_ENTER_BEHAVIOR_ENABLED = "app_enter_behavior_enabled"
@@ -287,6 +289,7 @@ object SettingsManager {
     private const val KEY_DYNAMIC_VARIATION_BAR_RESIZE_TO_CONTENT = "dynamic_variation_bar_resize_to_content"
     private const val KEY_SHARED_ROW_VARIATIONS_FIRST = "shared_row_variations_first"
     const val KEY_MODIFIER_INDICATOR_MODE = "modifier_indicator_mode"
+    private const val KEY_BOTTOM_INDICATOR_EXPLICIT = "modifier_indicator_bottom_explicit"
     
     // Public constants for button IDs
     const val STATUS_BAR_BUTTON_NONE = "none"
@@ -568,7 +571,8 @@ object SettingsManager {
         val keyPopupTailEnabled: Boolean = true,
         val keyPreviewAfterLongPress: Boolean = false,
         val keyAlternatesPopupEnabled: Boolean = true,
-        val textures: Map<String, KeyboardThemeTexture> = emptyMap()
+        val textures: Map<String, KeyboardThemeTexture> = emptyMap(),
+        val ledGlow: Boolean = false
     ) {
         fun toKeyboardThemeColors(): KeyboardThemeColors =
             textures.renderable().let { shown ->
@@ -591,7 +595,8 @@ object SettingsManager {
                     chromeCornerRadiusRatio = chromeCornerRadiusRatio,
                     suggestionsHeightScale = suggestionsHeightScale,
                     variationsHeightScale = variationsHeightScale,
-                    textures = shown
+                    textures = shown,
+                    ledGlow = ledGlow
                 )
             }
     }
@@ -682,15 +687,30 @@ object SettingsManager {
                 prefs.getString(KEY_APP_DARK_SURFACE_STYLE, null)
             ),
             dynamicColor = prefs.getBoolean(KEY_APP_DYNAMIC_COLOR, true),
-            settingsFullscreen = prefs.getBoolean(KEY_APP_SETTINGS_FULLSCREEN, false),
+            smokePalette = prefs.getBoolean(KEY_APP_SMOKE_PALETTE, false),
+            urbanistFont = isUrbanistFontEnabled(context),
+            settingsFullscreen = prefs.getBoolean(KEY_APP_SETTINGS_FULLSCREEN, DeviceSpecific.isTitan2EliteDevice()),
             settingsStyle = rocks.pkb.plektra.ui.theme.AppSettingsStyle.fromStorage(
                 prefs.getString(KEY_APP_SETTINGS_STYLE, null)
             )
         )
     }
 
+    fun isUrbanistFontEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_APP_URBANIST_FONT, false)
+
+    fun setUrbanistFontEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_APP_URBANIST_FONT, enabled).apply()
+    }
+
     fun setSettingsFullscreenEnabled(context: Context, enabled: Boolean) {
         getPreferences(context).edit().putBoolean(KEY_APP_SETTINGS_FULLSCREEN, enabled).apply()
+    }
+
+    fun setAppSmokePaletteEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit()
+            .putBoolean(KEY_APP_SMOKE_PALETTE, enabled)
+            .apply()
     }
 
     fun setAppAppearancePreferences(
@@ -701,6 +721,8 @@ object SettingsManager {
             .putString(KEY_APP_THEME_MODE, preferences.themeMode.storageValue)
             .putString(KEY_APP_DARK_SURFACE_STYLE, preferences.darkSurfaceStyle.storageValue)
             .putBoolean(KEY_APP_DYNAMIC_COLOR, preferences.dynamicColor)
+            .putBoolean(KEY_APP_SMOKE_PALETTE, preferences.smokePalette)
+            .putBoolean(KEY_APP_URBANIST_FONT, preferences.urbanistFont)
             .putString(KEY_APP_SETTINGS_STYLE, preferences.settingsStyle.storageValue)
             .apply()
     }
@@ -1024,7 +1046,8 @@ object SettingsManager {
 
     fun isKeyboardThemePreferenceKey(key: String?): Boolean = KeyboardThemeSettingsStore.isKeyboardThemePreferenceKey(key)
 
-    fun isModifierIndicatorPreferenceKey(key: String?): Boolean = key == KEY_MODIFIER_INDICATOR_MODE
+    fun isModifierIndicatorPreferenceKey(key: String?): Boolean =
+        key == KEY_MODIFIER_INDICATOR_MODE || key == KEY_BOTTOM_INDICATOR_EXPLICIT
 
     fun getKeyboardThemePreviewViewportScale(context: Context): Float = KeyboardThemeSettingsStore.getKeyboardThemePreviewViewportScale(context)
 
@@ -5478,6 +5501,7 @@ object SettingsManager {
 
     // Custom Input Styles (Additional Subtypes)
     private const val KEY_CUSTOM_INPUT_STYLES = "custom_input_styles"
+    internal const val KEY_WRITING_LANGUAGES = "writing_languages_by_input_style"
     private const val KEY_INPUT_STYLE_SUGGESTION_LOCALES = "input_style_suggestion_locales"
     private const val KEY_HIDDEN_SYSTEM_INPUT_STYLES = "hidden_system_input_styles"
 
@@ -5602,11 +5626,20 @@ object SettingsManager {
         }.distinct()
     }
 
+    // A writing language may differ from the keyboard's physical layout and app locale.
+    internal fun primaryWritingLanguage(context: Context, locale: String, layout: String): String {
+        val key = inputStyleSuggestionKey(locale, layout)
+        val choices = getPreferences(context).getString(KEY_WRITING_LANGUAGES, null) ?: return locale
+        return runCatching { org.json.JSONObject(choices).optString(key) }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: locale
+    }
+
     fun setAdditionalSuggestionLocalesForInputStyle(
         context: Context,
         locale: String,
         layout: String,
-        locales: List<String>
+        locales: List<String>,
+        primary: String? = null
     ) {
         val prefs = getPreferences(context)
         val root = try {
@@ -5619,14 +5652,22 @@ object SettingsManager {
             .map { normalizeSuggestionLocaleTag(it) }
             .filter { it.isNotBlank() }
             .distinct()
-        if (normalized.isEmpty()) {
+        if (normalized.isEmpty() && primary == null) {
             root.remove(key)
         } else {
             val array = org.json.JSONArray()
             normalized.forEach { array.put(it) }
             root.put(key, array)
         }
+        val primaryChoices = runCatching { org.json.JSONObject(prefs.getString(KEY_WRITING_LANGUAGES, null) ?: "{}") }
+            .getOrElse { org.json.JSONObject() }
+        if (primary == null || primary == normalizeSuggestionLocaleTag(locale).substringBefore('-')) {
+            primaryChoices.remove(key)
+        } else {
+            primaryChoices.put(key, primary)
+        }
         prefs.edit()
+            .putString(KEY_WRITING_LANGUAGES, primaryChoices.toString())
             .putString(KEY_INPUT_STYLE_SUGGESTION_LOCALES, root.toString())
             .apply()
     }
@@ -5636,16 +5677,12 @@ object SettingsManager {
         locale: String,
         layout: String
     ) {
+        setAdditionalSuggestionLocalesForInputStyle(context, locale, layout, emptyList())
+    }
+
+    internal fun hasWritingPreferences(context: Context): Boolean {
         val prefs = getPreferences(context)
-        val root = try {
-            org.json.JSONObject(prefs.getString(KEY_INPUT_STYLE_SUGGESTION_LOCALES, null) ?: "{}")
-        } catch (_: Exception) {
-            return
-        }
-        root.remove(inputStyleSuggestionKey(locale, layout))
-        prefs.edit()
-            .putString(KEY_INPUT_STYLE_SUGGESTION_LOCALES, root.toString())
-            .apply()
+        return prefs.contains(KEY_INPUT_STYLE_SUGGESTION_LOCALES) || prefs.contains(KEY_CUSTOM_INPUT_STYLES)
     }
 
     private fun inputStyleSuggestionKey(locale: String, layout: String): String {
@@ -5961,8 +5998,21 @@ object SettingsManager {
         )
     }
 
-    fun setModifierIndicators(context: Context, indicators: Set<String>) {
+    internal fun hasExplicitBottomIndicator(context: Context): Boolean {
+        val prefs = getPreferences(context)
+        return prefs.getBoolean(KEY_BOTTOM_INDICATOR_EXPLICIT, prefs.contains(KEY_MODIFIER_INDICATOR_MODE))
+    }
+
+    internal fun resetModifierIndicators(context: Context) {
         getPreferences(context).edit()
+            .remove(KEY_MODIFIER_INDICATOR_MODE)
+            .remove(KEY_BOTTOM_INDICATOR_EXPLICIT)
+            .apply()
+    }
+
+    fun setModifierIndicators(context: Context, indicators: Set<String>, bottomExplicit: Boolean = true) {
+        getPreferences(context).edit()
+            .putBoolean(KEY_BOTTOM_INDICATOR_EXPLICIT, bottomExplicit)
             .putString(KEY_MODIFIER_INDICATOR_MODE, encodeModifierIndicators(normalizeModifierIndicators(indicators)))
             .apply()
     }

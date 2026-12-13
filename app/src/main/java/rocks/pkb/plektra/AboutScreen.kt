@@ -7,6 +7,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Email
@@ -33,8 +35,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -45,9 +45,28 @@ import androidx.core.content.FileProvider
 import java.io.File
 import rocks.pkb.plektra.inputmethod.DeviceSpecific
 
-/**
- * About screen displaying credits and acknowledgments from Markdown file.
- */
+internal const val PLEKTRA_DONATION_URL = "https://pkb.rocks/donate"
+
+@Composable
+internal fun SupportPlektraButton(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    TextButton(onClick = { openUrl(context, PLEKTRA_DONATION_URL) }, modifier = modifier) {
+        Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.about_support_project), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun CreditsSection(markdown: String?, section: String) {
+    val content = remember(markdown, section) {
+        markdown?.substringAfter("<!-- $section -->", "")?.substringBefore("<!--")?.trim()
+    }
+    if (!content.isNullOrEmpty()) {
+        MarkdownContent(content, LocalContext.current, Modifier.fillMaxWidth().padding(horizontal = SettingsSpace.edge))
+    }
+}
+
 @Composable
 fun AboutScreen(
     modifier: Modifier = Modifier,
@@ -80,18 +99,32 @@ fun AboutScreen(
                 .consumeWindowInsets(paddingValues)
                 .navigationBarsPadding()
         ) {
-            SettingsSectionDivider(
-                label = stringResource(R.string.app_name),
-                accentRole = SettingsAccentRole.TERTIARY
-            )
+            SettingsSectionDivider(label = stringResource(R.string.app_name))
+            SelectionContainer {
+                Column {
+                    SettingsRow(
+                        title = BuildInfo.displayVersion(),
+                        description = BuildInfo.technicalVersion(),
+                        icon = Icons.Filled.Info,
+                        alwaysInlineDescription = true
+                    )
+                    SettingsSupportingText(stringResource(
+                        R.string.settings_device_keyboard_info, DeviceSpecific.deviceName(), detectedHardwareKeyboardLabels()
+                    ))
+                }
+            }
+            SettingsSectionDivider(label = stringResource(R.string.about_support_project))
             SettingsNavigationRow(
                 title = stringResource(R.string.settings_support_open_collective),
                 description = stringResource(R.string.settings_support_open_collective_description),
                 icon = Icons.Filled.VolunteerActivism,
                 accentRole = SettingsAccentRole.TERTIARY,
                 linkId = SettingLinkIds.ABOUT_SUPPORT_OPEN_COLLECTIVE,
-                onClick = { openUrl(context, "https://opencollective.com/plektra") }
+                onClick = { openUrl(context, PLEKTRA_DONATION_URL) }
             )
+            CreditsSection(markdownContent, "support")
+
+            SettingsSectionDivider(label = stringResource(R.string.about_project))
             SettingsNavigationRow(
                 title = stringResource(R.string.about_plektra_github_title),
                 description = stringResource(R.string.about_plektra_github_description),
@@ -101,6 +134,15 @@ fun AboutScreen(
                 onClick = { openUrl(context, "https://github.com/pkb-rocks/plektra") }
             )
 
+            CreditsSection(markdownContent, "project")
+
+            SettingsSectionDivider(label = stringResource(R.string.about_development))
+            CreditsSection(markdownContent, "development")
+
+            SettingsSectionDivider(label = stringResource(R.string.about_history))
+            CreditsSection(markdownContent, "history")
+
+            SettingsSectionDivider(label = stringResource(R.string.about_legal))
             SettingsNavigationRow(
                 title = stringResource(R.string.about_privacy),
                 icon = Icons.Filled.VerifiedUser,
@@ -113,11 +155,23 @@ fun AboutScreen(
                 }
             )
 
+            SettingsSupportingText(stringResource(R.string.about_imprint_details))
+            SettingsNavigationRow(
+                title = stringResource(R.string.about_imprint_current_pdf),
+                icon = Icons.Filled.Description,
+                accentRole = SettingsAccentRole.SECONDARY,
+                onClick = { openUrl(context, "https://pzauner.de/Notes/.hidden/Impressum.pdf") }
+            )
+            SettingsNavigationRow(
+                title = "pzauner@pkb.rocks",
+                icon = Icons.Filled.Email,
+                accentRole = SettingsAccentRole.SECONDARY,
+                onClick = { openUrl(context, "mailto:pzauner@pkb.rocks") }
+            )
+
+            SettingsSectionDivider(label = stringResource(R.string.about_licenses))
             if (BuildConfig.DISTRIBUTION_CHANNEL == "play") {
-                SettingsSectionDivider(
-                    label = stringResource(R.string.about_play_build_title),
-                    accentRole = SettingsAccentRole.SECONDARY
-                )
+                SettingsSupportingText(stringResource(R.string.about_play_build_title))
                 SettingsSupportingText(stringResource(R.string.about_play_build_description))
                 SettingsNavigationRow(
                     title = stringResource(R.string.about_canonical_downloads),
@@ -133,21 +187,6 @@ fun AboutScreen(
                 )
             }
 
-            SettingsSectionDivider(
-                label = stringResource(R.string.about_build_info),
-                accentRole = SettingsAccentRole.SECONDARY
-            )
-            SettingsRow(
-                title = BuildInfo.getBuildInfoString(),
-                description = stringResource(
-                    R.string.settings_device_keyboard_info,
-                    DeviceSpecific.deviceName(),
-                    DeviceSpecific.keyboardName()
-                ),
-                icon = Icons.Filled.Info,
-                accentRole = SettingsAccentRole.SECONDARY,
-                alwaysInlineDescription = true
-            )
             if (remember(context) {
                     runCatching { context.assets.open("plektra-sbom.cdx.json").close() }.isSuccess
                 }) {
@@ -178,49 +217,10 @@ fun AboutScreen(
                 )
             }
 
-            SettingsSectionDivider(
-                label = stringResource(R.string.about_imprint_title),
-                accentRole = SettingsAccentRole.SECONDARY
-            )
-            SettingsSupportingText(stringResource(R.string.about_imprint_details))
-            SettingsNavigationRow(
-                title = stringResource(R.string.about_imprint_current_pdf),
-                icon = Icons.Filled.Description,
-                accentRole = SettingsAccentRole.SECONDARY,
-                onClick = { openUrl(context, "https://pzauner.de/Notes/.hidden/Impressum.pdf") }
-            )
-            SettingsNavigationRow(
-                title = "pzauner@pastiera.eu",
-                icon = Icons.Filled.Email,
-                accentRole = SettingsAccentRole.SECONDARY,
-                onClick = { openUrl(context, "mailto:pzauner@pastiera.eu") }
-            )
+            if (isLoading) CircularProgressIndicator(Modifier.padding(SettingsSpace.edge))
+            else if (markdownContent == null) SettingsSupportingText(stringResource(R.string.about_credits_error))
+            CreditsSection(markdownContent, "licenses")
 
-            SettingsSectionDivider(
-                label = stringResource(R.string.about_title),
-                accentRole = SettingsAccentRole.SECONDARY
-            )
-            Column(modifier = Modifier.padding(horizontal = SettingsSpace.edge, vertical = 8.dp)) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(32.dp)
-                    )
-                } else {
-                    markdownContent?.let { content ->
-                        MarkdownContent(
-                            markdown = content,
-                            context = context,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } ?: Text(
-                        text = context.getString(R.string.about_credits_error),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
             SettingsBottomSpacer()
         }
     }

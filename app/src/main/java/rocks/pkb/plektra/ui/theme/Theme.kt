@@ -19,12 +19,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -34,6 +34,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.SettingsImeArea
 import rocks.pkb.plektra.SettingsSystemBars
 
 internal val DarkColorScheme: ColorScheme = darkColorScheme(
@@ -46,6 +47,58 @@ internal val LightColorScheme: ColorScheme = lightColorScheme(
     primary = Purple40,
     secondary = PurpleGrey40,
     tertiary = Pink40
+)
+
+internal val SmokeLightColorScheme: ColorScheme = lightColorScheme(
+    primary = SmokeOrange,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFDCC8),
+    onPrimaryContainer = Color(0xFF3A1600),
+    secondary = Color(0xFF5E5A56),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE6E1DC),
+    onSecondaryContainer = Color(0xFF1E1C1A),
+    tertiary = Color(0xFF7A5A40),
+    background = Color(0xFFFAF8F6),
+    onBackground = Color(0xFF1E1C1A),
+    surface = Color(0xFFFAF8F6),
+    onSurface = Color(0xFF1E1C1A),
+    surfaceVariant = Color(0xFFE8E4E0),
+    onSurfaceVariant = Color(0xFF4A4642),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF4F1EE),
+    surfaceContainer = Color(0xFFEFEBE8),
+    surfaceContainerHigh = Color(0xFFE9E5E2),
+    surfaceContainerHighest = Color(0xFFE3DFDC),
+    surfaceTint = SmokeOrange,
+    outline = Color(0xFF7B7570),
+    outlineVariant = Color(0xFFCCC6C1)
+)
+
+internal val SmokeDarkColorScheme: ColorScheme = darkColorScheme(
+    primary = SmokeOrange,
+    onPrimary = Color(0xFF2A1000),
+    primaryContainer = Color(0xFF7A3510),
+    onPrimaryContainer = Color(0xFFFFDCC8),
+    secondary = Color(0xFFCBC5BF),
+    onSecondary = Color(0xFF33302D),
+    secondaryContainer = SmokeGraphiteHigh,
+    onSecondaryContainer = Color(0xFFE6E1DC),
+    tertiary = Color(0xFFE2BFA0),
+    background = Color(0xFF1C1B1A),
+    onBackground = Color(0xFFE8E4E0),
+    surface = Color(0xFF1C1B1A),
+    onSurface = Color(0xFFE8E4E0),
+    surfaceVariant = Color(0xFF3B3936),
+    onSurfaceVariant = Color(0xFFCBC5BF),
+    surfaceContainerLowest = Color(0xFF151413),
+    surfaceContainerLow = Color(0xFF22211F),
+    surfaceContainer = Color(0xFF272523),
+    surfaceContainerHigh = Color(0xFF302E2C),
+    surfaceContainerHighest = Color(0xFF3A3835),
+    surfaceTint = SmokeOrange,
+    outline = Color(0xFF948E88),
+    outlineVariant = Color(0xFF4A4642)
 )
 
 val LocalResolvedAppTheme = staticCompositionLocalOf {
@@ -126,7 +179,9 @@ fun PlektraTheme(
         },
         darkSurfaceStyle = darkSurfaceStyle ?: storedPreferences.darkSurfaceStyle,
         dynamicColor = dynamicColor ?: storedPreferences.dynamicColor,
+        smokePalette = storedPreferences.smokePalette,
         settingsStyle = settingsStyle ?: storedPreferences.settingsStyle,
+        urbanistFont = storedPreferences.urbanistFont,
         settingsFullscreen = settingsWindow && applySystemBars && storedPreferences.settingsFullscreen
     )
     val resolved = AppThemeResolver.resolve(
@@ -138,15 +193,19 @@ fun PlektraTheme(
         resolved.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (resolved.useDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
+        resolved.useSmokePalette -> if (resolved.useDarkTheme) SmokeDarkColorScheme else SmokeLightColorScheme
         resolved.useDarkTheme -> DarkColorScheme
         else -> LightColorScheme
     }
     val colorScheme = AppThemeResolver.applySurfaceStyle(baseScheme, resolved)
 
     if (applySystemBars && !view.isInEditMode) {
-        SideEffect {
-            val activity = context.findActivity() ?: return@SideEffect
-            val window = activity.window ?: return@SideEffect
+        // Avoid reconfiguring edge-to-edge layout on every keyboard or focus change.
+        val activity = context.findActivity()
+        if (activity != null) DisposableEffect(
+            activity, view, statusBarOnDarkSurface, resolved.useDarkTheme, colorScheme.background
+        ) {
+            val window = activity.window
             // true = light system bar surface (dark icons); false = dark surface (light icons)
             val useLightStatusBar = if (statusBarOnDarkSurface) false else !resolved.useDarkTheme
             val useLightNavigationBar = !resolved.useDarkTheme
@@ -179,6 +238,7 @@ fun PlektraTheme(
                 isAppearanceLightNavigationBars = useLightNavigationBar
             }
             window.setBackgroundDrawable(ColorDrawable(colorScheme.background.toArgb()))
+            onDispose {}
         }
     }
     if (settingsWindow && applySystemBars && !view.isInEditMode) {
@@ -190,8 +250,9 @@ fun PlektraTheme(
     CompositionLocalProvider(LocalResolvedAppTheme provides resolved) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
-            content = content
-        )
+            typography = PlektraFonts.typography(effectivePreferences.urbanistFont)
+        ) {
+            SettingsImeArea(effectivePreferences.settingsFullscreen, content)
+        }
     }
 }

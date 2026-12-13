@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="packs_and_dictionaries">Paquetes de idiomas</string>
-    <string name="packs_setup_title">Mejores sugerencias en dos idiomas</string>
+    <string name="packs_setup_title">Sugerencias sin conexión</string>
     <string name="packs_update_title">Nuevos modelos de lenguaje</string>
-    <string name="packs_setup_body">Elige un idioma para usarlo junto con el inglés y recibir correcciones y sugerencias de la siguiente palabra. Una vez descargado, el modelo funciona sin conexión. Puedes omitir este paso y usar los diccionarios integrados.</string>
+    <string name="packs_setup_body">Elige un paquete para un idioma o una combinación con inglés. Tras la descarga, las correcciones y las sugerencias de la siguiente palabra funcionan sin conexión. También puedes seguir usando los diccionarios integrados.</string>
     <string name="packs_choose">Elegir idiomas</string>
-    <string name="packs_overview">Cada paquete combina un idioma con el inglés. Las sugerencias y correcciones se generan en tu dispositivo. Elige qué idiomas quieres combinar en tu estilo de entrada.</string>
+    <string name="packs_overview">Si escribes en un solo idioma, elige su paquete. Para combinarlo con el inglés, selecciona ambos idiomas en tu estilo de escritura. Las sugerencias se generan en tu dispositivo.</string>
     <string name="packs_enable">Usar los modelos instalados</string>
     <string name="packs_input_styles">Gestionar idiomas de entrada</string>
     <string name="packs_offline">No se pudo comprobar si hay actualizaciones. Los paquetes instalados siguen funcionando sin conexión.</string>

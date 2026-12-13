@@ -82,6 +82,22 @@ by `scripts/update_emoji_assets.py`.
 
 Pastiera draws emoji in its own views with this font (offline, through AndroidX EmojiCompat).
 
+## Urbanist
+
+- Project: Urbanist, release `1.330` (tag commit `cdcd01ab1efda2cdc7ae5453209de0f06ab1a7b4`)
+- Source: https://github.com/coreyhu/Urbanist (`fonts/ttf/`)
+- Copyright 2024 The Urbanist Project Authors
+- Files (unmodified static instances):
+  - `app/src/main/res/font/urbanist_regular.ttf` (`Urbanist-Regular.ttf`, SHA-256 `5087876c5fc6ab724a6581fb1fac979299e614669d325bbc6ccd7a34427ee4f6`)
+  - `app/src/main/res/font/urbanist_medium.ttf` (`Urbanist-Medium.ttf`, SHA-256 `822aac8639a7a237069740fb4f0c54b33646c4697603ebbcdeb4393a0bd33a8a`)
+  - `app/src/main/res/font/urbanist_semibold.ttf` (`Urbanist-SemiBold.ttf`, SHA-256 `81b9e2de8b20847e4e4a446013f5f927dfb977815cc678208e40301b1169b372`)
+  - `app/src/main/res/font/urbanist_bold.ttf` (`Urbanist-Bold.ttf`, SHA-256 `705e54e1ed043bda946e0e44c697c15d1745139d7aa85e8b1d5a1fc31e863cfb`)
+- License: SIL Open Font License, Version 1.1; upstream `OFL.txt` with copyright notice in
+  `third_party/licenses/Urbanist-OFL.txt`, shipped in the app as `assets/common/licenses/Urbanist-OFL.txt`
+
+Plektra renders the app and keyboard text with Urbanist when the font setting is on, drawn 3 % wider
+(horizontal text scale 1.03, applied at layout and measurement time). The font files themselves are unchanged.
+
 ## Flux Keyboard
 
 - Project: Flux Keyboard 2.0.0

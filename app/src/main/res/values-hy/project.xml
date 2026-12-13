@@ -1,0 +1,16 @@
+<resources>
+    <string name="about_support_project">Աջակցել Plektra-ին</string>
+    <string name="about_project">Նախագիծ և համայնք</string>
+    <string name="about_development">Մշակում</string>
+    <string name="about_history">Նախագծի պատմություն</string>
+    <string name="about_legal">Գաղտնիություն և իրավական տվյալներ</string>
+    <string name="about_licenses">Բաց կոդ և լիցենզիաներ</string>
+    <string name="writing_languages">Գրելու լեզուներ</string>
+    <string name="preview_bar_hint">Համեմատեք Plektra-ի գոտու տակ եղած տարածքը Android-ի նավարկման գոտիով և առանց դրա։</string>
+    <string name="preview_with_bar">Գոտիով</string>
+    <string name="preview_without_bar">Առանց գոտու</string>
+    <string name="keyboard_theme_graphite">Գրաֆիտ</string>
+    <string name="command_android_hotspot_settings">Բացել թեժ կետի կարգավորումները</string>
+    <string name="command_android_hotspot_settings_subtitle">Android-ի կարգավորումներ</string>
+    <string name="command_android_hotspot_settings_keywords">թեժ կետ, hotspot, մոդեմի ռեժիմ, Wi-Fi թեժ կետ, USB մոդեմ, Bluetooth մոդեմ, tethering</string>
+</resources>

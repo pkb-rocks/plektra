@@ -2,6 +2,7 @@ package rocks.pkb.plektra.inputmethod.suggestions.ui
 
 import rocks.pkb.plektra.KeyboardBarTypography
 import android.content.Context
+import rocks.pkb.plektra.ui.theme.PlektraFonts
 import android.content.Intent
 import android.content.res.AssetManager
 import android.graphics.Color
@@ -875,11 +876,10 @@ class FullSuggestionsBar(
             bar.removeAllViews()
         }
         val surfaceStyleKey = currentSuggestionSurfaceStyleKey()
-        val suggestionsBold = SettingsManager.getSuggestionsBold(context)
-        val suggestionTypefaceStyle = if (suggestionsBold) {
-            android.graphics.Typeface.BOLD
+        val suggestionWeight = if (SettingsManager.getSuggestionsBold(context)) {
+            PlektraFonts.Weight.BOLD
         } else {
-            android.graphics.Typeface.NORMAL
+            PlektraFonts.Weight.REGULAR
         }
         for ((index, suggestion) in slotOrder.withIndex()) {
             val slotIndex = suggestionButtons.size
@@ -924,7 +924,7 @@ class FullSuggestionsBar(
                 includeFontPadding = false
                 minHeight = 0
                 setTextColor(themeOverride?.textAndIcons ?: Color.WHITE)
-                setTypeface(null, suggestionTypefaceStyle)
+                PlektraFonts.apply(this, suggestionWeight)
                 maxLines = 1
                 ellipsize = if (continuousSpeechPreview) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END
                 setPadding(padH, padV, padH, padV)

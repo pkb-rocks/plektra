@@ -662,6 +662,8 @@ class AospKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         typeface = Typeface.DEFAULT
     }
+    /** Resolved per draw pass, see [rocks.pkb.plektra.ui.theme.PlektraFonts.resolve]. */
+    private var fonts = rocks.pkb.plektra.ui.theme.PlektraFonts.resolve(context)
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(156, 164, 172)
         textAlign = Paint.Align.CENTER
@@ -713,6 +715,7 @@ class AospKeyboardView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        fonts = rocks.pkb.plektra.ui.theme.PlektraFonts.resolve(context)
         themeOverride?.let {
             // View.draw has already painted our backdrop (or the shared ancestor did).
             // An opaque fill here would hide the photo behind the entire key grid.
@@ -761,6 +764,8 @@ class AospKeyboardView @JvmOverloads constructor(
             val activeSymLabel = symPageLabelFor(key)
             val layerLabel = previewLabel ?: activeSymLabel
             val label = SoftwareKeyboardActionLabels.display(layerLabel ?: displayLabel(key.spec))
+            // Typeface and width scale first: the preview size below is measured with them.
+            fonts.apply(textPaint, if (key.spec.type == KeyType.SPACE) rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD else rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.REGULAR)
             textPaint.textSize = when (key.spec.type) {
                 KeyType.SPACE -> sp(12f)
                 KeyType.SYMBOLS, KeyType.LAYOUT -> sp(16f)
@@ -770,7 +775,6 @@ class AospKeyboardView @JvmOverloads constructor(
             if (previewLabel != null && heldModifierKey?.spec?.type != KeyType.SYMBOLS) {
                 textPaint.textSize = previewTextSize(previewLabel, key.visualRect)
             }
-            textPaint.typeface = if (key.spec.type == KeyType.SPACE) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             textPaint.color = themeOverride?.textAndIcons
                 ?: if (isFunctional(key.spec.type)) Color.rgb(202, 209, 216) else Color.rgb(238, 238, 238)
             if (layerLabel == null && drawFunctionalIcon(canvas, key, center)) {
@@ -873,7 +877,7 @@ class AospKeyboardView @JvmOverloads constructor(
             drawLowerLeftHint(canvas, key, displayLabel(key.spec))
             return
         }
-        hintPaint.typeface = Typeface.DEFAULT
+        fonts.apply(hintPaint)
         hintPaint.textAlign = Paint.Align.CENTER
         hintPaint.textSize = sp(11f)
         hintPaint.color = themeOverride?.textAndIcons ?: Color.rgb(238, 238, 238)
@@ -890,7 +894,7 @@ class AospKeyboardView @JvmOverloads constructor(
     }
 
     private fun drawCenteredBaseLetter(canvas: Canvas, key: Key, center: android.graphics.PointF) {
-        hintPaint.typeface = Typeface.DEFAULT
+        fonts.apply(hintPaint)
         hintPaint.textAlign = Paint.Align.CENTER
         hintPaint.textSize = sp(24f)
         hintPaint.color = themeOverride?.textAndIcons ?: Color.rgb(238, 238, 238)
@@ -2431,7 +2435,7 @@ class AospKeyboardView @JvmOverloads constructor(
             drawDrawable(canvas, if (popup.hasMoreKeys) previewMoreBackground else previewBackground, rect)
         }
         textPaint.textSize = sp(30f)
-        textPaint.typeface = Typeface.DEFAULT
+        fonts.apply(textPaint)
         textPaint.color = themeOverride?.textAndIcons ?: Color.rgb(238, 238, 238)
         // Emoji in the preview are drawn by the bundled font too, as on the key
         val emojiLayout = if (popup.symPageLabel) {
@@ -2476,12 +2480,12 @@ class AospKeyboardView @JvmOverloads constructor(
                         drawDrawable(canvas, normalKeyBackground, rect)
                     }
                 }
+                fonts.apply(textPaint)
                 textPaint.textSize = if (panel.pageChooser) {
                     minOf(sp(18f), previewTextSize(choice.label, rect))
                 } else {
                     minOf(sp(24f), rect.height() * .5f)
                 }
-                textPaint.typeface = Typeface.DEFAULT
                 textPaint.color = theme?.let {
                     if (index == panel.selectedIndex) readableTextColor(it.keyPopupSelected) else it.textAndIcons
                 } ?: if (index == panel.selectedIndex) Color.BLACK else Color.rgb(238, 238, 238)
@@ -2513,8 +2517,8 @@ class AospKeyboardView @JvmOverloads constructor(
                     drawDrawable(canvas, normalKeyBackground, rect)
                 }
             }
+            fonts.apply(textPaint)
             textPaint.textSize = previewTextSize(choice.label, rect)
-            textPaint.typeface = Typeface.DEFAULT
             textPaint.color = theme?.let {
                 if (index == panel.selectedLayerIndex) readableTextColor(it.keyPopupSelected) else it.textAndIcons
             } ?: if (index == panel.selectedLayerIndex) Color.BLACK else Color.rgb(238, 238, 238)

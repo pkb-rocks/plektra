@@ -2,12 +2,10 @@ package rocks.pkb.plektra
 
 import androidx.compose.foundation.BorderStroke
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.focusProperties
@@ -16,10 +14,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -189,20 +189,19 @@ internal object SettingsTypography {
 
 /** Theme-coherent semantic color roles derived solely from [MaterialTheme.colorScheme]. */
 internal object SettingsColors {
+    // Existing callers also use the role for grouping. All settings share one accent.
     @Composable
-    fun accent(role: SettingsAccentRole = SettingsAccentRole.PRIMARY): Color = when (role) {
-        SettingsAccentRole.PRIMARY -> MaterialTheme.colorScheme.primary
-        SettingsAccentRole.TERTIARY -> MaterialTheme.colorScheme.tertiary
-        SettingsAccentRole.SECONDARY -> MaterialTheme.colorScheme.secondary
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun accent(role: SettingsAccentRole = SettingsAccentRole.PRIMARY): Color = MaterialTheme.colorScheme.primary
 
-    fun categoryColors(scheme: ColorScheme, role: SettingsAccentRole): Pair<Color, Color> = when (role) {
-        SettingsAccentRole.PRIMARY -> scheme.primaryContainer to scheme.onPrimaryContainer
-        SettingsAccentRole.TERTIARY -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-        SettingsAccentRole.SECONDARY -> scheme.secondaryContainer to scheme.onSecondaryContainer
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun categoryColors(scheme: ColorScheme, role: SettingsAccentRole): Pair<Color, Color> =
+        scheme.primaryContainer to scheme.onPrimaryContainer
 
     @Composable fun icon(role: SettingsAccentRole = SettingsAccentRole.PRIMARY): Color = accent(role)
+
+    /** Section headings of the same rank share one colour on every page, whatever their accent role. */
+    @Composable fun heading(): Color = MaterialTheme.colorScheme.primary
     @Composable fun value(): Color = MaterialTheme.colorScheme.primary
     @Composable fun supportingText(): Color = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable fun sectionDivider(): Color = MaterialTheme.colorScheme.outlineVariant
@@ -221,6 +220,7 @@ internal fun currentSettingsStyle(): AppSettingsStyle =
  * element by element and offers the global settings search, which takes the title's
  * place in the same row until it is closed (Back, Escape or the close button).
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun PlektraSettingsHeader(
     title: String,
@@ -244,6 +244,7 @@ internal fun PlektraSettingsHeader(
     val context = LocalContext.current
     val navigator = LocalSettingEntryNavigator.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val pageFocus = androidx.compose.ui.platform.LocalFocusManager.current
     val searchFieldFocus = remember { FocusRequester() }
     val searchButtonFocus = remember { FocusRequester() }
     var returnFocus by remember { mutableStateOf(false) }
@@ -270,18 +271,19 @@ internal fun PlektraSettingsHeader(
                         closeSearch()
                         navigator?.invoke(entry) ?: openSettingEntryByLink(context, entry)
                     },
-                    modifier = Modifier.windowInsetsPadding(
-                        WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)
-                    )
+                    // The panel reaches the window bottom; raw insets, as an outer IME area may have consumed them.
+                    modifier = Modifier.padding(bottom = with(LocalDensity.current) {
+                        maxOf(WindowInsets.ime.getBottom(this), WindowInsets.navigationBars.getBottom(this)).toDp()
+                    })
                 )
             }
         }
     } else null
-    SettingsHeaderWithPanel(modifier, searching, ::closeSearch, resultsPanel) {
+    SettingsHeaderWithPanel(modifier, searching, ::closeSearch, resultsPanel) { showSearchField ->
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars),
+            .then(if (fullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground
     ) {
@@ -319,7 +321,7 @@ internal fun PlektraSettingsHeader(
             val pageActions: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (searchAvailable) {
-                        if (!searching && returnFocus) {
+                        if (!showSearchField && returnFocus) {
                             LaunchedEffect(Unit) {
                                 androidx.compose.runtime.withFrameNanos { }
                                 searchButtonFocus.requestFocus()
@@ -327,8 +329,12 @@ internal fun PlektraSettingsHeader(
                             }
                         }
                         IconButton(
-                            onClick = { searchOpen = true },
-                            modifier = if (searching) Modifier else Modifier.focusProperties { canFocus = true }.focusRequester(searchButtonFocus)
+                            onClick = {
+                                // A local editor stays mounted behind the search window.
+                                pageFocus.clearFocus()
+                                searchOpen = true
+                            },
+                            modifier = if (showSearchField) Modifier else Modifier.focusProperties { canFocus = true }.focusRequester(searchButtonFocus)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Search,
@@ -342,14 +348,14 @@ internal fun PlektraSettingsHeader(
             val normalPadStart = if (showBack) 4.dp else SettingsSpace.edge
             SettingsHeaderRow(
                 cutouts = settingsHeaderCutouts(fullscreen),
-                padStart = if (searching) 4.dp else normalPadStart,
+                padStart = if (showSearchField) 4.dp else normalPadStart,
                 padEnd = 8.dp,
                 // Searching keeps the height of the title row: same row, same content start below.
-                reference = if (searching) {
+                reference = if (showSearchField) {
                     SettingsHeaderRowReference(normalPadStart, backButton, titleBlock, pageActions)
                 } else null,
                 start = {
-                    if (searching) {
+                    if (showSearchField) {
                         IconButton(onClick = { closeSearch() }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -361,11 +367,27 @@ internal fun PlektraSettingsHeader(
                     }
                 },
                 middle = {
-                    if (searching) {
+                    if (showSearchField) {
                         val inputMethod = LocalSoftwareKeyboardController.current
                         LaunchedEffect(Unit) {
                             searchFieldFocus.requestFocus()
                             inputMethod?.show()
+                        }
+                        // With predictive back (target 36) an open IME takes Back through its own callback
+                        // before the window's, so the first Back only hid the keyboard bar. An overlay
+                        // callback on the search window, which holds the field, comes first.
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            val searchView = LocalView.current
+                            DisposableEffect(searchView) {
+                                val dispatcher = searchView.findOnBackInvokedDispatcher()
+                                    ?: generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                                        .filterIsInstance<android.app.Activity>().firstOrNull()?.onBackInvokedDispatcher
+                                val callback = android.window.OnBackInvokedCallback { closeSearch() }
+                                dispatcher?.registerOnBackInvokedCallback(
+                                    android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback
+                                )
+                                onDispose { dispatcher?.unregisterOnBackInvokedCallback(callback) }
+                            }
                         }
                         SettingsSearchField(
                             value = searchQuery,
@@ -379,16 +401,23 @@ internal fun PlektraSettingsHeader(
                                     if (event.type == KeyEventType.KeyUp) closeSearch()
                                     true
                                 }
+                                // Back reaches an IME first, which would only hide itself (and a
+                                // keyboard bar comes straight back); one Back closes the search.
+                                .onInterceptKeyBeforeSoftKeyboard { event ->
+                                    if (event.key != Key.Back) return@onInterceptKeyBeforeSoftKeyboard false
+                                    if (event.type == KeyEventType.KeyUp) closeSearch()
+                                    true
+                                }
                         )
                     } else {
                         titleBlock()
                     }
                 },
-                end = { if (!searching) pageActions() }
+                end = { if (!showSearchField) pageActions() }
             )
             if (bottom != null) {
                 Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    if (searching) {
+                    if (showSearchField) {
                         // Keep the page's header height without placing its local controls in the search window.
                         androidx.compose.ui.layout.Layout(content = { Box { bottom() } },
                             modifier = Modifier.clearAndSetSemantics {}) { measurables, constraints ->
@@ -440,7 +469,7 @@ internal fun SettingsSectionDivider(
     val accentColor = if (level == SettingsHeadingLevel.SUBSECTION) {
         SettingsColors.supportingText()
     } else {
-        SettingsColors.accent(accentRole)
+        SettingsColors.heading()
     }
     val lineColor = SettingsColors.sectionDivider().copy(alpha = 0.72f)
     val sectionIndex = LocalSettingsSectionIndex.current
@@ -523,6 +552,7 @@ internal fun SettingsRow(
     iconPainter: Painter? = null,
     accentRole: SettingsAccentRole = SettingsAccentRole.PRIMARY,
     useIconBadge: Boolean = false,
+    busy: Boolean = false,
     enabled: Boolean = true,
     /** Refines the row above: no icon of its own, text aligned with that row's title. */
     dependent: Boolean = false,
@@ -544,7 +574,6 @@ internal fun SettingsRow(
         alwaysInlineDescription || info != null || it.length <= maxInline
     }
     val popupText = info ?: description?.takeIf { inlineDescription == null }
-    // A selected category uses its own container pair, including secondary and tertiary roles.
     val (selectedBg, selectedFg) = SettingsColors.categoryColors(MaterialTheme.colorScheme, accentRole)
     fun rowColor(normal: Color): Color {
         val foreground = if (selected) selectedFg else normal
@@ -617,13 +646,16 @@ internal fun SettingsRow(
                             .background(badgeBg),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (icon != null) {
+                        if (busy) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = badgeFg, strokeWidth = 2.dp)
+                        } else if (icon != null) {
                             Icon(icon, contentDescription = null, tint = badgeFg, modifier = Modifier.size(20.dp))
                         } else if (iconPainter != null) {
                             Icon(iconPainter, contentDescription = null, tint = badgeFg, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
+                busy -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = iconColor, strokeWidth = 2.dp)
                 icon != null -> Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(24.dp))
                 iconPainter != null -> Icon(iconPainter, contentDescription = null, tint = iconColor, modifier = Modifier.size(24.dp))
                 leading != null -> CompositionLocalProvider(LocalContentColor provides iconColor) { leading() }
@@ -678,6 +710,7 @@ internal fun SettingsNavigationRow(
     iconPainter: Painter? = null,
     accentRole: SettingsAccentRole = SettingsAccentRole.PRIMARY,
     useIconBadge: Boolean = false,
+    busy: Boolean = false,
     enabled: Boolean = true,
     dependent: Boolean = false,
     alwaysInlineDescription: Boolean = false,
@@ -696,6 +729,7 @@ internal fun SettingsNavigationRow(
         iconPainter = iconPainter,
         accentRole = accentRole,
         useIconBadge = useIconBadge,
+        busy = busy,
         leading = leading,
         enabled = enabled,
         dependent = dependent,
@@ -775,7 +809,7 @@ internal fun SettingsRadioChoice(
     val iconColor = (if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         .let { if (enabled) it else SettingsColors.disabled(it) }
     val rowBg = when {
-        style == AppSettingsStyle.MATERIAL && selected -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        style == AppSettingsStyle.MATERIAL && selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         style == AppSettingsStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> Color.Transparent
     }

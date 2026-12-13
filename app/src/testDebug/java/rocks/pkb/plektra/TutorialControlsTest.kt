@@ -1,11 +1,11 @@
 package rocks.pkb.plektra
 
 import android.content.Context
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithText
@@ -29,17 +29,48 @@ class TutorialControlsTest {
     private fun text(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
     @Test
+    fun setupOnlyShowsKeyboardControlsThatApplyToThisDevice() {
+        assertEquals(TutorialPageType.ImeCaptionBar, keyboardTutorialPage(true, true, true))
+        assertEquals(null, keyboardTutorialPage(true, true, false))
+        assertEquals(null, keyboardTutorialPage(false, true, true))
+        assertEquals(null, keyboardTutorialPage(false, true, false))
+        assertEquals(TutorialPageType.SoftwareKeyboard, keyboardTutorialPage(false, false, true))
+        assertEquals(TutorialPageType.SoftwareKeyboard, keyboardTutorialPage(false, false, false))
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w540dp-h600dp")
+    fun captionPreviewKeepsBothChoicesVisibleAndStationaryInAShortWindow() {
+        compose.setContent {
+            MaterialTheme {
+                TutorialImeCaptionBarPageContent(
+                    androidx.compose.ui.Modifier.height(384.dp)
+                )
+            }
+        }
+        val with = compose.onNodeWithText(text(R.string.preview_with_bar)).assertIsDisplayed()
+        val without = compose.onNodeWithText(text(R.string.preview_without_bar)).assertIsDisplayed()
+        val before = with.fetchSemanticsNode().boundsInRoot
+        without.performClick()
+        compose.waitForIdle()
+        assertEquals(before, with.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        with.performClick()
+        compose.waitForIdle()
+        assertEquals(before, with.fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
     fun finishLabelAndIconAreOneClickableControlInShortWindows() {
         var count = 0
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             MaterialTheme {
                 TutorialReadyPageContent(
-                    page = TutorialPageType.Standard("Ready", "Start typing", Icons.Filled.CheckCircle, Color.Blue),
                     onComplete = { count++ }
                 )
             }
         }
+        compose.onNodeWithText(text(R.string.about_support_project)).performScrollTo().assertHasClickAction()
         compose.onNodeWithText(text(R.string.tutorial_finish)).performScrollTo().assertHasClickAction().performClick()
         compose.runOnIdle { assertEquals(1, count) }
         restoration.emulateSavedInstanceStateRestore()

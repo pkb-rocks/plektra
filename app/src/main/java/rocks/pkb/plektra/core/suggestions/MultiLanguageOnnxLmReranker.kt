@@ -102,7 +102,7 @@ class MultiLanguageOnnxLmReranker(
         return loadModelById(id)
     }
 
-    /** Warm each distinct bilingual package at most once without cycling through the LRU. */
+    /** Warm each distinct language model at most once without cycling through the LRU. */
     internal fun modelsForInputStyle(active: List<Locale>): List<String> = lock.withLock {
         active.mapNotNull { targetLocked(it, active) }.distinct().take(maxLoadedModels.coerceAtLeast(1))
     }
@@ -245,13 +245,10 @@ class MultiLanguageOnnxLmReranker(
             // For English, the first active partner takes precedence over unrelated packages.
             for (extra in extraLocales) {
                 if (extra.language == lang) continue
-                matches.filter { extra.language in it.languages }.minByOrNull { it.id }?.let { return it.id }
+                matches.filter { it.languages.size == 2 && extra.language in it.languages }.minByOrNull { it.id }?.let { return it.id }
             }
-            return matches.minWithOrNull(
-                compareBy<InstalledModel> { it.languages.firstOrNull() != lang }
-                    .thenBy { it.id != "de_en" }
-                    .thenBy { it.id }
-            )?.id
+            // A bilingual pack is eligible only when its partner belongs to this input style.
+            return matches.filter { it.languages.size == 1 }.minByOrNull { it.id }?.id
         }
     }
 }

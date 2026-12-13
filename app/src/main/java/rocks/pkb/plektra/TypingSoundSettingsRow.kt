@@ -92,7 +92,7 @@ fun TypingSoundSettingsRow() {
             Icon(
                 imageVector = Icons.Filled.Keyboard,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = SettingsColors.icon(),
                 modifier = Modifier.size(24.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -180,7 +180,7 @@ fun TypingSoundSettingsRow() {
             Icon(
                 imageVector = Icons.Filled.Keyboard,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = SettingsColors.icon(),
                 modifier = Modifier.size(24.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -321,7 +321,7 @@ fun TypingSoundSettingsRow() {
             Icon(
                 imageVector = Icons.Filled.Info,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = SettingsColors.icon(),
                 modifier = Modifier.size(24.dp)
             )
             Column(modifier = Modifier.weight(1f)) {

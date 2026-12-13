@@ -32,6 +32,8 @@ object SettingLinkIds {
     const val APP_APPEARANCE_THEME_MODE = "app_appearance.theme_mode"
     const val APP_APPEARANCE_DARK_SURFACE = "app_appearance.dark_surface"
     const val APP_APPEARANCE_DYNAMIC_COLOR = "app_appearance.dynamic_color"
+    const val APP_APPEARANCE_SMOKE_PALETTE = "app_appearance.smoke_palette"
+    const val APP_APPEARANCE_URBANIST_FONT = "app_appearance.urbanist_font"
     const val APP_APPEARANCE_SETTINGS_STYLE = "app_appearance.settings_style"
     const val APP_APPEARANCE_SETTINGS_FULLSCREEN = "app_appearance.settings_fullscreen"
 
@@ -106,6 +108,7 @@ object SettingLinkIds {
     const val ACCESSIBILITY_OVERLAPPING_KEYS = "accessibility.overlapping_keys"
 
     const val LANGUAGE_MODELS = "language.models"
+    const val DEVICE_SYM_LAYER = "hardware.device_sym_layer"
     const val SYM_AUTO_CLOSE = "sym.auto_close"
     const val SYM_AUTO_CLOSE_TOUCH = "sym.auto_close_touch"
     const val NAV_MODE_ENABLED = "nav_mode.enabled"
@@ -346,6 +349,18 @@ object SettingLinkRegistry {
             SettingLinkIds.APP_APPEARANCE_DARK_SURFACE,
             R.string.app_appearance_dark_surface_title,
             R.string.app_appearance_dark_surface_description,
+            destination = SettingsDestination.AppAppearance
+        ),
+        entry(
+            SettingLinkIds.APP_APPEARANCE_SMOKE_PALETTE,
+            R.string.app_appearance_smoke_palette_title,
+            R.string.app_appearance_smoke_palette_description,
+            destination = SettingsDestination.AppAppearance
+        ),
+        entry(
+            SettingLinkIds.APP_APPEARANCE_URBANIST_FONT,
+            R.string.app_appearance_urbanist_font_title,
+            R.string.app_appearance_urbanist_font_description,
             destination = SettingsDestination.AppAppearance
         ),
         entry(
@@ -1193,6 +1208,8 @@ object SettingLinkRegistry {
         SettingLinkIds.APP_APPEARANCE_THEME_MODE to R.string.kw_app_appearance_theme_mode,
         SettingLinkIds.APP_APPEARANCE_DARK_SURFACE to R.string.kw_app_appearance_dark_surface,
         SettingLinkIds.APP_APPEARANCE_DYNAMIC_COLOR to R.string.kw_app_appearance_dynamic_color,
+        SettingLinkIds.APP_APPEARANCE_SMOKE_PALETTE to R.string.kw_app_appearance_smoke_palette,
+        SettingLinkIds.APP_APPEARANCE_URBANIST_FONT to R.string.kw_app_appearance_urbanist_font,
         SettingLinkIds.APP_APPEARANCE_SETTINGS_STYLE to R.string.kw_app_appearance_settings_style,
         SettingLinkIds.APP_APPEARANCE_SETTINGS_FULLSCREEN to R.string.kw_app_appearance_settings_fullscreen,
         SettingLinkIds.MAIN_APP_LANGUAGE to R.string.kw_main_app_language,
@@ -1300,6 +1317,7 @@ object SettingLinkRegistry {
     val destinationTitles: Map<SettingsDestination, Int> = mapOf(
         SettingsDestination.Main to R.string.settings_title,
         SettingsDestination.KeyboardsDevices to R.string.keyboards_devices_title,
+        SettingsDestination.DeviceSymLayerEditor to R.string.device_sym_layer_title,
         SettingsDestination.TextInput to R.string.settings_category_text_input,
         SettingsDestination.SpeechRecognition to R.string.speech_settings_title,
         SettingsDestination.Accessibility to R.string.settings_category_accessibility,
@@ -1354,6 +1372,10 @@ object SettingLinkRegistry {
     internal fun breadcrumbTitles(route: SettingRoute): List<Int> = buildList {
         add(R.string.settings_title)
         val sub = route.customizationDestination
+        if (route.destination == SettingsDestination.DeviceSymLayerEditor) {
+            add(R.string.keyboards_devices_title)
+            add(R.string.built_in_keyboards_title)
+        }
         if (route.destination == SettingsDestination.Customization &&
             customizationBreadcrumbParents.containsKey(sub)
         ) {

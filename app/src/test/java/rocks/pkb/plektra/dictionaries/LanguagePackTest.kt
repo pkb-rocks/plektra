@@ -33,6 +33,19 @@ class LanguagePackTest {
     private val french = DictionaryItem("fr_base", "fr_base.dict", "", 100L, "", "", "Français", "", "fr")
 
     @Test
+    fun onlyPacksMatchingTheActiveWritingLanguagesOfferActivation() {
+        val pair = model("fr")
+        val single = pair.copy(id = "fr", languages = listOf("fr"))
+        fun matches(vararg active: String) = languagePacks(
+            emptyList(), listOf(pair, single), emptyList(), emptySet(), active.toList()
+        ).filter { it.matchesStyle }.map { it.id }
+
+        assertEquals(listOf("fr"), matches("fr"))
+        assertEquals(listOf("fr_en", "fr"), matches("en", "fr"))
+        assertTrue(matches("de").isEmpty())
+    }
+
+    @Test
     fun packOnlyRequestsMissingDictionaryAndUsesSystemLanguages() {
         val catalog = listOf(model("de"), model("it"), model("fr"))
         fun packs(files: Set<String>) = languagePacks(emptyList(), catalog, listOf(french), files, listOf("fr", "it"))

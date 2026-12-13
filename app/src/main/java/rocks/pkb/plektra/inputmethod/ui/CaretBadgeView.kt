@@ -84,7 +84,7 @@ class CaretBadgeView(context: Context) : View(context) {
         color = HALO_COLOR
     }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = android.graphics.Typeface.DEFAULT
+        rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, context, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.REGULAR)
         textSize = glyphHeight
         letterSpacing = 0.02f
     }

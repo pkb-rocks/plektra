@@ -20,7 +20,8 @@ internal data class LanguagePack(
     val id: String,
     val installed: InstalledModel?,
     val available: ModelItem?,
-    val dictionary: DictionaryItem?
+    val dictionary: DictionaryItem?,
+    val matchesStyle: Boolean = false
 ) {
     val languages = installed?.languages ?: available?.languages.orEmpty()
     val hasUpdate = installed != null && available != null &&
@@ -45,10 +46,14 @@ internal fun languagePacks(
     val remote = catalog.associateBy { it.id }
     val missing = dictionaries.filter { it.filename !in installedFiles }.associateBy { it.filename }
     return (local.keys + remote.keys).map { id ->
-        val language = (local[id]?.languages ?: remote[id]?.languages)?.firstOrNull()
-        LanguagePack(id, local[id], remote[id], missing["${language}_base.dict"])
+        val languages = local[id]?.languages ?: remote[id]?.languages.orEmpty()
+        val language = languages.firstOrNull()
+        LanguagePack(id, local[id], remote[id], missing["${language}_base.dict"],
+            matchesStyle = languages.isNotEmpty() && languages.all { it in preferred })
     }.sortedWith(
         compareByDescending<LanguagePack> { it.hasUpdate }
+            .thenByDescending { it.matchesStyle }
+            .thenByDescending { pack -> pack.languages.count { it in preferred } }
             .thenBy { preferred.indexOf(it.languages.firstOrNull()).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE }
             .thenByDescending { it.installed != null }
             .thenBy { it.id }
@@ -59,6 +64,8 @@ internal fun languagePacks(
 // Newer manifests may intentionally withdraw an item, so use their complete membership.
 internal fun freshModelCatalog(current: List<ModelItem>, remote: List<ModelItem>?): List<ModelItem>? {
     if (remote.isNullOrEmpty()) return null
+    val pinned = current.mapNotNull { ModelRepositoryManager.releaseNumber(it.url) }.maxOrNull()
+    if (pinned != null && remote.none { (ModelRepositoryManager.releaseNumber(it.url) ?: 0) >= pinned }) return null
     val known = current.associateBy { it.id }
     for (item in remote) {
         val version = ModelRepositoryManager.releaseNumber(item.url) ?: return null
@@ -181,7 +188,7 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
     fun install(pack: LanguagePack) {
         val state = mutable.value
         if (state.transfer != null || state.removing || state.dictionaryProgress.isNotEmpty() || pack.downloadBytes == 0L) return
-        val activate = pack.installed == null && !mutable.value.enabled && mutable.value.missingSetting == null
+        val activate = pack.matchesStyle && pack.installed == null && !state.enabled && state.missingSetting == null
         mutable.update { it.copy(transfer = PackTransfer(pack.id, 0, pack.downloadBytes), message = null) }
         download = viewModelScope.launch {
             var offset = 0L

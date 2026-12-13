@@ -1122,7 +1122,7 @@ class VariationBarView(
             text = context.getString(R.string.swipe_to_move_cursor)
             setTextColor(colorWithAlpha(themeOverride?.textAndIcons ?: Color.WHITE, 120))
             textSize = 13f
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
             gravity = Gravity.CENTER
             alpha = 0f
             background = null
@@ -1189,7 +1189,7 @@ class VariationBarView(
         // Calculate text width needed
         val paint = Paint().apply {
             textSize = KeyboardBarTypography.preferredMaxPx(context, 6, 16).toFloat()
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, context, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
         }
         val textWidth = paint.measureText(variation).toInt()
         val horizontalPadding = 0 // Testing with 0 padding
@@ -1216,7 +1216,7 @@ class VariationBarView(
             text = variation
             KeyboardBarTypography.applyAutoSize(this, 6, 16)
             setTextColor(themeOverride?.textAndIcons ?: Color.WHITE)
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END

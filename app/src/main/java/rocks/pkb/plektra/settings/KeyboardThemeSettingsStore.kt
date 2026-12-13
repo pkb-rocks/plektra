@@ -520,7 +520,8 @@ internal object KeyboardThemeSettingsStore {
             "key_popup_attached",
             "key_popup_tail_enabled",
             "key_preview_after_long_press",
-            "key_alternates_popup_enabled"
+            "key_alternates_popup_enabled",
+            "led_glow"
         )
 
         if (!requiredIntegerKeys.all { key -> json.opt(key).isJsonInt() }) return false
@@ -750,7 +751,8 @@ internal object KeyboardThemeSettingsStore {
             keyPopupTailEnabled = json.optBoolean("key_popup_tail_enabled", defaults.keyPopupTailEnabled),
             keyPreviewAfterLongPress = json.optBoolean("key_preview_after_long_press", defaults.keyPreviewAfterLongPress),
             keyAlternatesPopupEnabled = json.optBoolean("key_alternates_popup_enabled", defaults.keyAlternatesPopupEnabled),
-            textures = ThemeTextureModel.decode(json.optJSONObject("textures"))
+            textures = ThemeTextureModel.decode(json.optJSONObject("textures")),
+            ledGlow = json.optBoolean("led_glow", defaults.ledGlow)
         )
 
     private fun keyboardThemeToJson(theme: KeyboardThemeSettings): JSONObject =
@@ -785,6 +787,7 @@ internal object KeyboardThemeSettingsStore {
             put("key_popup_tail_enabled", theme.keyPopupTailEnabled)
             put("key_preview_after_long_press", theme.keyPreviewAfterLongPress)
             put("key_alternates_popup_enabled", theme.keyAlternatesPopupEnabled)
+            if (theme.ledGlow) put("led_glow", true)
             if (theme.textures.isNotEmpty()) put("textures", ThemeTextureModel.encode(theme.textures))
         }
 

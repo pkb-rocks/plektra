@@ -39,6 +39,7 @@ class ClipboardHistoryView(
     private val emptyStateView: TextView
     private val clearButton: TextView
     private val titleText: TextView
+    private lateinit var heading: KeyboardSurfaceHeading
     private var closeButton: ImageView? = null
     private var activeContextMenu: PopupMenu? = null
     var beforePaste: (() -> Unit)? = null
@@ -73,34 +74,22 @@ class ClipboardHistoryView(
 
         val smallPadding = dpToPx(8f)
 
-        // Header positioned at top of the container
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        // Compact left-aligned heading with subtle divider line and 48 dp Clear action
+        val header = KeyboardSurfaceHeading(context, context.getString(R.string.clipboard_history_title)).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP
             )
-            // Minimal padding
-            setPadding(smallPadding, dpToPx(8f), smallPadding, dpToPx(4f))
-            isClickable = false
-            isFocusable = false
-            isFocusableInTouchMode = false
+            setPadding(dpToPx(12f), dpToPx(6f), dpToPx(12f), dpToPx(4f))
         }
-
-        titleText = TextView(context).apply {
-            text = context.getString(R.string.clipboard_history_title)
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
-        }
+        heading = header
+        titleText = header.titleView
 
         clearButton = TextView(context).apply {
             text = context.getString(R.string.clipboard_clear_all)
-            textSize = 12f
+            textSize = 13f
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.MEDIUM)
             isClickable = true
             isFocusable = true
             val padding = dpToPx(8f)
@@ -110,9 +99,7 @@ class ClipboardHistoryView(
                 refresh()
             }
         }
-
-        header.addView(titleText)
-        header.addView(clearButton)
+        header.action = clearButton
         addView(header)
 
         // Scrollable content container below the header (margin set after header is measured)
@@ -126,6 +113,7 @@ class ClipboardHistoryView(
         }
 
         emptyStateView = TextView(context).apply {
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
             text = context.getString(R.string.clipboard_empty_state)
             textSize = 14f
             gravity = Gravity.CENTER
@@ -318,10 +306,7 @@ class ClipboardHistoryView(
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(theme?.statusBarButton ?: Color.argb(95, 220, 38, 38))
-            if (theme != null) {
-                setStroke(dpToPx(1f), theme.divider)
-            }
-            cornerRadius = dpToPx(6f).toFloat()
+            cornerRadius = chromeRadius(dpToPx(32f))
         }
     }
 
@@ -372,18 +357,32 @@ class ClipboardHistoryView(
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             val color = if (theme != null) {
-                if (isPinned) colorWithAlpha(theme.accent, 95) else theme.suggestion
+                if (isPinned) blendColors(theme.normalKey, theme.accent, 0.28f) else theme.normalKey
             } else if (isPinned) {
                 Color.argb(60, 7, 7, 212)
             } else {
                 Color.argb(40, 255, 255, 255)
             }
             setColor(color)
-            if (theme != null) {
-                setStroke(dpToPx(1f), theme.divider)
+            if (theme != null && isPinned) {
+                setStroke(dpToPx(1f), theme.accent)
             }
-            cornerRadius = dpToPx(6f).toFloat()
+            cornerRadius = chromeRadius(entryHeightPx)
         }
+    }
+
+    private fun chromeRadius(heightPx: Int): Float {
+        val ratio = themeOverride?.chromeCornerRadiusRatio ?: 0.12f
+        return (heightPx * ratio).coerceIn(dpToPx(4f).toFloat(), dpToPx(12f).toFloat())
+    }
+
+    private fun blendColors(base: Int, overlay: Int, amount: Float): Int {
+        val inv = 1f - amount
+        return Color.rgb(
+            (Color.red(base) * inv + Color.red(overlay) * amount).toInt(),
+            (Color.green(base) * inv + Color.green(overlay) * amount).toInt(),
+            (Color.blue(base) * inv + Color.blue(overlay) * amount).toInt()
+        )
     }
 
     private fun applyTheme() {
@@ -392,7 +391,8 @@ class ClipboardHistoryView(
         val background = if (image != null) Color.TRANSPARENT else theme?.background ?: Color.TRANSPARENT
         rocks.pkb.plektra.ThemeTextureBackground.set(this, theme?.background ?: Color.TRANSPARENT, image)
         recyclerView.setBackgroundColor(background)
-        titleText.setTextColor(colorWithAlpha(theme?.textAndIcons ?: Color.WHITE, 180))
+        heading.applyTheme(theme)
+        titleText.setTextColor(colorWithAlpha(theme?.textAndIcons ?: Color.WHITE, 200))
         clearButton.setTextColor(theme?.accent ?: Color.parseColor("#FF6B6B"))
         emptyStateView.setTextColor(colorWithAlpha(theme?.textAndIcons ?: Color.WHITE, 128))
         closeButton?.let { applyCloseButtonTheme(it) }
@@ -440,6 +440,7 @@ class ClipboardHistoryView(
             }
 
             val textView = TextView(context).apply {
+                rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT

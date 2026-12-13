@@ -1,0 +1,16 @@
+<resources>
+    <string name="about_support_project">Στήριξη του Plektra</string>
+    <string name="about_project">Έργο και κοινότητα</string>
+    <string name="about_development">Ανάπτυξη</string>
+    <string name="about_history">Ιστορία του έργου</string>
+    <string name="about_legal">Απόρρητο και νομικά</string>
+    <string name="about_licenses">Ανοιχτός κώδικας και άδειες</string>
+    <string name="writing_languages">Γλώσσες πληκτρολόγησης</string>
+    <string name="preview_bar_hint">Σύγκρινε τον χώρο κάτω από τη γραμμή Plektra με και χωρίς την πλοήγηση Android.</string>
+    <string name="preview_with_bar">Με γραμμή</string>
+    <string name="preview_without_bar">Χωρίς γραμμή</string>
+    <string name="keyboard_theme_graphite">Γραφίτης</string>
+    <string name="command_android_hotspot_settings">Άνοιγμα ρυθμίσεων hotspot</string>
+    <string name="command_android_hotspot_settings_subtitle">Ρυθμίσεις Android</string>
+    <string name="command_android_hotspot_settings_keywords">hotspot, σύνδεση μέσω κινητού, Wi-Fi hotspot, φορητό hotspot, σύνδεση USB, σύνδεση Bluetooth, tethering</string>
+</resources>

@@ -44,6 +44,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -971,8 +973,8 @@ private fun QuickLauncherSheet(
             modifier = Modifier
                 .fillMaxWidth(widthFraction)
                 .heightIn(max = maxSheetHeight),
-            shape = if (isCollapsedPill) RoundedCornerShape(28.dp) else MaterialTheme.shapes.large,
-            color = if (isCollapsedPill) Color.Transparent else MaterialTheme.colorScheme.surface,
+            shape = if (isCollapsedPill) RoundedCornerShape(28.dp) else RoundedCornerShape(24.dp),
+            color = if (isCollapsedPill) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp
         ) {
@@ -994,7 +996,8 @@ private fun QuickLauncherSheet(
                         Text(
                             text = stringResource(R.string.quick_launcher_title),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
 
@@ -1002,7 +1005,7 @@ private fun QuickLauncherSheet(
                 }
 
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     shape = RoundedCornerShape(28.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1167,14 +1170,9 @@ private sealed class QuickLauncherEntry {
 
 @Composable
 private fun QuickLauncherSectionHeader(label: String) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+    rocks.pkb.plektra.SettingsSectionDivider(
+        label = label,
+        level = rocks.pkb.plektra.SettingsHeadingLevel.SUBSECTION
     )
 }
 
@@ -1217,14 +1215,14 @@ private fun QuickLauncherCommandRow(
             } else if (rowTint != null) {
                 rowTint
             } else {
-                MaterialTheme.colorScheme.surface
+                MaterialTheme.colorScheme.surfaceContainerLow
             },
             contentColor = if (isTopMatch) {
                 MaterialTheme.colorScheme.onPrimaryContainer
             } else {
                 MaterialTheme.colorScheme.onSurface
             },
-            shape = MaterialTheme.shapes.medium,
+            shape = RoundedCornerShape(16.dp),
             border = if (highlightFavorites && isFavorite) {
                 val borderColor = if (favoriteColor == SettingsManager.QUICK_LAUNCHER_DYNAMIC_FAVORITE_COLOR) {
                     commandIconDerivedColor(command, alpha = 0.95f)
@@ -1243,7 +1241,9 @@ private fun QuickLauncherCommandRow(
                 )
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                modifier = Modifier
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CommandRowIcon(command)

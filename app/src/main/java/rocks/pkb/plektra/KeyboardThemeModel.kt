@@ -36,8 +36,20 @@ internal data class KeyboardThemePreset(
     val keyPopupTailEnabled: Boolean = true,
     val keyPreviewAfterLongPress: Boolean = false,
     val keyAlternatesPopupEnabled: Boolean = true,
-    val textures: Map<String, KeyboardThemeTexture> = emptyMap()
+    val textures: Map<String, KeyboardThemeTexture> = emptyMap(),
+    val ledGlow: Boolean = false,
+    /** Localized label for built-in presets whose [name] is only a stable identifier. */
+    val labelRes: Int? = null
 )
+
+/**
+ * Stable identifier of the graphite preset with orange accent and glowing light guides. Its
+ * visible label is localized; themes are stored as colours, so the former name needs no alias.
+ */
+internal const val GRAPHITE_KEYBOARD_THEME_NAME = "Graphite"
+
+internal fun graphiteKeyboardThemePreset(): KeyboardThemePreset =
+    keyboardThemePresets().single { it.name == GRAPHITE_KEYBOARD_THEME_NAME }
 
 internal data class KeyboardThemeOption(
     val key: String,
@@ -124,7 +136,8 @@ internal fun KeyboardThemePreset.toKeyboardThemeColors(): KeyboardThemeColors =
             chromeCornerRadiusRatio = chromeCornerRadiusRatio,
             suggestionsHeightScale = suggestionsHeightScale,
             variationsHeightScale = variationsHeightScale,
-            textures = shown
+            textures = shown,
+            ledGlow = ledGlow
         )
     }
 
@@ -160,7 +173,8 @@ internal fun KeyboardThemePreset.toSettingsTheme(): SettingsManager.KeyboardThem
         keyPopupTailEnabled = keyPopupTailEnabled,
         keyPreviewAfterLongPress = keyPreviewAfterLongPress,
         keyAlternatesPopupEnabled = keyAlternatesPopupEnabled,
-        textures = textures
+        textures = textures,
+        ledGlow = ledGlow
     )
 
 internal fun SettingsManager.KeyboardThemeSettings.toKeyboardThemePreset(name: String): KeyboardThemePreset =
@@ -196,7 +210,8 @@ internal fun SettingsManager.KeyboardThemeSettings.toKeyboardThemePreset(name: S
         keyPopupTailEnabled = keyPopupTailEnabled,
         keyPreviewAfterLongPress = keyPreviewAfterLongPress,
         keyAlternatesPopupEnabled = keyAlternatesPopupEnabled,
-        textures = textures
+        textures = textures,
+        ledGlow = ledGlow
     )
 
 internal fun SettingsManager.NamedKeyboardTheme.toKeyboardThemeOption(): KeyboardThemeOption {
@@ -231,7 +246,7 @@ internal fun keyboardThemeSwatches(): List<Int> = keyboardThemePresets()
     .filter { it ushr 24 == 0xFF }
     .distinct()
 
-internal fun keyboardThemePresets(): List<KeyboardThemePreset> = listOf(
+internal fun keyboardThemePresets(): List<KeyboardThemePreset> = (listOf(
     KeyboardThemePreset("Plektra Dark", 0xFF000000.toInt(), 0xFF2C3136.toInt(), 0xFF15191D.toInt(), 0xFF2B3138.toInt(), 0xFFEFEFEF.toInt(), 0xFF303030.toInt(), 0xFF6496FF.toInt(), 0xFFF76300.toInt(), 0xFF6496FF.toInt(), keyCornerRadiusRatio = 0.10f, chromeCornerRadiusRatio = 0.10f),
     KeyboardThemePreset("Plektra Light", 0xFFF8FAFC.toInt(), 0xFFC7CDD4.toInt(), 0xFFFFFFFF.toInt(), 0xFFE0E6EE.toInt(), 0xFF171A1F.toInt(), 0xFFD1D5DB.toInt(), 0xFF276EF1.toInt(), 0xFFD65A00.toInt(), 0xFF276EF1.toInt(), keyCornerRadiusRatio = 0.10f, chromeCornerRadiusRatio = 0.10f),
     KeyboardThemePreset(
@@ -262,8 +277,17 @@ internal fun keyboardThemePresets(): List<KeyboardThemePreset> = listOf(
     KeyboardThemePreset("Monokai", 0xFF272822.toInt(), 0xFF75715E.toInt(), 0xFF3E3D32.toInt(), 0xFF49483E.toInt(), 0xFFF8F8F2.toInt(), 0xFF75715E.toInt(), 0xFFA6E22E.toInt(), 0xFFFFD866.toInt(), 0xFF66D9EF.toInt()),
     KeyboardThemePreset("Dracula", 0xFF282A36.toInt(), 0xFF6272A4.toInt(), 0xFF343746.toInt(), 0xFF44475A.toInt(), 0xFFF8F8F2.toInt(), 0xFF6272A4.toInt(), 0xFFFF79C6.toInt(), 0xFFF1FA8C.toInt(), 0xFFBD93F9.toInt()),
     KeyboardThemePreset("Nord", 0xFF2E3440.toInt(), 0xFF4C566A.toInt(), 0xFF3B4252.toInt(), 0xFF434C5E.toInt(), 0xFFECEFF4.toInt(), 0xFF4C566A.toInt(), 0xFF88C0D0.toInt(), 0xFFEBCB8B.toInt(), 0xFF88C0D0.toInt()),
+    KeyboardThemePreset(
+        name = GRAPHITE_KEYBOARD_THEME_NAME, background = 0xFF1F1E1D.toInt(), divider = 0xFF2B2A29.toInt(),
+        normalKey = 0xFF3B3A39.toInt(), specialKey = 0xFF575553.toInt(),
+        textAndIcons = 0xFFEDEAE6.toInt(), ledInactive = 0xFF34312F.toInt(),
+        ledActive = 0xFFE22A20.toInt(), ledLocked = 0xFFFFA43C.toInt(), accent = 0xFFE66C26.toInt(),
+        suggestion = 0xFF1F1E1D.toInt(), keyPopup = 0xFF4A4846.toInt(), keyPopupSelected = 0xFFE66C26.toInt(),
+        keyCornerRadiusRatio = 0.22f, chromeCornerRadiusRatio = 0.24f, ledGlow = true,
+        labelRes = R.string.keyboard_theme_graphite
+    ),
     KeyboardThemePreset("Volcanic Dusk", 0xFF1B141A.toInt(), 0xFF5D3B4F.toInt(), 0xFF2A2028.toInt(), 0xFF723650.toInt(), 0xFFFFEDF5.toInt(), 0xFF66515F.toInt(), 0xFFFF5D9E.toInt(), 0xFFFFB000.toInt(), 0xFFFF5D9E.toInt())
-).flatMap { preset ->
+) + modernKeyboardThemeFamilies()).flatMap { preset ->
     when (preset.name) {
         "Plektra Dark", "Plektra Light" -> listOf(
             preset,
@@ -277,3 +301,76 @@ internal fun keyboardThemePresets(): List<KeyboardThemePreset> = listOf(
         else -> listOf(preset)
     }
 }
+
+/**
+ * Four modern families, each as a light and a dark preset. They are offered
+ * next to the existing presets and never selected automatically.
+ * Slate: neutral and flat. Meadow: soft tonal green with round keys.
+ * Ink: monochrome with one warm accent and tight corners. Dusk: tonal violet.
+ */
+internal fun modernKeyboardThemeFamilies(): List<KeyboardThemePreset> = listOf(
+    KeyboardThemePreset(
+        name = "Slate Light", background = 0xFFEEF1F4.toInt(), divider = 0xFFC9D0D8.toInt(),
+        normalKey = 0xFFFFFFFF.toInt(), specialKey = 0xFFDCE2E8.toInt(), textAndIcons = 0xFF1B1F24.toInt(),
+        ledInactive = 0xFFC3CAD2.toInt(), ledActive = 0xFF00796B.toInt(), ledLocked = 0xFFC2410C.toInt(),
+        accent = 0xFF00796B.toInt(), keyPopup = 0xFFFFFFFF.toInt(), keyPopupSelected = 0xFF00796B.toInt(),
+        suggestion = 0xFFF6F8FA.toInt(), statusBarButton = 0xFFDCE2E8.toInt(),
+        keyCornerRadiusRatio = 0.14f, chromeCornerRadiusRatio = 0.14f
+    ),
+    KeyboardThemePreset(
+        name = "Slate Dark", background = 0xFF121417.toInt(), divider = 0xFF3A4048.toInt(),
+        normalKey = 0xFF23272C.toInt(), specialKey = 0xFF31363C.toInt(), textAndIcons = 0xFFE8EAED.toInt(),
+        ledInactive = 0xFF3A4048.toInt(), ledActive = 0xFF4DB6AC.toInt(), ledLocked = 0xFFFB923C.toInt(),
+        accent = 0xFF4DB6AC.toInt(), keyPopup = 0xFF31363C.toInt(), keyPopupSelected = 0xFF2E7D74.toInt(),
+        suggestion = 0xFF1A1D21.toInt(), statusBarButton = 0xFF31363C.toInt(),
+        keyCornerRadiusRatio = 0.14f, chromeCornerRadiusRatio = 0.14f
+    ),
+    KeyboardThemePreset(
+        name = "Meadow Light", background = 0xFFEEF3EA.toInt(), divider = 0xFFC3D3BC.toInt(),
+        normalKey = 0xFFFBFDF7.toInt(), specialKey = 0xFFD6E5CF.toInt(), textAndIcons = 0xFF1A2318.toInt(),
+        ledInactive = 0xFFBFCDB8.toInt(), ledActive = 0xFF3A6A35.toInt(), ledLocked = 0xFFB4542A.toInt(),
+        accent = 0xFF3A6A35.toInt(), keyPopup = 0xFFFBFDF7.toInt(), keyPopupSelected = 0xFF3A6A35.toInt(),
+        suggestion = 0xFFF4F8F0.toInt(), statusBarButton = 0xFFD6E5CF.toInt(),
+        keyCornerRadiusRatio = 0.22f, chromeCornerRadiusRatio = 0.24f
+    ),
+    KeyboardThemePreset(
+        name = "Meadow Dark", background = 0xFF111710.toInt(), divider = 0xFF35432F.toInt(),
+        normalKey = 0xFF1E271C.toInt(), specialKey = 0xFF2D3B2A.toInt(), textAndIcons = 0xFFE2EBDC.toInt(),
+        ledInactive = 0xFF35432F.toInt(), ledActive = 0xFF9DD58F.toInt(), ledLocked = 0xFFF2A36B.toInt(),
+        accent = 0xFF9DD58F.toInt(), keyPopup = 0xFF2D3B2A.toInt(), keyPopupSelected = 0xFF4E7A45.toInt(),
+        suggestion = 0xFF171F15.toInt(), statusBarButton = 0xFF2D3B2A.toInt(),
+        keyCornerRadiusRatio = 0.22f, chromeCornerRadiusRatio = 0.24f
+    ),
+    KeyboardThemePreset(
+        name = "Ink Light", background = 0xFFFAFAF7.toInt(), divider = 0xFFD4D3CE.toInt(),
+        normalKey = 0xFFFFFFFF.toInt(), specialKey = 0xFFE7E6E1.toInt(), textAndIcons = 0xFF111111.toInt(),
+        ledInactive = 0xFFCFCEC8.toInt(), ledActive = 0xFF111111.toInt(), ledLocked = 0xFFE4572E.toInt(),
+        accent = 0xFFE4572E.toInt(), keyPopup = 0xFFFFFFFF.toInt(), keyPopupSelected = 0xFFE4572E.toInt(),
+        suggestion = 0xFFF3F2EE.toInt(), statusBarButton = 0xFFE7E6E1.toInt(),
+        keyCornerRadiusRatio = 0.06f, chromeCornerRadiusRatio = 0.06f
+    ),
+    KeyboardThemePreset(
+        name = "Ink Dark", background = 0xFF0A0A0A.toInt(), divider = 0xFF333333.toInt(),
+        normalKey = 0xFF1A1A1A.toInt(), specialKey = 0xFF262626.toInt(), textAndIcons = 0xFFF5F5F5.toInt(),
+        ledInactive = 0xFF333333.toInt(), ledActive = 0xFFF5F5F5.toInt(), ledLocked = 0xFFFF7043.toInt(),
+        accent = 0xFFFF7043.toInt(), keyPopup = 0xFF262626.toInt(), keyPopupSelected = 0xFFB4482A.toInt(),
+        suggestion = 0xFF121212.toInt(), statusBarButton = 0xFF262626.toInt(),
+        keyCornerRadiusRatio = 0.06f, chromeCornerRadiusRatio = 0.06f
+    ),
+    KeyboardThemePreset(
+        name = "Dusk Light", background = 0xFFF1EFF8.toInt(), divider = 0xFFCDC7E2.toInt(),
+        normalKey = 0xFFFFFFFF.toInt(), specialKey = 0xFFDFDAF0.toInt(), textAndIcons = 0xFF1D1A29.toInt(),
+        ledInactive = 0xFFC8C2DD.toInt(), ledActive = 0xFF5B4BC4.toInt(), ledLocked = 0xFFC2410C.toInt(),
+        accent = 0xFF5B4BC4.toInt(), keyPopup = 0xFFFFFFFF.toInt(), keyPopupSelected = 0xFF5B4BC4.toInt(),
+        suggestion = 0xFFF7F5FC.toInt(), statusBarButton = 0xFFDFDAF0.toInt(),
+        keyCornerRadiusRatio = 0.18f, chromeCornerRadiusRatio = 0.20f
+    ),
+    KeyboardThemePreset(
+        name = "Dusk Dark", background = 0xFF15131D.toInt(), divider = 0xFF3D3754.toInt(),
+        normalKey = 0xFF242031.toInt(), specialKey = 0xFF332D46.toInt(), textAndIcons = 0xFFECE8F7.toInt(),
+        ledInactive = 0xFF3D3754.toInt(), ledActive = 0xFFB3A6FF.toInt(), ledLocked = 0xFFFDBA74.toInt(),
+        accent = 0xFFB3A6FF.toInt(), keyPopup = 0xFF332D46.toInt(), keyPopupSelected = 0xFF5B4BC4.toInt(),
+        suggestion = 0xFF1B1825.toInt(), statusBarButton = 0xFF332D46.toInt(),
+        keyCornerRadiusRatio = 0.18f, chromeCornerRadiusRatio = 0.20f
+    )
+)

@@ -36,7 +36,7 @@ properties stay in the original checkout. Set ANDROID_HOME or ANDROID_SDK_ROOT
 if the SDK is outside the standard location. Each build explicitly sets and
 checks the commit and clean state in generated BuildConfig.
 
-The pair runs one full StableDebug suite with the [nine public model tests](../ci/README.md#public-v3-lm-bundles-and-mandatory-model-tests) and age interoperability. The first run downloads and verifies the eight model bundles unless PLEKTRA_LM_BUNDLES_DIR points at an existing local collection. Generated manifests and build flags cover every flavor. NightlyRelease and both Play releases also exercise their channel-specific code.
+The pair runs one full StableDebug suite with the [nine public model tests](../ci/README.md#public-lm-bundles-and-mandatory-model-tests) and age interoperability. The first run downloads and verifies the eight model bundles unless PLEKTRA_LM_BUNDLES_DIR points at an existing local collection. Generated manifests and build flags cover every flavor. NightlyRelease and both Play releases also exercise their channel-specific code.
 The helpers check package, version, debuggability, accessibility service,
 signature absence and embedded SBOM. APK checks include native alignment
 and Nightly JNI constructors. Play uses bundletool validation. Builds pin

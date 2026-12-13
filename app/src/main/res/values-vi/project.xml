@@ -1,0 +1,16 @@
+<resources>
+    <string name="about_support_project">Ủng hộ Plektra</string>
+    <string name="about_project">Dự án và cộng đồng</string>
+    <string name="about_development">Phát triển</string>
+    <string name="about_history">Lịch sử dự án</string>
+    <string name="about_legal">Quyền riêng tư và pháp lý</string>
+    <string name="about_licenses">Mã nguồn mở và giấy phép</string>
+    <string name="writing_languages">Ngôn ngữ nhập</string>
+    <string name="preview_bar_hint">So sánh khoảng trống dưới thanh Plektra khi hiện và ẩn thanh điều hướng Android.</string>
+    <string name="preview_with_bar">Có thanh</string>
+    <string name="preview_without_bar">Không có thanh</string>
+    <string name="keyboard_theme_graphite">Than chì</string>
+    <string name="command_android_hotspot_settings">Mở cài đặt điểm phát sóng</string>
+    <string name="command_android_hotspot_settings_subtitle">Cài đặt Android</string>
+    <string name="command_android_hotspot_settings_keywords">điểm phát sóng, hotspot, chia sẻ kết nối, điểm phát sóng Wi-Fi, chia sẻ qua USB, chia sẻ qua Bluetooth, tethering</string>
+</resources>

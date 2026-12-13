@@ -181,7 +181,7 @@ def main():
     parser.add_argument('--variant', choices=VARIANTS, default='StableDebug')
     parser.add_argument('--fdroid', action='store_true')
     parser.add_argument('--require-v3-models', action='store_true',
-                        help='Require PLEKTRA_LM_BUNDLES_DIR and verify all 9 v3 model tests executed.')
+                        help='Require PLEKTRA_LM_BUNDLES_DIR and verify all 9 model tests across the bundled catalog.')
     parser.add_argument('--report-name', help='Override report subdirectory name under app/build/ci-reports.')
     parser.add_argument('--gradle-arg', action='append', default=[])
     args = parser.parse_args()

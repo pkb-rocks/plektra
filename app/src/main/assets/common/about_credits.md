@@ -1,25 +1,23 @@
-
-# Plektra — Strike keys. Strike chords.
----
+<!-- support -->
 #### Special thanks to Clicks Technology
 
 We thank [Clicks Technology](https://clicks.tech) for their foundational support. Their support enables us to bring Plektra to more devices and sustain its development over the long term.
 
 Our ambition is to make Plektra **the** keyboard app for power users.
 
+<!-- project -->
+#### [Project website & docs](https://pkb.rocks/)
+#### [Issue tracker](https://github.com/pkb-rocks/plektra/issues/)
+#### [Nightly GitHub releases](https://github.com/pkb-rocks/plektra/releases?q=nightly%2F)
+
+<!-- development -->
 #### Maintainer
 
-Patrick Zauner
+[Patrick Zauner](mailto:pzauner@pkb.rocks)
 
 #### Open Collective Administrators
 
 Jean (DuluozPast), Vittorio
-
-#### Heritage
-
-Plektra grew out of Pastiera, created by Andrea Palumbo (PalSoftware). Patrick Zauner took over maintenance of Pastiera and later continued the project as Plektra.
-
-[Support Pastiera's original creator on Ko-fi](https://ko-fi.com/palsoftware)
 
 #### Additional Contributors
 Justin Mitchell, NeoTheFox, Oleksii Ilienko, Nikola Vukobrat, Mircea Horea IONICĂ, Nikita Tseykovets, Ivan Bulanov, Ratmir Karabut, Troidem, Vasu Bhatia, Zsolt Sz. Sz. Raven, Burekmaster (SVG logo assets), glebkuchay, drpepper240, Matej Drobnič, astroboii47, Daniel JB Clark (djbclark)
@@ -28,20 +26,18 @@ Justin Mitchell, NeoTheFox, Oleksii Ilienko, Nikola Vukobrat, Mircea Horea IONIC
 Laggy Luke, Vittorio, Emmanuel, Sadako, NotTeganQuinn, DrumSyBeat, [Shane Craig (ShaneCraig.Tech)](https://shanecraig.tech/), [Returning Retro (Retro Jake)](https://www.returningretro.com/)
 
 #### Special Thanks
-Unihertz Titan 2 Discord, Unihertz Titan 2 FB page and all the people for the outstanding support! 
----
-## Links
-#### [Project website & docs](https://pkb.rocks/)
-#### [GitHub repository](https://github.com/pkb-rocks/plektra)
-#### [Issue tracker](https://github.com/pkb-rocks/plektra/issues/)
-#### [Nightly GitHub releases](https://github.com/pkb-rocks/plektra/releases?q=nightly%2F)
-#### [Nightly F-Droid repo](https://pkb.rocks/fdroid/nightly/repo)
-#### [Support the project on Open Collective](https://opencollective.com/plektra)
----
-**Grazie for using Plektra! <3**
+Unihertz Titan 2 Discord, Unihertz Titan 2 FB page and all the people for the outstanding support!
 
----
-## Open Source Notices
+<!-- history -->
+Plektra grew out of Pastiera, created by Andrea Palumbo (PalSoftware). Patrick Zauner took over maintenance of Pastiera and later continued the project as Plektra.
+
+[Support Pastiera's original creator on Ko-fi](https://ko-fi.com/palsoftware)
+
+<!-- licenses -->
+#### Urbanist
+
+[SIL Open Font License 1.1](https://github.com/coreyhu/Urbanist). Included in `assets/common/licenses/Urbanist-OFL.txt`.
+
 #### Android Open Source Project LatinIME
 Plektra's full virtual keyboard mode uses AOSP LatinIME as a reference for keyboard geometry and includes AOSP-derived keyboard visual assets.
 

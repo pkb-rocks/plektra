@@ -28,46 +28,42 @@ data class ReleaseNotesSummary(
             val language = normalizeReleaseNotesLanguage(languageTag)
             return ReleaseNotesSummary(
                 version = version,
-                title = when (language) {
-                    "de" -> "Plektra $version"
-                    "it" -> "Plektra $version"
-                    else -> "Plektra $version"
-                },
+                title = "Plektra $version",
                 highlights = when (language) {
                     "de" -> listOf(
-                        "Du kannst sofort mit den eingebauten Wörterbüchern tippen. Unter Sprachpakete kannst du für bessere Vorschläge und Korrekturen ein zweisprachiges Modell laden. Es funktioniert danach offline.",
-                        "Im Tipptraining kannst du mit der Hardware- oder Bildschirmtastatur üben und deine Tasten kalibrieren.",
-                        "Textbausteine unterstützen dynamische Platzhalter wie {date}, {time} und {clipboard}."
+                        "Wähle deine Schreibsprachen. Die Wörterbücher funktionieren sofort. In den Sprachpaketen kannst du ein Modell für eine oder zwei Sprachen laden und offline nutzen.",
+                        "Dein persönliches Wörterbuch kann häufig verwendete Wörter direkt auf dem Gerät lernen.",
+                        "Trainiere Tempo und Genauigkeit in 19 Sprachen."
                     )
                     "it" -> listOf(
-                        "Puoi scrivere subito con i dizionari integrati. Scarica un modello bilingue dai pacchetti lingua per migliorare i suggerimenti e le correzioni anche offline.",
-                        "Allenati con la tastiera fisica o virtuale e calibra i tasti.",
-                        "Gli snippet supportano segnaposto dinamici come {date}, {time} e {clipboard}."
+                        "Scegli le lingue in cui scrivi. I dizionari sono subito disponibili. Scarica un modello per una o due lingue dai pacchetti lingua e usalo anche offline.",
+                        "Il dizionario personale può imparare sul dispositivo le parole che usi spesso.",
+                        "Esercita velocità e precisione in 19 lingue."
                     )
                     else -> listOf(
-                        "Start typing with the built-in dictionaries. Download an optional bilingual model in Language packs for better suggestions and corrections, even offline.",
-                        "Practice with a physical or on-screen keyboard and calibrate your keys in Typing training.",
-                        "Text snippets now support dynamic placeholders such as {date}, {time}, and {clipboard}."
+                        "Choose the languages you type in. The built-in dictionaries work straight away. Download a model for one or two languages from Language packs to use it offline.",
+                        "Your personal dictionary can learn the words you use often, right on your device.",
+                        "Practice speed and accuracy in 19 languages."
                     )
                 },
                 improvements = when (language) {
                     "de" -> listOf(
-                        "Überarbeitete Keyboard- und Settings-Engine mit kompakteren und zweispaltigen Ansichten sowie konfigurierbaren Release-Erinnerungen.",
-                        "T2E-Tastaturbeleuchtung kann dem Display folgen; rumänischer Wörterbuchimport und verbesserte Tastaturleiste, Suchfelder und Quick Launcher."
+                        "Mit der physischen Tastatur kannst du die schmale Leiste verwenden oder die ganze Bildschirmfläche für deine App freihalten.",
+                        "Über das Teilen-Menü kannst du Texte und Dateien übernehmen. Textbausteine unterstützen {date}, {time} und {clipboard}."
                     )
                     "it" -> listOf(
-                        "Motore tastiera e impostazioni rinnovati con viste compatte e a due colonne e promemoria di rilascio configurabili.",
-                        "La retroilluminazione T2E può seguire il display; aggiunti importazione del dizionario rumeno e miglioramenti a barra, ricerca e Quick Launcher."
+                        "Con la tastiera fisica puoi usare la barra compatta o lasciare tutto lo schermo alle tue app.",
+                        "Ricevi testi e file dal menu di condivisione di Android. Gli snippet supportano {date}, {time} e {clipboard}."
                     )
                     else -> listOf(
-                        "Refactored keyboard and settings engines with compact and two-column layouts plus configurable release reminders.",
-                        "T2E keyboard backlight can follow the display; adds Romanian dictionary import and refinements to the keyboard bar, search fields, and Quick Launcher."
+                        "When you type on physical keys, use the slim bar or give the entire screen to your app.",
+                        "Send text and files to Plektra from the Android share menu. Snippets support {date}, {time} and {clipboard}."
                     )
                 },
                 bugFixes = when (language) {
-                    "de" -> listOf("Korrekturen bei Satzanfang, Leerzeichen, Vorschlagsübernahme, benutzerdefinierten Varianten und Backup-Wiederherstellung.")
-                    "it" -> listOf("Correzioni per inizio frase, spazi, accettazione dei suggerimenti, varianti personalizzate e ripristino dei backup.")
-                    else -> listOf("Fixes for sentence-start handling, spacing, suggestion acceptance refresh, custom variations, and backup restore.")
+                    "de" -> listOf("Wenn du ein Wort markierst, siehst du die Vorschläge für dieses Wort. In Perplexity startet Enter mit der Standardeinstellung die Suche und Umschalt+Enter fügt einen Zeilenumbruch ein.")
+                    "it" -> listOf("I suggerimenti seguono la parola selezionata. In Perplexity, con le impostazioni predefinite, Invio avvia la ricerca e Maiusc+Invio va a capo.")
+                    else -> listOf("Suggestions follow the word you select. By default in Perplexity, Enter starts a search and Shift+Enter adds a line break.")
                 },
                 docsUrl = when (language) {
                     "de" -> "https://pkb.rocks/de/"

@@ -154,6 +154,7 @@ class EmojiPickerView(
         }
 
         searchField = EditText(context).apply {
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
             hint = context.getString(R.string.emoji_picker_search_placeholder)
             textSize = 14f
             setSingleLine(true)
@@ -310,6 +311,7 @@ class EmojiPickerView(
             visibility = View.VISIBLE
         }
         emptyView = TextView(context).apply {
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
             text = context.getString(R.string.emoji_picker_error)
             textSize = 14f
             gravity = Gravity.CENTER
@@ -1354,17 +1356,14 @@ class EmojiPickerView(
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             val color = if (theme != null) {
-                if (isSelected) colorWithAlpha(theme.accent, 100) else Color.TRANSPARENT
+                if (isSelected) blendColors(theme.specialKey, theme.accent, 0.35f) else Color.TRANSPARENT
             } else if (isSelected) {
                 Color.argb(100, 255, 255, 255)
             } else {
                 Color.TRANSPARENT
             }
             setColor(color)
-            if (theme != null && isSelected) {
-                setStroke(dpToPx(1f), theme.divider)
-            }
-            cornerRadius = dpToPx(6f).toFloat()
+            cornerRadius = chromeRadius(dpToPx(32f))
         }
     }
 
@@ -1373,10 +1372,7 @@ class EmojiPickerView(
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(theme?.statusBarButton ?: Color.argb(95, 220, 38, 38))
-            if (theme != null) {
-                setStroke(dpToPx(1f), theme.divider)
-            }
-            cornerRadius = dpToPx(6f).toFloat()
+            cornerRadius = chromeRadius(dpToPx(32f))
         }
     }
 
@@ -1384,12 +1380,24 @@ class EmojiPickerView(
         val theme = themeOverride
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            setColor(theme?.suggestion ?: Color.argb(36, 255, 255, 255))
-            if (theme != null) {
-                setStroke(dpToPx(1f), theme.divider)
-            }
-            cornerRadius = dpToPx(7f).toFloat()
+            setColor(theme?.normalKey ?: Color.argb(36, 255, 255, 255))
+            cornerRadius = chromeRadius(dpToPx(36f))
         }
+    }
+
+    /** Radius from the theme's chrome ratio, so tabs match the keyboard bar buttons. */
+    private fun chromeRadius(heightPx: Int): Float {
+        val ratio = themeOverride?.chromeCornerRadiusRatio ?: 0.1f
+        return (heightPx * ratio).coerceIn(dpToPx(4f).toFloat(), heightPx / 2f)
+    }
+
+    private fun blendColors(base: Int, overlay: Int, amount: Float): Int {
+        val inv = 1f - amount
+        return Color.rgb(
+            (Color.red(base) * inv + Color.red(overlay) * amount).toInt(),
+            (Color.green(base) * inv + Color.green(overlay) * amount).toInt(),
+            (Color.blue(base) * inv + Color.blue(overlay) * amount).toInt()
+        )
     }
 
     private fun applyTheme() {

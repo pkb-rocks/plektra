@@ -13,7 +13,7 @@ Plektra has two design layers:
 
 ## App screens
 
-`AppThemeResolver` turns three stored choices into one `ResolvedAppTheme`:
+`AppThemeResolver` combines the stored choices into one `ResolvedAppTheme`:
 
 - theme mode: system, light or dark;
 - dark surface: standard Material dark or OLED black (only while dark), which
@@ -22,7 +22,7 @@ Plektra has two design layers:
 - dynamic color: wallpaper colors from API 31, the Plektra palette otherwise.
 
 New screens take every color from `MaterialTheme.colorScheme` and never hard
-code surface colors, so all six combinations stay correct. Activities apply
+code surface colors, to maintain contrast across palettes. Activities apply
 the resolved theme through `PlektraTheme`, which also keeps system bar icon
 contrast in sync (the main screen switches it while its dark header scrolls
 under the status bar).
@@ -40,6 +40,28 @@ Settings screens share these building blocks:
 
 Text uses Material typography roles and scales with the system font size;
 new rows must remain usable at large font sizes.
+
+### Color and layout in settings
+
+Use `primary` for headings, icons, selected values and active navigation on
+every page. Category names describe their content. They do not select a
+different hue. Use `primaryContainer` with `onPrimaryContainer` for a
+selected row or a filled icon badge. Keep errors and warnings distinct.
+
+The Graphite palette supplies a warm orange accent. Light, dark and OLED
+remain independent choices. Compact headings stay aligned to the start of
+the text, with a thin trailing rule in the compact style.
+
+Each row must serve a distinct purpose. Keep a working touch target at
+large font scales. On narrow screens the recorder can show labelled icons
+to keep all four actions on a single line. Show optional export controls
+when viewing or sharing a recording. The SYM page list uses arrow buttons
+with feedback on the moving row. Only show drag handles on draggable items.
+
+A section marker represents a reachable heading. While the finger is down,
+the highlighted shape follows the drag position in both directions. Keep
+the header and Back button fixed when a search receives focus. In full
+screen, reserve the camera area horizontally and the keyboard area below.
 
 ## Keyboard surfaces
 

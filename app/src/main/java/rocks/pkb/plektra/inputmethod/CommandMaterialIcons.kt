@@ -41,10 +41,12 @@ import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.ui.graphics.vector.ImageVector
 import rocks.pkb.plektra.commands.CommandIcon
 import rocks.pkb.plektra.commands.CommandSourceId
 import rocks.pkb.plektra.commands.CommandTarget
+import rocks.pkb.plektra.commands.DeviceControlCommandSource
 
 fun commandMaterialIcon(command: CommandTarget): ImageVector {
     return when {
@@ -68,6 +70,7 @@ fun commandMaterialIcon(command: CommandTarget): ImageVector {
         command.id == "device.volume.mute" -> Icons.AutoMirrored.Filled.VolumeOff
         command.id == "device.brightness.up" -> Icons.Default.WbSunny
         command.id == "device.brightness.down" -> Icons.Default.WbSunny
+        command.id == DeviceControlCommandSource.COMMAND_ANDROID_HOTSPOT_SETTINGS -> Icons.Default.WifiTethering
         command.id.contains("default_apps") || command.id == "settings.android.apps" -> Icons.Default.Apps
         command.id.contains("input_method") -> Icons.Default.Keyboard
         command.id.contains("accessibility") -> Icons.Default.AccessibilityNew

@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -68,6 +69,31 @@ class SymCustomizationScreenTest {
         parent.performTouchInput { longClick() }
         compose.runOnIdle { assertEquals(SettingLinkIds.SYM_AUTO_CLOSE, shared) }
         assertEquals(!before, SettingsManager.getSymAutoClose(context))
+    }
+
+    @Test
+    fun arrowActionsFollowTheSamePageDuringAnUnfinishedMove() {
+        show("sym.pages")
+        val original = SettingsManager.getSymPagesConfig(context)
+        val title = context.getString(R.string.sym_cycle_device_layer)
+        val up = context.getString(R.string.sym_move_up) + " " + title
+        val down = context.getString(R.string.sym_move_down) + " " + title
+        val expected = original.normalizedOrder().toMutableList()
+        assertEquals(SymPagesConfig.PAGE_DEVICE, expected.first())
+        compose.mainClock.autoAdvance = false
+        try {
+            for ((from, to) in listOf(0 to 1, 1 to 2, 2 to 1, 1 to 0)) {
+                val action = if (to < from) up else down
+                compose.onNodeWithContentDescription(action).performClick()
+                compose.mainClock.advanceTimeByFrame()
+                expected.add(to, expected.removeAt(from))
+                assertEquals(expected, SettingsManager.getSymPagesConfig(context).normalizedOrder())
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        assertEquals(original, SettingsManager.getSymPagesConfig(context))
     }
 
     @Test

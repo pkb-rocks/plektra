@@ -1322,7 +1322,7 @@ class StatusBarController(
                 is MenuBarModifierIndicator.Text -> TextView(context).apply {
                     text = indicator.label
                     textSize = 12f
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
                     gravity = Gravity.CENTER
                     setTextColor(if (indicator.locked) theme.ledLocked else theme.ledActive)
                     contentDescription = indicator.description
@@ -1710,7 +1710,7 @@ class StatusBarController(
         isTitan2Layout = SettingsManager.isTitan2LayoutEnabled(context)
         buttonRegistry.keypadAccessAvailable = snapshot.keypadAccessAvailable
         val isFullSoftwareKeyboardMode = isFullSoftwareKeyboardMode()
-        val barConfig = rocks.pkb.plektra.KeyboardBarConfiguration.read(context)
+        val barConfig = rocks.pkb.plektra.KeyboardBarConfiguration.read(context, software = isFullSoftwareKeyboardMode)
         val configuredBarPresentation = barConfig.presentation(slimModeActive)
         val sharedRowVariationsFirst = SettingsManager.getSharedRowVariationsFirst(context)
         val (presentation, geometry) = projectPresentation(

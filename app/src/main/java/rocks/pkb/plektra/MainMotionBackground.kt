@@ -163,9 +163,9 @@ internal class MotionBackgroundView(context: Context) : View(context), Choreogra
         if (active && isShown && hasWindowFocus()) acceptHardwareEvent(event)
     }
 
+    internal fun keyTravel(id: String): Float = keyForLabel(id)?.position ?: 0f
     internal fun heldLabels(): Set<String> = keys.filter { it.down }.map { it.id }.toSet()
     private var lastHardwareStrikeMs = Long.MIN_VALUE
-    private var lastHardwareLabel = ""
     private var lastInputMs = Long.MIN_VALUE
     private var lastFrameNanos = 0L
     private var framePosted = false
@@ -228,7 +228,11 @@ internal class MotionBackgroundView(context: Context) : View(context), Choreogra
         val character = value.lastOrNull()
         val altKey = character?.let(altKeyForCharacter::get)
         val label = altKey ?: inputLabel(value)
-        if (now - lastHardwareStrikeMs > 90L || label != lastHardwareLabel) {
+        // A physical key already lit its own cap. Its typed character can carry another label
+        // (QWERTZ types "z" on the Y position), so only input without a recent physical strike
+        // lights the cap by character.
+        val physicalStrike = lastHardwareStrikeMs != Long.MIN_VALUE && now - lastHardwareStrikeMs <= 90L
+        if (!physicalStrike) {
             strikeKey(label, now, held = false)
             if (altKey != null) strikeKey("Alt", now, held = false)
         }
@@ -244,7 +248,6 @@ internal class MotionBackgroundView(context: Context) : View(context), Choreogra
                 if (event.flags and KeyEvent.FLAG_CANCELED != 0) heldKeys.remove(identity)
                 else if (label != null) heldKeys[identity] = label
                 lastHardwareStrikeMs = now
-                lastHardwareLabel = label.orEmpty()
             }
             "KEY_UP", "KEY_UP_SUPPRESSED" -> heldKeys.remove(identity)
             else -> return

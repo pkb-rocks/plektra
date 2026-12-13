@@ -405,17 +405,18 @@ private fun SettingsMainScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val appAppearancePreferences = rocks.pkb.plektra.ui.theme.rememberAppAppearancePreferences()
     val searchResults = rememberSettingSearchResults(searchQuery)
+    val fullscreen = rocks.pkb.plektra.ui.theme.LocalResolvedAppTheme.current.settingsFullscreen
     Scaffold(
         topBar = {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars),
+                    .then(if (fullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
                 color = MaterialTheme.colorScheme.background,
                 contentColor = MaterialTheme.colorScheme.onBackground
             ) {
                 SettingsHeaderRow(
-                    cutouts = settingsHeaderCutouts(rocks.pkb.plektra.ui.theme.LocalResolvedAppTheme.current.settingsFullscreen),
+                    cutouts = settingsHeaderCutouts(fullscreen),
                     padStart = 16.dp,
                     padEnd = 16.dp,
                     minHeight = 0.dp,
@@ -643,7 +644,7 @@ private fun SettingsMainScreen(
                             context.startActivity(
                                 Intent(
                                     Intent.ACTION_VIEW,
-                                    Uri.parse("https://pkb.rocks/donate")
+                                    Uri.parse(PLEKTRA_DONATION_URL)
                                 )
                             )
                         }
@@ -653,23 +654,11 @@ private fun SettingsMainScreen(
                         SettingsCategoryRow(
                             icon = ImageVector.vectorResource(R.drawable.plektra_open_monochrome_24),
                             accentRole = SettingsAccentRole.SECONDARY,
-                            title = if (checkingForUpdates) {
-                                stringResource(
-                                    if (BuildConfig.RELEASE_CHANNEL == "stable") {
-                                        R.string.settings_stable_update_checking
-                                    } else {
-                                        R.string.settings_update_checking
-                                    }
-                                )
-                            } else {
-                                stringResource(
-                                    if (BuildConfig.RELEASE_CHANNEL == "stable") {
-                                        R.string.settings_stable_update_section_title
-                                    } else {
-                                        R.string.settings_update_section_title
-                                    }
-                                )
-                            },
+                            busy = checkingForUpdates,
+                            title = stringResource(
+                                if (BuildConfig.RELEASE_CHANNEL == "stable") R.string.settings_stable_update_section_title
+                                else R.string.settings_update_section_title
+                            ),
                             description = stringResource(
                                 if (BuildConfig.RELEASE_CHANNEL == "stable") {
                                     R.string.settings_stable_update_section_description
@@ -727,6 +716,7 @@ private fun SettingsCategoryRow(
     title: String,
     description: String? = null,
     enabled: Boolean = true,
+    busy: Boolean = false,
     linkId: String? = null,
     onClick: () -> Unit
 ) {
@@ -737,6 +727,7 @@ private fun SettingsCategoryRow(
         iconPainter = iconRes?.let { painterResource(it) },
         accentRole = accentRole,
         useIconBadge = true,
+        busy = busy,
         enabled = enabled,
         linkId = linkId,
         onClick = onClick

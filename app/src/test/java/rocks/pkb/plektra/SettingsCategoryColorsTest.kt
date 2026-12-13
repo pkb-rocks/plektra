@@ -27,12 +27,18 @@ class SettingsCategoryColorsTest {
     }
 
     @Test
-    fun customPaletteKeepsEachContainerWithItsOwnForeground() {
-        val scheme = LightColorScheme.copy(
-            secondaryContainer = Color.Black, onSecondaryContainer = Color.White,
-            tertiaryContainer = Color.White, onTertiaryContainer = Color.Black
-        )
-        assertEquals(Color.Black to Color.White, SettingsColors.categoryColors(scheme, SettingsAccentRole.SECONDARY))
-        assertEquals(Color.White to Color.Black, SettingsColors.categoryColors(scheme, SettingsAccentRole.TERTIARY))
+    fun everyCategoryUsesThePrimaryContainerAndItsMatchingForeground() {
+        for ((background, foreground) in listOf(Color.Black to Color.White, Color.White to Color.Black)) {
+            val scheme = LightColorScheme.copy(
+                primaryContainer = background, onPrimaryContainer = foreground,
+                secondaryContainer = Color.Red, onSecondaryContainer = Color.Yellow,
+                tertiaryContainer = Color.Blue, onTertiaryContainer = Color.Cyan
+            )
+            for (role in SettingsAccentRole.entries) {
+                val actual = SettingsColors.categoryColors(scheme, role)
+                assertEquals("$role background", background, actual.first)
+                assertEquals("$role foreground", foreground, actual.second)
+            }
+        }
     }
 }

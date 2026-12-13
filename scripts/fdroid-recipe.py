@@ -111,7 +111,7 @@ def render(channel, tag, commit, candidate=False):
         "  - versionName: ": quoted, "    versionCode: ": code, "    commit: ": commit,
         "CurrentVersion: ": quoted, "CurrentVersionCode: ": code,
     }
-    # The signed 26.12 source tags predate the machine-readable version file.
+    # The reference builds predate the machine-readable version file.
     if code > previous:
         source = automated_recipe(source, channel, version, code, commit)
     for prefix, value in fields.items():

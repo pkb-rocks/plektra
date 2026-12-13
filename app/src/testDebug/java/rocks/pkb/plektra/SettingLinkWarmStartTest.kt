@@ -117,6 +117,25 @@ class SettingLinkWarmStartTest {
     }
 
     @Test
+    fun inputLanguagesShowsModelsFirstAndOpensTheDownloadTabDirectly() {
+        compose.onNode(hasText(compose.activity.getString(R.string.custom_input_styles_title)) and hasClickAction())
+            .performScrollTo().performClick()
+        val models = row(R.string.installed_dictionaries_tab_models).assertIsDisplayed()
+        val layout = row(R.string.keyboard_layout_mode_title).assertIsDisplayed()
+        assertTrue(models.fetchSemanticsNode().boundsInRoot.bottom <= layout.fetchSemanticsNode().boundsInRoot.top)
+        models.performClick()
+        compose.runOnIdle {
+            val started = requireNotNull(shadowOf(compose.activity).nextStartedActivity)
+            assertEquals(InstalledDictionariesActivity::class.java.name, started.component?.className)
+            assertTrue(started.getBooleanExtra(InstalledDictionariesActivity.EXTRA_SHOW_MODELS, false))
+        }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        models.assertIsDisplayed()
+        compose.runOnIdle { assertNull(shadowOf(compose.activity).nextStartedActivity) }
+    }
+
+    @Test
     fun incomingModelLinkPreservesAnActiveSearchWithoutReopeningTheKeyboard() {
         val search = compose.onNode(hasSetTextAction())
         search.performClick().performTextInput("training")

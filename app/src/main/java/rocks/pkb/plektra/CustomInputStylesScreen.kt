@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
@@ -135,6 +136,16 @@ fun CustomInputStylesScreen(
                 .padding(paddingValues),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
+            item(key = SettingLinkIds.LANGUAGE_MODELS) {
+                SettingsNavigationRow(
+                    title = stringResource(R.string.installed_dictionaries_tab_models),
+                    icon = Icons.Filled.Download,
+                    useIconBadge = true,
+                    linkId = SettingLinkIds.LANGUAGE_MODELS,
+                    onClick = { openSettingEntryByLink(context, SettingLinkIds.LANGUAGE_MODELS) }
+                )
+            }
+
             item {
                 LanguageLayoutModeCard()
             }

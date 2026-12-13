@@ -309,9 +309,12 @@ class SettingLinkRegistryTest {
     }
 
     @Test
-    fun modelSearchIncludesTheDictionaryManager() {
+    fun modelSearchShowsTheDirectPathThroughInputLanguages() {
         val models = requireNotNull(SettingLinkRegistry.byId(SettingLinkIds.LANGUAGE_MODELS))
-        assertEquals(R.string.installed_dictionaries_title, SettingLinkRegistry.breadcrumbTitles(models.route).last())
+        assertEquals(
+            listOf(R.string.settings_title, R.string.custom_input_styles_title),
+            SettingLinkRegistry.breadcrumbTitles(models.route)
+        )
     }
 
     @Test

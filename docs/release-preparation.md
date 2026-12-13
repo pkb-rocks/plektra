@@ -66,6 +66,8 @@ python3 scripts/release.py reproduce
 
 This extracts the same commit again and rebuilds all six APKs and both AABs in a new directory with the Gradle build cache disabled. It compares each unsigned file against the prepared SHA-256 list and stops on a mismatch. The source archives and SBOMs are covered by the preparation checksums. The separate [F-Droid verification](fdroid.md) checks the developer-signed reference APK against an independently built package.
 
+AGP includes R8 diagnostics in Play bundles. The Play release tasks omit the elapsed build time and worker count from that report before packaging. The R8 version, options, optimization statistics and DEX checksums remain available. The archive check rejects bundles containing either runtime metric. The comparison covers every byte, including the remaining metadata.
+
 ## Approve local signing
 
 Use the established local APK ceremony files and Play upload manifest. Install

@@ -8,6 +8,7 @@ plugins {
 import java.io.File
 import java.util.Properties
 import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import org.gradle.api.GradleException
 
 abstract class GenerateReleaseSbom : DefaultTask() {
@@ -536,6 +537,19 @@ tasks.configureEach {
     if (name.startsWith("compress") && name.endsWith("ReleaseAssets")) {
         inputs.property("zipRuntime", System.getProperty("java.runtime.version"))
         inputs.property("zipVendor", System.getProperty("java.vendor"))
+    }
+    if (name == "minifyPlayStableReleaseWithR8" || name == "minifyPlayNightlyReleaseWithR8") {
+        // AGP copies this report into the AAB as BUNDLE-METADATA/com.android.tools/r8.json.
+        // Keep the tool version, options, statistics and DEX checksums, but omit host metrics.
+        doLast {
+            val report = outputs.files.single { it.name == "r8-metadata.dat" }
+            val metadata = JsonSlurper().parse(report) as MutableMap<*, *>
+            val metrics = metadata["compilation"] as? MutableMap<*, *> ?: return@doLast
+            metrics.remove("buildTimeNs")
+            metrics.remove("numberOfThreads")
+            if (metrics.isEmpty()) metadata.remove("compilation")
+            report.writeText(JsonOutput.toJson(metadata))
+        }
     }
 }
 

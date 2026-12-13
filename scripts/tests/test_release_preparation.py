@@ -580,6 +580,7 @@ class ReleaseTest(unittest.TestCase):
                 z.writestr(prefix + 'assets/plektra-sbom.cdx.json', sbom)
             z.writestr('lib/arm64-v8a/test.so', b'x')
             z.writestr('base/lib/arm64-v8a/test.so', b'x')
+            z.writestr('BUNDLE-METADATA/com.android.tools/r8.json', '{"version":"8.11.18"}')
         archive.check(path, '26.12', '26120000', False)
         with self.assertRaisesRegex(ValueError, 'SBOM'):
             archive.check(path, '26.12', '1', False)
@@ -589,6 +590,14 @@ class ReleaseTest(unittest.TestCase):
             <service android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"/></application></manifest>"""
         with patch('sys.stdin', io.StringIO(xml)):
             archive.check(path, '26.12', '26120000', False, 'test')
+        for metric in ('buildTimeNs', 'numberOfThreads'):
+            unstable = self.root / f'{metric}.aab'
+            with zipfile.ZipFile(path) as src, zipfile.ZipFile(unstable, 'w') as dst:
+                for name in src.namelist():
+                    data = json.dumps({'compilation': {metric: 42}}) if name.endswith('/r8.json') else src.read(name)
+                    dst.writestr(name, data)
+            with patch('sys.stdin', io.StringIO(xml)), self.assertRaisesRegex(ValueError, 'R8 compilation'):
+                archive.check(unstable, '26.12', '26120000', False, 'test')
         with patch('sys.stdin', io.StringIO(xml.replace('BIND_ACCESSIBILITY_SERVICE', 'OTHER'))):
             with self.assertRaisesRegex(ValueError, 'Full'):
                 archive.check(path, '26.12', '26120000', False, 'test')

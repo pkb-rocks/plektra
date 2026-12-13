@@ -108,6 +108,7 @@ class TextExpansionPopup(
         rows.clear()
         matches.forEachIndexed { index, match ->
             val row = TextView(context).apply {
+                rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
                 text = match.displayText
                 setTextColor(Color.WHITE)
                 textSize = 14f

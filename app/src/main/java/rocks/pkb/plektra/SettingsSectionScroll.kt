@@ -5,6 +5,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -42,7 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -241,14 +246,6 @@ private fun SectionJumpArea(
     // The last drag, kept for the fading fan; a plain holder, so writing it never recomposes.
     val lastDragHolder = remember { arrayOfNulls<FanDrag>(1) }
     var fanSide by remember { mutableStateOf(FanSide.End) }
-    // After release the active marker settles on its section while the fan fades out.
-    val settle = remember { Animatable(0f) }
-    LaunchedEffect(open) {
-        if (open) return@LaunchedEffect
-        val last = lastDragHolder[0] ?: return@LaunchedEffect
-        settle.snapTo(last.position)
-        if (!reduceMotion) settle.animateTo(last.active.toFloat(), spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
-    }
     val titles = remember(ordered) { ordered.map { it.first } }
     val fanVisible by remember { derivedStateOf { open || reveal.value > 0.001f } }
 
@@ -286,10 +283,12 @@ private fun SectionJumpArea(
                 }
                 var position = sectionAt(startY)
                 fanSide = side
-                drag = FanDrag(side, down.position.x, startY, 0f, position, positionAt(startY))
+                val initial = positionAt(startY)
+                var pull = SectionPull(position, initial)
+                drag = FanDrag(side, down.position.x, startY, 0f, pull, initial)
                 lastDragHolder[0] = drag
                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onDrag(positionAt(startY))
+                onDrag(initial)
                 try {
                     while (true) {
                         val change = awaitPointerEvent(PointerEventPass.Initial).changes.first()
@@ -307,7 +306,8 @@ private fun SectionJumpArea(
                         }
                         val fraction = positionAt(y)
                         onDrag(fraction)
-                        drag = drag?.copy(y = y, pull = inward, active = position, position = fraction)
+                        pull = pull.move(position, fraction)
+                        drag = drag?.copy(y = y, pull = inward, selection = pull, position = fraction)
                         lastDragHolder[0] = drag
                     }
                 } finally {
@@ -326,8 +326,8 @@ private fun SectionJumpArea(
                 side = fanSide,
                 drag = { drag ?: lastDragHolder[0]!! },
                 reveal = { reveal.value },
-                // The active marker follows the thumb freely, then settles on release.
-                activePosition = { drag?.position ?: settle.value },
+                reduceMotion = reduceMotion,
+                retreat = { if (drag == null) reveal.value else 1f },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -412,9 +412,8 @@ private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
 
 /**
  * The section fan: a dimmed page and all section markers on a curve that bulges toward the
- * thumb. One shared pill carries the active marker and glides to the next one like the dot's
- * drop: it sticks, stretches into an hourglass and hops over, while the markers grow and shrink
- * with it. The quiet markers sit on calm labels; all titles stay horizontal for easy reading.
+ * thumb. Only the selected label stretches. At the haptic crossing the new label
+ * takes ownership and pulls in the tail, even when the finger has stopped.
  */
 @Composable
 private fun SectionFan(
@@ -422,7 +421,8 @@ private fun SectionFan(
     side: FanSide,
     drag: () -> FanDrag,
     reveal: () -> Float,
-    activePosition: () -> Float,
+    reduceMotion: Boolean,
+    retreat: () -> Float,
     modifier: Modifier
 ) {
     val density = LocalDensity.current
@@ -434,9 +434,13 @@ private fun SectionFan(
     val labelColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
     val count = titles.size
     val geometry = remember { FanGeometry() }
-    fun closeness(i: Int) = (1f - abs(i - activePosition())).coerceIn(0f, 1f)
-    // Text colour only changes when another marker becomes the nearest one.
-    val nearest by remember { derivedStateOf { kotlin.math.round(activePosition()).toInt() } }
+    val motion by remember(reduceMotion) {
+        derivedStateOf {
+            val current = drag()
+            current.selection.frame(current.position, retreat(), reduceMotion)
+        }
+    }
+    val nearest by remember { derivedStateOf { drag().selection.active } }
     Box(modifier.clearAndSetSemantics { }) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal() }.background(scrim.copy(alpha = 0.62f)))
         Layout(
@@ -451,11 +455,8 @@ private fun SectionFan(
                         maxLines = 2,
                         modifier = Modifier
                             .drawBehind {
-                                // The quiet label fades out where the shared pill arrives.
-                                // A marker the pill touches has no label of its own, so nothing doubles.
-                                if (closeness(i) > 0.01f) return@drawBehind
                                 drawRoundRect(
-                                    labelColor,
+                                    lerp(labelColor, pillColor, motion.colorWeight(i)),
                                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
                                 )
                             }
@@ -465,7 +466,7 @@ private fun SectionFan(
             },
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind { drawGooeyPill(geometry, activePosition(), pillColor, reveal()) }
+                .drawBehind { drawConnection(geometry, motion, pillColor, labelColor, reveal()) }
         ) { measurables, constraints ->
             val drag = drag()
             val reveal = reveal()
@@ -489,10 +490,10 @@ private fun SectionFan(
                     val x = if (drag.side == FanSide.End) width - inset - p.width else inset
                     val y = (railY - p.height / 2f).coerceIn(0f, (height - p.height).coerceAtLeast(0f))
                     // The marker's own box; the pill scales it like the marker while drawing.
-                    geometry.set(i, x, y, p.width.toFloat(), p.height.toFloat())
+                    geometry.set(i, x.roundToInt().toFloat(), y.roundToInt().toFloat(), p.width.toFloat(), p.height.toFloat())
                     geometry.endAnchored = drag.side == FanSide.End
                     p.placeWithLayer(x.roundToInt(), y.roundToInt()) {
-                        val c = closeness(i)
+                        val c = motion.emphasis(i)
                         alpha = (0.55f + 0.45f * maxOf(weight, c)) * reveal
                         val scale = markerScale(weight, c)
                         scaleX = scale
@@ -523,93 +524,75 @@ private class FanGeometry {
 private fun markerScale(weight: Float, closeness: Float): Float =
     (0.9f + 0.1f * weight) * (1f - closeness) + ACTIVE_SCALE * closeness
 
-/** The shared active pill: between two markers it sticks, pinches like an hourglass and hops. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGooeyPill(
+/** Connect only the opposing edges. The labels keep their full padding at every scale. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawConnection(
     geometry: FanGeometry,
-    position: Float,
-    color: androidx.compose.ui.graphics.Color,
+    motion: SectionMotion,
+    activeColor: Color,
+    idleColor: Color,
     reveal: Float
 ) {
-    val n = geometry.count
-    if (n == 0) return
-    val p = position.coerceIn(0f, (n - 1).toFloat())
-    val from = kotlin.math.floor(p).toInt().coerceAtMost(n - 1)
-    val to = (from + 1).coerceAtMost(n - 1)
-    val t = p - from
-    // Each marker's box at its current scale, anchored at the fan's edge like the marker itself.
-    fun box(i: Int, out: FloatArray) {
-        val r = geometry.rects
-        val scale = markerScale(geometry.weights.getOrElse(i) { 0f }, (1f - abs(i - p)).coerceIn(0f, 1f))
-        val w = r[i * 4 + 2] * scale
-        val h = r[i * 4 + 3] * scale
-        out[0] = if (geometry.endAnchored) r[i * 4] + r[i * 4 + 2] - w else r[i * 4]
-        out[1] = r[i * 4 + 1] + r[i * 4 + 3] / 2 - h / 2
-        out[2] = w; out[3] = h
+    val other = motion.other ?: return
+    if (other !in 0 until geometry.count || motion.active !in 0 until geometry.count) return
+    fun box(i: Int): SectionPill {
+        val offset = i * 4
+        val rect = geometry.rects
+        val rawWidth = rect[offset + 2]
+        val rawHeight = rect[offset + 3]
+        val scale = markerScale(geometry.weights[i], motion.emphasis(i))
+        val width = rawWidth * scale
+        val x = if (geometry.endAnchored) rect[offset] + rawWidth - width / 2 else rect[offset] + width / 2
+        return SectionPill(x, rect[offset + 1] + rawHeight / 2, width, rawHeight * scale)
     }
-    val a = FloatArray(4).also { box(from, it) }
-    val b = FloatArray(4).also { box(to, it) }
-    fun mix(k: Float) = FloatArray(4) { j -> a[j] + (b[j] - a[j]) * k }
-    // The front reaches the next marker by half way; the back sticks to the old one until then.
-    val head = mix(smoothStep(0f, 0.55f, t))
-    val tail = mix(smoothStep(0.45f, 1f, t))
-    val c = color.copy(alpha = color.alpha * reveal)
-    fun pill(q: FloatArray) = drawRoundRect(
-        c,
-        topLeft = Offset(q[0], q[1]),
-        size = androidx.compose.ui.geometry.Size(q[2], q[3]),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(q[3] / 2)
-    )
-    // One closed drop: the upper and the lower pill joined by a body whose left and right
-    // edges curve inward to a clear waist, like an hourglass, while the drop is stretched.
-    val upper = if (head[1] <= tail[1]) head else tail
-    val lower = if (upper === head) tail else head
-    val uy = upper[1] + upper[3] / 2
-    val ly = lower[1] + lower[3] / 2
-    val radius = minOf(upper[3], lower[3]) / 2
-    val stretch = ((ly - uy) / (radius * 4f)).coerceIn(0f, 1f)
-    // Stretched, both ends slim a little so the waist reads as an hourglass.
-    fun slim(q: FloatArray) {
-        val k = 1f - 0.18f * stretch
-        val w = q[2] * k; val h = q[3] * k
-        q[0] += (q[2] - w) / 2; q[1] += (q[3] - h) / 2; q[2] = w; q[3] = h
+    val a = box(motion.active)
+    val b = box(other)
+    val bridge = motion.bridge(a, b) ?: return
+    val y = bridge.startY
+    val z = bridge.endY
+    val mid = bridge.waistY
+    val left = a.x - a.shoulder
+    val right = a.x + a.shoulder
+    val x = bridge.center
+    val overlap = if (z > y) 1f else -1f
+    val path = Path()
+    path.moveTo(left, y)
+    if (motion.linked) {
+        val l = x - bridge.halfWidth
+        val r = x + bridge.halfWidth
+        val farLeft = b.x - b.shoulder
+        val farRight = b.x + b.shoulder
+        val near = y + (mid - y) * .32f
+        val far = z + (mid - z) * .32f
+        fun control(edge: Float, waist: Float) = edge + (waist - edge) * .74f
+        path.cubicTo(control(left, l), y, l, near, l, mid)
+        path.cubicTo(l, far, control(farLeft, l), z, farLeft, z)
+        path.lineTo(farLeft, z + overlap)
+        path.lineTo(farRight, z + overlap)
+        path.lineTo(farRight, z)
+        path.cubicTo(control(farRight, r), z, r, far, r, mid)
+        path.cubicTo(r, near, control(right, r), y, right, y)
+    } else {
+        path.cubicTo(left + (x - left) * .7f, y, x - bridge.tipRadius, mid, x, mid)
+        path.cubicTo(x + bridge.tipRadius, mid, right + (x - right) * .7f, y, right, y)
     }
-    slim(upper); slim(lower)
-    if (ly - uy > 1f) {
-        val r = minOf(upper[3], lower[3]) / 2
-        val midY = (uy + ly) / 2
-        val leftMid = (upper[0] + lower[0]) / 2
-        val rightMid = (upper[0] + upper[2] + lower[0] + lower[2]) / 2
-        val width = rightMid - leftMid
-        val waist = (width * (1f - 0.75f * stretch)).coerceAtLeast(r * 1.1f)
-        val pinch = ((width - waist) / 2).coerceAtLeast(0f)
-        // Smooth edges: they leave the pills vertically, pass the waist vertically and join the
-        // other pill vertically, so the drop reads as one soft hourglass.
-        val upperUpY = uy + (midY - uy) * 0.55f
-        val waistUpY = midY - (midY - uy) * 0.45f
-        val waistDownY = midY + (ly - midY) * 0.45f
-        val lowerUpY = ly - (ly - midY) * 0.55f
-        val leftWaist = leftMid + pinch
-        val rightWaist = rightMid - pinch
-        val path = androidx.compose.ui.graphics.Path().apply {
-            val ul = upper[0] + r; val ur = upper[0] + upper[2] - r
-            val ll = lower[0] + r; val lr = lower[0] + lower[2] - r
-            moveTo(ul, uy)
-            cubicTo(ul, upperUpY, leftWaist, waistUpY, leftWaist, midY)
-            cubicTo(leftWaist, waistDownY, ll, lowerUpY, ll, ly)
-            lineTo(lr, ly)
-            cubicTo(lr, lowerUpY, rightWaist, waistDownY, rightWaist, midY)
-            cubicTo(rightWaist, waistUpY, ur, upperUpY, ur, uy)
-            close()
-        }
-        drawPath(path, c)
+    path.lineTo(right, y - overlap)
+    path.lineTo(left, y - overlap)
+    path.close()
+    if (motion.linked) {
+        val receiving = lerp(idleColor, activeColor, motion.tint)
+        val fill = Brush.linearGradient(
+            listOf(activeColor, activeColor, receiving),
+            start = Offset(0f, y), end = Offset(0f, z)
+        )
+        drawPath(path, fill, alpha = reveal.coerceIn(0f, 1f))
+    } else {
+        drawPath(path, activeColor, alpha = reveal.coerceIn(0f, 1f))
     }
-    pill(tail)
-    pill(head)
 }
 
 /** Animations are off when the system animator scale is 0. */
 @Composable
-private fun rememberReducedMotion(): Boolean {
+internal fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
     return remember(context) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -623,7 +606,7 @@ private data class FanDrag(
     val startX: Float,
     val y: Float,
     val pull: Float,
-    val active: Int,
+    val selection: SectionPull,
     /** The fractional section under the thumb. */
     val position: Float
 )

@@ -41,7 +41,12 @@ data class AppAppearancePreferences(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val darkSurfaceStyle: AppDarkSurfaceStyle = AppDarkSurfaceStyle.STANDARD,
     val dynamicColor: Boolean = true,
+    /** Graphite with an orange accent, matching the Graphite keyboard theme. */
+    val smokePalette: Boolean = false,
     val settingsStyle: AppSettingsStyle = AppSettingsStyle.COMPACT_DIVIDERS,
+    /** Urbanist instead of the system font, see [rocks.pkb.plektra.ui.theme.PlektraFonts]. */
+    val urbanistFont: Boolean = false,
+    /** Settings windows hide the status bar; see [rocks.pkb.plektra.SettingsSystemBars]. */
     val settingsFullscreen: Boolean = false
 )
 
@@ -49,7 +54,9 @@ data class ResolvedAppTheme(
     val useDarkTheme: Boolean,
     val useOledBlack: Boolean,
     val useDynamicColor: Boolean,
+    val useSmokePalette: Boolean = false,
     val settingsStyle: AppSettingsStyle = AppSettingsStyle.COMPACT_DIVIDERS,
+    /** True only in a settings window whose status bar is hidden by the full-screen setting. */
     val settingsFullscreen: Boolean = false
 )
 
@@ -76,11 +83,13 @@ object AppThemeResolver {
             AppThemeMode.DARK -> true
         }
         val useOledBlack = useDarkTheme && preferences.darkSurfaceStyle == AppDarkSurfaceStyle.OLED
-        val useDynamicColor = preferences.dynamicColor && isDynamicColorSupported(sdkInt)
+        // The Smoke palette is a fixed colour choice; it replaces the wallpaper colours.
+        val useDynamicColor = preferences.dynamicColor && !preferences.smokePalette && isDynamicColorSupported(sdkInt)
         return ResolvedAppTheme(
             useDarkTheme = useDarkTheme,
             useOledBlack = useOledBlack,
             useDynamicColor = useDynamicColor,
+            useSmokePalette = preferences.smokePalette,
             settingsStyle = preferences.settingsStyle,
             settingsFullscreen = preferences.settingsFullscreen
         )
@@ -126,6 +135,8 @@ object AppThemeResolver {
         key == SettingsManager.KEY_APP_THEME_MODE ||
         key == SettingsManager.KEY_APP_DARK_SURFACE_STYLE ||
         key == SettingsManager.KEY_APP_DYNAMIC_COLOR ||
+        key == SettingsManager.KEY_APP_SMOKE_PALETTE ||
+        key == SettingsManager.KEY_APP_URBANIST_FONT ||
         key == SettingsManager.KEY_APP_SETTINGS_FULLSCREEN ||
         key == SettingsManager.KEY_APP_SETTINGS_STYLE
 }

@@ -81,6 +81,7 @@ class MultiLanguageOnnxLmRerankerTest {
     private fun session(locale: Locale) = AnalysisSessionContext(
         sessionId = "s1",
         locale = locale,
+        extraLocales = listOf(if (locale == Locale.ENGLISH) Locale.GERMAN else Locale.ENGLISH),
         precedingText = "test "
     )
 
@@ -94,6 +95,31 @@ class MultiLanguageOnnxLmRerankerTest {
             keyboardPlausible = true
         )
     )
+
+    @Test
+    fun onlyActivePartnersEnableBilingualModelsEvenWhenAlreadyLoaded() {
+        val root = tempFolder.newFolder("languages")
+        installFakeModel(root, "de_en", listOf("de", "en"))
+        val de = Locale.GERMAN
+        val en = Locale.ENGLISH
+        val fr = Locale.FRENCH
+        MultiLanguageOnnxLmReranker(root, rerankerFactory = { FakeManagedReranker(it.id, it.id) }).use { router ->
+            assertFalse(router.loadForLocale(de))
+            assertTrue(router.loadForLocale(de, listOf(en)))
+            val single = AnalysisSessionContext("single", de)
+            fun next(request: AnalysisSessionContext) = router.predictNextWords(request, 1, MultiWordSlotPolicy(), 65)
+            assertTrue(next(single).isEmpty())
+            for (id in listOf("de", "en", "fr", "fr_en")) installFakeModel(root, id, id.split('_'))
+            router.refreshCatalog()
+            assertEquals(listOf("en"), router.modelsForInputStyle(listOf(en)))
+            assertEquals(listOf("de", "fr"), router.modelsForInputStyle(listOf(de, fr)))
+            assertEquals(listOf("de_en", "fr_en"), router.modelsForInputStyle(listOf(de, en, fr)))
+            assertTrue(router.loadForLocale(de))
+            assertEquals("pred_de", next(single).single().candidate)
+            assertEquals("pred_de_en", next(single.copy(extraLocales = listOf(en))).single().candidate)
+            assertEquals("pred_de", next(single).single().candidate)
+        }
+    }
 
     @Test
     fun routesByLocaleAndFallsBackCleanlyForUnsupportedLanguages() {
@@ -121,8 +147,8 @@ class MultiLanguageOnnxLmRerankerTest {
         assertEquals(listOf("fr_en"), requestedAsync)
 
         // Load French & German
-        assertTrue(router.loadForLocale(Locale.FRENCH))
-        assertTrue(router.loadForLocale(Locale.GERMAN))
+        assertTrue(router.loadForLocale(Locale.FRENCH, listOf(Locale.ENGLISH)))
+        assertTrue(router.loadForLocale(Locale.GERMAN, listOf(Locale.ENGLISH)))
 
         // French routes to fr_en
         val frOut = router.rerankCandidates(session(Locale.FRENCH), "bonjur", sampleCandidates(), 60L)
@@ -163,15 +189,15 @@ class MultiLanguageOnnxLmRerankerTest {
             }
         )
 
-        assertTrue(router.loadForLocale(Locale.GERMAN))
-        assertTrue(router.loadForLocale(Locale.FRENCH))
+        assertTrue(router.loadForLocale(Locale.GERMAN, listOf(Locale.ENGLISH)))
+        assertTrue(router.loadForLocale(Locale.FRENCH, listOf(Locale.ENGLISH)))
         assertEquals(setOf("de_en", "fr_en"), router.loadedModelIds())
 
         // Touch German so French becomes least-recently-used
         router.predictNextWords(session(Locale.GERMAN), 1, MultiWordSlotPolicy(enabled = false), 60L)
 
         // Loading Italian should evict French
-        assertTrue(router.loadForLocale(Locale.ITALIAN))
+        assertTrue(router.loadForLocale(Locale.ITALIAN, listOf(Locale.ENGLISH)))
         assertEquals(setOf("de_en", "it_en"), router.loadedModelIds())
         assertEquals(1, created["fr_en"]?.closeCount)
         assertEquals(0, created["de_en"]?.closeCount)
@@ -192,7 +218,7 @@ class MultiLanguageOnnxLmRerankerTest {
             }
         )
 
-        assertTrue(router.loadForLocale(Locale.forLanguageTag("es")))
+        assertTrue(router.loadForLocale(Locale.forLanguageTag("es"), listOf(Locale.ENGLISH)))
         assertEquals(setOf("es_en"), router.loadedModelIds())
 
         // Delete es_en on disk and reload
@@ -267,7 +293,7 @@ class MultiLanguageOnnxLmRerankerTest {
             assertEquals(setOf("fr_en"), it.loadedModelIds())
             assertEquals(listOf("fr_en"), it.modelsForInputStyle(listOf(Locale.ENGLISH, Locale.FRENCH)))
             assertEquals(listOf("de_en", "fr_en"), it.modelsForInputStyle(active))
-            assertTrue(it.loadForLocale(Locale.GERMAN))
+            assertTrue(it.loadForLocale(Locale.GERMAN, listOf(Locale.ENGLISH)))
             val examples = mapOf("heute really" to "de_en", "bonjour" to "fr_en", "bonjour meeting really" to "fr_en")
             for ((text, expected) in examples) {
                 val order = predictionLocales(text, dictionaries)
@@ -290,17 +316,17 @@ class MultiLanguageOnnxLmRerankerTest {
             FakeManagedReranker(it.id, it.id)
         })
         router.use {
-            assertFalse(it.loadForLocale(Locale.FRENCH))
-            assertTrue(it.loadForLocale(Locale.GERMAN))
+            assertFalse(it.loadForLocale(Locale.FRENCH, listOf(Locale.ENGLISH)))
+            assertTrue(it.loadForLocale(Locale.GERMAN, listOf(Locale.ENGLISH)))
             repeat(10) { _ ->
                 assertTrue(it.predictNextWords(session(Locale.FRENCH), 3, MultiWordSlotPolicy(), 65).isEmpty())
-                assertFalse(it.reloadAvailableModels(Locale.FRENCH))
+                assertFalse(it.reloadAvailableModels(Locale.FRENCH, listOf(Locale.ENGLISH)))
             }
             assertTrue(requested.isEmpty())
             assertEquals(1, attempts)
             assertTrue(it.predictNextWords(session(Locale.GERMAN), 3, MultiWordSlotPolicy(), 65).isNotEmpty())
             File(root, "fr_en/model_stateless_int8.onnx").appendText("repaired")
-            assertTrue(it.reloadAvailableModels(Locale.FRENCH))
+            assertTrue(it.reloadAvailableModels(Locale.FRENCH, listOf(Locale.ENGLISH)))
             assertEquals(2, attempts)
         }
     }
@@ -319,7 +345,7 @@ class MultiLanguageOnnxLmRerankerTest {
             }
         }
         MultiLanguageOnnxLmReranker(root, rerankerFactory = { slow }).use { router ->
-            val loading = FutureTask { router.loadForLocale(Locale.FRENCH) }
+            val loading = FutureTask { router.loadForLocale(Locale.FRENCH, listOf(Locale.ENGLISH)) }
             Thread(loading).start()
             try {
                 assertTrue(started.await(2, TimeUnit.SECONDS))
@@ -354,7 +380,7 @@ class MultiLanguageOnnxLmRerankerTest {
             }
         }
         MultiLanguageOnnxLmReranker(root, rerankerFactory = { old }).use { router ->
-            assertTrue(router.loadForLocale(Locale.FRENCH))
+            assertTrue(router.loadForLocale(Locale.FRENCH, listOf(Locale.ENGLISH)))
             val prediction = FutureTask {
                 router.predictNextWords(session(Locale.FRENCH), 3, MultiWordSlotPolicy(), 1000)
             }
@@ -400,14 +426,14 @@ class MultiLanguageOnnxLmRerankerTest {
         ime.use {
             it.update(emptyList(), modelsChanged = true)
             assertEquals(0, preparations)
-            it.update(listOf(Locale.FRENCH))
+            it.update(listOf(Locale.FRENCH, Locale.ENGLISH))
             try {
                 assertTrue(started.await(2, TimeUnit.SECONDS))
                 it.update(emptyList())
                 assertFalse(it.isReady)
                 assertTrue(it.predictNextWords(session(Locale.FRENCH), 3, MultiWordSlotPolicy(), 65).isEmpty())
                 assertTrue(ModelRepositoryManager.deleteModel(root, "fr_en"))
-                it.update(listOf(Locale.FRENCH), modelsChanged = true)
+                it.update(listOf(Locale.FRENCH, Locale.ENGLISH), modelsChanged = true)
             } finally {
                 resume.countDown()
             }
@@ -441,12 +467,13 @@ class MultiLanguageOnnxLmRerankerTest {
 
         val router = MultiLanguageOnnxLmReranker(modelsRootDir = modelsRoot, maxLoadedModels = 2)
         try {
-            assertTrue(router.loadForLocale(Locale.ITALIAN))
+            assertTrue(router.loadForLocale(Locale.ITALIAN, listOf(Locale.ENGLISH)))
             assertTrue(router.isReady)
 
             val itSession = AnalysisSessionContext(
                 sessionId = "e2e-it",
                 locale = Locale.ITALIAN,
+                extraLocales = listOf(Locale.ENGLISH),
                 precedingText = "Ciao, come stai oggi? Io vado a"
             )
             val preds = router.predictNextWords(itSession, 3, MultiWordSlotPolicy(enabled = false), deadlineMs = 250L)
@@ -466,12 +493,13 @@ class MultiLanguageOnnxLmRerankerTest {
 
         val router = MultiLanguageOnnxLmReranker(modelsRootDir = modelsRoot, maxLoadedModels = 2)
         try {
-            assertTrue(router.loadForLocale(Locale.forLanguageTag("ru-RU")))
+            assertTrue(router.loadForLocale(Locale.forLanguageTag("ru-RU"), listOf(Locale.ENGLISH)))
             assertTrue(router.isReady)
 
             val ruSession = AnalysisSessionContext(
                 sessionId = "e2e-ru",
                 locale = Locale.forLanguageTag("ru-RU"),
+                extraLocales = listOf(Locale.ENGLISH),
                 precedingText = "Привет, как у тебя сегодня"
             )
             val preds = router.predictNextWords(ruSession, 3, MultiWordSlotPolicy(enabled = false), deadlineMs = 250L)

@@ -75,6 +75,24 @@ class InputDeviceSettingLinkTest {
     }
 
     @Test
+    fun deviceSymEditorOpensItsHardwarePageFromSearchAndTheLegacyIntent() {
+        val id = SettingLinkIds.DEVICE_SYM_LAYER
+        val editor = requireNotNull(SettingLinkRegistry.byId(id))
+        val parent = requireNotNull(SettingLinkRegistry.byId("hardware.alt_editor"))
+        assertTrue(SettingLinkRegistry.search(context, context.getString(R.string.device_sym_layer_title))
+            .any { it.id == id })
+        assertEquals(SettingLinkRegistry.breadcrumbTitles(parent.route) + R.string.device_sym_layer_title,
+            SettingLinkRegistry.breadcrumbTitles(editor.route))
+        assertEquals(null, editor.externalSettingIntent(context))
+        val link = android.content.Intent().setData(android.net.Uri.parse(SettingLinkRegistry.buildLink(id)))
+        val legacy = android.content.Intent().putExtra(SettingsActivity.EXTRA_DESTINATION,
+            SettingsActivity.DESTINATION_DEVICE_SYM_LAYER_EDITOR)
+        assertEquals(id, link.prepareSettingLink(context)?.id)
+        assertEquals(SettingsDestination.DeviceSymLayerEditor, link.settingsPage().destination)
+        assertEquals(legacy.settingsPage(), link.settingsPage())
+    }
+
+    @Test
     fun entriesResolveToReadableLabelsAndExpectedDeviceRoutes() {
         val unexpandedFormat = Regex("%(?:\\d+\\$)?[sdif]")
         val entries = inputDeviceSettingEntries()

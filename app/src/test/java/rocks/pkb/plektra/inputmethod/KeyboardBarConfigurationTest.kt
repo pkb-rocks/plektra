@@ -36,6 +36,50 @@ class KeyboardBarConfigurationTest {
         altOneShot = false, symPage = 0
     )
 
+    @Test fun softwareRailStaysOffAfterEditingOtherIndicatorsAndAfterReset() {
+        val bottom = SettingsManager.MODIFIER_INDICATOR_BOTTOM_STRIP
+        val menu = SettingsManager.MODIFIER_INDICATOR_MENU_BAR
+        val normal = { KeyboardBarConfiguration.read(context, software = true).presentation(false) }
+        val slim = { KeyboardBarConfiguration.read(context, software = true).presentation(true) }
+        SettingsManager.setModifierIndicators(context, setOf(bottom, menu), bottomExplicit = false)
+        assertFalse(normal().bottomIndicators)
+        assertFalse(slim().bottomIndicators)
+        assertTrue(SettingsManager.getModifierIndicatorShowsMenuBar(context))
+        SettingsManager.setModifierIndicators(context, setOf(bottom))
+        assertTrue(normal().bottomIndicators)
+        assertFalse(slim().bottomIndicators)
+        val defaults = SettingsManager.getDefaultKeyboardBarProfile(true)
+        KeyboardBarConfiguration.setSlimProfile(context, defaults)
+        assertTrue(slim().bottomIndicators)
+        SettingsManager.resetModifierIndicators(context)
+        assertFalse(normal().bottomIndicators)
+        assertTrue(slim().bottomIndicators)
+        KeyboardBarConfiguration.setSlimProfile(context, defaults, bottomExplicit = false)
+        assertFalse(slim().bottomIndicators)
+        assertTrue(KeyboardBarConfiguration.read(context).presentation(false).bottomIndicators)
+        assertTrue(KeyboardBarConfiguration.read(context).presentation(true).bottomIndicators)
+        SettingsManager.getPreferences(context).edit()
+            .putString(SettingsManager.KEY_MODIFIER_INDICATOR_MODE, bottom).apply()
+        assertTrue(normal().bottomIndicators)
+        assertFalse(slim().bottomIndicators)
+    }
+
+    @Test fun softwareRailRequiresAnExplicitChoiceAndLeavesHardwareAlone() {
+        for (slim in listOf(false, true)) {
+            assertTrue(KeyboardBarConfiguration.read(context).presentation(slim).bottomIndicators)
+            assertFalse(KeyboardBarConfiguration.read(context, software = true).presentation(slim).bottomIndicators)
+        }
+        val slim = KeyboardBarConfiguration.read(context).slimProfile
+        KeyboardBarConfiguration.setSlimProfile(context, slim.copy(actions = true), bottomExplicit = false)
+        assertFalse(KeyboardBarConfiguration.read(context, software = true).presentation(true).bottomIndicators)
+        SettingsManager.setModifierIndicators(context, setOf(SettingsManager.MODIFIER_INDICATOR_BOTTOM_STRIP))
+        assertTrue(KeyboardBarConfiguration.read(context, software = true).presentation(false).bottomIndicators)
+        KeyboardBarConfiguration.setSlimProfile(context, slim.copy(bottomIndicators = false))
+        assertFalse(KeyboardBarConfiguration.read(context, software = true).presentation(true).bottomIndicators)
+        KeyboardBarConfiguration.setSlimProfile(context, slim.copy(bottomIndicators = true))
+        assertTrue(KeyboardBarConfiguration.read(context, software = true).presentation(true).bottomIndicators)
+    }
+
     @Test fun slimOnlySuppressesActionsAndKeepsNormalConfiguration() {
         val config = KeyboardBarConfiguration(true, true, true, true, true)
         assertFalse(config.presentation(true).actions)

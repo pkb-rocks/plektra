@@ -33,6 +33,33 @@ class MainKeyboardEventFlowTest {
             if (event.action == KeyEvent.ACTION_DOWN) "KEY_DOWN" else "KEY_UP")
     }
 
+    @Test fun remappedTextLightsOnlyThePressedKeyAndLaterTypingStillAnimates() {
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        val view = MotionBackgroundView(activity.get())
+        activity.get().setContentView(view)
+        view.mode = MainBackgroundPreference.Keyboard
+        shadowOf(Looper.getMainLooper()).idle()
+        val listener = view::acceptHardwareEvent
+        KeyboardEventTracker.addListener(listener)
+        view.active = true
+        try {
+            sendTracked(KeyEvent(22000, 22000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Y, 0))
+            view.acceptTextEvent(TextMotionEvent(1L, "z"))
+            repeat(12) { view.doFrame((it + 1) * 16_666_667L) }
+            assertTrue(view.keyTravel("Y") > 5f)
+            assertEquals(0f, view.keyTravel("Z"))
+            sendTracked(KeyEvent(22000, 22010, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_Y, 0))
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(120))
+            view.acceptTextEvent(TextMotionEvent(2L, "z"))
+            repeat(12) { view.doFrame((it + 13) * 16_666_667L) }
+            assertTrue(view.keyTravel("Z") > 5f)
+        } finally {
+            view.active = false
+            KeyboardEventTracker.removeListener(listener)
+            activity.pause().stop().destroy()
+        }
+    }
+
     @Test fun burstReleasesEveryKeyBeforeComposeCanRender() {
         val view = MotionBackgroundView(RuntimeEnvironment.getApplication())
         val state = mutableStateOf<KeyboardEventTracker.KeyEventInfo?>(null)

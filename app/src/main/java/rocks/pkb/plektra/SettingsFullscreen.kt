@@ -1,11 +1,23 @@
 package rocks.pkb.plektra
 
+import android.content.Intent
 import android.graphics.Rect
 import android.view.View
 import android.view.Window
+import android.view.WindowManager
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,11 +34,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.layout.onPlaced
@@ -48,6 +57,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /*
  * Full-screen settings (app appearance › Full-screen settings).
@@ -65,6 +75,7 @@ import kotlin.math.min
 @Composable
 internal fun SettingsSystemBars(window: Window, view: View, fullscreen: Boolean) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val originalCutout = remember(window) { window.attributes.layoutInDisplayCutoutMode }
     DisposableEffect(window, view, fullscreen, lifecycleOwner) {
         fun apply() {
             WindowCompat.getInsetsController(window, view).run {
@@ -75,14 +86,46 @@ internal fun SettingsSystemBars(window: Window, view: View, fullscreen: Boolean)
                     show(WindowInsetsCompat.Type.statusBars())
                 }
             }
+            // The manifest requests resize before the window attaches. A later Compose
+            // effect can leave the first layout in pan mode, moving search below the camera.
+            val cutout = when {
+                !fullscreen -> originalCutout
+                android.os.Build.VERSION.SDK_INT >= 30 -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            val params = window.attributes
+            if (params.layoutInDisplayCutoutMode != cutout) {
+                params.layoutInDisplayCutoutMode = cutout
+                window.attributes = params
+            }
         }
         apply()
+        // Once more after the window is attached and shown; the first call can come too early.
+        val reapply = Runnable { apply() }
+        view.post(reapply)
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) apply()
+            if (event == Lifecycle.Event.ON_RESUME) { apply(); view.post(reapply) }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            view.removeCallbacks(reapply)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
+}
+
+/**
+ * In a full-screen settings window the page ends above the IME, as a resizing window did
+ * before edge to edge: fields on pages without their own IME handling stay visible.
+ */
+@Composable
+internal fun SettingsImeArea(fullscreen: Boolean, content: @Composable () -> Unit) {
+    if (!fullscreen) return content()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom))
+    ) { content() }
 }
 
 /** Display cutout rectangles in window pixels; tests and previews provide synthetic ones. */
@@ -189,6 +232,24 @@ internal class SettingsHeaderRowReference(
  * be. Elements that meet one of [cutouts] (window pixels) are indented sideways; other
  * elements keep their place.
  */
+/**
+ * Where the last [SettingsHeaderRow] of a window was placed. A newly composed row starts
+ * from it instead of from zero, so it does not lay out twice and jump on its first frame.
+ */
+internal class SettingsHeaderPlacement {
+    var origin: Offset = Offset.Zero
+    var height: Int = 0
+}
+
+internal val LocalSettingsHeaderPlacement = staticCompositionLocalOf<SettingsHeaderPlacement?> { null }
+
+/**
+ * How far the page around a header is shifted right now by a page transition, in pixels.
+ * The header's back button undoes it: it sits at the same place on every page, so it holds
+ * still while the pages slide.
+ */
+internal val LocalSettingsPageShift = staticCompositionLocalOf<() -> Float> { { 0f } }
+
 @Composable
 internal fun SettingsHeaderRow(
     cutouts: List<Rect>,
@@ -202,19 +263,27 @@ internal fun SettingsHeaderRow(
     middle: @Composable () -> Unit,
     end: @Composable () -> Unit
 ) {
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    var placedHeight by remember { mutableStateOf(0) }
+    val lastPlacement = LocalSettingsHeaderPlacement.current
+    val pageShift = LocalSettingsPageShift.current
+    var origin by remember { mutableStateOf(lastPlacement?.origin ?: Offset.Zero) }
+    // The window size, read once placed: on the first layout the root view may not have one yet.
+    var placedHeight by remember { mutableStateOf(lastPlacement?.height ?: 0) }
     val track = if (cutouts.isEmpty()) Modifier else Modifier.onPlaced {
-        origin = it.positionInWindow()
+        // Where the row rests: a page transition only shifts it for a moment.
+        origin = it.positionInWindow() - Offset(pageShift(), 0f)
         placedHeight = it.size.height
+        lastPlacement?.apply { this.origin = origin; height = placedHeight }
     }
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     val none: @Composable () -> Unit = {}
     // The reference is only measured; it must not reach accessibility or tests either.
     fun hidden(content: (@Composable () -> Unit)?): @Composable () -> Unit =
         if (content == null) none else ({ Box(Modifier.clearAndSetSemantics {}) { content() } })
+    val steadyStart: @Composable () -> Unit = {
+        Box(Modifier.graphicsLayer { translationX = -pageShift() }) { start() }
+    }
     Layout(
-        contents = listOf(start, middle, end, hidden(reference?.start), hidden(reference?.middle), hidden(reference?.end)),
+        contents = listOf(steadyStart, middle, end, hidden(reference?.start), hidden(reference?.middle), hidden(reference?.end)),
         modifier = modifier.then(track)
     ) { measurables, constraints ->
         val width = constraints.maxWidth
@@ -282,33 +351,62 @@ internal fun SettingsHeaderWithPanel(
     searching: Boolean,
     onClose: () -> Unit,
     panel: (@Composable () -> Unit)?,
-    header: @Composable () -> Unit
+    header: @Composable (showSearchField: Boolean) -> Unit
 ) {
     val host = LocalView.current
-    var headerHeight by remember { mutableStateOf(0) }
-    val measure = Modifier.onSizeChanged { headerHeight = it.height }
-    if (!searching) {
-        Box(modifier.then(measure)) { header() }
-        return
-    }
-
-    // Search owns both keyboard and accessibility focus until its window closes.
-    DisposableEffect(host) {
-        val previous = host.importantForAccessibility
-        host.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        onDispose { host.importantForAccessibility = previous }
-    }
     BoxWithConstraints(modifier.fillMaxWidth()) {
+        // The popup draws in a separate window. Keep the page header painted
+        // underneath so a frame between window updates cannot expose a blank row.
+        Box(if (searching) Modifier.clearAndSetSemantics {} else Modifier) { header(false) }
+        if (!searching) return@BoxWithConstraints
+
+        // Search owns both keyboard and accessibility focus until its window closes.
+        DisposableEffect(host) {
+            val previous = host.importantForAccessibility
+            host.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            onDispose { host.importantForAccessibility = previous }
+        }
         val width = maxWidth
-        Spacer(Modifier.height(with(LocalDensity.current) { headerHeight.toDp() }))
         Popup(onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+            SearchWindowSoftInputAdjust(host)
             Column(Modifier.width(width).fillMaxHeight()) {
-                Box(measure) { header() }
+                header(true)
                 panel?.invoke()
             }
         }
     }
 }
+
+/**
+ * The search window takes the soft input adjustment of the settings window below it. The popup
+ * window has its own layout parameters without one, so the system could pan it, which in full
+ * screen moves the header out of the lens axis ([SettingsSystemBars] resizes instead).
+ */
+@Composable
+private fun SearchWindowSoftInputAdjust(host: View) {
+    val content = LocalView.current
+    DisposableEffect(content, host) {
+        val window = content.rootView
+        val params = window.layoutParams as? WindowManager.LayoutParams
+        val hostParams = host.context.settingsActivity().window.attributes
+        if (params != null && window !== host.rootView) {
+            val adjust = hostParams.softInputMode and SOFT_INPUT_MASK_ADJUST
+            val cutout = hostParams.layoutInDisplayCutoutMode
+            if (window.isAttachedToWindow && (params.softInputMode and SOFT_INPUT_MASK_ADJUST != adjust ||
+                    params.layoutInDisplayCutoutMode != cutout)) {
+                params.layoutInDisplayCutoutMode = cutout
+                params.softInputMode = withSoftInputAdjust(params.softInputMode, adjust)
+                content.context.getSystemService(WindowManager::class.java).updateViewLayout(window, params)
+            }
+        }
+        onDispose {}
+    }
+}
+
+/** [mode] with its adjustment replaced by [adjust]; its state bits stay as they are. */
+// Lint's flag check cannot follow masked window flags into a combined value.
+@android.annotation.SuppressLint("WrongConstant")
+private fun withSoftInputAdjust(mode: Int, adjust: Int): Int = (mode and SOFT_INPUT_MASK_ADJUST.inv()) or adjust
 
 /** Global settings search results, shared by the main page and the page headers. */
 @Composable

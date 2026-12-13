@@ -337,6 +337,21 @@ class SuggestionControllerNextWordTest {
     }
 
     @Test
+    fun commaWithoutPreviousWordKeepsStarterSuggestions() {
+        fakeRepository.addTestEntry("ich", 220)
+        fakeRepository.addTestEntry("dann", 210)
+        val controller = newController()
+
+        controller.readInitialContext(emptyInputConnection())
+        controller.onBoundaryKey(KeyEvent.KEYCODE_UNKNOWN, null, null, ',')
+
+        // The comma may precede the initial dictionary callback on the main looper.
+        val latest = waitForSuggestionCandidates("ich", "dann", "bar")
+        assertEquals(listOf("ich", "dann", "bar"), latest.map { it.candidate })
+        assertEquals(SuggestionKind.STARTER_WORD, latest.first().kind)
+    }
+
+    @Test
     fun learnedBigramOverridesSoftBoundaryStarterFallback() {
         fakeRepository.addTestEntry("ich", 220)
         fakeRepository.addTestEntry("dann", 210)

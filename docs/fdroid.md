@@ -11,7 +11,7 @@ For regular updates, [release.py](../scripts/release.py) records both version co
 | Stable | `vYY.MM` | `YYMM0000` | `rocks.pkb.plektra` |
 | Nightly | `nightly/vYY.MM-nightly.DD.HHmmssZ` | UTC Unix seconds | `rocks.pkb.plektra.nightly` |
 
-The [checked-in reference builds](../fdroiddata/metadata) describe the two signed 26.12 source tags that predate this mechanism. Their explicit version properties remain necessary for those commits. The generator switches to the automatic recipe for newer codes and checks the stamped values against the tag. A published source tag alone cannot supply the signed reference APK. Keep old tags immutable and preserve upstream build history when migrating an existing listing.
+The [reference builds](../fdroiddata/metadata) use the last published Stable release (26.10) and the original timestamped December Nightly source. The earlier 26.12 Stable candidate never shipped. Both references predate the machine-readable version file and need explicit version properties. The generator verifies the stamped file for newer releases and enables automatic updates. Keep existing downstream build history when migrating a listing.
 
 ## Switching installations
 

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import rocks.pkb.plektra.R
 
 class DeviceControlCommandSource : CommandSource {
     override val id = CommandSourceId.DeviceControl
@@ -32,6 +33,7 @@ class DeviceControlCommandSource : CommandSource {
             add(settingsCommand("settings.android.language_input", "Language & input", Settings.ACTION_LOCALE_SETTINGS))
             add(settingsCommand("settings.android.bluetooth", "Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS))
             add(settingsCommand("settings.android.wifi", "Wi-Fi", Settings.ACTION_WIFI_SETTINGS))
+            add(hotspotSettingsCommand(context))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 add(settingsCommand("settings.android.internet_panel", "Internet", Settings.Panel.ACTION_INTERNET_CONNECTIVITY, opensPanel = true))
             }
@@ -91,14 +93,15 @@ class DeviceControlCommandSource : CommandSource {
         opensPanel: Boolean = false,
         extras: Map<String, String> = emptyMap(),
         componentName: String? = null,
-        searchTokens: List<String> = emptyList()
+        searchTokens: List<String> = emptyList(),
+        subtitle: String = if (opensPanel) "System panel" else "Settings"
     ): CommandTarget {
         return CommandTarget(
             id = id,
             source = this.id,
             kind = CommandKind.DeviceControl,
             label = label,
-            subtitle = if (opensPanel) "System panel" else "Settings",
+            subtitle = subtitle,
             icon = CommandIcon.Settings,
             launch = SettingsIntentSpec(action, data, extras, componentName),
             capabilities = buildSet {
@@ -107,6 +110,19 @@ class DeviceControlCommandSource : CommandSource {
             },
             defaultSurfaces = setOf(CommandSurface.AssignedKey, CommandSurface.NavMode, CommandSurface.QuickLauncher),
             searchTokens = listOf(label, "settings", "system", "device", "control") + searchTokens
+        )
+    }
+
+    // Opens Android's tethering screen; turning the hotspot on or off stays with the user there.
+    private fun hotspotSettingsCommand(context: Context): CommandTarget {
+        val label = context.getString(R.string.command_android_hotspot_settings)
+        return settingsCommand(
+            id = COMMAND_ANDROID_HOTSPOT_SETTINGS,
+            label = label,
+            action = ACTION_TETHER_SETTINGS,
+            searchTokens = context.getString(R.string.command_android_hotspot_settings_keywords)
+                .split(',').map(String::trim).filter(String::isNotEmpty),
+            subtitle = context.getString(R.string.command_android_hotspot_settings_subtitle)
         )
     }
 
@@ -160,6 +176,12 @@ class DeviceControlCommandSource : CommandSource {
         // "Backlight follows display" in the hardware keyboard settings changes the timeout itself.
         const val UNIHERTZ_KEYBOARD_BACKLIGHT_COMPONENT =
             "com.agui.settings/com.agui.settings.touchpad.KeyboardLEDSettingsActivity"
+
+        const val COMMAND_ANDROID_HOTSPOT_SETTINGS = "settings.android.hotspot"
+
+        // Not exposed as a Settings constant in the SDK; resolution is checked before listing.
+        const val ACTION_TETHER_SETTINGS = "android.settings.TETHER_SETTINGS"
+
         private const val ACTION_NOTIFICATION_SETTINGS = "android.settings.NOTIFICATION_SETTINGS"
     }
 }

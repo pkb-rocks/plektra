@@ -98,7 +98,7 @@ private fun LanguageItem(
             Icon(
                 imageVector = Icons.Filled.Language,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = SettingsColors.icon(),
                 modifier = Modifier.size(24.dp)
             )
             Column(

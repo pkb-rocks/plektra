@@ -1512,7 +1512,9 @@ class SuggestionController(
                 if (previous != null) {
                     publishNextWordPredictions(previous)
                 } else {
-                    publishEmptySuggestions()
+                    // Nothing to predict from, as at the start of a line: keep what the cursor
+                    // shows there instead of collapsing the row.
+                    publishSentenceStartPredictionsOrStarter(inputConnection)
                 }
             }
             else -> {

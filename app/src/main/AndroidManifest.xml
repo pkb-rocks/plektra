@@ -147,11 +147,16 @@
         <!-- Activity per la personalizzazione SYM -->
         <activity
             android:name=".SymCustomizationActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/sym_customize_title"
             android:theme="@style/Theme.Plektra" />
         
-        <activity android:name=".KeyboardLayoutActivity" android:exported="false" android:theme="@style/Theme.Plektra" />
+        <activity
+            android:name=".KeyboardLayoutActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false"
+            android:theme="@style/Theme.Plektra" />
         <activity android:name=".NotesActivity" android:exported="false"
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:label="@string/notes_title" android:theme="@style/Theme.Plektra" />
@@ -172,6 +177,7 @@
         <!-- Activity per le impostazioni -->
         <activity
             android:name=".SettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:label="@string/settings_title"
@@ -224,18 +230,21 @@
         <!-- Activity per gestire le lingue degli input method subtypes -->
         <activity
             android:name=".LanguagesActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/languages_title"
             android:theme="@style/Theme.Plektra" />
         
         <activity
             android:name=".dictionaries.InstalledDictionariesActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/installed_dictionaries_title"
             android:theme="@style/Theme.Plektra.InstalledDictionariesAnimation" />
 
         <activity
             android:name=".layout.OnlineLayoutsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/online_layouts_title"
             android:theme="@style/Theme.Plektra" />

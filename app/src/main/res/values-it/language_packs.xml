@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="packs_and_dictionaries">Pacchetti lingua</string>
-    <string name="packs_setup_title">Suggerimenti migliori in due lingue</string>
+    <string name="packs_setup_title">Suggerimenti offline</string>
     <string name="packs_update_title">Nuovi modelli linguistici</string>
-    <string name="packs_setup_body">Scegli una lingua da usare insieme all’inglese per le correzioni e i suggerimenti sulla parola successiva. Una volta scaricato, il modello funziona offline. Puoi saltare questo passaggio e usare i dizionari integrati.</string>
+    <string name="packs_setup_body">Scegli un pacchetto per una lingua oppure una combinazione con l’inglese. Dopo il download, le correzioni e i suggerimenti per la parola successiva funzionano offline. Puoi anche continuare a usare i dizionari integrati.</string>
     <string name="packs_choose">Scegli le lingue</string>
-    <string name="packs_overview">Ogni pacchetto abbina una lingua all’inglese. I suggerimenti e le correzioni vengono elaborati sul tuo dispositivo. Scegli quali lingue combinare nel tuo stile di input.</string>
+    <string name="packs_overview">Se scrivi in una sola lingua, scegli il relativo pacchetto. Per un pacchetto con l’inglese, seleziona entrambe le lingue nello stile di digitazione. I suggerimenti vengono generati sul dispositivo.</string>
     <string name="packs_enable">Usa i modelli installati</string>
     <string name="packs_input_styles">Gestisci le lingue di input</string>
     <string name="packs_offline">Impossibile verificare la disponibilità di aggiornamenti. I pacchetti installati continuano a funzionare offline.</string>

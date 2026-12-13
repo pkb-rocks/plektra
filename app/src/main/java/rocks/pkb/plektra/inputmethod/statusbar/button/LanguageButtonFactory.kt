@@ -107,6 +107,7 @@ class LanguageButtonFactory : StatusBarButtonFactory {
     
     private fun createButton(context: Context, size: Int): TextView {
         return TextView(context).apply {
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
             textSize = 14f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER

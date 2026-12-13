@@ -115,6 +115,17 @@ class AppThemeResolverTest {
     }
 
     @Test
+    fun smokePaletteReplacesDynamicColorAndUsesTheOrangeAccent() {
+        val smoke = AppThemeResolver.resolve(AppAppearancePreferences(dynamicColor = true, smokePalette = true),
+            systemInDarkTheme = false, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        assertTrue(smoke.useSmokePalette)
+        assertFalse(smoke.useDynamicColor)
+        assertEquals(Color(0xFFE66C26), SmokeLightColorScheme.primary)
+        assertEquals(Color(0xFFE66C26), SmokeDarkColorScheme.primary)
+        assertTrue(AppThemeResolver.isAppearancePreferenceKey(rocks.pkb.plektra.SettingsManager.KEY_APP_SMOKE_PALETTE))
+    }
+
+    @Test
     fun standardDarkKeepsRegularMaterialSurfaceAndOledPreservesElevatedHierarchyAndAccents() {
         val standardDarkResolved = ResolvedAppTheme(useDarkTheme = true, useOledBlack = false, useDynamicColor = false)
         val standardScheme = AppThemeResolver.applySurfaceStyle(DarkColorScheme, standardDarkResolved)

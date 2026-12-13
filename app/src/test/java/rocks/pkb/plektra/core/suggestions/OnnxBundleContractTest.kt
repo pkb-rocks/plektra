@@ -37,6 +37,12 @@ class OnnxBundleContractTest {
         "pt" to ("Eu não" to "sei"),
         "ru" to ("Я не" to "могу")
     )
+    private val singles = cases + mapOf(
+        "en" to ("I don't know what to" to "do"),
+        "fr" to ("Merci beaucoup pour votre" to "aide"),
+        "es" to ("El tren sale a las" to "diez")
+    )
+    private val expectedIds = singles.keys + cases.keys.map { "${it}_en" }
     private val policy = MultiWordSlotPolicy(enabled = false)
 
     private fun bundledCatalog(): rocks.pkb.plektra.dictionaries.ModelManifest {
@@ -49,12 +55,13 @@ class OnnxBundleContractTest {
     @Test
     fun offlineCatalogCoversEachSupportedPairWithDistinctVerifiedReleaseAssets() {
         val catalog = bundledCatalog()
-        val expected = cases.keys.map { "${it}_en" }.toSet()
-        assertEquals(expected, catalog.items.map { it.id }.toSet())
-        assertEquals(expected.size, catalog.items.map { it.sha256 }.toSet().size)
+        assertEquals("v4", catalog.releaseTag)
+        assertEquals(expectedIds, catalog.items.map { it.id }.toSet())
+        assertEquals(expectedIds.size, catalog.items.size)
+        assertEquals(expectedIds.size, catalog.items.map { it.sha256 }.toSet().size)
         for (item in catalog.items) {
             assertEquals(item.id.split('_'), item.languages)
-            assertTrue(item.id, checkNotNull(ModelRepositoryManager.releaseNumber(item.url)) >= 3)
+            assertEquals(item.id, if (item.languages.size == 1) 4 else 3, ModelRepositoryManager.releaseNumber(item.url))
             assertTrue(item.id, item.name.isNotBlank())
         }
     }
@@ -66,7 +73,7 @@ class OnnxBundleContractTest {
         val root = temp.newFolder("models")
         val manifest = bundledCatalog()
         val items = manifest.items.associateBy { it.id }
-        assertEquals(cases.map { (lang, _) -> "${lang}_en" }.toSet(), items.keys)
+        assertEquals(expectedIds, items.keys)
         for ((id, item) in items) {
             val zip = File(path, item.filename)
             val checksum = File(path, "${zip.name}.sha256").readText().trim().substringBefore(' ')
@@ -108,11 +115,32 @@ class OnnxBundleContractTest {
         }
 
         MultiLanguageOnnxLmReranker(root).use { router ->
-            assertEquals(cases.keys.map { "${it}_en" }.toSet(), router.refreshCatalog().map { it.id }.toSet())
+            assertEquals(expectedIds, router.refreshCatalog().map { it.id }.toSet())
+            for ((language, sample) in singles) {
+                val locale = Locale.forLanguageTag(language)
+                val session = AnalysisSessionContext("qa", locale, emptyList(), sample.first)
+                assertEquals(listOf(language), router.modelsForInputStyle(listOf(locale)))
+                assertTrue(language, router.loadForLocale(locale))
+                assertEquals(language, router.loadedModelIds().last())
+                assertTrue(router.loadedModelIds().size <= 2)
+                val top = router.predictNextWords(session, 3, policy, 1000).map { it.candidate }
+                assertTrue("$language target missing in $top", sample.second in top)
+                val correction = cases[language] ?: sample
+                val candidates = listOf("xqzx", correction.second).map {
+                    WordCorrectionCandidate(it, 1, 1.0, 0.6, CandidateOrigin.FULL_SYMSPELL)
+                }
+                val ranked = router.rerankCandidates(
+                    session.copy(precedingText = correction.first), correction.second + "x", candidates, 1000
+                )
+                assertEquals(language, CandidateOrigin.LM_RERANKED, ranked.first().origin)
+                assertEquals(language, correction.second, ranked.first().word)
+            }
             for ((language, sample) in cases) {
                 val locale = Locale.forLanguageTag(language)
                 val session = AnalysisSessionContext("qa", locale, listOf(Locale.ENGLISH), sample.first)
-                val loadNs = measureNanoTime { assertTrue(language, router.loadForLocale(locale)) }
+                val pair = listOf(locale, Locale.ENGLISH)
+                assertEquals(listOf("${language}_en"), router.modelsForInputStyle(pair))
+                val loadNs = measureNanoTime { assertTrue(language, router.loadForLocale(locale, listOf(Locale.ENGLISH))) }
                 assertTrue(router.loadedModelIds().size <= 2)
                 val top = router.predictNextWords(session, 3, policy, 1000).map { it.candidate }
                 assertTrue("$language target missing in $top", sample.second in top)
@@ -144,10 +172,24 @@ class OnnxBundleContractTest {
             }
             assertTrue(router.predictNextWords(AnalysisSessionContext("qa", Locale.JAPANESE), 3, policy, 100).isEmpty())
             for ((locale, text) in listOf(Locale.GERMAN to "Das Meeting was really", Locale.FRENCH to "Le meeting was really")) {
-                assertTrue(router.loadForLocale(locale))
+                assertTrue(router.loadForLocale(locale, listOf(Locale.ENGLISH)))
                 val mixed = AnalysisSessionContext("mix", Locale.ENGLISH, listOf(locale), text)
                 assertTrue(router.predictNextWords(mixed, 3, policy, 1000).any { it.candidate == "good" })
             }
+        }
+        // Recreate the router from disk. A surviving English pair must not silently
+        // supply predictions in a German-only style after its single model is removed.
+        MultiLanguageOnnxLmReranker(root).use { router ->
+            val german = AnalysisSessionContext("qa", Locale.GERMAN, emptyList(), "Ich gehe nach")
+            assertTrue(router.loadForLocale(Locale.GERMAN))
+            assertEquals(listOf("de", "fr"), router.modelsForInputStyle(listOf(Locale.GERMAN, Locale.FRENCH)))
+            assertTrue(router.predictNextWords(german, 3, policy, 1000).any { it.candidate == "Hause" })
+            assertTrue(ModelRepositoryManager.deleteModel(root, "de"))
+            assertEquals(expectedIds - "de", router.refreshCatalog().map { it.id }.toSet())
+            assertFalse(router.loadForLocale(Locale.GERMAN))
+            assertTrue(router.predictNextWords(german, 3, policy, 1000).isEmpty())
+            assertTrue(router.loadForLocale(Locale.GERMAN, listOf(Locale.ENGLISH)))
+            assertEquals(listOf("de_en"), router.loadedModelIds().toList())
         }
     }
 }

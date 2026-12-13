@@ -37,27 +37,33 @@ data class KeyboardBarConfiguration(
 
     companion object {
         private const val PREFIX = "keyboard_bar_slim_"
-        fun activePresentation(context: Context): KeyboardBarPresentation =
-            read(context).presentation(SettingsManager.getSlimModeActive(context))
+        fun activePresentation(context: Context, software: Boolean = false): KeyboardBarPresentation =
+            read(context, software).presentation(SettingsManager.getSlimModeActive(context))
 
-        fun read(context: Context): KeyboardBarConfiguration {
+        fun read(context: Context, software: Boolean = false): KeyboardBarConfiguration {
             val prefs = SettingsManager.getPreferences(context)
             val suggestions = SettingsManager.getSuggestionsEnabled(context)
             val bottom = SettingsManager.getModifierIndicatorShowsBottomStrip(context)
             val android = SettingsManager.getModifierIndicatorShowsMenuBar(context)
             val inline = SettingsManager.getModifierIndicatorShowsStatusBar(context)
+            val normalExplicit = SettingsManager.hasExplicitBottomIndicator(context)
             if (!prefs.contains(PREFIX + "suggestions")) {
-                setSlimProfile(context, KeyboardBarProfile(suggestions, false, bottom, android, inline))
+                setSlimProfile(context, KeyboardBarProfile(suggestions, false, bottom, android, inline),
+                    bottomExplicit = normalExplicit)
             }
-            // Migration preserves the effective legacy Slim configuration.
+            // Both profiles start with the bottom strip on hardware keyboards only.
+            val normalRail = bottom && (!software || normalExplicit)
+            val slimRail = prefs.getBoolean(PREFIX + "bottom", bottom) &&
+                (!software || prefs.getBoolean(PREFIX + "bottom_explicit",
+                    normalExplicit))
             return KeyboardBarConfiguration(suggestions, SettingsManager.areStatusBarVariationsEnabled(context),
-                bottom, android, inline,
+                normalRail, android, inline,
                 KeyboardBarArrangement.entries.firstOrNull {
                     it.name == prefs.getString("keyboard_bar_arrangement", null)
                 } ?: KeyboardBarArrangement.SUGGESTIONS_FIRST,
                 KeyboardBarProfile(prefs.getBoolean(PREFIX + "suggestions", suggestions),
                     prefs.getBoolean(PREFIX + "actions", false),
-                    prefs.getBoolean(PREFIX + "bottom", bottom),
+                    slimRail,
                     prefs.getBoolean(PREFIX + "android", android),
                     prefs.getBoolean(PREFIX + "inline", inline)))
         }
@@ -67,11 +73,12 @@ data class KeyboardBarConfiguration(
                 .putString("keyboard_bar_arrangement", arrangement.name).apply()
         }
 
-        fun setSlimProfile(context: Context, profile: KeyboardBarProfile) {
+        fun setSlimProfile(context: Context, profile: KeyboardBarProfile, bottomExplicit: Boolean = true) {
             SettingsManager.getPreferences(context).edit()
                 .putBoolean(PREFIX + "suggestions", profile.suggestions)
                 .putBoolean(PREFIX + "actions", profile.actions)
                 .putBoolean(PREFIX + "bottom", profile.bottomIndicators)
+                .putBoolean(PREFIX + "bottom_explicit", bottomExplicit)
                 .putBoolean(PREFIX + "android", profile.androidIndicators)
                 .putBoolean(PREFIX + "inline", profile.inlineIndicators).apply()
         }

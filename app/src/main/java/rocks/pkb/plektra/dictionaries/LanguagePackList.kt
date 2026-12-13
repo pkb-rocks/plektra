@@ -144,7 +144,7 @@ internal fun LanguagePackList(
                             Text(stringResource(when {
                                 model.hasUpdate -> R.string.pack_update
                                 model.installed != null -> R.string.pack_add_dictionary
-                                state.missingSetting != null -> R.string.pack_download_only
+                                !model.matchesStyle || state.missingSetting != null -> R.string.pack_download_only
                                 else -> R.string.pack_install
                             }))
                         }

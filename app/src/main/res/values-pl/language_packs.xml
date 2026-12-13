@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="packs_and_dictionaries">Pakiety językowe</string>
-    <string name="packs_setup_title">Trafniejsze podpowiedzi w dwóch językach</string>
+    <string name="packs_setup_title">Podpowiedzi słów offline</string>
     <string name="packs_update_title">Nowe modele językowe</string>
-    <string name="packs_setup_body">Wybierz drugi język obok angielskiego, aby korzystać z korekty pisowni i podpowiedzi następnego słowa w obu językach. Po pobraniu model działa bez internetu. Możesz pominąć ten krok i korzystać z wbudowanych słowników.</string>
+    <string name="packs_setup_body">Wybierz pakiet jednego języka lub parę z angielskim. Po pobraniu pakietu poprawki i podpowiedzi kolejnego słowa działają offline. Możesz też nadal korzystać z wbudowanych słowników.</string>
     <string name="packs_choose">Wybierz języki</string>
-    <string name="packs_overview">Każdy pakiet obsługuje angielski i jeden dodatkowy język. Podpowiedzi i korekta pisowni działają na Twoim urządzeniu. W ustawieniach stylu wprowadzania wybierz języki, których chcesz używać jednocześnie.</string>
+    <string name="packs_overview">Jeśli piszesz w jednym języku, wybierz pakiet dla tego języka. Aby użyć pakietu z angielskim, wybierz oba języki w stylu pisania. Podpowiedzi powstają na urządzeniu.</string>
     <string name="packs_enable">Używaj zainstalowanych modeli</string>
     <string name="packs_input_styles">Zarządzaj językami wprowadzania</string>
     <string name="packs_offline">Nie udało się sprawdzić dostępności aktualizacji. Zainstalowane pakiety nadal działają bez internetu.</string>

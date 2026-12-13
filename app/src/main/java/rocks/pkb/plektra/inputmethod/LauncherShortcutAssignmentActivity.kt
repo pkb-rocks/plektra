@@ -3,6 +3,8 @@ package rocks.pkb.plektra.inputmethod
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -342,8 +344,9 @@ private fun LauncherShortcutAssignmentBottomSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.launcher_shortcut_assignment_header),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -395,7 +398,7 @@ private fun LauncherShortcutAssignmentBottomSheet(
                     FilterChip(
                         selected = selectedSource == null,
                         onClick = { selectedSource = null },
-                        label = { Text("All") }
+                        label = { Text(stringResource(R.string.nav_mode_command_source_all)) }
                     )
                     availableSources.forEach { source ->
                         FilterChip(

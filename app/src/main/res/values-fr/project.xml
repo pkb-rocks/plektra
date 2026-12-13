@@ -1,0 +1,16 @@
+<resources>
+    <string name="about_support_project">Soutenir Plektra</string>
+    <string name="about_project">Projet et communauté</string>
+    <string name="about_development">Développement</string>
+    <string name="about_history">Histoire du projet</string>
+    <string name="about_legal">Confidentialité et mentions légales</string>
+    <string name="about_licenses">Logiciels libres et licences</string>
+    <string name="writing_languages">Langues de saisie</string>
+    <string name="preview_bar_hint">Comparez l’espace sous la barre de Plektra avec et sans la navigation Android.</string>
+    <string name="preview_with_bar">Avec la barre</string>
+    <string name="preview_without_bar">Sans la barre</string>
+    <string name="keyboard_theme_graphite">Graphite</string>
+    <string name="command_android_hotspot_settings">Ouvrir les paramètres du point d’accès</string>
+    <string name="command_android_hotspot_settings_subtitle">Paramètres Android</string>
+    <string name="command_android_hotspot_settings_keywords">point d’accès, hotspot, partage de connexion, point d’accès Wi-Fi, partage via USB, partage via Bluetooth, tethering</string>
+</resources>

@@ -2,7 +2,7 @@
 
 Effective for version 26.12. [Deutsch](privacy.de.md)
 
-Plektra is a keyboard for Android. You can type without an account or a connection to a server. Patrick Zauner maintains Plektra and Plektra Nightly. For privacy questions or requests, email [pzauner@pastiera.eu](mailto:pzauner@pastiera.eu). The app also lists the contact details under About.
+Plektra is a keyboard for Android. You can type without an account or a connection to a server. Patrick Zauner maintains Plektra and Plektra Nightly. For privacy questions or requests, email [pzauner@pkb.rocks](mailto:pzauner@pkb.rocks). The app also lists the contact details under About.
 
 ## Typing on your device
 

@@ -111,7 +111,7 @@ class ClipboardButtonFactory : StatusBarButtonFactory {
             background = null
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
             gravity = Gravity.CENTER
             setPadding(padding, padding, padding, padding)
             minWidth = 0

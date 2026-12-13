@@ -15,11 +15,13 @@ python3 scripts/ci-paths.py origin/main --event pull_request
 python3 scripts/ci-tests.py run --topic keys-modifiers
 ```
 
-## Public v3 LM bundles and mandatory model tests
+## Public LM bundles and mandatory model tests
 
-Nine unit tests exercise the published v3 ONNX language model bundles
-(`OnnxBundleContractTest`, `MultiLanguageOnnxLmRerankerTest`,
-`StatelessWordScorerTest`). `scripts/ci-lm-bundles.py` resolves and SHA-256-verifies
+Nine unit tests exercise the published ONNX language models. The v4 catalog
+lists nine single-language packages from v4 and the eight bilingual packages
+from v3. Each download uses the URL and checksum of its own release. The tests
+run in `OnnxBundleContractTest`, `MultiLanguageOnnxLmRerankerTest`,
+`StatelessWordScorerTest`. `scripts/ci-lm-bundles.py` resolves and SHA-256-verifies
 all bundles declared in `app/src/main/assets/common/model_catalog.json`:
 
 - If `PLEKTRA_LM_BUNDLES_DIR` is set, it verifies every `.zip` and `.zip.sha256`
@@ -28,15 +30,16 @@ all bundles declared in `app/src/main/assets/common/model_catalog.json`:
   `${XDG_CACHE_HOME:-~/.cache}/plektra/lm-bundles/<releaseTag>`, verifying exact
   byte size and SHA-256 before moving files into place.
 
-Reproduce the mandatory v3 model check locally:
+Run the mandatory model checks locally
 
 ```sh
 PLEKTRA_LM_BUNDLES_DIR=$(python3 scripts/ci-lm-bundles.py) \
   python3 scripts/ci-tests.py run --topic suggestions --require-v3-models
 ```
 
-`--require-v3-models` fails closed unless all nine v3 model tests actually execute
-and pass without skipping.
+The existing `--require-v3-models` option keeps its name for compatibility. It
+requires all nine tests to pass without skips. The bundle contract installs all
+17 packages and tests predictions, corrections and eviction in one run.
 
 ## PR and main checks
 
@@ -54,9 +57,9 @@ conservatively plans the run:
 - Pull requests touching unclear, shared-core, resource, manifest, Gradle, CI or
   release paths — as well as pushes to `main` and manual `workflow_dispatch` runs —
   run the full canonical suite across three runtime-balanced parallel shards
-  (`ime`, `ui-suggestions`, `core`) with all nine v3 model tests mandatory.
+  (`ime`, `ui-suggestions`, `core`) with all nine model tests mandatory.
 - Pull requests touching model/ONNX/suggestion code or `model_catalog.json` always
-  enable the mandatory nine v3 model tests on the `suggestions` shard (using
+  enable the mandatory nine model tests on the `suggestions` shard (using
   `actions/cache` keyed on the catalog SHA-256).
 
 In parallel with `unit-tests`, the `lint` job verifies generated BuildConfig and

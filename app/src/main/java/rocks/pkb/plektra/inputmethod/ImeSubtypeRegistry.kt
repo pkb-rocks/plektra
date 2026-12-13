@@ -388,12 +388,15 @@ internal class ImeSubtypeRegistry(
 
     /**
      * Gets the locale from an IME subtype.
-     * Falls back to the current subtype, then Italian if no subtype is available.
+     * Uses the configured writing language for this style, or the system locale before IME selection.
      */
     fun getLocaleFromSubtype(subtypeOverride: InputMethodSubtype? = null): Locale {
         val imm = context.getSystemService(InputMethodManager::class.java)
         val subtype = subtypeOverride ?: imm.currentInputMethodSubtype
-        val localeString = subtype?.localeString() ?: "it-IT"
+        val raw = subtype?.localeString()?.takeIf(String::isNotBlank)
+            ?: context.applicationContext.resources.configuration.locales[0].toLanguageTag()
+        val layout = AdditionalSubtypeUtils.resolveInputStyleLayout(context.assets, context, subtype)
+        val localeString = SettingsManager.primaryWritingLanguage(context, raw, layout)
         return try {
             AdditionalSubtypeUtils.localeFromSubtypeString(localeString)
         } catch (e: Exception) {
@@ -405,7 +408,7 @@ internal class ImeSubtypeRegistry(
     fun getAdditionalSuggestionLocalesForActiveInputStyle(): List<Locale> {
         val imm = context.getSystemService(InputMethodManager::class.java)
         val subtypeLocale = imm.currentInputMethodSubtype?.localeString()
-            ?: getLocaleFromSubtype().toLanguageTag()
+            ?: context.applicationContext.resources.configuration.locales[0].toLanguageTag()
         return AutoCorrector.resolveActiveAdditionalSuggestionLocales(
             context = context,
             subtypeLocale = subtypeLocale

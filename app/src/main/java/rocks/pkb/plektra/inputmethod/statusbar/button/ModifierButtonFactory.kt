@@ -63,7 +63,7 @@ internal class ModifierIconsDrawable(context: Context, private val indicators: L
             10f,
             context.resources.displayMetrics
         )
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, context, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
         textAlign = android.graphics.Paint.Align.CENTER
     }
     override fun getIntrinsicWidth() = indicators.size * size + (indicators.size - 1).coerceAtLeast(0) * gap

@@ -2,7 +2,7 @@
 
 Gültig für Version 26.12. [English](privacy.md)
 
-Mit Plektra kannst du ohne Konto und ohne Serververbindung auf Android tippen. Patrick Zauner betreut Plektra und Plektra Nightly. Bei Datenschutzfragen oder für die Ausübung deiner Rechte erreichst du ihn unter [pzauner@pastiera.eu](mailto:pzauner@pastiera.eu). Die Kontaktdaten stehen auch im Impressum der App.
+Mit Plektra kannst du ohne Konto und ohne Serververbindung auf Android tippen. Patrick Zauner betreut Plektra und Plektra Nightly. Bei Datenschutzfragen oder für die Ausübung deiner Rechte erreichst du ihn unter [pzauner@pkb.rocks](mailto:pzauner@pkb.rocks). Die Kontaktdaten stehen auch im Impressum der App.
 
 ## Eingabe auf deinem Gerät
 

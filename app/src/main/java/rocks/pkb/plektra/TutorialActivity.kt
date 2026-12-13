@@ -1,5 +1,8 @@
 package rocks.pkb.plektra
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.alpha
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -11,7 +14,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -27,10 +29,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.layout.layout
+import androidx.compose.material.icons.filled.Info
+import rocks.pkb.plektra.ui.theme.AppSettingsStyle
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ManageSearch
-import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -106,68 +112,41 @@ sealed class TutorialPageType {
         val currentVersion: String
     ) : TutorialPageType()
 
-    data class Welcome(
-        val title: String,
-        val description: String,
-        @DrawableRes val plektraImageRes: Int
-    ) : TutorialPageType()
+    object Welcome : TutorialPageType()
 
     object Titan2EliteRecommendations : TutorialPageType()
-    
-    data class Standard(
-        val title: String,
-        val description: String,
-        val icon: ImageVector,
-        val iconTint: Color
-    ) : TutorialPageType()
 
-    data class NavMode(
-        val title: String,
-        val description: String,
-        val icon: ImageVector,
-        val iconTint: Color
-    ) : TutorialPageType()
+    object EnablePlektra : TutorialPageType()
 
-    data class Customization(
-        val title: String,
-        val description: String,
-        val icon: ImageVector,
-        val iconTint: Color
-    ) : TutorialPageType()
+    object SelectPlektra : TutorialPageType()
+
+    object Customization : TutorialPageType()
 
     object QuickLauncher : TutorialPageType()
 
     object MessengerPresets : TutorialPageType()
 
+    object ImeCaptionBar : TutorialPageType()
+
+    object SoftwareKeyboard : TutorialPageType()
+
+    object NavMode : TutorialPageType()
+
+    object LedIndicator : TutorialPageType()
+
     object FeatureStatuses : TutorialPageType()
-    
-    data class EnablePlektra(
-        val title: String,
-        val description: String
-    ) : TutorialPageType()
-    
-    data class SelectPlektra(
-        val title: String,
-        val description: String
-    ) : TutorialPageType()
 
-    data class ImeCaptionBar(
-        val title: String,
-        val description: String
-    ) : TutorialPageType()
+    object Ready : TutorialPageType()
+}
 
-    data class SoftwareKeyboard(
-        val title: String,
-        val description: String,
-        val icon: ImageVector,
-        val iconTint: Color
-    ) : TutorialPageType()
-
-    data class LedIndicator(
-        val title: String,
-        val description: String,
-        val iconTint: Color
-    ) : TutorialPageType()
+internal fun keyboardTutorialPage(
+    titan2Elite: Boolean,
+    hardwareKeyboard: Boolean,
+    canControlCaption: Boolean
+): TutorialPageType? = when {
+    titan2Elite && canControlCaption -> TutorialPageType.ImeCaptionBar
+    hardwareKeyboard || titan2Elite -> null
+    else -> TutorialPageType.SoftwareKeyboard
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -213,6 +192,15 @@ fun TutorialScreen(
         }
     }
 
+    // Keep page indices steady when input methods change during setup.
+    val titan2Elite = remember { DeviceSpecific.isTitan2EliteDevice() }
+    val keyboardPage = remember {
+        keyboardTutorialPage(
+            titan2Elite = titan2Elite,
+            hardwareKeyboard = DeviceSpecific.hasConnectedHardwareKeyboard(),
+            canControlCaption = ImeCaptionBarSettings.canControlCaptionBar()
+        )
+    }
     val pages = buildList {
         if (updateTutorial) {
             add(
@@ -223,92 +211,29 @@ fun TutorialScreen(
                 )
             )
         }
-        add(
-            TutorialPageType.Welcome(
-                title = stringResource(R.string.tutorial_page_welcome_title),
-                description = stringResource(R.string.tutorial_page_welcome_description),
-                plektraImageRes = R.drawable.tutorial_plektra_logo
-            )
-        )
-        if (DeviceSpecific.isTitan2EliteDevice()) {
+        add(TutorialPageType.Welcome)
+        if (titan2Elite) {
             add(TutorialPageType.Titan2EliteRecommendations)
         }
         if (!isPlektraEnabled) {
-            add(
-                TutorialPageType.EnablePlektra(
-                    title = stringResource(R.string.tutorial_page_enable_title),
-                    description = stringResource(R.string.tutorial_page_enable_description)
-                )
-            )
+            add(TutorialPageType.EnablePlektra)
         }
         if (!isPlektraSelected) {
-            val nightlyBuild = BuildConfig.RELEASE_CHANNEL == "nightly"
-            add(
-                TutorialPageType.SelectPlektra(
-                    title = stringResource(
-                        if (nightlyBuild) R.string.tutorial_page_select_nightly_title
-                        else R.string.tutorial_page_select_title
-                    ),
-                    description = stringResource(
-                        if (nightlyBuild) R.string.tutorial_page_select_nightly_description
-                        else R.string.tutorial_page_select_description
-                    )
-                )
-            )
+            add(TutorialPageType.SelectPlektra)
         }
-        add(
-            TutorialPageType.Customization(
-                title = stringResource(R.string.tutorial_page_customization_title),
-                description = stringResource(R.string.tutorial_page_customization_description),
-                icon = Icons.Filled.Settings,
-                iconTint = MaterialTheme.colorScheme.primary
-            )
-        )
+        add(TutorialPageType.Customization)
         add(TutorialPageType.QuickLauncher)
         add(TutorialPageType.MessengerPresets)
-        add(
-            TutorialPageType.ImeCaptionBar(
-                title = stringResource(R.string.tutorial_android16_ime_caption_title),
-                description = stringResource(R.string.tutorial_android16_ime_caption_description)
-            )
-        )
-        add(
-            TutorialPageType.SoftwareKeyboard(
-                title = stringResource(R.string.tutorial_page_software_keyboard_title),
-                description = stringResource(R.string.tutorial_page_software_keyboard_description),
-                icon = Icons.Filled.Keyboard,
-                iconTint = MaterialTheme.colorScheme.primary
-            )
-        )
-        add(
-            TutorialPageType.NavMode(
-                title = stringResource(R.string.tutorial_page_nav_mode_title),
-                description = stringResource(R.string.tutorial_page_nav_mode_description),
-                icon = Icons.Filled.Navigation,
-                iconTint = MaterialTheme.colorScheme.tertiary
-            )
-        )
-        add(
-            TutorialPageType.LedIndicator(
-                title = stringResource(R.string.tutorial_page_led_title),
-                description = stringResource(R.string.tutorial_page_led_description),
-                iconTint = MaterialTheme.colorScheme.secondary
-            )
-        )
+        keyboardPage?.let { add(it) }
+        add(TutorialPageType.NavMode)
+        add(TutorialPageType.LedIndicator)
         add(TutorialPageType.FeatureStatuses)
-        add(
-            TutorialPageType.Standard(
-                title = stringResource(R.string.tutorial_page_ready_title),
-                description = stringResource(R.string.tutorial_page_ready_description),
-                icon = Icons.Filled.CheckCircle,
-                iconTint = MaterialTheme.colorScheme.primary
-            )
-        )
+        add(TutorialPageType.Ready)
     }
-    
+
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val coroutineScope = rememberCoroutineScope()
-    
+
     // Automatic update check at tutorial start (only once, respecting dismissed releases)
     if (shouldUseGithubUpdateChecks(context)) {
         LaunchedEffect(Unit) {
@@ -323,7 +248,7 @@ fun TutorialScreen(
             }
         }
     }
-    
+
     Scaffold(
         modifier = Modifier.fillMaxSize()
     ) { paddingValues ->
@@ -333,114 +258,10 @@ fun TutorialScreen(
                 .padding(paddingValues)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(0.dp)
-                    .padding(horizontal = 12.dp)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-            }
-            
-            // Pager content
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize()
-                ) { page ->
-                    when (val pageType = pages[page]) {
-                        is TutorialPageType.WhatsNew -> {
-                            TutorialWhatsNewPageContent(
-                                page = pageType,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        is TutorialPageType.Welcome -> {
-                            TutorialWelcomePageContent(
-                                page = pageType,
-                                showPacks = !updateTutorial,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        TutorialPageType.Titan2EliteRecommendations -> {
-                            TutorialTitan2EliteRecommendationsPageContent(
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        is TutorialPageType.Standard -> {
-                            if (page == pages.lastIndex) {
-                                TutorialReadyPageContent(
-                                    page = pageType,
-                                    onComplete = onComplete,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                TutorialStandardPageContent(
-                                    page = pageType,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-                        is TutorialPageType.NavMode -> {
-                            TutorialNavModePageContent(
-                                page = pageType,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        is TutorialPageType.Customization -> {
-                            TutorialCustomizationPageContent(
-                                page = pageType,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        TutorialPageType.QuickLauncher -> {
-                            TutorialQuickLauncherPageContent(modifier = Modifier.fillMaxSize())
-                        }
-                        TutorialPageType.MessengerPresets -> {
-                            TutorialMessengerPresetsPageContent(modifier = Modifier.fillMaxSize())
-                        }
-                        TutorialPageType.FeatureStatuses -> {
-                            TutorialFeatureStatusesPageContent(modifier = Modifier.fillMaxSize())
-                        }
-                        is TutorialPageType.EnablePlektra -> {
-                            TutorialEnablePlektraPageContent(
-                                page = pageType,
-                                isPlektraEnabled = isPlektraEnabled,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        is TutorialPageType.SelectPlektra -> {
-                            TutorialSelectPlektraPageContent(
-                                page = pageType,
-                                isPlektraEnabled = isPlektraEnabled,
-                                isPlektraSelected = isPlektraSelected,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        is TutorialPageType.ImeCaptionBar -> {
-                            TutorialImeCaptionBarPageContent(
-                                page = pageType,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        is TutorialPageType.SoftwareKeyboard -> {
-                            TutorialSoftwareKeyboardPageContent(
-                                page = pageType,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        is TutorialPageType.LedIndicator -> {
-                            TutorialLedIndicatorPageContent(
-                                page = pageType,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                }
-
                 if (pagerState.currentPage < pages.lastIndex) {
                     FilledTonalButton(
                         onClick = onComplete,
@@ -450,8 +271,6 @@ fun TutorialScreen(
                         ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = 8.dp, top = 12.dp)
                             .height(32.dp)
                     ) {
                         Text(
@@ -461,6 +280,7 @@ fun TutorialScreen(
                     }
                 }
 
+                Spacer(Modifier.weight(1f))
                 if (
                     BuildConfig.RELEASE_CHANNEL == "nightly" &&
                     !updateTutorial &&
@@ -481,8 +301,6 @@ fun TutorialScreen(
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 12.dp, top = 12.dp)
                             .height(32.dp)
                     ) {
                         Text(
@@ -493,7 +311,38 @@ fun TutorialScreen(
                     }
                 }
             }
-            
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) { page ->
+                val pageModifier = Modifier.fillMaxSize()
+                when (val pageType = pages[page]) {
+                    is TutorialPageType.WhatsNew -> TutorialWhatsNewPageContent(pageType, pageModifier)
+                    TutorialPageType.Welcome -> TutorialWelcomePageContent(pageModifier)
+                    TutorialPageType.Titan2EliteRecommendations ->
+                        TutorialTitan2EliteRecommendationsPageContent(pageModifier)
+                    TutorialPageType.EnablePlektra -> TutorialEnablePlektraPageContent(
+                        isPlektraEnabled = isPlektraEnabled,
+                        modifier = pageModifier
+                    )
+                    TutorialPageType.SelectPlektra -> TutorialSelectPlektraPageContent(
+                        isPlektraEnabled = isPlektraEnabled,
+                        isPlektraSelected = isPlektraSelected,
+                        modifier = pageModifier
+                    )
+                    TutorialPageType.Customization -> TutorialCustomizationPageContent(pageModifier)
+                    TutorialPageType.QuickLauncher -> TutorialQuickLauncherPageContent(pageModifier)
+                    TutorialPageType.MessengerPresets -> TutorialMessengerPresetsPageContent(pageModifier)
+                    TutorialPageType.ImeCaptionBar -> TutorialImeCaptionBarPageContent(pageModifier)
+                    TutorialPageType.SoftwareKeyboard -> TutorialSoftwareKeyboardPageContent(pageModifier)
+                    TutorialPageType.NavMode -> TutorialNavModePageContent(pageModifier)
+                    TutorialPageType.LedIndicator -> TutorialLedIndicatorPageContent(pageModifier)
+                    TutorialPageType.FeatureStatuses -> TutorialFeatureStatusesPageContent(pageModifier)
+                    TutorialPageType.Ready -> TutorialReadyPageContent(onComplete, pageModifier)
+                }
+            }
+
             // Navigation buttons
             Row(
                 modifier = Modifier
@@ -560,7 +409,7 @@ fun TutorialScreen(
                         }
                     }
                 }
-                
+
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                     if (pagerState.currentPage < pages.size - 1) {
                         Button(
@@ -589,549 +438,108 @@ fun TutorialScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+// Page template ---------------------------------------------------------------------------------
+
+private val TutorialIconSurfaceSize = 64.dp
+private val TutorialIconSize = 30.dp
+private val TutorialPageMaxWidth = 520.dp
+
+/**
+ * Shared layout of every tutorial page: icon, title, optional sentence and page content scroll
+ * together, while [action] stays pinned below them so it is never clipped on short screens.
+ */
 @Composable
-fun TutorialSoftwareKeyboardPageContent(
-    page: TutorialPageType.SoftwareKeyboard,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    var expanded by remember { mutableStateOf(false) }
-    var selectedMode by remember { mutableStateOf(SettingsManager.getSoftwareKeyboardMode(context)) }
-    val autoDetection = remember(selectedMode) { resolveSoftwareKeyboardAutoDetection(context, selectedMode) }
-
-    val label = when (selectedMode) {
-        SettingsManager.SoftwareKeyboardMode.AUTO -> stringResource(R.string.software_keyboard_mode_auto_short)
-        SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL -> stringResource(R.string.software_keyboard_mode_always_virtual)
-        SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE -> stringResource(R.string.software_keyboard_mode_always_hardware)
-    }
-
-    TutorialPageLayout(
-        title = page.title,
-        description = page.description,
-        modifier = modifier,
-        centered = true,
-        descriptionLeftAligned = true,
-        iconContent = {
-            TutorialIconSurface(
-                icon = page.icon,
-                tint = page.iconTint
-            )
-        }
-    ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.38f),
-            contentColor = MaterialTheme.colorScheme.onErrorContainer
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Science,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = stringResource(R.string.tutorial_software_keyboard_alpha_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TutorialKeyboardModeInfoRow(
-                title = stringResource(R.string.software_keyboard_mode_auto_short),
-                description = stringResource(R.string.tutorial_software_keyboard_auto_bullet),
-                icon = Icons.Filled.AutoMode
-            )
-            TutorialKeyboardModeInfoRow(
-                title = stringResource(R.string.software_keyboard_mode_always_hardware),
-                description = stringResource(R.string.tutorial_software_keyboard_hardware_bullet),
-                icon = Icons.Filled.Keyboard
-            )
-            TutorialKeyboardModeInfoRow(
-                title = stringResource(R.string.software_keyboard_mode_always_virtual),
-                description = stringResource(R.string.tutorial_software_keyboard_virtual_bullet),
-                icon = Icons.Filled.TabletAndroid
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = it }
-        ) {
-            OutlinedTextField(
-                value = label,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.software_keyboard_mode_title)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-            )
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                listOf(
-                    SettingsManager.SoftwareKeyboardMode.AUTO to stringResource(R.string.software_keyboard_mode_auto_short),
-                    SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL to stringResource(R.string.software_keyboard_mode_always_virtual),
-                    SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE to stringResource(R.string.software_keyboard_mode_always_hardware)
-                ).forEach { (mode, title) ->
-                    DropdownMenuItem(
-                        text = { Text(title) },
-                        onClick = {
-                            SettingsManager.setSoftwareKeyboardMode(context, mode)
-                            selectedMode = mode
-                            expanded = false
-                        }
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        SoftwareKeyboardAutoDetectionCard(autoDetection)
-    }
-}
-
-@Composable
-private fun TutorialKeyboardModeInfoRow(
+private fun TutorialPage(
     title: String,
-    description: String,
-    icon: ImageVector
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun TutorialImeCaptionBarPageContent(
-    page: TutorialPageType.ImeCaptionBar,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val imeCaptionBarChecks = remember { resolveImeCaptionBarChecks(context) }
-    val missingRequirement = imeCaptionBarChecks.firstOrNull { !it.isMet }
-    val canOpenDirectly = missingRequirement == null
-
-    TutorialPageLayout(
-        title = page.title,
-        description = page.description,
-        modifier = modifier,
-        centered = true,
-        descriptionLeftAligned = true,
-        iconContent = {
-            TutorialIconSurface(
-                icon = Icons.Filled.Keyboard,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
-    ) {
-        Spacer(modifier = Modifier.height(8.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ImeCaptionBarPreviewImage(
-                        imageRes = R.drawable.tutorial_titan2_ime_caption_bar_with,
-                        label = stringResource(R.string.tutorial_android16_ime_caption_before)
-                    )
-                    ImeCaptionBarPreviewImage(
-                        imageRes = R.drawable.tutorial_titan2_ime_caption_bar_without,
-                        label = stringResource(R.string.tutorial_android16_ime_caption_after)
-                    )
-                }
-
-                if (missingRequirement != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.tutorial_android16_ime_caption_missing_requirement,
-                                stringResource(missingRequirement.labelRes)
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        if (canOpenDirectly) {
-                            openImeCaptionBarSettings(context)
-                        } else {
-                            Toast.makeText(
-                                context,
-                                R.string.tutorial_android16_ime_caption_vendor_toast,
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = if (canOpenDirectly) {
-                            Icons.AutoMirrored.Filled.ArrowForward
-                        } else {
-                            Icons.Filled.Info
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        stringResource(
-                            if (canOpenDirectly) {
-                                R.string.tutorial_android16_ime_caption_button
-                            } else {
-                                R.string.tutorial_android16_ime_caption_unavailable_button
-                            }
-                        )
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SoftwareKeyboardAutoDetectionCard(
-    detection: SoftwareKeyboardAutoDetection
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Rule,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = stringResource(R.string.tutorial_software_keyboard_auto_checker_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-            RequirementRow(
-                label = detection.modeLabel,
-                isMet = true
-            )
-            RequirementRow(
-                label = detection.profileLabel,
-                isMet = detection.isPhysicalKeyboardProfile
-            )
-            Text(
-                text = detection.reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        }
-    }
-}
-
-@Composable
-private fun ImeCaptionBarPreviewImage(
-    @DrawableRes imageRes: Int,
-    label: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer
-        )
-        Image(
-            painter = painterResource(id = imageRes),
-            contentDescription = label,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp)),
-            contentScale = ContentScale.FillWidth
-        )
-    }
-}
-
-@Composable
-private fun RequirementRow(
-    label: String,
-    isMet: Boolean
-) {
-    val tint = if (isMet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-    val icon = if (isMet) Icons.Filled.CheckCircle else Icons.Filled.Cancel
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = tint,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-private data class ImeCaptionBarRequirement(
-    val labelRes: Int,
-    val isMet: Boolean
-)
-
-private data class SoftwareKeyboardAutoDetection(
-    val modeLabel: String,
-    val profileLabel: String,
-    val reason: String,
-    val isPhysicalKeyboardProfile: Boolean
-)
-
-private fun resolveSoftwareKeyboardAutoDetection(
-    context: Context,
-    configuredMode: SettingsManager.SoftwareKeyboardMode
-): SoftwareKeyboardAutoDetection {
-    val profileOverride = SettingsManager.getPhysicalKeyboardProfileOverride(context)
-    val physicalProfile = DeviceSpecific.physicalKeyboardName()
-    val keyboardFamily = DeviceSpecific.keyboardName()
-    val isPhysicalKeyboardProfile = DeviceSpecific.isPhysicalKeyboardDevice(profileOverride)
-    val autoMode = SoftwareKeyboardAutoDetector.resolve(context)
-    val effectiveMode = if (configuredMode == SettingsManager.SoftwareKeyboardMode.AUTO) {
-        autoMode
-    } else {
-        configuredMode
-    }
-    val effectiveLabel = context.softwareKeyboardModeLabel(effectiveMode)
-    val autoLabel = context.softwareKeyboardModeLabel(autoMode)
-    val modeLabel = if (configuredMode == SettingsManager.SoftwareKeyboardMode.AUTO) {
-        context.getString(R.string.tutorial_software_keyboard_auto_selected, autoLabel)
-    } else {
-        context.getString(
-            R.string.tutorial_software_keyboard_auto_overridden,
-            effectiveLabel,
-            autoLabel
-        )
-    }
-    val profileLabel = context.getString(
-        R.string.tutorial_software_keyboard_auto_profile,
-        keyboardFamily,
-        physicalProfile
-    )
-    val reason = if (isPhysicalKeyboardProfile) {
-        context.getString(R.string.tutorial_software_keyboard_auto_reason_physical)
-    } else {
-        context.getString(R.string.tutorial_software_keyboard_auto_reason_touch)
-    }
-    return SoftwareKeyboardAutoDetection(
-        modeLabel = modeLabel,
-        profileLabel = profileLabel,
-        reason = reason,
-        isPhysicalKeyboardProfile = isPhysicalKeyboardProfile
-    )
-}
-
-private fun Context.softwareKeyboardModeLabel(mode: SettingsManager.SoftwareKeyboardMode): String {
-    return when (mode) {
-        SettingsManager.SoftwareKeyboardMode.AUTO -> getString(R.string.software_keyboard_mode_auto_short)
-        SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL -> getString(R.string.software_keyboard_mode_always_virtual)
-        SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE -> getString(R.string.software_keyboard_mode_always_hardware)
-    }
-}
-
-private fun resolveImeCaptionBarChecks(context: Context): List<ImeCaptionBarRequirement> {
-    return listOf(
-        ImeCaptionBarRequirement(
-            labelRes = R.string.tutorial_android16_ime_caption_check_android16,
-            isMet = Build.VERSION.SDK_INT >= 36
-        ),
-        ImeCaptionBarRequirement(
-            labelRes = R.string.tutorial_android16_ime_caption_check_titan2,
-            isMet = DeviceSpecific.isTitan2Device()
-        ),
-        ImeCaptionBarRequirement(
-            labelRes = R.string.tutorial_android16_ime_caption_check_setting,
-            isMet = buildImeCaptionBarSettingsIntent().resolveActivity(context.packageManager) != null
-        )
-    )
-}
-
-private fun openImeCaptionBarSettings(context: Context) {
-    val intent = buildImeCaptionBarSettingsIntent()
-    try {
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        Toast.makeText(
-            context,
-            R.string.tutorial_android16_ime_caption_fallback,
-            Toast.LENGTH_LONG
-        ).show()
-        context.startActivity(Intent(Settings.ACTION_SETTINGS))
-    }
-}
-
-private fun buildImeCaptionBarSettingsIntent(): Intent = ImeCaptionBarSettings.unihertzIntent()
-
-private val TutorialIconSurfaceSize = 82.dp
-private val TutorialIconSize = 38.dp
-private val TutorialWelcomeLogoSize = 112.dp
-
-@Composable
-private fun TutorialPageLayout(
-    title: String,
-    description: String,
     modifier: Modifier = Modifier,
-    centered: Boolean = true,
-    descriptionLeftAligned: Boolean = false,
-    iconContent: (@Composable () -> Unit)?,
+    text: String? = null,
+    icon: ImageVector? = null,
+    iconContent: (@Composable () -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp <= 640
     val scrollState = rememberScrollState()
-    
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
-    ) {
-        if (iconContent != null) {
-            TutorialPageHeader(
-                title = title,
-                centered = centered,
-                iconContent = iconContent
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = TutorialPageMaxWidth)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .padding(top = if (compact) 6.dp else 16.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                when {
+                    iconContent != null -> iconContent()
+                    icon != null -> TutorialIconSurface(icon = icon)
+                }
+                if (iconContent != null || icon != null) {
+                    Spacer(modifier = Modifier.height(if (compact) 10.dp else 20.dp))
+                }
+                Text(
+                    text = title,
+                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (text != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = text,
+                        style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(modifier = Modifier.height(if (compact) 12.dp else 24.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
+                    content = content
+                )
+            }
+            // A hairline shows that more content scrolls below the pinned action.
+            HorizontalDivider(
+                color = if (scrollState.canScrollForward) {
+                    MaterialTheme.colorScheme.outlineVariant
+                } else {
+                    Color.Transparent
+                }
             )
-        } else {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
+            if (action != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 8.dp)
+                ) {
+                    action()
+                }
+            }
         }
-        
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = if (descriptionLeftAligned) TextAlign.Start else if (centered) TextAlign.Center else TextAlign.Start,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.15f,
-            modifier = Modifier.fillMaxWidth()
-        )
-        
-        content()
     }
-}
-
-@Composable
-private fun TutorialPageHeader(
-    title: String,
-    centered: Boolean,
-    iconContent: @Composable () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 54.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        iconContent()
-        Spacer(modifier = Modifier.width(14.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.wrapContentWidth()
-        )
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
 }
 
 @Composable
 private fun TutorialIconSurface(
     icon: ImageVector,
-    tint: Color
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    backgroundAlpha: Float = 0.12f
 ) {
     Surface(
-        modifier = Modifier.size(TutorialIconSurfaceSize),
+        modifier = modifier.size(TutorialIconSurfaceSize),
         shape = CircleShape,
-        color = tint.copy(alpha = 0.1f)
+        color = tint.copy(alpha = backgroundAlpha)
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -1148,151 +556,213 @@ private fun TutorialIconSurface(
 }
 
 @Composable
+private fun TutorialActionButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    secondary: Boolean = false
+) {
+    val buttonModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 48.dp)
+    if (secondary) {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = buttonModifier) {
+            Text(text = text, textAlign = TextAlign.Center)
+        }
+    } else {
+        Button(onClick = onClick, enabled = enabled, modifier = buttonModifier) {
+            Text(text = text, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/**
+ * Settings rows bring their own horizontal inset; widening them by that inset lines their text
+ * up with the rest of the page.
+ */
+@Composable
+private fun TutorialSettingsRows(content: @Composable ColumnScope.() -> Unit) {
+    val inset = when (currentSettingsStyle()) {
+        AppSettingsStyle.MATERIAL -> SettingsSpace.materialRowHorizontalMargin + 12.dp
+        AppSettingsStyle.COMPACT_DIVIDERS -> SettingsSpace.edge
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                val extra = inset.roundToPx()
+                val width = constraints.maxWidth + 2 * extra
+                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+            },
+        content = content
+    )
+}
+
+@Composable
+private fun TutorialBullets(items: List<String>) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items.forEach { item ->
+            Row(verticalAlignment = Alignment.Top) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 7.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = item,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TutorialStatusRow(
+    text: String,
+    icon: ImageVector,
+    tint: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = tint,
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun RequirementRow(
+    label: String,
+    isMet: Boolean,
+    neutral: Boolean = false
+) {
+    val tint = when {
+        isMet -> MaterialTheme.colorScheme.primary
+        neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.error
+    }
+    val icon = when {
+        isMet -> Icons.Filled.CheckCircle
+        neutral -> Icons.Filled.Info
+        else -> Icons.Filled.Cancel
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+// Pages -----------------------------------------------------------------------------------------
+
+@Composable
 fun TutorialWhatsNewPageContent(
     page: TutorialPageType.WhatsNew,
     modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
     val context = LocalContext.current
     var bugFixesExpanded by remember { mutableStateOf(false) }
     val releaseRange = remember(page.previousVersion, page.currentVersion) {
         buildReleaseRangeLabel(page.previousVersion, page.currentVersion)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        TutorialIconSurface(
-            icon = Icons.Filled.AutoAwesome,
-            tint = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Text(
-            text = stringResource(R.string.tutorial_whats_new_title, releaseRange),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = stringResource(R.string.tutorial_whats_new_description),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.15f
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        LanguagePackSetupCard(isUpdate = true)
-        Spacer(modifier = Modifier.height(16.dp))
-
-        page.summary.highlights.forEach { highlight ->
-            ReleaseNoteRow(
-                text = highlight,
-                icon = Icons.Filled.Star,
-                tint = MaterialTheme.colorScheme.primary,
-                prominent = true
+    TutorialPage(
+        title = stringResource(R.string.tutorial_whats_new_title, releaseRange),
+        icon = Icons.Filled.AutoAwesome,
+        modifier = modifier,
+        action = {
+            TutorialActionButton(
+                text = stringResource(R.string.tutorial_whats_new_docs_button),
+                onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page.summary.docsUrl)))
+                }
             )
         }
-
-        TypingTrainingWhatsNewCard()
-
-        if (page.summary.improvements.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            page.summary.highlights.forEach { highlight ->
+                ReleaseNoteRow(text = highlight, icon = Icons.Filled.Star, prominent = true)
+            }
+            LanguagePackSetupCard(isUpdate = true)
+            TypingTrainingWhatsNewCard()
             page.summary.improvements.forEach { improvement ->
-                ReleaseNoteRow(
-                    text = improvement,
-                    icon = Icons.Filled.CheckCircle,
-                    tint = MaterialTheme.colorScheme.secondary,
-                    prominent = false
-                )
+                ReleaseNoteRow(text = improvement, icon = Icons.Filled.CheckCircle, prominent = false)
             }
         }
 
         if (page.summary.bugFixes.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { bugFixesExpanded = !bugFixesExpanded },
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .clickable { bugFixesExpanded = !bugFixesExpanded }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.BugReport,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.tutorial_whats_new_bug_fixes_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = if (bugFixesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.BugReport,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.tutorial_whats_new_bug_fixes_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (bugFixesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             if (bugFixesExpanded) {
-                Spacer(modifier = Modifier.height(6.dp))
-                page.summary.bugFixes.forEach { bugFix ->
-                    ReleaseNoteRow(
-                        text = bugFix,
-                        icon = Icons.Filled.BugReport,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        prominent = false
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    page.summary.bugFixes.forEach { bugFix ->
+                        ReleaseNoteRow(text = bugFix, icon = Icons.Filled.BugReport, prominent = false)
+                    }
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedButton(
-            onClick = {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page.summary.docsUrl)))
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.tutorial_whats_new_docs_button))
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = stringResource(R.string.tutorial_whats_new_continue_hint),
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Medium
-        )
     }
 }
 
@@ -1300,29 +770,25 @@ fun TutorialWhatsNewPageContent(
 private fun ReleaseNoteRow(
     text: String,
     icon: ImageVector,
-    tint: Color,
     prominent: Boolean
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = if (prominent) 6.dp else 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tint,
+            tint = if (prominent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .padding(top = 2.dp)
-                .size(if (prominent) 18.dp else 16.dp)
+                .size(16.dp)
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = text,
-            style = if (prominent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (prominent) FontWeight.Medium else FontWeight.Normal,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (prominent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
     }
@@ -1344,61 +810,76 @@ private fun buildReleaseRangeLabel(previousVersion: String?, currentVersion: Str
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TutorialWelcomePageContent(
-    page: TutorialPageType.Welcome,
-    modifier: Modifier = Modifier,
-    showPacks: Boolean = true
+    modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
-    
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(148.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
+    val context = LocalContext.current
+    var appLanguageExpanded by remember { mutableStateOf(false) }
+    var selectedLanguageTag by remember { mutableStateOf(SettingsManager.getAppLanguageTag(context)) }
+    val languageOptions = remember {
+        listOf(null, "en", "it", "de", "es", "fr", "pl", "ru", "uk", "el", "vi", "hy")
+    }
+
+    val selectedLanguageLabel = if (selectedLanguageTag == null) {
+        getTutorialSystemDefaultLanguageLabel(context)
+    } else {
+        getTutorialLanguageOptionLabel(context, selectedLanguageTag!!)
+    }
+
+    TutorialPage(
+        title = stringResource(R.string.tutorial_page_welcome_title),
+        modifier = modifier,
+        iconContent = {
             Image(
-                painter = painterResource(id = page.plektraImageRes),
+                painter = painterResource(id = R.drawable.tutorial_plektra_logo),
                 contentDescription = null,
-                modifier = Modifier
-                    .size(TutorialWelcomeLogoSize)
-                    .clip(RoundedCornerShape(24.dp)),
-                contentScale = ContentScale.Fit
+                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(15.dp))
             )
         }
-        
-        Spacer(modifier = Modifier.height(1.dp))
-        
-        Text(
-            text = page.title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        
-        Text(
-            text = page.description,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.15f
-        )
-        if (showPacks) {
-            Spacer(Modifier.height(20.dp))
-            LanguagePackSetupCard(isUpdate = false)
+    ) {
+        ExposedDropdownMenuBox(
+            expanded = appLanguageExpanded,
+            onExpandedChange = { appLanguageExpanded = it }
+        ) {
+            OutlinedTextField(
+                value = selectedLanguageLabel,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(stringResource(R.string.app_language_label)) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appLanguageExpanded) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+            )
+
+            ExposedDropdownMenu(
+                expanded = appLanguageExpanded,
+                onDismissRequest = { appLanguageExpanded = false }
+            ) {
+                languageOptions.forEach { tag ->
+                    val label = if (tag == null) {
+                        getTutorialSystemDefaultLanguageLabel(context)
+                    } else {
+                        getTutorialLanguageOptionLabel(context, tag)
+                    }
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = {
+                            WritingStyle.current(context).suggestForAppLanguage(context, tag)
+                            SettingsManager.setAppLanguageTag(context, tag)
+                            selectedLanguageTag = tag
+                            appLanguageExpanded = false
+                            (context as? TutorialActivity)?.recreate()
+                        }
+                    )
+                }
+            }
         }
+
+        WritingLanguagesPicker()
+        LanguagePackSetupCard(isUpdate = false)
     }
 }
 
@@ -1433,622 +914,105 @@ fun TutorialTitan2EliteRecommendationsPageContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    TutorialFeaturePageContent(
+    TutorialPage(
         title = stringResource(R.string.tutorial_t2e_title),
-        description = stringResource(R.string.tutorial_t2e_description),
+        text = stringResource(R.string.tutorial_t2e_description),
         icon = Icons.Filled.PhoneAndroid,
-        tint = MaterialTheme.colorScheme.primary,
-        bullets = listOf(
-            stringResource(R.string.tutorial_t2e_bullet_rounded_corners),
-            stringResource(R.string.tutorial_t2e_bullet_fill_corners)
-        ),
-        modifier = modifier.padding(top = 36.dp),
-        buttonText = stringResource(R.string.tutorial_t2e_open_settings),
-        onButtonClick = {
-            context.startActivity(
-                Intent(context, SettingsActivity::class.java).apply {
-                    action = Intent.ACTION_VIEW
-                    data = Uri.parse(T2E_ROUNDED_CORNERS_SETTINGS_URL)
-                }
-            )
-        },
-        extraContent = {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.tutorial_t2e_trackpad_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    )
-}
-
-@Composable
-fun TutorialQuickLauncherPageContent(
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    var spaceShortcut by remember {
-        mutableStateOf(SettingsManager.getLauncherShortcut(context, KeyEvent.KEYCODE_SPACE))
-    }
-    val blocksSymSpace = shouldShowQuickLauncherMappingConflict(context)
-    TutorialFeaturePageContent(
-        title = stringResource(R.string.tutorial_quick_launcher_title),
-        description = stringResource(R.string.tutorial_quick_launcher_description),
-        icon = Icons.AutoMirrored.Filled.ManageSearch,
-        tint = MaterialTheme.colorScheme.primary,
-        bullets = listOf(
-            stringResource(R.string.tutorial_quick_launcher_bullet_sym_space),
-            stringResource(R.string.tutorial_quick_launcher_bullet_text_fields),
-            stringResource(R.string.tutorial_quick_launcher_bullet_search),
-            stringResource(R.string.tutorial_quick_launcher_bullet_layout)
-        ),
-        buttonText = stringResource(R.string.tutorial_quick_launcher_button),
-        onButtonClick = { openCustomizationDestination(context, SettingsActivity.CUSTOMIZATION_DESTINATION_LAUNCHER_SHORTCUTS) },
-        modifier = modifier
-    ) {
-        if (blocksSymSpace) {
-            Spacer(modifier = Modifier.height(12.dp))
-            QuickLauncherMappingConflictCard(
-                currentMappingLabel = launcherShortcutLabel(spaceShortcut),
-                onReplaceClick = {
-                    SettingsManager.setLauncherShortcutsEnabled(context, true)
-                    SettingsManager.setQuickLauncherTextFieldShortcuts(context, true)
-                    SettingsManager.setQuickLauncherShortcut(context, KeyEvent.KEYCODE_SPACE)
-                    spaceShortcut = SettingsManager.getLauncherShortcut(context, KeyEvent.KEYCODE_SPACE)
-                }
-            )
-        }
-    }
-}
-
-internal fun shouldShowQuickLauncherMappingConflict(context: Context): Boolean {
-    val spaceShortcut = SettingsManager.getLauncherShortcut(context, KeyEvent.KEYCODE_SPACE)
-    return spaceShortcut != null && !SettingsManager.isQuickLauncherShortcut(context, KeyEvent.KEYCODE_SPACE)
-}
-
-@Composable
-fun TutorialMessengerPresetsPageContent(
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    TutorialFeaturePageContent(
-        title = stringResource(R.string.tutorial_messenger_presets_title),
-        description = stringResource(R.string.tutorial_messenger_presets_description),
-        icon = Icons.AutoMirrored.Filled.Send,
-        tint = MaterialTheme.colorScheme.tertiary,
-        bullets = listOf(
-            stringResource(R.string.tutorial_messenger_presets_bullet_enter),
-            stringResource(R.string.tutorial_messenger_presets_bullet_sym_enter),
-            stringResource(R.string.tutorial_messenger_presets_bullet_apps)
-        ),
-        buttonText = stringResource(R.string.tutorial_messenger_presets_button),
-        onButtonClick = { openCustomizationDestination(context, SettingsActivity.CUSTOMIZATION_DESTINATION_APP_ENTER_BEHAVIOR) },
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun TutorialFeaturePageContent(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    tint: Color,
-    bullets: List<String>,
-    buttonText: String,
-    onButtonClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    extraContent: @Composable ColumnScope.() -> Unit = {}
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        TutorialPageHeader(
-            title = title,
-            centered = true,
-            iconContent = {
-                TutorialIconSurface(icon = icon, tint = tint)
-            }
-        )
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.15f,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            bullets.forEach { bullet ->
-                TutorialBulletRow(text = bullet)
-            }
-        }
-        extraContent()
-        Spacer(modifier = Modifier.weight(1f))
-        Button(
-            onClick = onButtonClick,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(buttonText)
-        }
-    }
-}
-
-@Composable
-private fun QuickLauncherMappingConflictCard(
-    currentMappingLabel: String,
-    onReplaceClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.tutorial_quick_launcher_mapping_conflict_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = stringResource(
-                    R.string.tutorial_quick_launcher_mapping_conflict_description,
-                    currentMappingLabel
-                ),
-                style = MaterialTheme.typography.bodySmall
-            )
-            Button(
-                onClick = onReplaceClick,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.tutorial_quick_launcher_mapping_conflict_button))
-            }
-        }
-    }
-}
-
-@Composable
-private fun TutorialBulletRow(text: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
-    ) {
-        Icon(
-            imageVector = Icons.Filled.CheckCircle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-private fun openCustomizationDestination(context: Context, destination: String) {
-    val intent = Intent(context, SettingsActivity::class.java).apply {
-        putExtra(SettingsActivity.EXTRA_DESTINATION, SettingsActivity.DESTINATION_CUSTOMIZATION)
-        putExtra(SettingsActivity.EXTRA_CUSTOMIZATION_DESTINATION, destination)
-    }
-    context.startActivity(intent)
-}
-
-private fun launcherShortcutLabel(shortcut: SettingsManager.LauncherShortcut?): String {
-    return when (shortcut?.type) {
-        SettingsManager.LauncherShortcut.TYPE_APP -> shortcut.appName ?: shortcut.packageName ?: "app shortcut"
-        SettingsManager.LauncherShortcut.TYPE_SHORTCUT -> shortcut.action ?: "shortcut"
-        SettingsManager.LauncherShortcut.TYPE_QUICK_LAUNCHER -> "QuickLauncher"
-        null -> "none"
-        else -> shortcut.action ?: shortcut.appName ?: shortcut.type
-    }
-}
-
-internal fun applyDevsChoiceSettings(context: Context) {
-    SettingsManager.setAppLanguageTag(context, null)
-    SettingsManager.setPhysicalKeyboardProfileOverride(context, "auto")
-    SettingsManager.setSoftwareKeyboardMode(context, SettingsManager.SoftwareKeyboardMode.AUTO)
-    SettingsManager.setLongPressModifier(context, "variations")
-    SettingsManager.setLongPressThreshold(context, 200L)
-    SettingsManager.setTrackpadGesturesEnabled(context, true)
-    SettingsManager.setKeyboardLayoutAutoByLocale(context, false)
-    SettingsManager.setKeyboardLayout(context, "qwertz")
-    SettingsManager.setKeyboardLayoutList(context, listOf("qwertz"))
-    val existingEnabled = if (SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) {
-        SettingsManager.getAutoCorrectEnabledLanguages(context)
-            .map { it.trim().lowercase(java.util.Locale.ROOT) }
-            .filter { it.isNotBlank() }
-            .toSet()
-    } else {
-        null
-    }
-    val customRuleLanguages = SettingsManager.getPreferences(context).all
-        .asSequence()
-        .filter { (key, value) -> key.startsWith("auto_correct_custom_") && value is String }
-        .map { (key, _) -> key.removePrefix("auto_correct_custom_").trim().lowercase(java.util.Locale.ROOT) }
-        .filter { lang ->
-            lang.isNotBlank() &&
-                lang != "en" &&
-                rocks.pkb.plektra.inputmethod.AutoCorrector.hasUserDefinedCustomCorrections(context, lang)
-        }
-        .filter { lang -> existingEnabled == null || lang in existingEnabled }
-        .toSet()
-    val devsChoiceReplacementLanguages = buildSet {
-        add("de")
-        add("x-plektra")
-        if (existingEnabled != null) {
-            existingEnabled.filterTo(this) { it != "en" }
-        }
-        addAll(customRuleLanguages)
-    }
-    SettingsManager.setAutoCorrectEnabledLanguages(context, devsChoiceReplacementLanguages)
-    SettingsManager.setExperimentalSuggestionsEnabled(context, true)
-    SettingsManager.setSuggestionsEnabled(context, true)
-    val systemLocale = context.applicationContext.resources.configuration.locales
-        .takeIf { !it.isEmpty }
-        ?.get(0)
-    val systemLanguage = systemLocale?.language?.lowercase(java.util.Locale.ROOT).orEmpty()
-    if (systemLanguage == "de" || systemLanguage == "en") {
-        val systemLocaleTag = systemLocale?.toLanguageTag().orEmpty()
-        if (systemLocaleTag.isNotBlank()) {
-            SettingsManager.removeAdditionalSuggestionLocalesForInputStyle(context, systemLocaleTag, "qwertz")
-        }
-    }
-    SettingsManager.setAdditionalSuggestionLocalesForInputStyle(context, "de", "qwertz", listOf("en"))
-    SettingsManager.setAdditionalSuggestionLocalesForInputStyle(context, "en", "qwertz", listOf("de"))
-    SettingsManager.setStaticVariationBarPreset(context, SettingsManager.STATIC_VARIATION_PRESET_DEV_CHOICE)
-    val activeVariations = VariationRepository.loadVariations(
-        assets = context.assets,
-        context = context
-    ).mapKeys { it.key.toString() }
-    SettingsManager.saveVariations(
-        context = context,
-        variations = activeVariations,
-        staticVariations = SettingsManager.getDevChoiceStaticVariationBasePreset(),
-        staticVariationsShift = SettingsManager.getDevChoiceStaticVariationBasePreset(),
-        staticVariationsAlt = SettingsManager.getDevChoiceStaticVariationBasePreset()
-    )
-}
-
-@Composable
-fun TutorialStandardPageContent(
-    page: TutorialPageType.Standard,
-    modifier: Modifier = Modifier
-) {
-    TutorialPageLayout(
-        title = page.title,
-        description = page.description,
         modifier = modifier,
-        iconContent = {
-            TutorialIconSurface(
-                icon = page.icon,
-                tint = page.iconTint
-            )
-        }
-    )
-}
-
-@Composable
-fun TutorialLedIndicatorPageContent(
-    page: TutorialPageType.LedIndicator,
-    modifier: Modifier = Modifier
-) {
-    var enabled by remember { mutableStateOf(false) }
-    val backgroundAlpha by animateFloatAsState(
-        targetValue = if (enabled) 0.24f else 0.1f,
-        animationSpec = tween(220),
-        label = "ledIndicatorBackground"
-    )
-    val iconScale by animateFloatAsState(
-        targetValue = if (enabled) 1.12f else 1f,
-        animationSpec = tween(220),
-        label = "ledIndicatorScale"
-    )
-    val tint = if (enabled) MaterialTheme.colorScheme.primary else page.iconTint
-
-    TutorialPageLayout(
-        title = page.title,
-        description = page.description,
-        modifier = modifier,
-        iconContent = {
-            Surface(
-                modifier = Modifier
-                    .size(TutorialIconSurfaceSize)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { enabled = !enabled },
-                shape = CircleShape,
-                color = tint.copy(alpha = backgroundAlpha)
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Lightbulb,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(TutorialIconSize)
-                            .scale(iconScale),
-                        tint = tint
-                    )
-                }
-            }
-        }
-    )
-}
-
-@Composable
-fun TutorialReadyPageContent(
-    page: TutorialPageType.Standard,
-    onComplete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Commit completion on the tap. The activity transition can be interrupted by rotation.
-    var finishing by remember { mutableStateOf(false) }
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp)
-    ) {
-        val compact = maxHeight < 420.dp
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = page.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = page.description,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.15f,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.weight(1.45f))
-            Spacer(modifier = Modifier.height(if (compact) 12.dp else 52.dp))
-
-            Column(
-                modifier = Modifier
-                    .clickable(enabled = !finishing, role = androidx.compose.ui.semantics.Role.Button) {
-                        if (!finishing) {
-                            finishing = true
-                            onComplete()
+        action = {
+            TutorialActionButton(
+                text = stringResource(R.string.tutorial_t2e_open_settings),
+                onClick = {
+                    context.startActivity(
+                        Intent(context, SettingsActivity::class.java).apply {
+                            action = Intent.ACTION_VIEW
+                            data = Uri.parse(T2E_ROUNDED_CORNERS_SETTINGS_URL)
                         }
-                    }
-                    .padding(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    modifier = Modifier.size(if (compact) 88.dp else 156.dp),
-                    shape = RoundedCornerShape(34.dp),
-                    color = page.iconTint.copy(alpha = 0.12f),
-                    contentColor = page.iconTint
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.CheckBox,
-                            contentDescription = null,
-                            modifier = Modifier.size(if (compact) 54.dp else 86.dp)
-                        )
-                    }
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Text(
-                    text = stringResource(R.string.tutorial_finish),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(0.65f))
-        }
-    }
-}
-
-@Composable
-fun TutorialFeatureStatusesPageContent(
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = stringResource(R.string.tutorial_feature_status_title),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = stringResource(R.string.tutorial_feature_status_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(28.dp))
-        TutorialFeatureStatusCard(
-            status = FeatureStatus.Construction,
-            title = stringResource(R.string.tutorial_feature_status_construction_title),
-            description = stringResource(R.string.tutorial_feature_status_construction_description)
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        TutorialFeatureStatusCard(
-            status = FeatureStatus.Experimental,
-            title = stringResource(R.string.tutorial_feature_status_experimental_title),
-            description = stringResource(R.string.tutorial_feature_status_experimental_description)
-        )
-        Spacer(modifier = Modifier.height(22.dp))
-        Text(
-            text = stringResource(R.string.tutorial_feature_status_footer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun TutorialFeatureStatusCard(
-    status: FeatureStatus,
-    title: String,
-    description: String
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            ) {
-                Icon(
-                    imageVector = status.icon,
-                    contentDescription = null,
-                    modifier = Modifier.padding(12.dp).size(30.dp)
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun TutorialNavModePageContent(
-    page: TutorialPageType.NavMode,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    var navModeCtrlHoldEnabled by remember {
-        mutableStateOf(SettingsManager.getNavModeCtrlHoldEnabled(context))
-    }
-
-    TutorialPageLayout(
-        title = page.title,
-        description = page.description,
-        modifier = modifier,
-        centered = true,
-        descriptionLeftAligned = true,
-        iconContent = {
-            TutorialIconSurface(
-                icon = page.icon,
-                tint = page.iconTint
             )
         }
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TutorialBulletRow(stringResource(R.string.tutorial_nav_mode_bullet_selection))
-            TutorialBulletRow(stringResource(R.string.tutorial_nav_mode_bullet_words))
-            TutorialBulletRow(stringResource(R.string.tutorial_nav_mode_bullet_media))
+        TutorialBullets(
+            listOf(
+                stringResource(R.string.tutorial_t2e_bullet_rounded_corners),
+                stringResource(R.string.tutorial_t2e_bullet_fill_corners)
+            )
+        )
+    }
+}
+
+@Composable
+fun TutorialEnablePlektraPageContent(
+    isPlektraEnabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    TutorialPage(
+        title = stringResource(R.string.tutorial_page_enable_title),
+        text = stringResource(R.string.tutorial_page_enable_description),
+        icon = Icons.Filled.Settings,
+        modifier = modifier,
+        action = {
+            TutorialActionButton(
+                text = stringResource(R.string.tutorial_enable_button),
+                onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+            )
         }
+    ) {
+        if (isPlektraEnabled) {
+            TutorialStatusRow(
+                text = stringResource(R.string.tutorial_enabled_message),
+                icon = Icons.Filled.CheckCircle,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.nav_mode_ctrl_hold_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Text(
-                        text = stringResource(R.string.nav_mode_ctrl_hold_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                Switch(
-                    checked = navModeCtrlHoldEnabled,
-                    onCheckedChange = { enabled ->
-                        navModeCtrlHoldEnabled = enabled
-                        SettingsManager.setNavModeCtrlHoldEnabled(context, enabled)
-                    }
-                )
+@Composable
+fun TutorialSelectPlektraPageContent(
+    isPlektraEnabled: Boolean,
+    isPlektraSelected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val nightlyBuild = BuildConfig.RELEASE_CHANNEL == "nightly"
+    TutorialPage(
+        title = stringResource(
+            if (nightlyBuild) R.string.tutorial_page_select_nightly_title else R.string.tutorial_page_select_title
+        ),
+        text = stringResource(
+            if (nightlyBuild) {
+                R.string.tutorial_page_select_nightly_description
+            } else {
+                R.string.tutorial_page_select_description
             }
+        ),
+        icon = Icons.Filled.Keyboard,
+        modifier = modifier,
+        action = {
+            TutorialActionButton(
+                text = stringResource(R.string.tutorial_select_button),
+                enabled = isPlektraEnabled,
+                onClick = {
+                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.showInputMethodPicker()
+                }
+            )
+        }
+    ) {
+        when {
+            !isPlektraEnabled -> TutorialStatusRow(
+                text = stringResource(R.string.tutorial_enable_first_message),
+                icon = Icons.Filled.Warning,
+                tint = MaterialTheme.colorScheme.error
+            )
+            isPlektraSelected -> TutorialStatusRow(
+                text = stringResource(R.string.tutorial_selected_message),
+                icon = Icons.Filled.CheckCircle,
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -2056,34 +1020,21 @@ fun TutorialNavModePageContent(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TutorialCustomizationPageContent(
-    page: TutorialPageType.Customization,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var appLanguageExpanded by remember { mutableStateOf(false) }
     var modifierExpanded by remember { mutableStateOf(false) }
     var typingSoundsExpanded by remember { mutableStateOf(false) }
     var typingSoundExpanded by remember { mutableStateOf(false) }
     var typingSoundOutputExpanded by remember { mutableStateOf(false) }
-    var selectedLanguageTag by remember { mutableStateOf(SettingsManager.getAppLanguageTag(context)) }
     var selectedLongPressModifier by remember { mutableStateOf(SettingsManager.getLongPressModifier(context)) }
     var typingSoundMode by remember { mutableStateOf(SettingsManager.getTypingSoundMode(context)) }
     var typingSoundOutputMode by remember { mutableStateOf(SettingsManager.getTypingSoundOutputMode(context)) }
     var demoText by remember { mutableStateOf("") }
     val typingSoundPlayer = remember { TypingSoundPlayer(context).apply { reload() } }
 
-    val languageOptions = remember {
-        listOf(null, "en", "it", "de", "es", "fr", "pl", "ru", "uk", "vi", "hy")
-    }
-
     DisposableEffect(typingSoundPlayer) {
         onDispose { typingSoundPlayer.release() }
-    }
-
-    val selectedLanguageLabel = if (selectedLanguageTag == null) {
-        getTutorialSystemDefaultLanguageLabel(context)
-    } else {
-        getTutorialLanguageOptionLabel(context, selectedLanguageTag!!)
     }
 
     val selectedLongPressModifierLabel = when (selectedLongPressModifier) {
@@ -2095,61 +1046,12 @@ fun TutorialCustomizationPageContent(
         else -> stringResource(R.string.long_press_modifier_alt)
     }
 
-    TutorialPageLayout(
-        title = page.title,
-        description = page.description,
-        modifier = modifier,
-        centered = true,
-        descriptionLeftAligned = true,
-        iconContent = {
-            TutorialIconSurface(
-                icon = page.icon,
-                tint = page.iconTint
-            )
-        }
+    TutorialPage(
+        title = stringResource(R.string.tutorial_page_customization_title),
+        text = stringResource(R.string.tutorial_page_customization_description),
+        icon = Icons.Filled.Tune,
+        modifier = modifier
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
-
-        ExposedDropdownMenuBox(
-            expanded = appLanguageExpanded,
-            onExpandedChange = { appLanguageExpanded = it }
-        ) {
-            OutlinedTextField(
-                value = selectedLanguageLabel,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.app_language_label)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appLanguageExpanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-            )
-
-            ExposedDropdownMenu(
-                expanded = appLanguageExpanded,
-                onDismissRequest = { appLanguageExpanded = false }
-            ) {
-                languageOptions.forEach { tag ->
-                    val label = if (tag == null) {
-                        getTutorialSystemDefaultLanguageLabel(context)
-                    } else {
-                        getTutorialLanguageOptionLabel(context, tag)
-                    }
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            SettingsManager.setAppLanguageTag(context, tag)
-                            selectedLanguageTag = tag
-                            appLanguageExpanded = false
-                            (context as? TutorialActivity)?.recreate()
-                        }
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
         ExposedDropdownMenuBox(
             expanded = modifierExpanded,
             onExpandedChange = { modifierExpanded = it }
@@ -2189,32 +1091,6 @@ fun TutorialCustomizationPageContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.tutorial_device_sym_layer_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = stringResource(R.string.tutorial_device_sym_layer_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2239,49 +1115,43 @@ fun TutorialCustomizationPageContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { typingSoundsExpanded = !typingSoundsExpanded }
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { typingSoundsExpanded = !typingSoundsExpanded },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Icon(
+                    imageVector = Icons.Filled.GraphicEq,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.tutorial_typing_sound_demo_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (typingSoundsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (typingSoundsExpanded) {
+                Column(
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.GraphicEq,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.tutorial_typing_sound_demo_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        imageVector = if (typingSoundsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                if (typingSoundsExpanded) {
-                    Text(
-                        text = stringResource(R.string.tutorial_typing_sound_demo_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
                     ExposedDropdownMenuBox(
                         expanded = typingSoundExpanded,
                         onExpandedChange = { typingSoundExpanded = it }
@@ -2430,171 +1300,514 @@ private fun tutorialTypingSoundKeyCode(oldValue: String, newValue: String): Int?
 }
 
 @Composable
-fun TutorialEnablePlektraPageContent(
-    page: TutorialPageType.EnablePlektra,
-    isPlektraEnabled: Boolean,
+fun TutorialQuickLauncherPageContent(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-
-    TutorialActionPageLayout(
-        title = page.title,
-        description = page.description,
-        icon = Icons.Filled.Settings,
-        tint = MaterialTheme.colorScheme.primary,
+    var spaceShortcut by remember {
+        mutableStateOf(SettingsManager.getLauncherShortcut(context, KeyEvent.KEYCODE_SPACE))
+    }
+    val blocksSymSpace = shouldShowQuickLauncherMappingConflict(context)
+    TutorialPage(
+        title = stringResource(R.string.tutorial_quick_launcher_title),
+        text = stringResource(R.string.tutorial_quick_launcher_description),
+        icon = Icons.AutoMirrored.Filled.ManageSearch,
         modifier = modifier,
-        statusContent = {
-            if (isPlektraEnabled) {
-                TutorialStatusRow(
-                    text = stringResource(R.string.tutorial_enabled_message),
-                    icon = Icons.Filled.CheckCircle,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        },
-        actionContent = {
-        Button(
-            onClick = {
-                val intent = Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
-                context.startActivity(intent)
-            },
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(vertical = 12.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Keyboard,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
+        action = {
+            TutorialActionButton(
+                text = stringResource(R.string.tutorial_quick_launcher_button),
+                onClick = {
+                    openCustomizationDestination(context, SettingsActivity.CUSTOMIZATION_DESTINATION_LAUNCHER_SHORTCUTS)
+                }
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.tutorial_enable_button), style = MaterialTheme.typography.bodyMedium)
         }
+    ) {
+        TutorialBullets(
+            listOf(
+                stringResource(R.string.tutorial_quick_launcher_bullet_text_fields),
+                stringResource(R.string.tutorial_quick_launcher_bullet_search)
+            )
+        )
+        if (blocksSymSpace) {
+            QuickLauncherMappingConflictCard(
+                currentMappingLabel = launcherShortcutLabel(spaceShortcut),
+                onReplaceClick = {
+                    SettingsManager.setLauncherShortcutsEnabled(context, true)
+                    SettingsManager.setQuickLauncherTextFieldShortcuts(context, true)
+                    SettingsManager.setQuickLauncherShortcut(context, KeyEvent.KEYCODE_SPACE)
+                    spaceShortcut = SettingsManager.getLauncherShortcut(context, KeyEvent.KEYCODE_SPACE)
+                }
+            )
         }
-    )
+    }
+}
+
+internal fun shouldShowQuickLauncherMappingConflict(context: Context): Boolean {
+    val spaceShortcut = SettingsManager.getLauncherShortcut(context, KeyEvent.KEYCODE_SPACE)
+    return spaceShortcut != null && !SettingsManager.isQuickLauncherShortcut(context, KeyEvent.KEYCODE_SPACE)
 }
 
 @Composable
-fun TutorialSelectPlektraPageContent(
-    page: TutorialPageType.SelectPlektra,
-    isPlektraEnabled: Boolean,
-    isPlektraSelected: Boolean,
-    modifier: Modifier = Modifier
+private fun QuickLauncherMappingConflictCard(
+    currentMappingLabel: String,
+    onReplaceClick: () -> Unit
 ) {
-    val context = LocalContext.current
-
-    TutorialActionPageLayout(
-        title = page.title,
-        description = page.description,
-        icon = Icons.Filled.Keyboard,
-        tint = MaterialTheme.colorScheme.secondary,
-        modifier = modifier,
-        statusContent = {
-            when {
-                !isPlektraEnabled -> TutorialStatusRow(
-                    text = stringResource(R.string.tutorial_enable_first_message),
-                    icon = Icons.Filled.Warning,
-                    tint = MaterialTheme.colorScheme.error
-                )
-                isPlektraSelected -> TutorialStatusRow(
-                    text = stringResource(R.string.tutorial_selected_message),
-                    icon = Icons.Filled.CheckCircle,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        },
-        actionContent = {
-        Button(
-            onClick = {
-                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                imm.showInputMethodPicker()
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = isPlektraEnabled,
-            contentPadding = PaddingValues(vertical = 12.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = Icons.Filled.Keyboard,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                stringResource(
-                    if (BuildConfig.RELEASE_CHANNEL == "nightly") {
-                        R.string.tutorial_select_nightly_button
-                    } else {
-                        R.string.tutorial_select_button
-                    }
+                text = stringResource(R.string.tutorial_quick_launcher_mapping_conflict_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = stringResource(
+                    R.string.tutorial_quick_launcher_mapping_conflict_description,
+                    currentMappingLabel
                 ),
                 style = MaterialTheme.typography.bodyMedium
             )
+            TextButton(
+                onClick = onReplaceClick,
+                modifier = Modifier.align(Alignment.End),
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+            ) {
+                Text(stringResource(R.string.tutorial_quick_launcher_mapping_conflict_button))
+            }
         }
+    }
+}
+
+private fun openCustomizationDestination(context: Context, destination: String) {
+    val intent = Intent(context, SettingsActivity::class.java).apply {
+        putExtra(SettingsActivity.EXTRA_DESTINATION, SettingsActivity.DESTINATION_CUSTOMIZATION)
+        putExtra(SettingsActivity.EXTRA_CUSTOMIZATION_DESTINATION, destination)
+    }
+    context.startActivity(intent)
+}
+
+private fun launcherShortcutLabel(shortcut: SettingsManager.LauncherShortcut?): String {
+    return when (shortcut?.type) {
+        SettingsManager.LauncherShortcut.TYPE_APP -> shortcut.appName ?: shortcut.packageName ?: "app shortcut"
+        SettingsManager.LauncherShortcut.TYPE_SHORTCUT -> shortcut.action ?: "shortcut"
+        SettingsManager.LauncherShortcut.TYPE_QUICK_LAUNCHER -> "QuickLauncher"
+        null -> "none"
+        else -> shortcut.action ?: shortcut.appName ?: shortcut.type
+    }
+}
+
+@Composable
+fun TutorialMessengerPresetsPageContent(
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    TutorialPage(
+        title = stringResource(R.string.tutorial_messenger_presets_title),
+        text = stringResource(R.string.tutorial_messenger_presets_description),
+        icon = Icons.AutoMirrored.Filled.Send,
+        modifier = modifier,
+        action = {
+            TutorialActionButton(
+                text = stringResource(R.string.tutorial_messenger_presets_button),
+                onClick = {
+                    openCustomizationDestination(context, SettingsActivity.CUSTOMIZATION_DESTINATION_APP_ENTER_BEHAVIOR)
+                }
+            )
         }
     )
 }
 
 @Composable
-private fun TutorialActionPageLayout(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    statusContent: @Composable ColumnScope.() -> Unit = {},
-    actionContent: @Composable ColumnScope.() -> Unit
+fun TutorialImeCaptionBarPageContent(
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val context = LocalContext.current
+    var showBar by rememberSaveable { mutableStateOf(true) }
+    TutorialPage(
+        title = stringResource(R.string.keyboard_bar_hide_ime_caption_bar),
+        text = stringResource(R.string.preview_bar_hint),
+        modifier = modifier,
+        action = {
+            TutorialActionButton(
+                text = stringResource(R.string.settings_title),
+                onClick = { openSettingEntryByLink(context, SettingLinkIds.KEYBOARD_BAR_HIDE_IME_CAPTION) }
+            )
+        }
     ) {
-        TutorialPageHeader(
-            title = title,
-            centered = true,
-            iconContent = { TutorialIconSurface(icon = icon, tint = tint) }
-        )
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.15f,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        statusContent()
-        Spacer(modifier = Modifier.weight(1f))
-        actionContent()
+        // The toolbar moves above Android navigation. The preview controls stay in place.
+        val fraction by animateFloatAsState(if (showBar) 1f else 0f, tween(180), label = "navigationBar")
+        val barHeight = 28.dp * fraction
+        Surface(
+            modifier = Modifier.padding(top = 28.dp - barHeight),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainer
+        ) {
+            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(38.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Menu, null, Modifier.weight(1f).size(20.dp))
+                    listOf("!", ":", "?", ",", ".").forEach { symbol ->
+                        Surface(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(symbol, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            }
+                        }
+                    }
+                    Icon(Icons.Filled.SentimentSatisfied, null, Modifier.weight(1f).size(20.dp))
+                    Icon(Icons.Filled.Mic, null, Modifier.weight(1f).size(20.dp))
+                }
+                if (barHeight > 0.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().height(barHeight).padding(top = 4.dp * fraction),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowDown, null)
+                        Box(Modifier.size(82.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface))
+                        Icon(Icons.Filled.Keyboard, null)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(true, false).forEach { visible ->
+                FilterChip(
+                    selected = visible == showBar,
+                    onClick = { showBar = visible },
+                    modifier = Modifier.weight(1f),
+                    label = {
+                        Text(
+                            stringResource(if (visible) R.string.preview_with_bar else R.string.preview_without_bar),
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun TutorialStatusRow(
-    text: String,
-    icon: ImageVector,
-    tint: Color
+fun TutorialSoftwareKeyboardPageContent(
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxWidth()
+    val context = LocalContext.current
+    var selectedMode by remember { mutableStateOf(SettingsManager.getSoftwareKeyboardMode(context)) }
+    val autoDetection = remember(selectedMode) { resolveSoftwareKeyboardAutoDetection(context, selectedMode) }
+
+    TutorialPage(
+        title = stringResource(R.string.tutorial_page_software_keyboard_title),
+        text = stringResource(R.string.tutorial_page_software_keyboard_description),
+        icon = Icons.Filled.Devices,
+        modifier = modifier
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = tint,
-            textAlign = TextAlign.Center,
-            fontWeight = FontWeight.Medium
+        TutorialSettingsRows {
+            listOf(
+                Triple(
+                    SettingsManager.SoftwareKeyboardMode.AUTO,
+                    R.string.software_keyboard_mode_auto_short,
+                    R.string.tutorial_software_keyboard_auto_bullet
+                ),
+                Triple(
+                    SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE,
+                    R.string.software_keyboard_mode_always_hardware,
+                    R.string.tutorial_software_keyboard_hardware_bullet
+                ),
+                Triple(
+                    SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL,
+                    R.string.software_keyboard_mode_always_virtual,
+                    R.string.tutorial_software_keyboard_virtual_bullet
+                )
+            ).forEach { (mode, labelRes, descriptionRes) ->
+                SettingsRadioChoice(
+                    label = stringResource(labelRes),
+                    description = stringResource(descriptionRes),
+                    selected = selectedMode == mode,
+                    onSelect = {
+                        SettingsManager.setSoftwareKeyboardMode(context, mode)
+                        selectedMode = mode
+                    }
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.tutorial_software_keyboard_auto_checker_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            RequirementRow(label = autoDetection.modeLabel, isMet = true)
+            RequirementRow(label = autoDetection.profileLabel, isMet = autoDetection.isPhysicalKeyboardProfile)
+        }
+    }
+}
+
+private data class SoftwareKeyboardAutoDetection(
+    val modeLabel: String,
+    val profileLabel: String,
+    val isPhysicalKeyboardProfile: Boolean
+)
+
+private fun resolveSoftwareKeyboardAutoDetection(
+    context: Context,
+    configuredMode: SettingsManager.SoftwareKeyboardMode
+): SoftwareKeyboardAutoDetection {
+    val profileOverride = SettingsManager.getPhysicalKeyboardProfileOverride(context)
+    val physicalProfile = DeviceSpecific.physicalKeyboardName()
+    val keyboardFamily = DeviceSpecific.keyboardName()
+    val isPhysicalKeyboardProfile = DeviceSpecific.isPhysicalKeyboardDevice(profileOverride)
+    val autoMode = SoftwareKeyboardAutoDetector.resolve(context)
+    val effectiveMode = if (configuredMode == SettingsManager.SoftwareKeyboardMode.AUTO) {
+        autoMode
+    } else {
+        configuredMode
+    }
+    val effectiveLabel = context.softwareKeyboardModeLabel(effectiveMode)
+    val autoLabel = context.softwareKeyboardModeLabel(autoMode)
+    val modeLabel = if (configuredMode == SettingsManager.SoftwareKeyboardMode.AUTO) {
+        context.getString(R.string.tutorial_software_keyboard_auto_selected, autoLabel)
+    } else {
+        context.getString(
+            R.string.tutorial_software_keyboard_auto_overridden,
+            effectiveLabel,
+            autoLabel
         )
     }
+    val profileLabel = context.getString(
+        R.string.tutorial_software_keyboard_auto_profile,
+        keyboardFamily,
+        physicalProfile
+    )
+    return SoftwareKeyboardAutoDetection(
+        modeLabel = modeLabel,
+        profileLabel = profileLabel,
+        isPhysicalKeyboardProfile = isPhysicalKeyboardProfile
+    )
+}
+
+private fun Context.softwareKeyboardModeLabel(mode: SettingsManager.SoftwareKeyboardMode): String {
+    return when (mode) {
+        SettingsManager.SoftwareKeyboardMode.AUTO -> getString(R.string.software_keyboard_mode_auto_short)
+        SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL -> getString(R.string.software_keyboard_mode_always_virtual)
+        SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE -> getString(R.string.software_keyboard_mode_always_hardware)
+    }
+}
+
+@Composable
+fun TutorialNavModePageContent(
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var navModeCtrlHoldEnabled by remember {
+        mutableStateOf(SettingsManager.getNavModeCtrlHoldEnabled(context))
+    }
+
+    TutorialPage(
+        title = stringResource(R.string.tutorial_page_nav_mode_title),
+        text = stringResource(R.string.tutorial_page_nav_mode_description),
+        icon = Icons.Filled.Navigation,
+        modifier = modifier
+    ) {
+        TutorialSettingsRows {
+            SettingsToggleRow(
+                title = stringResource(R.string.nav_mode_ctrl_hold_title),
+                checked = navModeCtrlHoldEnabled,
+                onCheckedChange = { enabled ->
+                    navModeCtrlHoldEnabled = enabled
+                    SettingsManager.setNavModeCtrlHoldEnabled(context, enabled)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun TutorialLedIndicatorPageContent(
+    modifier: Modifier = Modifier
+) {
+    var lit by remember { mutableStateOf(false) }
+    val backgroundAlpha by animateFloatAsState(
+        targetValue = if (lit) 0.28f else 0.12f,
+        animationSpec = tween(220),
+        label = "ledIndicatorBackground"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (lit) 1.12f else 1f,
+        animationSpec = tween(220),
+        label = "ledIndicatorScale"
+    )
+
+    TutorialPage(
+        title = stringResource(R.string.tutorial_page_led_title),
+        text = stringResource(R.string.tutorial_page_led_description),
+        modifier = modifier,
+        iconContent = {
+            TutorialIconSurface(
+                icon = Icons.Filled.Lightbulb,
+                backgroundAlpha = backgroundAlpha,
+                modifier = Modifier
+                    .scale(iconScale)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { lit = !lit }
+            )
+        }
+    )
+}
+
+@Composable
+fun TutorialFeatureStatusesPageContent(
+    modifier: Modifier = Modifier
+) {
+    TutorialPage(
+        title = stringResource(R.string.tutorial_feature_status_title),
+        text = stringResource(R.string.tutorial_feature_status_description),
+        icon = Icons.Filled.Flag,
+        modifier = modifier
+    ) {
+        TutorialFeatureStatusRow(
+            status = FeatureStatus.Construction,
+            title = stringResource(R.string.tutorial_feature_status_construction_title),
+            description = stringResource(R.string.tutorial_feature_status_construction_description)
+        )
+        TutorialFeatureStatusRow(
+            status = FeatureStatus.Experimental,
+            title = stringResource(R.string.tutorial_feature_status_experimental_title),
+            description = stringResource(R.string.tutorial_feature_status_experimental_description)
+        )
+    }
+}
+
+@Composable
+private fun TutorialFeatureStatusRow(
+    status: FeatureStatus,
+    title: String,
+    description: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ) {
+            Icon(
+                imageVector = status.icon,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(10.dp)
+                    .size(24.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun TutorialReadyPageContent(
+    onComplete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var finishing by rememberSaveable { mutableStateOf(false) }
+    TutorialPage(
+        title = stringResource(R.string.tutorial_page_ready_title),
+        text = stringResource(R.string.tutorial_page_ready_description),
+        icon = Icons.Filled.CheckCircle,
+        modifier = modifier
+    ) {
+        TutorialActionButton(
+            text = stringResource(R.string.tutorial_finish),
+            enabled = !finishing,
+            onClick = {
+                if (!finishing) {
+                    finishing = true
+                    onComplete()
+                }
+            }
+        )
+        SupportPlektraButton(Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+internal fun applyDevsChoiceSettings(context: Context) {
+    SettingsManager.setPhysicalKeyboardProfileOverride(context, "auto")
+    SettingsManager.setSoftwareKeyboardMode(context, SettingsManager.SoftwareKeyboardMode.AUTO)
+    SettingsManager.setLongPressModifier(context, "variations")
+    SettingsManager.setLongPressThreshold(context, 200L)
+    SettingsManager.setTrackpadGesturesEnabled(context, true)
+    val existingEnabled = if (SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) {
+        SettingsManager.getAutoCorrectEnabledLanguages(context)
+            .map { it.trim().lowercase(java.util.Locale.ROOT) }
+            .filter { it.isNotBlank() }
+            .toSet()
+    } else {
+        null
+    }
+    val customRuleLanguages = SettingsManager.getPreferences(context).all
+        .asSequence()
+        .filter { (key, value) -> key.startsWith("auto_correct_custom_") && value is String }
+        .map { (key, _) -> key.removePrefix("auto_correct_custom_").trim().lowercase(java.util.Locale.ROOT) }
+        .filter { lang ->
+            lang.isNotBlank() &&
+                lang != "en" &&
+                rocks.pkb.plektra.inputmethod.AutoCorrector.hasUserDefinedCustomCorrections(context, lang)
+        }
+        .filter { lang -> existingEnabled == null || lang in existingEnabled }
+        .toSet()
+    val devsChoiceReplacementLanguages = buildSet {
+        add("de")
+        add("x-plektra")
+        if (existingEnabled != null) {
+            existingEnabled.filterTo(this) { it != "en" }
+        }
+        addAll(customRuleLanguages)
+    }
+    SettingsManager.setAutoCorrectEnabledLanguages(context, devsChoiceReplacementLanguages)
+    SettingsManager.setExperimentalSuggestionsEnabled(context, true)
+    SettingsManager.setSuggestionsEnabled(context, true)
+    SettingsManager.setStaticVariationBarPreset(context, SettingsManager.STATIC_VARIATION_PRESET_DEV_CHOICE)
+    val activeVariations = VariationRepository.loadVariations(
+        assets = context.assets,
+        context = context
+    ).mapKeys { it.key.toString() }
+    SettingsManager.saveVariations(
+        context = context,
+        variations = activeVariations,
+        staticVariations = SettingsManager.getDevChoiceStaticVariationBasePreset(),
+        staticVariationsShift = SettingsManager.getDevChoiceStaticVariationBasePreset(),
+        staticVariationsAlt = SettingsManager.getDevChoiceStaticVariationBasePreset()
+    )
 }
 
 /**

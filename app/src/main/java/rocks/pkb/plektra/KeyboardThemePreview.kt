@@ -280,7 +280,7 @@ private fun createVirtualKeyboardThemePreviewView(
         themeOverride = colors
     }
     root.addView(keyboardContainer)
-    if (SettingsManager.getModifierIndicatorShowsBottomStrip(context)) {
+    if (KeyboardBarConfiguration.activePresentation(context, software = true).bottomIndicators) {
         root.addView(leds.ensureView())
         leds.update(virtualPreviewLedSnapshot())
     }
@@ -362,7 +362,7 @@ private fun updateVirtualKeyboardThemePreviewView(view: android.view.View, theme
     (root.getTag(R.id.keyboard_theme_preview_led_view) as? LedStatusView)?.apply {
         themeOverride = colors
         val ledView = ensureView()
-        if (SettingsManager.getModifierIndicatorShowsBottomStrip(ledView.context)) {
+        if (KeyboardBarConfiguration.activePresentation(ledView.context, software = true).bottomIndicators) {
             if (ledView.parent !== root) {
                 root.addView(ledView)
             }
@@ -951,7 +951,7 @@ private fun virtualKeyboardPreviewHeightPx(
     return dpToPx(context, suggestionsPreviewHeightDp(theme)) +
         dpToPx(context, variationsPreviewHeightDp(theme)) +
         virtualKeyboardSurfaceHeightPx(context, theme) +
-        if (SettingsManager.getModifierIndicatorShowsBottomStrip(context)) dpToPx(context, SOFTWARE_PREVIEW_LED_HEIGHT_DP) else 0
+        if (KeyboardBarConfiguration.activePresentation(context, software = true).bottomIndicators) dpToPx(context, SOFTWARE_PREVIEW_LED_HEIGHT_DP) else 0
 }
 
 private fun virtualKeyboardSurfaceHeightPx(

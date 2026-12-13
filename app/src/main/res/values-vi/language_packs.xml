@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="packs_and_dictionaries">Gói ngôn ngữ</string>
-    <string name="packs_setup_title">Gợi ý chính xác hơn khi gõ hai ngôn ngữ</string>
+    <string name="packs_setup_title">Gợi ý từ khi ngoại tuyến</string>
     <string name="packs_update_title">Mô hình ngôn ngữ mới</string>
-    <string name="packs_setup_body">Chọn thêm một ngôn ngữ để dùng cùng tiếng Anh khi sửa lỗi và gợi ý từ tiếp theo. Sau khi tải xuống, mô hình có thể hoạt động ngoại tuyến. Bạn có thể bỏ qua bước này và dùng các từ điển tích hợp sẵn.</string>
+    <string name="packs_setup_body">Chọn gói một ngôn ngữ hoặc gói kết hợp với tiếng Anh. Sau khi tải xuống, bạn có thể sửa lỗi và nhận gợi ý từ tiếp theo khi ngoại tuyến. Bạn cũng có thể tiếp tục dùng từ điển tích hợp.</string>
     <string name="packs_choose">Chọn ngôn ngữ</string>
-    <string name="packs_overview">Mỗi gói kết hợp tiếng Anh với một ngôn ngữ khác. Việc gợi ý từ và sửa lỗi diễn ra ngay trên thiết bị của bạn. Trong phần cài đặt kiểu nhập, hãy chọn các ngôn ngữ bạn muốn dùng kết hợp.</string>
+    <string name="packs_overview">Nếu chỉ dùng một ngôn ngữ, hãy chọn gói riêng cho ngôn ngữ đó. Với gói kết hợp tiếng Anh, hãy chọn cả hai ngôn ngữ trong kiểu nhập. Các gợi ý được tạo trên thiết bị của bạn.</string>
     <string name="packs_enable">Dùng các mô hình đã cài</string>
     <string name="packs_input_styles">Quản lý ngôn ngữ nhập liệu</string>
     <string name="packs_offline">Không kiểm tra được bản cập nhật. Các gói đã cài vẫn hoạt động ngoại tuyến.</string>

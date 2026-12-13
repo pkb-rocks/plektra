@@ -62,6 +62,21 @@ private val hardwareKeyboardProfiles = listOf(
 )
 
 @Composable
+internal fun detectedHardwareKeyboardLabels(): String {
+    val detectedProfiles = remember { DeviceSpecific.detectedInputProfiles() }
+    val detectedProfileLabels = detectedProfiles
+        .map { it.profileId }
+        .ifEmpty { listOf(DeviceSpecific.physicalKeyboardName()) }
+        .map { profileId ->
+            hardwareKeyboardProfiles
+                .firstOrNull { it.first.equals(profileId, ignoreCase = true) }
+                ?.let { stringResource(it.second) }
+                ?: profileId
+        }
+    return detectedProfileLabels.joinToString(", ")
+}
+
+@Composable
 fun HardwareKeyboardSettingsScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit
@@ -112,18 +127,7 @@ private fun HardwareKeyboardListScreen(
     var titan2LayoutEnabled by remember {
         mutableStateOf(SettingsManager.isTitan2LayoutEnabled(context))
     }
-    val detectedProfiles = remember { DeviceSpecific.detectedInputProfiles() }
-    val detectedProfileLabels = detectedProfiles
-        .map { it.profileId }
-        .ifEmpty { listOf(DeviceSpecific.physicalKeyboardName()) }
-        .map { profileId ->
-            hardwareKeyboardProfiles
-                .firstOrNull { it.first.equals(profileId, ignoreCase = true) }
-                ?.let { stringResource(it.second) }
-                ?: profileId
-        }
-    val detectedProfile = detectedProfileLabels.joinToString(", ")
-
+    val detectedProfile = detectedHardwareKeyboardLabels()
 
     Scaffold(
         topBar = {

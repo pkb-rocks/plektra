@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resolve, cache, download and SHA-256 verify the public v3 LM bundles."""
+"""Resolve, cache, download and SHA-256 verify the public LM bundles."""
 import argparse
 import hashlib
 import json
@@ -156,7 +156,7 @@ def ensure_bundles(catalog_path: Path = DEFAULT_CATALOG, cache_dir: Path | None 
         for item in items:
             if not verify_bundle(target, item, require_sidecar=True):
                 raise ValueError(
-                    f"Missing or invalid v3 model bundle in PLEKTRA_LM_BUNDLES_DIR ({target}): "
+                    f"Missing or invalid {tag} model bundle in PLEKTRA_LM_BUNDLES_DIR ({target}): "
                     f"{item['filename']} (and .sha256 sidecar must match {catalog_path.name})")
         return target
 
@@ -175,7 +175,7 @@ def ensure_bundles(catalog_path: Path = DEFAULT_CATALOG, cache_dir: Path | None 
             write_sidecar(target, item)
             continue
         if verify_only:
-            raise ValueError(f"Missing or invalid cached v3 model bundle: {target / item['filename']}")
+            raise ValueError(f"Missing or invalid cached {tag} model bundle: {target / item['filename']}")
         print(f"Downloading {item['filename']} ({item['bytes']} bytes)...", file=sys.stderr, flush=True)
         download_bundle(target, item, opener=opener)
     return target

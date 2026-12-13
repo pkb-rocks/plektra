@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.LightMode
@@ -252,20 +253,36 @@ fun AppAppearanceSettingsScreen(
                 label = stringResource(R.string.app_appearance_color_title),
                 accentRole = SettingsAccentRole.TERTIARY
             )
-            val dynamicChecked = preferences.dynamicColor && dynamicColorSupported
+            SettingsToggleRow(
+                title = stringResource(R.string.app_appearance_smoke_palette_title),
+                description = stringResource(R.string.app_appearance_smoke_palette_description),
+                icon = Icons.Filled.ColorLens,
+                checked = preferences.smokePalette,
+                linkId = SettingLinkIds.APP_APPEARANCE_SMOKE_PALETTE,
+                onCheckedChange = { SettingsManager.setAppSmokePaletteEnabled(context, it) }
+            )
+            SettingsToggleRow(
+                title = stringResource(R.string.app_appearance_urbanist_font_title),
+                description = stringResource(R.string.app_appearance_urbanist_font_description),
+                icon = Icons.Filled.TextFields,
+                checked = preferences.urbanistFont,
+                linkId = SettingLinkIds.APP_APPEARANCE_URBANIST_FONT,
+                onCheckedChange = { SettingsManager.setUrbanistFontEnabled(context, it) }
+            )
+            val dynamicChecked = preferences.dynamicColor && dynamicColorSupported && !preferences.smokePalette
             SettingsToggleRow(
                 title = stringResource(R.string.app_appearance_dynamic_color_title),
                 description = stringResource(
-                    if (dynamicColorSupported) {
-                        R.string.app_appearance_dynamic_color_description
-                    } else {
-                        R.string.app_appearance_dynamic_color_unavailable
+                    when {
+                        !dynamicColorSupported -> R.string.app_appearance_dynamic_color_unavailable
+                        preferences.smokePalette -> R.string.app_appearance_dynamic_color_smoke_hint
+                        else -> R.string.app_appearance_dynamic_color_description
                     }
                 ),
                 icon = Icons.Filled.ColorLens,
                 accentRole = SettingsAccentRole.TERTIARY,
                 checked = dynamicChecked,
-                enabled = dynamicColorSupported,
+                enabled = dynamicColorSupported && !preferences.smokePalette,
                 alwaysInlineDescription = true,
                 linkId = SettingLinkIds.APP_APPEARANCE_DYNAMIC_COLOR,
                 onCheckedChange = { enabled ->

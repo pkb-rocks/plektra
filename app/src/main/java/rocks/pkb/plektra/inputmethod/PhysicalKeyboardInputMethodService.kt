@@ -2797,7 +2797,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 Handler(Looper.getMainLooper()).post {
                     updateStatusBarText()
                 }
-            } else if (SettingsManager.isKeyboardThemePreferenceKey(key)) {
+            } else if (SettingsManager.isKeyboardThemePreferenceKey(key) || key == SettingsManager.KEY_APP_URBANIST_FONT) {
                 Handler(Looper.getMainLooper()).post {
                     updateStatusBarText()
                 }
@@ -2814,6 +2814,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 key == null ||
                 key == SettingsManager.KEY_SLIM_MODE_ACTIVE ||
                 key == "experimental_suggestions_enabled" ||
+                key == SettingsManager.KEY_WRITING_LANGUAGES ||
                 key == "input_style_suggestion_locales" ||
                 key == SettingsManager.KEY_SUGGESTIONS_PERSONALIZATION_ENABLED ||
                 key == SettingsManager.KEY_SUGGESTION_STARTER_WORDS_ENABLED ||
@@ -2824,6 +2825,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 key == SettingsManager.KEY_SUGGESTIONS_MULTI_WORD_SLOT2_ENABLED
             ) {
                 val applySuggestionSettingsChange = {
+                    if (key == SettingsManager.KEY_WRITING_LANGUAGES && ::suggestionController.isInitialized) {
+                        suggestionController.updateLocale(imeSubtypeRegistry.getLocaleFromSubtype())
+                    }
                     updateNeuralModels()
                     if (::suggestionController.isInitialized) {
                         suggestionController.onSettingsChanged(currentInputConnection)

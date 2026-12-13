@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="packs_and_dictionaries">Packs de langues</string>
-    <string name="packs_setup_title">Des suggestions dans deux langues</string>
+    <string name="packs_setup_title">Suggestions hors ligne</string>
     <string name="packs_update_title">Nouveaux modèles de langue</string>
-    <string name="packs_setup_body">Ajoutez une langue à l’anglais pour corriger les mots et prédire la suite. Après le téléchargement, le modèle fonctionne hors ligne. Vous pouvez aussi continuer avec les dictionnaires intégrés.</string>
+    <string name="packs_setup_body">Choisissez une langue seule ou associée à l’anglais. Une fois le pack téléchargé, les corrections et les suggestions du mot suivant fonctionnent hors ligne. Vous pouvez aussi garder les dictionnaires intégrés.</string>
     <string name="packs_choose">Choisir les langues</string>
-    <string name="packs_overview">Chaque pack associe une langue à l’anglais. Les suggestions et les corrections sont calculées sur cet appareil. Choisissez les langues à combiner dans votre style de saisie.</string>
+    <string name="packs_overview">Si vous écrivez dans une seule langue, choisissez son pack. Pour un pack avec l’anglais, sélectionnez les deux langues dans votre style de saisie. Les suggestions sont générées sur votre appareil.</string>
     <string name="packs_enable">Utiliser les modèles installés</string>
     <string name="packs_input_styles">Gérer les langues de saisie</string>
     <string name="packs_offline">Impossible de rechercher des mises à jour. Les packs installés fonctionnent toujours hors ligne.</string>

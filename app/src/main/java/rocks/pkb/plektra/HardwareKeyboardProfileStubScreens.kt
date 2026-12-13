@@ -2087,7 +2087,7 @@ fun DeviceSymLayerEditorStubScreen(
     onBack: () -> Unit
 ) {
     HardwareProfileScaffold(
-        modifier = modifier,
+        modifier = modifier.settingRow(SettingLinkIds.DEVICE_SYM_LAYER),
         title = stringResource(R.string.alt_key_editor_title),
         description = stringResource(R.string.alt_key_editor_stub_description),
         onBack = onBack

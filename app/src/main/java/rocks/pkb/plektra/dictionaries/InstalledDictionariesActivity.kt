@@ -147,7 +147,10 @@ internal fun InstalledDictionariesScreen(
     val downloadProgress = models.dictionaryProgress
     val downloadingItems = downloadProgress.keys
     val locales = LocalConfiguration.current.locales
-    val preferred = remember(locales) { (0 until locales.size()).map { locales[it].language } }
+    var resumeCount by remember { mutableStateOf(0) }
+    val preferred = remember(locales, resumeCount) {
+        rocks.pkb.plektra.WritingStyle.current(context).languages(context)
+    }
     var modelToDelete by remember { mutableStateOf<LanguagePack?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -174,7 +177,6 @@ internal fun InstalledDictionariesScreen(
     LaunchedEffect(selectedTab) {
         if (selectedTab == 1) packs.open()
     }
-    var resumeCount by remember { mutableStateOf(0) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         resumeCount++
         packs.onResume()
@@ -205,8 +207,9 @@ internal fun InstalledDictionariesScreen(
     }
 
     // Merge installed and online dictionaries
-    val unifiedDictionaries = remember(installedDictionaries, onlineManifest, downloadingItems, downloadProgress) {
+    val unifiedDictionaries = remember(installedDictionaries, onlineManifest, downloadingItems, downloadProgress, preferred) {
         mergeDictionaries(installedDictionaries, onlineManifest, downloadingItems, downloadProgress)
+            .sortedBy { preferred.indexOf(it.languageCode).takeIf { rank -> rank >= 0 } ?: Int.MAX_VALUE }
     }
 
     val languagePacks = remember(models.installed, models.catalog, onlineManifest, installedDictionaries, preferred) {

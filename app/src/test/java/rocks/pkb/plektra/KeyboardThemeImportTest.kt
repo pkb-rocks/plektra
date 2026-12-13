@@ -37,6 +37,15 @@ class KeyboardThemeImportTest {
     }
 
     @Test
+    fun ledGlowRoundTripsAndIsOmittedForFlatLeds() {
+        val glowing = distinctTheme(0xFF102030.toInt()).copy(ledGlow = true)
+        val json = SettingsManager.keyboardThemeToJsonString(glowing)
+        assertEquals(glowing, SettingsManager.keyboardThemeFromJsonString(json))
+        assertFalse(JSONObject(SettingsManager.keyboardThemeToJsonString(glowing.copy(ledGlow = false))).has("led_glow"))
+        assertNull(SettingsManager.keyboardThemeFromJsonString(JSONObject(json).put("led_glow", "yes").toString()))
+    }
+
+    @Test
     fun missingLegacyBaselineField_isRejected() {
         assertNull(SettingsManager.keyboardThemeFromJsonString("{}"))
 

@@ -826,7 +826,8 @@ fun KeyboardThemeScreen(
         val importingTheme = pendingImportedTheme
         val duplicatingDraft = importingTheme == null && editedDraft != null
         KeyboardThemeNameDialog(
-            initialName = importingTheme?.name ?: draftPreset?.name ?: activeTheme.name,
+            initialName = importingTheme?.name ?: draftPreset?.name
+                ?: activeTheme.labelRes?.let { stringResource(it) } ?: activeTheme.name,
             existingNames = (savedThemes.map { it.preset.name } + themeDrafts.map { it.name }).toSet(),
             title = stringResource(
                 when {
@@ -1043,7 +1044,7 @@ private fun KeyboardThemePresetCard(
             KeyboardThemeMiniPreview(preset)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = preset.name,
+                    text = preset.labelRes?.let { stringResource(it) } ?: preset.name,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2
@@ -1763,7 +1764,7 @@ private fun KeyboardThemePreviewPickerRow(
         ) {
             KeyboardThemeMiniPreview(preset)
             Text(
-                text = preset.name,
+                text = preset.labelRes?.let { stringResource(it) } ?: preset.name,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
@@ -1832,7 +1833,8 @@ private fun keyboardThemesEquivalent(
         left.keyPopupAttached == right.keyPopupAttached &&
         left.keyPopupTailEnabled == right.keyPopupTailEnabled &&
         left.keyPreviewAfterLongPress == right.keyPreviewAfterLongPress &&
-        left.keyAlternatesPopupEnabled == right.keyAlternatesPopupEnabled && left.textures == right.textures
+        left.keyAlternatesPopupEnabled == right.keyAlternatesPopupEnabled && left.textures == right.textures &&
+        left.ledGlow == right.ledGlow
 }
 
 @Composable

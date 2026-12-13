@@ -1,0 +1,16 @@
+<resources>
+    <string name="about_support_project">Поддержать Plektra</string>
+    <string name="about_project">Проект и сообщество</string>
+    <string name="about_development">Разработка</string>
+    <string name="about_history">История проекта</string>
+    <string name="about_legal">Конфиденциальность и правовая информация</string>
+    <string name="about_licenses">Открытый код и лицензии</string>
+    <string name="writing_languages">Языки ввода</string>
+    <string name="preview_bar_hint">Сравните место под панелью Plektra с навигацией Android и без неё.</string>
+    <string name="preview_with_bar">С панелью</string>
+    <string name="preview_without_bar">Без панели</string>
+    <string name="keyboard_theme_graphite">Графит</string>
+    <string name="command_android_hotspot_settings">Открыть настройки точки доступа</string>
+    <string name="command_android_hotspot_settings_subtitle">Настройки Android</string>
+    <string name="command_android_hotspot_settings_keywords">точка доступа, hotspot, режим модема, точка доступа Wi-Fi, USB-модем, Bluetooth-модем, tethering</string>
+</resources>

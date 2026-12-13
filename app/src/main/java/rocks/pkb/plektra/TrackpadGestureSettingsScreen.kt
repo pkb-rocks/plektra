@@ -466,7 +466,7 @@ private fun TrackpadSensitivitySlider(
                 Icon(
                     imageVector = Icons.Filled.Speed,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = SettingsColors.icon(),
                     modifier = Modifier.size(24.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {

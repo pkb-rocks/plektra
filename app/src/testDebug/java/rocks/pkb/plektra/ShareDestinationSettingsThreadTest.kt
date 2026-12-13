@@ -111,13 +111,19 @@ class ShareDestinationSettingsThreadTest {
     @Test
     fun downloadsAndANewChoiceNeverWaitForTheOldFolder() {
         provider.gates["a"] = CountDownLatch(1)
-        choose("a")
+        val original = choose("a")
+        assertTrue(ShareSettings.hasPersistedWriteAccess(context, original))
         compose.setContent { Column { ShareDestinationSettings() } }
         compose.waitUntil(timeoutMillis = 5_000) { provider.started.contains("a") }
 
         compose.onNodeWithText(context.getString(R.string.share_save_folder_title)).performClick()
         compose.onNodeWithText(context.getString(R.string.share_save_folder_use_downloads)).performClick()
-        compose.waitUntil(timeoutMillis = 5_000) { ShareSettings.storedFolderUri(context) == null }
+        // Clearing the preference precedes releasing the grant. Do not re-grant the
+        // same URI while Robolectric is still removing it from its permission list.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            ShareSettings.storedFolderUri(context) == null &&
+                context.contentResolver.persistedUriPermissions.isEmpty()
+        }
         compose.waitUntil(timeoutMillis = 5_000) { shown(context.getString(R.string.share_folder_downloads)) }
         assertFalse("The slow folder answered meanwhile", provider.finished.contains("a"))
 

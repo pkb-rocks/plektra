@@ -124,6 +124,7 @@ sign_apk() {
   --ks-key-alias "$key_alias" \
   --lineage "$lineage" \
   --rotation-min-sdk-version 28 \
+  --alignment-preserved true \
   --v1-signing-enabled false \
   --v2-signing-enabled false \
   --v3-signing-enabled true \

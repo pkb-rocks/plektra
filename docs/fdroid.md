@@ -1,28 +1,37 @@
 # Plektra in the main F-Droid repository
 
-Submit one file from [fdroiddata/metadata](../fdroiddata/metadata) per merge request to [fdroiddata](https://gitlab.com/fdroid/fdroiddata). The checked-in files document public source tags. They do not indicate that F-Droid has published an APK. Regenerate each file for the reviewed release before submission. A source tag alone does not establish that a GitHub release or a working APK exists.
+## Automatic updates and reproducible builds
+
+Once per channel, submit a recipe for a public tag that contains [gradle/release.properties](../gradle/release.properties) and has a public signed `Plektra-<version>-fdroid.apk` release asset. Use the same hardware-backed signing certificate as the direct channel. The YubiKey stays with the maintainer. F-Droid builds the tagged source independently, checks the signed reference against its build and pins the expected certificate via `AllowedAPKSigningKeys`. See [F-Droid reproducible builds](https://f-droid.org/en/docs/Reproducible_Builds/).
+
+For regular updates, [release.py](../scripts/release.py) records both version codes in the upstream release commit. The tag supplies the version name. Gradle reads the stamped values when building with the F-Droid flag. The bot uses `UpdateCheckMode: Tags` and `UpdateCheckData` to read the matching code. With `AutoUpdateMode: Version`, it copies the last build recipe and updates the version, code and revision. The recipe contains no version-specific Gradle overrides. Changes to build instructions, signing keys or asset names still require metadata review.
+
+| Channel | Matching tag | Code | Package |
+| --- | --- | --- | --- |
+| Stable | `vYY.MM` | `YYMM0000` | `rocks.pkb.plektra` |
+| Nightly | `nightly/vYY.MM-nightly.DD.HHmmssZ` | UTC Unix seconds | `rocks.pkb.plektra.nightly` |
+
+The [checked-in reference builds](../fdroiddata/metadata) describe the two signed 26.12 source tags that predate this mechanism. Their explicit version properties remain necessary for those commits. The generator switches to the automatic recipe for newer codes and checks the stamped values against the tag. A published source tag alone cannot supply the signed reference APK. Keep old tags immutable and preserve upstream build history when migrating an existing listing.
 
 ## Switching installations
 
-F-Droid signs each package with its own key. Android cannot install it over the same package signed by the upstream developer, or vice versa. Before switching, enable a second input method, export your settings and verify your backup. Removing the old installation deletes its local data. Install the new package, enable it in Android and import the backup. Stable and Nightly have distinct package IDs and can coexist. Stay on the same distribution and channel for in-place updates.
+Stable and Nightly can coexist. For an in-place update, Android requires compatible signing identities and a suitable version code. Check the installed certificate before switching distributions. If a reinstall is necessary, enable a second input method first, export your settings and verify the backup. Uninstalling deletes local data.
 
 ## Preparing a submission
 
 Check [inclusion policy](https://f-droid.org/en/docs/Inclusion_Policy/), [build metadata](https://f-droid.org/en/docs/Build_Metadata_Reference/), [submission guide](https://f-droid.org/en/docs/Submitting_to_F-Droid_Quick_Start_Guide/) and the current [MR template](https://gitlab.com/fdroid/fdroiddata/-/blob/master/.gitlab/merge_request_templates/Default.md). Use a separate public, unprotected branch per package. Keep only the latest reviewed build in each new-app MR. Check existing requests in fdroiddata and RFP, attach screenshots and link public user evidence. Confirm upstream consent and follow the checklist in the template.
 
-Use the reviewed **full commit SHA** as an independent input. These examples write into a fresh directory, never into the files used by the renderer. Set the two SHA variables and the exact Nightly tag from the release process. The Stable example targets 26.12 (26120000) and fails until its public tag matches.
+The [local release command](release-preparation.md) produces a candidate YAML per channel under `release/<nightly-version>/<channel>/fdroid/`. After publication, regenerate the first submission with verified public tags and the reviewed full commit SHA. Use a separate merge request in [fdroiddata](https://gitlab.com/fdroid/fdroiddata) for each package.
 
 ```sh
 set -eu
 out=$(mktemp -d)
-python3 scripts/fdroid-recipe.py stable v26.12 "$STABLE_SHA" > "$out/rocks.pkb.plektra.yml"
+python3 scripts/fdroid-recipe.py stable "$STABLE_TAG" "$STABLE_SHA" > "$out/rocks.pkb.plektra.yml"
 python3 scripts/fdroid-recipe.py nightly "$NIGHTLY_TAG" "$NIGHTLY_SHA" > "$out/rocks.pkb.plektra.nightly.yml"
 python3 -B -m unittest scripts.tests.test_fdroid_recipe
 ```
 
-For offline QA only, add `--candidate` with an existing local commit. Its output is marked and cannot prove that unpublished edits belong to that commit. Always regenerate without the flag after publication. Compare the resulting package, version and code with the release manifest or APK. Reject a moved tag or a reused version code. Stable monthly codes are YYMM0000. Review correction release codes separately before adding support for vYY.MM.N. Nightly uses the UTC Unix seconds and suffix from [nightly-version.sh](../scripts/nightly-version.sh) for `nightly/vYY.MM-nightly.DD.HHmmssZ`.
-
-The app takes its release versions from Gradle properties. Reading defaults from the tagged Gradle file would give stale versions. F-Droid cannot derive the Nightly Unix time by extracting a numeric substring from the tag. Both recipes use manual updates. For each later release, verify the channel-specific public tag, append its build to the existing upstream history and update CurrentVersion and CurrentVersionCode. Do not copy a new-app file over upstream history.
+Check the certificate fingerprint and the exact binary URL after substituting `%v`. Confirm that the download works anonymously. The bot needs a durable public release asset. A private draft or temporary Actions artifact cannot serve that purpose. Run `rewritemeta` in the target checkout to apply its YAML formatting.
 
 ## Build and verification
 

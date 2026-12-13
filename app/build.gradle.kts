@@ -161,17 +161,27 @@ val hasBundledNightlyLm = bundledNightlyLmDir != null &&
         .listFiles { f -> f.isFile && f.name.endsWith(".onnx") }
         ?.isNotEmpty() == true)
 
+// F-Droid's updater copies the build recipe unchanged between tags. The tagged
+// source carries both versions, while explicit local/CI overrides take priority.
+val isFdroidBuild = gradleBooleanProperty("PLEKTRA_FDROID_BUILD")
+val releaseProperties = Properties().apply {
+    if (isFdroidBuild) rootProject.file("gradle/release.properties").inputStream().use { load(it) }
+}
+
+fun releaseProperty(name: String): String? =
+    providers.gradleProperty(name).orNull ?: releaseProperties.getProperty(name)
+
+val nightlyVersionCode = releaseProperty("PLEKTRA_NIGHTLY_VERSION_CODE")?.toInt()
+val nightlyVersionNameSuffix = releaseProperty("PLEKTRA_NIGHTLY_VERSION_SUFFIX") ?: "-nightly"
+
 android {
     namespace = "rocks.pkb.plektra"
     compileSdk = 36
 
     val defaultVersionCode = 26090000
     val defaultVersionName = "26.09"
-    val ciVersionCode = providers.gradleProperty("PLEKTRA_VERSION_CODE").orNull?.toIntOrNull()
-    val ciVersionName = providers.gradleProperty("PLEKTRA_VERSION_NAME").orNull
-    val nightlyVersionCode = providers.gradleProperty("PLEKTRA_NIGHTLY_VERSION_CODE").orNull?.toIntOrNull()
-    val nightlyVersionNameSuffix = providers.gradleProperty("PLEKTRA_NIGHTLY_VERSION_SUFFIX").orNull ?: "-nightly"
-    val isFdroidBuild = gradleBooleanProperty("PLEKTRA_FDROID_BUILD")
+    val ciVersionCode = releaseProperty("PLEKTRA_VERSION_CODE")?.toInt()
+    val ciVersionName = releaseProperty("PLEKTRA_VERSION_NAME")
     val isUnsignedReleaseBuild = gradleBooleanProperty("PLEKTRA_UNSIGNED_RELEASE_BUILD")
     val githubRepository = providers.gradleProperty("PLEKTRA_GITHUB_REPOSITORY")
         .orNull ?: "pkb-rocks/plektra"
@@ -377,6 +387,9 @@ android {
 
     buildTypes {
         release {
+            // BuildConfig already records the revision. AGP embeds a different VCS
+            // report in a source archive than in F-Droid's Git checkout.
+            vcsInfo.include = false
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -498,6 +511,7 @@ android {
             it.maxHeapSize = "2g"
             // In the full suite, shared Robolectric state can prevent later Compose tests from reaching idle.
             it.forkEvery = 24
+            it.inputs.property("requireAgeCli", providers.environmentVariable("PLEKTRA_REQUIRE_AGE_CLI").orElse("false"))
             // A new or changed acceptance bundle must invalidate cached JVM results.
             providers.environmentVariable("PLEKTRA_LM_BUNDLES_DIR").orNull?.let { dir ->
                 it.inputs.files(fileTree(dir) { include("plektra_lm_*.zip", "*.sha256") })
@@ -516,6 +530,15 @@ android {
     }
 }
 
+// JDK distributions can use different DEFLATE implementations for identical assets.
+// Never reuse compressed release bytes produced by another toolchain.
+tasks.configureEach {
+    if (name.startsWith("compress") && name.endsWith("ReleaseAssets")) {
+        inputs.property("zipRuntime", System.getProperty("java.runtime.version"))
+        inputs.property("zipVendor", System.getProperty("java.vendor"))
+    }
+}
+
 // Release packages carry their runtime dependencies and bundled third-party assets.
 listOf("stable", "stableNoAccessibility", "nightly", "nightlyNoAccessibility", "playStable", "playNightly").forEach { flavor ->
     val nightlyFlavor = flavor.startsWith("nightly", ignoreCase = true) || flavor == "playNightly"
@@ -526,9 +549,9 @@ listOf("stable", "stableNoAccessibility", "nightly", "nightlyNoAccessibility", "
         outputDirectory.set(sbomAssets)
         inputs.files(runtimeClasspath)
         val releaseVersionName = (android.defaultConfig.versionName ?: "unknown") +
-            if (nightlyFlavor) providers.gradleProperty("PLEKTRA_NIGHTLY_VERSION_SUFFIX").orElse("-nightly").get() else ""
+            if (nightlyFlavor) nightlyVersionNameSuffix else ""
         val releaseVersionCode = if (nightlyFlavor) {
-            providers.gradleProperty("PLEKTRA_NIGHTLY_VERSION_CODE").orNull?.toIntOrNull() ?: android.defaultConfig.versionCode ?: 0
+            nightlyVersionCode ?: android.defaultConfig.versionCode ?: 0
         } else android.defaultConfig.versionCode ?: 0
         inputs.property("versionName", releaseVersionName)
         inputs.property("versionCode", releaseVersionCode)

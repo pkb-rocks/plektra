@@ -2,67 +2,90 @@
 
 `test-topics.json` groups JVM, Robolectric and instrumented test classes by topic.
 New classes do not need a catalog entry: unassigned unit tests run automatically
-in the final `unsorted` step, labelled »Aufräumbedarf«. The catalog check lists
-unassigned classes and their count so maintainers can sort them later. Test
-failures still fail CI. Duplicate and stale assignments remain errors; CI must
-have exactly one step per curated topic and one final `unsorted` test step.
-The source set determines execution; names such as `E2E` or `DeviceBehavior` do
-not imply a device test.
+in `unsorted` (»Aufräumbedarf«). The catalog check lists unassigned classes and
+their count so maintainers can sort them later. Test failures still fail CI.
+Duplicate and stale assignments remain errors; the full-mode shard plan must cover
+every curated topic plus `unsorted` exactly once. The source set determines
+execution. Names such as `E2E` or `DeviceBehavior` do not imply a device test.
 
 ```sh
 python3 scripts/ci-tests.py check
 python3 -m unittest discover -s scripts/tests
+python3 scripts/ci-paths.py origin/main --event pull_request
 python3 scripts/ci-tests.py run --topic keys-modifiers
 ```
 
-## PR checks
+## Public v3 LM bundles and mandatory model tests
 
-One Android job checks the catalog and Python guards, then generates and verifies
-BuildConfig and merged manifests for all six flavors in Debug and Release, with
-and without the F-Droid flag. These tasks do not compile variant Kotlin or Java.
-Contracts cover package/channel identity, update flags, version channel, icons,
-launcher aliases, provider authorities, IME identity and accessibility-service
-presence. Existing `FlavorBuildConfigTest`, `ImeIdentityTest`,
-`UpdateCheckerFlavorLogicTest` and `SettingLinkCoverageTest` continue to exercise
-runtime behavior in the canonical suite.
+Nine unit tests exercise the published v3 ONNX language model bundles
+(`OnnxBundleContractTest`, `MultiLanguageOnnxLmRerankerTest`,
+`StatelessWordScorerTest`). `scripts/ci-lm-bundles.py` resolves and SHA-256-verifies
+all bundles declared in `app/src/main/assets/common/model_catalog.json`:
 
-CI compiles Stable Debug app and unit-test sources once. Nine sequential steps
-run the curated unit-test topics against those outputs without cleaning. A final
-`unsorted` step runs all remaining classes, or succeeds without invoking Gradle
-when there are none. Gradle rechecks dependencies but reuses the compiled classes. A failed test step leaves the job
-failed and later topics still run. Compilation failure skips the dependent test
-steps; cancellation stops further work. Each topic retains distinct XML and HTML
-reports under `app/build/ci-reports/StableDebug/<topic>`. The runner rejects missing,
-unexpected, duplicate, empty, fully skipped and failing suites, and prints class,
-test and skipped counts. Reports from failed tests are uploaded too.
+- If `PLEKTRA_LM_BUNDLES_DIR` is set, it verifies every `.zip` and `.zip.sha256`
+  against the catalog in-place (fail-closed, no network).
+- Otherwise it caches and downloads missing bundles into
+  `${XDG_CACHE_HOME:-~/.cache}/plektra/lm-bundles/<releaseTag>`, verifying exact
+  byte size and SHA-256 before moving files into place.
 
-One Stable Debug lint analysis enforces the existing no-new-error baseline.
-Changes to Release sources, R8 rules, dependency/build configuration, Gradle
-wrapper or CI machinery additionally build a representative unsigned minified
-Stable Release APK. This covers the Release source set and R8 path without a
-second full unit-test suite. Release smoke selection is intentionally broader
-than just `app/src/release`.
+Reproduce the mandatory v3 model check locally:
 
-Only clearly documentation-only changes (Markdown or reStructuredText at the
-repository root or under `docs/`) skip Android work. Unknown paths run the complete
-canonical suite. Rename detection is disabled when selecting paths, so removed
-release inputs remain visible. There is no feature-based omission of runtime tests.
+```sh
+PLEKTRA_LM_BUNDLES_DIR=$(python3 scripts/ci-lm-bundles.py) \
+  python3 scripts/ci-tests.py run --topic suggestions --require-v3-models
+```
+
+`--require-v3-models` fails closed unless all nine v3 model tests actually execute
+and pass without skipping.
+
+## PR and main checks
+
+Normal feature-branch pushes do not trigger `Android CI` (`pull_request`,
+`push` to `main`, and `workflow_dispatch` only).
+
+`preflight` runs the catalog and Python guard tests, then `scripts/ci-paths.py`
+conservatively plans the run:
+
+- Only clearly documentation-only changes (Markdown or reStructuredText at the
+  repository root or under `docs/`) skip Android work.
+- Focused pull requests whose changed files all belong to clear domain packages,
+  assets or cataloged tests run only the complete affected topics (plus `unsorted`)
+  across parallel matrix shards.
+- Pull requests touching unclear, shared-core, resource, manifest, Gradle, CI or
+  release paths — as well as pushes to `main` and manual `workflow_dispatch` runs —
+  run the full canonical suite across three runtime-balanced parallel shards
+  (`ime`, `ui-suggestions`, `core`) with all nine v3 model tests mandatory.
+- Pull requests touching model/ONNX/suggestion code or `model_catalog.json` always
+  enable the mandatory nine v3 model tests on the `suggestions` shard (using
+  `actions/cache` keyed on the catalog SHA-256).
+
+In parallel with `unit-tests`, the `lint` job verifies generated BuildConfig and
+merged manifests for all six flavors in Debug and Release (standard and `--fdroid`,
+via `scripts/ci-variants.py`) and enforces the existing no-new-error `lintStableDebug`
+baseline. Changes to Release sources, R8 rules, ONNX JNI bridges, build/Gradle
+configuration or CI machinery additionally build a representative unsigned minified
+Stable Release APK and run native alignment and ONNX JNI verification.
 `gradle-checks` remains the aggregate required check and rejects any failed or
-incomplete Android job.
+incomplete job.
 
-## Distribution builds
+## Distribution and local release builds
 
-Each manually dispatched distribution workflow runs one complete Stable Debug
-suite for its checked-out revision, so an arbitrary dispatch ref cannot rely on
-unrelated PR results. Generated contracts check variant configuration without
-repeating full suites for Nightly, Play or F-Droid. Existing packaging, signing,
-secret handling and publishing commands remain in place.
+Standalone helper scripts (`scripts/build-stable-release-unsigned.sh`,
+`scripts/build-nightly-release-unsigned.sh`, `scripts/build-play-bundle-unsigned.sh`)
+still run unit tests by default.
 
-After building, APK checks inspect the actual package, version and debuggability
-with SDK `aapt`. Play checks inspect the actual AAB manifest and validate each
-bundle with checksum-pinned Google bundletool. Generated contract checks and
-final artifact checks have different purposes: the former verify flavor wiring;
-the latter verify what the workflow is about to distribute.
+`scripts/release.py prepare` and the manually dispatched distribution workflows
+(`release.yml`, `debug.yml`, `play.yml`) avoid repeating the full unit suite for
+every output package:
+
+1. Verify all twelve variant BuildConfig/manifest contracts. The paired run also checks the F-Droid configuration.
+2. Run the canonical `StableDebug` unit suite once with SHA-verified public v3 LM
+   bundles and `--require-v3-models`. Require the age CLI interoperability test whenever the full suite or its data-backup group runs.
+3. For Nightly, compile `NightlyRelease` and run targeted flavor tests
+   (`FlavorBuildConfigTest`, `ImeIdentityTest`, `UpdateCheckerFlavorLogicTest`,
+   `SettingsEngineTest`, `TypingTrainingSharingLinkTest`).
+4. Build and verify each unsigned APK/AAB with `--skip-unit-tests`, retaining all
+   package, manifest, ELF alignment, ONNX JNI, archive, SBOM and `bundletool` checks. Each Play bundle runs the first three flavor test classes against its own Release variant.
 
 ## Lint baseline and verification limits
 

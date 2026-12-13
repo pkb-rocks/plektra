@@ -22,7 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
       - name: Install bundletool
         run: |
           file="$HOME/.local/share/agent-tools/android/bundletool.jar"
@@ -31,15 +31,27 @@ jobs:
             https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
             -o "$file"
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $file" | sha256sum --check
-      - name: Run canonical Stable Debug unit tests
-        run: python3 scripts/ci-tests.py run --variant StableDebug
+      - uses: ./.github/actions/setup-age
+      - name: Hash public v3 LM catalog
+        id: lm
+        run: echo "hash=$(python3 scripts/ci-lm-bundles.py --catalog-hash)" >> "$GITHUB_OUTPUT"
+      - name: Cache public v3 LM bundles
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/plektra/lm-bundles
+          key: plektra-lm-bundles-${{ steps.lm.outputs.hash }}
+      - name: Run canonical Stable Debug unit tests with mandatory v3 models
+        run: |
+          bundles=$(python3 scripts/ci-lm-bundles.py)
+          PLEKTRA_LM_BUNDLES_DIR="$bundles" python3 scripts/ci-tests.py run --variant StableDebug \
+            --require-v3-models --gradle-arg=--build-cache
       - name: Check generated variant contracts
         run: python3 scripts/ci-variants.py
-      - name: Test, build and verify both unsigned Play packages
+      - name: Build and verify both unsigned Play packages
         run: |
           stamp=$(date -u +%Y%m%d.%H%M%S)
-          scripts/build-play-bundle-unsigned.sh stable "$VERSION" release/play/stable-unsigned.aab
-          scripts/build-play-bundle-unsigned.sh nightly "$VERSION" release/play/nightly-unsigned.aab "$stamp"
+          scripts/build-play-bundle-unsigned.sh stable "$VERSION" release/play/stable-unsigned.aab --skip-unit-tests
+          scripts/build-play-bundle-unsigned.sh nightly "$VERSION" release/play/nightly-unsigned.aab "$stamp" --skip-unit-tests
       - uses: actions/upload-artifact@v4
         with:
           name: plektra-play-unsigned-${{ inputs.version_name }}

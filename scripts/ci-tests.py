@@ -2,7 +2,9 @@
 """Run the test catalog and retain one report directory per selection."""
 import argparse
 from collections import Counter
+import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -18,12 +20,46 @@ VARIANTS = ('StableDebug', 'StableRelease', 'NightlyDebug', 'NightlyRelease',
             'PlayStableDebug', 'PlayNightlyDebug',
             'StableNoAccessibilityDebug', 'NightlyNoAccessibilityDebug')
 
+AGE_TEST = ('rocks.pkb.plektra.training.AgeEncryptorTest',
+            'referenceAgeCliDecryptsEmptySingleAndMultiChunkPayloads')
+V3_MODEL_TESTS = (
+    ('rocks.pkb.plektra.core.suggestions.OnnxBundleContractTest',
+     'installAllBundlesAndExerciseRealPredictionsCorrectionsAndEviction'),
+    ('rocks.pkb.plektra.core.suggestions.MultiLanguageOnnxLmRerankerTest',
+     'endToEndRealItalianZipBundleInstallAndOnnxInference'),
+    ('rocks.pkb.plektra.core.suggestions.MultiLanguageOnnxLmRerankerTest',
+     'endToEndRealRussianCyrillicZipBundleInstallAndOnnxInference'),
+    ('rocks.pkb.plektra.core.suggestions.StatelessWordScorerTest',
+     'realMultiTokenRankingMatchesSerialIncludingConfidenceVetoSingleAndTail'),
+    ('rocks.pkb.plektra.core.suggestions.StatelessWordScorerTest',
+     'completedSingleCandidateUsesRemainingBudgetButLateBatchIsDiscarded'),
+    ('rocks.pkb.plektra.core.suggestions.StatelessWordScorerTest',
+     'onlyThreeConsecutiveSlowFullBatchesPauseForExactlyFiveSeconds'),
+    ('rocks.pkb.plektra.core.suggestions.StatelessWordScorerTest',
+     'nextWordChecksClosureImmediatelyBeforeStatelessRun'),
+    ('rocks.pkb.plektra.core.suggestions.StatelessWordScorerTest',
+     'nextWordDiscardsResultsWhenClosedDuringInference'),
+    ('rocks.pkb.plektra.core.suggestions.StatelessWordScorerTest',
+     'closeDoesNotWaitForWorkersOrPublishTheirResults'),
+)
+
+
+def _load_ci_paths():
+    path = Path(__file__).resolve().parent / 'ci-paths.py'
+    spec = importlib.util.spec_from_file_location('ci_paths_runtime', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
 
 def discover(root=ROOT):
     found = {kind: {} for kind in SOURCES}
     for kind, source_sets in SOURCES.items():
         for source_set in source_sets:
-            for path in (root / 'app/src' / source_set).rglob('*'):
+            base = root / 'app/src' / source_set
+            if not base.is_dir():
+                continue
+            for path in base.rglob('*'):
                 if path.suffix not in ('.kt', '.java'):
                     continue
                 text = path.read_text()
@@ -63,12 +99,34 @@ def resolved_topics(catalog, found, kind='unit'):
 
 
 def validate_workflow(catalog, workflow):
-    topics = re.findall(r'^\s*run: python3 scripts/ci-tests\.py run --topic ([a-z-]+)\s*$', workflow, re.M)
-    if Counter(topics) != Counter([*catalog['unit'], UNSORTED]) or topics[-1:] != [UNSORTED]:
-        raise ValueError(f'CI topic steps differ from catalog: workflow={topics}, expected={sorted([*catalog["unit"], UNSORTED])}')
+    # Validate full-mode shard partition covers every curated topic plus unsorted exactly once.
+    ci_paths = _load_ci_paths()
+    full_plan = ci_paths.plan([], event='push', catalog=catalog)
+    shard_topics = [
+        t for shard in full_plan['shards'] for t in shard['topics'].split(',') if t
+    ]
+    expected_topics = [*catalog['unit'], UNSORTED]
+    if Counter(shard_topics) != Counter(expected_topics):
+        raise ValueError(
+            f'Full-mode shards differ from catalog: shards={shard_topics}, expected={sorted(expected_topics)}')
+    if 'suggestions' in catalog['unit']:
+        v3_shards = [s for s in full_plan['shards'] if s['v3_models']]
+        if not v3_shards or not any('suggestions' in s['topics'].split(',') for s in v3_shards):
+            raise ValueError('Full-mode shards must enable v3_models on the suggestions shard')
+
+    required_snippets = (
+        'scripts/ci-paths.py',
+        'scripts/ci-lm-bundles.py',
+        'scripts/ci-tests.py run',
+        '--topics',
+        '--require-v3-models',
+    )
+    missing = [snippet for snippet in required_snippets if snippet not in workflow]
+    if missing:
+        raise ValueError(f'CI workflow is missing required test runner wiring: {missing}')
 
 
-def verify_results(directory, expected):
+def verify_results(directory, expected, require_v3_models=False):
     suites = [ET.parse(path).getroot() for path in directory.glob('TEST-*.xml')]
     actual = {suite.get('name') for suite in suites}
     duplicate = sorted(name for name, count in Counter(s.get('name') for s in suites).items() if count != 1)
@@ -81,15 +139,50 @@ def verify_results(directory, expected):
     if missing or unexpected or duplicate or empty or failures or not tests:
         raise ValueError(f'Invalid results: missing={sorted(missing)}, unexpected={sorted(unexpected)}, '
                          f'duplicate={duplicate}, empty={empty}, failures={failures}')
-    return f'{len(actual)} classes, {tests} tests, {skipped} skipped'
+
+    if require_v3_models:
+        missing_classes = sorted({cls for cls, _ in V3_MODEL_TESTS} - set(expected))
+        if missing_classes:
+            raise ValueError(f'Required v3 model test classes not in selection: {missing_classes}')
+    passed = {
+        (case.get('classname') or suite.get('name'), case.get('name'))
+        for suite in suites for case in suite.findall('testcase')
+        if all(case.find(tag) is None for tag in ('skipped', 'failure', 'error'))
+    }
+    if require_v3_models and (missing_v3 := set(V3_MODEL_TESTS) - passed):
+        raise ValueError(f'Required v3 model tests missing or skipped: {sorted(missing_v3)}')
+    if os.getenv('PLEKTRA_REQUIRE_AGE_CLI') == 'true' and AGE_TEST[0] in expected and AGE_TEST not in passed:
+        raise ValueError('Required age CLI test missing or skipped')
+
+    v3_note = f', {len(V3_MODEL_TESTS)} v3 model tests verified' if require_v3_models else ''
+    return f'{len(actual)} classes, {tests} tests, {skipped} skipped{v3_note}'
+
+
+def parse_topic_args(topic_list, topics_csv):
+    selected = []
+    for item in topic_list or []:
+        if item and item not in selected:
+            selected.append(item)
+    if topics_csv:
+        for item in topics_csv.split(','):
+            item = item.strip()
+            if item and item not in selected:
+                selected.append(item)
+    return selected
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=('check', 'topics', 'run'))
-    parser.add_argument('--topic')
+    parser.add_argument('--topic', action='append', default=[])
+    parser.add_argument('--topics', help='Comma-separated list of topics to run in one Gradle invocation.')
+    parser.add_argument('--class', dest='classes', action='append', default=[],
+                        help='Specific unit test class FQCN to run (repeatable).')
     parser.add_argument('--variant', choices=VARIANTS, default='StableDebug')
     parser.add_argument('--fdroid', action='store_true')
+    parser.add_argument('--require-v3-models', action='store_true',
+                        help='Require PLEKTRA_LM_BUNDLES_DIR and verify all 9 v3 model tests executed.')
+    parser.add_argument('--report-name', help='Override report subdirectory name under app/build/ci-reports.')
     parser.add_argument('--gradle-arg', action='append', default=[])
     args = parser.parse_args()
     catalog = json.loads(CATALOG.read_text())
@@ -108,29 +201,67 @@ def main():
     if args.command == 'topics':
         print(json.dumps([*sorted(catalog['unit']), UNSORTED]))
         return 0
-    if args.topic and args.topic not in topics:
-        parser.error(f'Unknown topic: {args.topic}')
-    names = topics[args.topic] if args.topic else list(found['unit'])
+
+    selected_topics = parse_topic_args(args.topic, args.topics)
+    if args.classes and selected_topics:
+        parser.error('Use either --topic/--topics or --class, not both')
+    for name in selected_topics:
+        if name not in topics:
+            parser.error(f'Unknown topic: {name}')
+    for cls in args.classes:
+        if cls not in found['unit']:
+            parser.error(f'Unknown unit test class: {cls}')
+
+    if args.classes:
+        names = list(dict.fromkeys(args.classes))
+        label = args.report_name or 'smoke'
+        filtered = True
+    elif selected_topics:
+        names = []
+        for topic_name in selected_topics:
+            if topic_name == UNSORTED and topics[UNSORTED]:
+                print(f'Running {len(topics[UNSORTED])} unassigned test classes.', flush=True)
+            for cls in topics[topic_name]:
+                if cls not in names:
+                    names.append(cls)
+        label = args.report_name or '+'.join(selected_topics)
+        filtered = True
+    else:
+        names = list(found['unit'])
+        label = args.report_name or 'all'
+        filtered = False
+
     expected = [name for name in names if args.variant.endswith('Debug') or found['unit'][name] != 'testDebug']
-    if args.topic and not expected:
-        print(f'{args.variant}/{args.topic}: no test classes; skipped.')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_+.-]*', label):
+        parser.error('Invalid report name')
+    if filtered and not expected and not args.require_v3_models:
+        print(f'{args.variant}/{label}: no test classes; skipped.')
         return 0
-    if args.topic == UNSORTED:
-        print(f'Aufräumbedarf: running {len(expected)} unassigned test classes.', flush=True)
+
+    if args.require_v3_models:
+        required_classes = {cls for cls, _ in V3_MODEL_TESTS}
+        missing_v3_classes = sorted(required_classes - set(expected))
+        if missing_v3_classes:
+            raise ValueError(f'Required v3 model test classes not in selection: {missing_v3_classes}')
+        bundles_dir = os.environ.get('PLEKTRA_LM_BUNDLES_DIR', '').strip()
+        if not bundles_dir or not Path(bundles_dir).is_dir():
+            raise ValueError(
+                'PLEKTRA_LM_BUNDLES_DIR must point to a verified bundle directory when --require-v3-models is set')
+
     task = f'test{args.variant}UnitTest'
     result_dir = ROOT / 'app/build/test-results' / task
     # A failed compilation must not pass on XML left by an earlier run.
     if result_dir.exists():
         shutil.rmtree(result_dir)
     command = [str(ROOT / 'gradlew'), f':app:{task}', '--console=plain', '--max-workers=2']
-    if args.topic:
+    if filtered:
         for name in expected:
             command.extend(('--tests', name))
     if args.fdroid:
         command.append('-PPLEKTRA_FDROID_BUILD=true')
     command.extend(args.gradle_arg)
     result = subprocess.run(command, cwd=ROOT)
-    selection = f'{args.variant}{"-fdroid" if args.fdroid else ""}/{args.topic or "all"}'
+    selection = f'{args.variant}{"-fdroid" if args.fdroid else ""}/{label}'
     archive = ROOT / 'app/build/ci-reports' / selection
     if archive.exists():
         shutil.rmtree(archive)
@@ -139,7 +270,7 @@ def main():
         if source.exists() and result_dir.exists():
             shutil.copytree(source, archive / name)
     try:
-        summary = verify_results(result_dir, expected)
+        summary = verify_results(result_dir, expected, require_v3_models=args.require_v3_models)
     except ValueError as error:
         print(error, file=sys.stderr)
         return result.returncode or 1

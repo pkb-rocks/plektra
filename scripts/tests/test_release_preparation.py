@@ -1,3 +1,5 @@
+import hashlib
+import contextlib
 import importlib.util
 import io
 import json
@@ -42,6 +44,8 @@ class ReleaseTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        self.enterContext(patch.object(release, 'candidate_recipe',
+                                      side_effect=lambda channel, tag, commit: f'{channel} {tag} {commit}'))
         recipes = self.root / 'recipes'
         recipes.mkdir()
         self.enterContext(patch.object(release, 'RECIPE_DIR', recipes))
@@ -67,30 +71,48 @@ class ReleaseTest(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.touch(mode=0o700)
         for path, (helper, *args) in self.jobs.items():
+            self.assertIn('--skip-unit-tests', args)
             copy = scripts / helper.name
             copy.write_text(helper.read_text().replace('./gradlew ', "printf '%s\\n' "))
+            # 1) Release pipeline invocation passes --skip-unit-tests (single packaging Gradle call).
             result = subprocess.run(['bash', copy, *args], env={**os.environ, 'HOME': str(self.root),
                                     'ANDROID_SDK_ROOT': str(self.root),
                                     'PLEKTRA_TYPING_TRAINING_UPLOAD_URL': 'https://invalid.invalid'}, capture_output=True, text=True)
             self.assertIn('not found' if path.suffix == '.aab' else 'did not create', result.stderr)
             flags = result.stdout.splitlines()
-            self.assertEqual(2, flags.count('-PPLEKTRA_UNSIGNED_RELEASE_BUILD=true'))
+            self.assertEqual(1, flags.count('-PPLEKTRA_UNSIGNED_RELEASE_BUILD=true'))
             fdroid = str(path.parent.name == 'fdroid').lower()
-            self.assertEqual(2, flags.count('-PPLEKTRA_FDROID_BUILD=' + fdroid))
-            self.assertEqual(2, flags.count('-PPLEKTRA_VERSION_NAME=26.12'))
+            self.assertEqual(1, flags.count('-PPLEKTRA_FDROID_BUILD=' + fdroid))
+            self.assertEqual(1, flags.count('-PPLEKTRA_VERSION_NAME=26.12'))
             nightly = path.parent.parent.name == 'nightly'
             for flag in ('-PPLEKTRA_GIT_COMMIT=' + COMMIT, '-PPLEKTRA_GIT_DIRTY=false',
                          '-PPLEKTRA_ABI_FILTERS=arm64-v8a', '-PPLEKTRA_BUNDLED_LM_DIR=',
                          '-Pplektra.typingTrainingUploadUrl=' + ('https://plektra.pkb.rocks'
                           if nightly and path.suffix == '.apk' else '')):
-                self.assertEqual(2, flags.count(flag), (path, flag))
+                self.assertEqual(1, flags.count(flag), (path, flag))
             code = 'NIGHTLY_VERSION_CODE=1797076800' if nightly else 'VERSION_CODE=26120000'
-            self.assertEqual(2, flags.count('-PPLEKTRA_' + code))
-            self.assertTrue(any(f.startswith(':app:test') for f in flags))
+            self.assertEqual(1, flags.count('-PPLEKTRA_' + code))
+            if path.suffix == '.aab':
+                self.assertIn(':app:testPlay' + ('Nightly' if nightly else 'Stable') + 'ReleaseUnitTest', flags)
+                self.assertIn('rocks.pkb.plektra.FlavorBuildConfigTest', flags)
+                self.assertIn('rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest', flags)
+                self.assertEqual(3, flags.count('--tests'))
+            else:
+                self.assertFalse(any(f.startswith(':app:test') for f in flags))
             task = 'Nightly' if nightly else 'Stable'
             if 'no-accessibility' in path.name:
                 task += 'NoAccessibility'
             self.assertIn((':app:bundlePlay' if path.suffix == '.aab' else ':app:assemble') + task + 'Release', flags)
+
+            # 2) Standalone default without --skip-unit-tests still runs unit tests safely.
+            standalone_args = [arg for arg in args if arg != '--skip-unit-tests']
+            standalone = subprocess.run(['bash', copy, *standalone_args], env={**os.environ, 'HOME': str(self.root),
+                                        'ANDROID_SDK_ROOT': str(self.root),
+                                        'PLEKTRA_TYPING_TRAINING_UPLOAD_URL': 'https://invalid.invalid'}, capture_output=True, text=True)
+            self.assertIn('not found' if path.suffix == '.aab' else 'did not create', standalone.stderr)
+            standalone_flags = standalone.stdout.splitlines()
+            self.assertEqual(2, standalone_flags.count('-PPLEKTRA_UNSIGNED_RELEASE_BUILD=true'))
+            self.assertTrue(any(f.startswith(':app:test') for f in standalone_flags))
 
     def test_wrong_month_and_invalid_timestamp(self):
         with self.assertRaises(ValueError):
@@ -115,6 +137,16 @@ class ReleaseTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'reuse'):
                     release.versions('26.12', STAMP)
             recipe.write_text(previous)
+
+    def test_standalone_nightly_can_advance_within_an_already_tagged_month(self):
+        (release.RECIPE_DIR / 'rocks.pkb.plektra.yml').write_text(
+            f'    commit: {COMMIT}\nCurrentVersionCode: 26120000\n')
+        with patch.object(release, 'revision', return_value='b' * 40):
+            self.assertEqual(self.releases, release.versions('26.12', STAMP, nightly_only=True))
+            with self.assertRaisesRegex(ValueError, 'reuse'):
+                release.versions('26.12', STAMP)
+            with self.assertRaisesRegex(ValueError, 'downgrade'):
+                release.versions('26.12', '20261209.233302', nightly_only=True)
 
     def test_direct_helper_rejects_ignored_input_without_git_access(self):
         (self.root / '.git').mkdir()
@@ -256,6 +288,9 @@ class ReleaseTest(unittest.TestCase):
 
     def test_local_stages(self):
         root = self.root
+        (root / 'gradle').mkdir()
+        (root / 'gradle/release.properties').write_text(load('fdroid-recipe').release_properties(self.releases))
+        qa_seen = []
         def fake(command, **kwargs):
             if command[0] == 'git':
                 self.assertEqual(command[1], 'archive')
@@ -263,13 +298,25 @@ class ReleaseTest(unittest.TestCase):
                     return write_archive(command)
                 kwargs['stdout'].write(b'source')
                 return
+            if len(command) > 1 and str(command[1]).endswith('ci-lm-bundles.py'):
+                qa_seen.append('ci-lm-bundles')
+                return subprocess.CompletedProcess(command, 0, stdout=str(root / 'bundles') + '\n', stderr='')
+            if len(command) > 1 and str(command[1]).endswith(('ci-variants.py', 'ci-tests.py')):
+                self.assertEqual('true', kwargs['env']['PLEKTRA_REQUIRE_AGE_CLI'])
+                qa_seen.append((Path(command[1]).name, tuple(command[2:])))
+                if '--require-v3-models' in command:
+                    self.assertEqual(kwargs['env']['PLEKTRA_LM_BUNDLES_DIR'], str(root / 'bundles'))
+                return
             if 'build-' in str(command[0]):
+                self.assertIn('--skip-unit-tests', command)
                 output = next(p for p in command if isinstance(p, Path) and p.suffix in ('.apk', '.aab'))
                 output.parent.mkdir(parents=True, exist_ok=True)
                 with zipfile.ZipFile(output, 'w') as package:
                     package.writestr('assets/plektra-sbom.cdx.json', b'{}')
                 return
-            self.assertNotIn('fdroid', str(command))
+            if 'fdroid' in str(command):
+                self.assertIn('github', str(command))
+                self.assertIn('-fdroid.apk', str(command))
             if '--verify' in command or 'verify-' in str(command[0]):
                 self.assertIs(kwargs['stdout'], sys.stderr)
             if '--verify' not in command and 'verify-' not in str(command[0]):
@@ -291,6 +338,16 @@ class ReleaseTest(unittest.TestCase):
             run('check')
             calls.assert_not_called()
             run('prepare')
+            for channel, (_, _, tag) in self.releases.items():
+                manifest, = (root / 'release' / self.releases['nightly'][0] / channel / 'fdroid').glob('*.yml')
+                self.assertEqual(manifest.read_text(), f'{channel} {tag} abc')
+            # Canonical QA gate ran once: bundle resolution + 2x variants + StableDebug v3 + NightlyRelease smoke.
+            self.assertEqual(5, len(qa_seen))
+            self.assertEqual('ci-lm-bundles', qa_seen[0])
+            self.assertEqual(['ci-variants.py', 'ci-variants.py', 'ci-tests.py', 'ci-tests.py'],
+                             [entry[0] for entry in qa_seen[1:]])
+            self.assertIn('--require-v3-models', qa_seen[3][1])
+            self.assertIn('NightlyRelease', qa_seen[4][1])
             calls.reset_mock()
             run('prepare')
             calls.assert_not_called()
@@ -304,11 +361,11 @@ class ReleaseTest(unittest.TestCase):
                     patch.object(release.resource, 'setrlimit'):
                 run('sign')
                 prompt.assert_called_once()
-                self.assertEqual(12, calls.call_count)
+                self.assertEqual(16, calls.call_count)
                 calls.reset_mock()
                 run('sign')
                 prompt.assert_called_once()
-                self.assertEqual(6, calls.call_count)
+                self.assertEqual(8, calls.call_count)
             out.seek(0)
             out.truncate()
             bundles = release.verified_play_bundles('26.12', STAMP)
@@ -321,9 +378,13 @@ class ReleaseTest(unittest.TestCase):
             out.truncate(0)
             out.seek(0)
             run('drafts')
-            self.assertEqual(6, calls.call_count)
+            self.assertEqual(8, calls.call_count)
             self.assertEqual(set(json.loads(out.getvalue())), {'stable', 'nightly'})
-            self.assertNotIn('fdroid', out.getvalue())
+            for channel, listing in json.loads(out.getvalue()).items():
+                version = self.releases[channel][0]
+                self.assertIn(str(root / 'release' / self.releases['nightly'][0] / channel / 'github'
+                                  / f'Plektra-{version}-fdroid.apk'), listing['github'])
+                self.assertEqual(8, len(listing['github']))
             self.assertNotIn('unsigned', out.getvalue())
             self.assertLess(out.getvalue().index('-full.apk'), out.getvalue().index('-no-accessibility.apk'))
             calls.reset_mock()
@@ -344,16 +405,61 @@ class ReleaseTest(unittest.TestCase):
                 run('sign')
             calls.assert_not_called()
 
+    def test_independent_rebuild_does_not_accept_cached_or_different_outputs(self):
+        path, command = next(iter(self.jobs.items()))
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'original')
+        approved = {path: hashlib.sha256(path.read_bytes()).hexdigest()}
+        def rebuild(cmd, **kwargs):
+            self.assertTrue(kwargs['env']['GRADLE_OPTS'].endswith('-Dorg.gradle.caching=false'))
+            output = next(p for p in cmd if isinstance(p, Path) and p.suffix == '.apk')
+            self.assertNotEqual(path, output)
+            output.write_bytes(payload)
+        with patch.object(release, 'build_tree', return_value=contextlib.nullcontext(self.root)), \
+                patch.object(release, 'revision', return_value=COMMIT), \
+                patch.object(subprocess, 'run', side_effect=rebuild):
+            payload = b'original'
+            release.reproduce(COMMIT, {path: command}, approved)
+            payload = b'changed'
+            with self.assertRaisesRegex(ValueError, 'Rebuild mismatch'):
+                release.reproduce(COMMIT, {path: command}, approved)
+            self.assertEqual(path.read_bytes(), b'original')
+
+    def test_stamp_is_one_source_for_gradle_and_both_tag_scans(self):
+        path = self.root / 'gradle/release.properties'
+        path.parent.mkdir()
+        with patch.object(release, 'ROOT', self.root), patch.object(subprocess, 'check_output', return_value=b''):
+            with self.assertRaisesRegex(ValueError, 'stamp'):
+                release.version_stamp(self.releases)
+            release.version_stamp(self.releases, write=True)
+            release.version_stamp(self.releases)
+            self.assertEqual(release.stamped_version(), ('26.12', STAMP))
+            self.assertEqual(path.read_text().splitlines(), [
+                'PLEKTRA_VERSION_NAME=26.12', 'PLEKTRA_VERSION_CODE=26120000',
+                'PLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.12.120000Z', 'PLEKTRA_NIGHTLY_VERSION_CODE=1797076800'])
+            path.write_text('local edit')
+            with patch.object(subprocess, 'check_output', return_value=b'M'):
+                with self.assertRaisesRegex(ValueError, 'Uncommitted'):
+                    release.version_stamp(self.releases, write=True)
+            self.assertEqual('local edit', path.read_text())
+
     def test_late_failure_resumes_only_matching_verified_jobs(self):
         directory = self.root / 'pair'
         jobs = dict(release.builds('26.12', STAMP, self.releases, directory))
         completed = []
+        qa_runs = []
         def fake(command, **kwargs):
             self.assertTrue((directory / 'release.json').is_file())
             if command[0] == 'git':
                 if '-o' in command:
                     return write_archive(command)
                 kwargs['stdout'].write(b'source')
+                return
+            if len(command) > 1 and str(command[1]).endswith('ci-lm-bundles.py'):
+                qa_runs.append('bundles')
+                return subprocess.CompletedProcess(command, 0, stdout=str(self.root / 'bundles') + '\n', stderr='')
+            if len(command) > 1 and str(command[1]).endswith(('ci-variants.py', 'ci-tests.py')):
+                qa_runs.append(Path(command[1]).name)
                 return
             output = next(p for p in command if isinstance(p, Path) and p.suffix in ('.apk', '.aab'))
             if len(completed) == 7 and not interrupted:
@@ -369,6 +475,7 @@ class ReleaseTest(unittest.TestCase):
                 patch.object(subprocess, 'run', side_effect=fake):
             with self.assertRaises(subprocess.CalledProcessError):
                 release.prepared(directory, self.releases, jobs, True)
+            self.assertEqual(5, len(qa_runs))
             self.assertEqual(7, len(completed))
             self.assertFalse(list(jobs)[-1].exists())
             revision.return_value = 'def'
@@ -376,9 +483,11 @@ class ReleaseTest(unittest.TestCase):
                 release.prepared(directory, self.releases, jobs, True)
             revision.return_value = 'abc'
             with self.assertRaisesRegex(ValueError, 'configuration'):
-                release.prepared(directory, self.releases, {p: cmd + ['--skip-unit-tests']
+                release.prepared(directory, self.releases, {p: [a for a in cmd if a != '--skip-unit-tests']
                                                              for p, cmd in jobs.items()}, True)
             release.prepared(directory, self.releases, jobs, True)
+            # Resumed prepare must not re-run the already verified QA gate.
+            self.assertEqual(5, len(qa_runs))
             self.assertEqual(completed, [path.name for path in jobs])
             next(iter(jobs)).write_bytes(b'corrupt')
             with self.assertRaisesRegex(ValueError, 'checksums'):
@@ -431,6 +540,22 @@ class ReleaseTest(unittest.TestCase):
             for forbidden in ('contents: write', 'action-gh-release', 'gh release', 'secrets.', 'publish_github',
                               'create_github_release'):
                 self.assertNotIn(forbidden, source)
+
+    def test_fdroid_signature_requires_the_original_zip_layout(self):
+        for channel in self.releases:
+            script = (SCRIPTS / f'sign-plektra-{channel}-apk-piv.sh').read_text()
+            self.assertIn('--alignment-preserved true', script)
+        source = self.root / 'input-fdroid-unsigned.apk'
+        output = self.root / 'reference.apk'
+        for path, extra in [(source, b''), (output, bytes.fromhex('35d9040004000000'))]:
+            with zipfile.ZipFile(path, 'w') as package:
+                info = zipfile.ZipInfo('assets/dexopt/baseline.prof')
+                info.extra = extra
+                package.writestr(info, b'profile')
+        with self.assertRaisesRegex(ValueError, 'ZIP layout'):
+            release.verify_payload(source, output)
+        shutil.copyfile(source, output)
+        release.verify_payload(source, output)
 
     def test_payload_allows_only_bundle_signature_additions(self):
         source = self.root / 'input.aab'

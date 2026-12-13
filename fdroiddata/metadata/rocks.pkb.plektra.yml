@@ -17,24 +17,19 @@ RepoType: git
 Repo: https://github.com/pkb-rocks/plektra.git
 
 Builds:
-  - versionName: '26.10'
-    versionCode: 26100000
-    commit: aad5cdae8e85a9e961294896380107ce36c2e044
+  - versionName: '26.12'
+    versionCode: 26120000
+    commit: 364b203de3dc541c50d712755fd27a88b6f7a6dc
     subdir: app
     gradle:
       - stable
     gradleprops:
       - PLEKTRA_FDROID_BUILD=true
       - PLEKTRA_UNSIGNED_RELEASE_BUILD=true
-      - PLEKTRA_VERSION_NAME=26.10
-      - PLEKTRA_VERSION_CODE=26100000
-
-MaintainerNotes: |-
-  Use vYY.MM tags. Review the version code separately for any correction release.
-  Upstream sets version codes and names at build time. Update the Gradle
-  properties and commit together.
+      - PLEKTRA_VERSION_NAME=26.12
+      - PLEKTRA_VERSION_CODE=26120000
 
 AutoUpdateMode: None
 UpdateCheckMode: None
-CurrentVersion: '26.10'
-CurrentVersionCode: 26100000
+CurrentVersion: '26.12'
+CurrentVersionCode: 26120000

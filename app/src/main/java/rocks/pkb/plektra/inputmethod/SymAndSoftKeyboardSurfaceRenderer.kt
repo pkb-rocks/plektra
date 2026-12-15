@@ -1936,7 +1936,9 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
      * @param backgroundView Il view dello sfondo da impostare a opaco immediatamente
      */
     internal fun animateEmojiKeyboardIn(view: View, backgroundView: View? = null) {
-        if (SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)) {
+        if (!KeyboardMotionPolicy.animationsEnabled(context) ||
+            SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
+        ) {
             view.alpha = 1f
             view.translationY = 0f
             view.visibility = View.VISIBLE
@@ -1984,7 +1986,9 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
      * @param onAnimationEnd Callback chiamato quando l'animazione è completata
      */
     internal fun animateEmojiKeyboardOut(view: View, backgroundView: View? = null, onAnimationEnd: (() -> Unit)? = null) {
-        if (SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)) {
+        if (!KeyboardMotionPolicy.animationsEnabled(context) ||
+            SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
+        ) {
             view.visibility = View.GONE
             view.translationY = 0f
             view.alpha = 1f

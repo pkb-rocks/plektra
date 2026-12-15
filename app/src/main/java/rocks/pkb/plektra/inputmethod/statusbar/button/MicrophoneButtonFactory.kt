@@ -15,6 +15,7 @@ import android.view.View
 import android.widget.ImageView
 import androidx.core.view.ViewCompat
 import rocks.pkb.plektra.R
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.inputmethod.statusbar.ButtonCreationResult
 import rocks.pkb.plektra.inputmethod.statusbar.ButtonState
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarCallbacks
@@ -210,6 +211,7 @@ class MicrophoneButtonFactory : StatusBarButtonFactory {
     }
     
     private fun updateAudioLevel(button: ImageView, stateHolder: MicrophoneStateHolder, rmsdB: Float) {
+        if (!KeyboardMotionPolicy.decorativeRedrawsEnabled(button.context)) return
         val drawable = stateHolder.currentDrawable
         if (drawable == null && stateHolder.backgroundRenderer == null) return
         

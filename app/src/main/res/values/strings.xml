@@ -2123,6 +2123,17 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="app_appearance_settings_fullscreen_title">Full-screen settings</string>
     <string name="app_appearance_settings_fullscreen_description">Hides the status bar in settings and notes. The page title and actions use the top row. Swipe down from the top edge to show the status bar briefly.</string>
     <string name="kw_app_appearance_settings_fullscreen">full screen, fullscreen, status bar, hide, immersive, header, top row, notch, cutout</string>
+    <string name="app_appearance_e_ink_mode_title">E-Ink mode</string>
+    <string name="app_appearance_e_ink_mode_description">Uses the ePaper keyboard theme by default and disables keyboard animations, transitions, ripples, and decorative redraws.</string>
+    <string name="app_appearance_e_ink_mode_auto">Automatic</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Activates automatically on Onyx BOOX devices</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Active automatically on this Onyx BOOX device</string>
+    <string name="app_appearance_e_ink_mode_on">On</string>
+    <string name="app_appearance_e_ink_mode_on_description">Always use E-Ink mode for the keyboard UI</string>
+    <string name="app_appearance_e_ink_mode_off">Off</string>
+    <string name="app_appearance_e_ink_mode_off_description">Never activate E-Ink mode automatically</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, e-paper, boox, onyx, animations, transitions, ripple, refresh, redraw</string>
     <string name="settings_search_close">Close search</string>
     <string name="keyboard_backlight_section_title">Keyboard backlight</string>
     <string name="keyboard_backlight_follows_display_title">Backlight follows display</string>

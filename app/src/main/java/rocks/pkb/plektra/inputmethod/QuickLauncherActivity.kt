@@ -20,6 +20,7 @@ import android.widget.ImageView
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -75,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -190,7 +192,11 @@ class QuickLauncherActivity : LocalizedComponentActivity() {
         showAliasFirst = SettingsManager.getQuickLauncherShowAliasFirst(this)
         staticTopHighlight = SettingsManager.getQuickLauncherStaticTopHighlight(this)
         staticTopHighlightColor = SettingsManager.getQuickLauncherStaticTopHighlightColor(this)
-        animationDurationMs = SettingsManager.getQuickLauncherAnimationDurationMs(this)
+        animationDurationMs = if (KeyboardMotionPolicy.animationsEnabled(this)) {
+            SettingsManager.getQuickLauncherAnimationDurationMs(this)
+        } else {
+            0
+        }
         activeLayoutName = resolveActiveLayoutName()
         keyboardLayout = if (respectKeyboardLayout) loadActiveKeyboardLayout() else emptyMap()
         commands = quickLauncherCommandsFromCachedApps()
@@ -962,10 +968,14 @@ private fun QuickLauncherSheet(
 
     AnimatedVisibility(
         visibleState = visible,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = tween(durationMillis = animationDurationMs)
-        ) + fadeIn(animationSpec = tween(durationMillis = (animationDurationMs / 2).coerceAtLeast(0))),
+        enter = if (animationDurationMs <= 0) {
+            EnterTransition.None
+        } else {
+            slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = tween(durationMillis = animationDurationMs)
+            ) + fadeIn(animationSpec = tween(durationMillis = (animationDurationMs / 2).coerceAtLeast(0)))
+        },
         // Closing finishes the activity at once, see requestAnimatedDismiss().
         exit = ExitTransition.None
     ) {
@@ -1247,6 +1257,7 @@ private fun QuickLauncherCommandRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CommandRowIcon(command)
+                val marqueeEnabled = KeyboardMotionPolicy.decorativeRedrawsEnabled(LocalContext.current)
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -1257,16 +1268,16 @@ private fun QuickLauncherCommandRow(
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = if (isTopMatch) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                        modifier = Modifier.basicMarquee()
+                        overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
                     )
                     Text(
                         text = command.subtitle ?: command.source.displayLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                        modifier = Modifier.basicMarquee()
+                        overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
                     )
                 }
                 if (isTopMatch) {
@@ -1325,13 +1336,14 @@ private fun QuickLauncherEntryContextMenu(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val marqueeEnabled = KeyboardMotionPolicy.decorativeRedrawsEnabled(LocalContext.current)
             Text(
                 text = command.label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier.basicMarquee()
+                overflow = if (marqueeEnabled) TextOverflow.Clip else TextOverflow.Ellipsis,
+                modifier = if (marqueeEnabled) Modifier.basicMarquee() else Modifier
             )
             OutlinedTextField(
                 value = aliasText,

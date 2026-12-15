@@ -60,8 +60,11 @@ object DeviceSpecific {
         val family: KeyboardFamily,
         val model: KeyboardModel,
         val physicalLayoutName: String,
-        val needsEventRemapping: Boolean
+        val needsEventRemapping: Boolean,
+        val isEInkDisplay: Boolean = false
     )
+
+    private const val EINK_VENDOR_ONYX = "onyx"
 
     private var testBuildFingerprintOverride: BuildFingerprint? = null
 
@@ -276,12 +279,14 @@ object DeviceSpecific {
 
     private fun resolveDeviceProfile(): DeviceProfile {
         val fp = buildFingerprint()
+        val eInkDisplay = isEInkDevice(manufacturer = fp.manufacturer, brand = fp.brand)
         if (isQ25(fp)) {
             return DeviceProfile(
                 family = KeyboardFamily.BLACKBERRY,
                 model = KeyboardModel.Q25,
                 physicalLayoutName = "Q25",
-                needsEventRemapping = true
+                needsEventRemapping = true,
+                isEInkDisplay = eInkDisplay
             )
         }
         if (isKey2(fp)) {
@@ -289,7 +294,8 @@ object DeviceSpecific {
                 family = KeyboardFamily.BLACKBERRY,
                 model = KeyboardModel.KEY2,
                 physicalLayoutName = "key2",
-                needsEventRemapping = false
+                needsEventRemapping = false,
+                isEInkDisplay = eInkDisplay
             )
         }
         if (isTitan2EliteQwerty(fp)) {
@@ -297,7 +303,8 @@ object DeviceSpecific {
                 family = KeyboardFamily.UNIHERTZ,
                 model = KeyboardModel.TITAN_2_ELITE_QWERTY,
                 physicalLayoutName = "titan2elite_qwerty",
-                needsEventRemapping = false
+                needsEventRemapping = false,
+                isEInkDisplay = eInkDisplay
             )
         }
         if (isTitanFamily(fp)) {
@@ -309,7 +316,8 @@ object DeviceSpecific {
                     KeyboardModel.TITAN_ORIGINAL -> "titan"
                     else -> "titan2"
                 },
-                needsEventRemapping = false
+                needsEventRemapping = false,
+                isEInkDisplay = eInkDisplay
             )
         }
         if (isMinimalPhone(fp)) {
@@ -317,14 +325,16 @@ object DeviceSpecific {
                 family = KeyboardFamily.MINIMAL,
                 model = KeyboardModel.MINIMAL_PHONE,
                 physicalLayoutName = "mp01",
-                needsEventRemapping = false
+                needsEventRemapping = false,
+                isEInkDisplay = eInkDisplay
             )
         }
         return DeviceProfile(
             family = KeyboardFamily.UNKNOWN,
             model = KeyboardModel.UNKNOWN,
             physicalLayoutName = "unknown",
-            needsEventRemapping = false
+            needsEventRemapping = false,
+            isEInkDisplay = eInkDisplay
         )
     }
 
@@ -657,6 +667,12 @@ object DeviceSpecific {
     fun physicalKeyboardName(): String {
         return currentDeviceProfile().physicalLayoutName
     }
+
+    fun isEInkDevice(): Boolean = currentDeviceProfile().isEInkDisplay
+
+    fun isEInkDevice(manufacturer: String?, brand: String?): Boolean =
+        manufacturer?.trim().equals(EINK_VENDOR_ONYX, ignoreCase = true) ||
+            brand?.trim().equals(EINK_VENDOR_ONYX, ignoreCase = true)
 
     fun isTitan2Device(): Boolean {
         return when (currentDeviceProfile().model) {

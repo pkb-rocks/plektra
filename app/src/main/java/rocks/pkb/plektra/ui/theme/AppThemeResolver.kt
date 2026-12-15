@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.settings.EInkMode
 
 enum class AppThemeMode(val storageValue: String) {
     SYSTEM("system"),
@@ -47,7 +48,8 @@ data class AppAppearancePreferences(
     /** Urbanist instead of the system font, see [rocks.pkb.plektra.ui.theme.PlektraFonts]. */
     val urbanistFont: Boolean = false,
     /** Settings windows hide the status bar; see [rocks.pkb.plektra.SettingsSystemBars]. */
-    val settingsFullscreen: Boolean = false
+    val settingsFullscreen: Boolean = false,
+    val eInkMode: EInkMode = EInkMode.AUTO
 )
 
 data class ResolvedAppTheme(
@@ -138,5 +140,6 @@ object AppThemeResolver {
         key == SettingsManager.KEY_APP_SMOKE_PALETTE ||
         key == SettingsManager.KEY_APP_URBANIST_FONT ||
         key == SettingsManager.KEY_APP_SETTINGS_FULLSCREEN ||
-        key == SettingsManager.KEY_APP_SETTINGS_STYLE
+        key == SettingsManager.KEY_APP_SETTINGS_STYLE ||
+        key == SettingsManager.KEY_E_INK_MODE
 }

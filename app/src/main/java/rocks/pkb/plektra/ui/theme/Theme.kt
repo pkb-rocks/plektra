@@ -11,6 +11,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -36,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.SettingsImeArea
 import rocks.pkb.plektra.SettingsSystemBars
+import rocks.pkb.plektra.inputmethod.DeviceSpecific
 
 internal val DarkColorScheme: ColorScheme = darkColorScheme(
     primary = Purple80,
@@ -155,6 +158,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlektraTheme(
     darkTheme: Boolean? = null,
@@ -182,8 +186,10 @@ fun PlektraTheme(
         smokePalette = storedPreferences.smokePalette,
         settingsStyle = settingsStyle ?: storedPreferences.settingsStyle,
         urbanistFont = storedPreferences.urbanistFont,
-        settingsFullscreen = settingsWindow && applySystemBars && storedPreferences.settingsFullscreen
+        settingsFullscreen = settingsWindow && applySystemBars && storedPreferences.settingsFullscreen,
+        eInkMode = storedPreferences.eInkMode
     )
+    val eInkActive = effectivePreferences.eInkMode.isActive(DeviceSpecific.isEInkDevice())
     val resolved = AppThemeResolver.resolve(
         preferences = effectivePreferences,
         systemInDarkTheme = systemDark
@@ -252,7 +258,13 @@ fun PlektraTheme(
             colorScheme = colorScheme,
             typography = PlektraFonts.typography(effectivePreferences.urbanistFont)
         ) {
-            SettingsImeArea(effectivePreferences.settingsFullscreen, content)
+            if (eInkActive) {
+                CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                    SettingsImeArea(effectivePreferences.settingsFullscreen, content)
+                }
+            } else {
+                SettingsImeArea(effectivePreferences.settingsFullscreen, content)
+            }
         }
     }
 }

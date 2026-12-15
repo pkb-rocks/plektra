@@ -251,7 +251,8 @@ internal class DirectBootKeyboardConfig(private val context: Context) {
                 // Empty when no override was active before the field-scoped keypad.
                 "field_scoped_virtual_previous_override" to oneOf(softwareKeyboardOverrides + ""),
                 "software_keyboard_layout_style" to oneOf(SettingsManager.SoftwareKeyboardLayoutStyle.entries.map { it.storageValue }),
-                "keyboard_bar_arrangement" to oneOf(KeyboardBarArrangement.entries.map { it.name })
+                "keyboard_bar_arrangement" to oneOf(KeyboardBarArrangement.entries.map { it.name }),
+                SettingsManager.KEY_E_INK_MODE to oneOf(rocks.pkb.plektra.settings.EInkMode.entries.map { it.storageValue })
             ) + CANONICAL_VALUES.mapValues { (_, canonical) -> { value: Any? -> value is String && canonical(value) == value } }
             (
                 PlektraSettingsCatalog.directBootMirroredStorageKeys() + listOf(

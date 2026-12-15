@@ -87,6 +87,7 @@
       "rocks.pkb.plektra.AutoLearnWordsSettingLinkTest",
       "rocks.pkb.plektra.CompactKeyHeightMigrationTest",
       "rocks.pkb.plektra.CustomizationSettingLinkTest",
+      "rocks.pkb.plektra.EInkModeTest",
       "rocks.pkb.plektra.HomeStatusBandTest",
       "rocks.pkb.plektra.ImeSettingsObserverTest",
       "rocks.pkb.plektra.KeyboardTextScalePreviewTest",

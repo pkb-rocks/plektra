@@ -2831,8 +2831,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 Handler(Looper.getMainLooper()).post {
                     updateStatusBarText()
                 }
-            } else if (SettingsManager.isKeyboardThemePreferenceKey(key) || key == SettingsManager.KEY_APP_URBANIST_FONT) {
+            } else if (
+                SettingsManager.isKeyboardThemePreferenceKey(key) ||
+                key == SettingsManager.KEY_APP_URBANIST_FONT ||
+                key == SettingsManager.KEY_E_INK_MODE
+            ) {
                 Handler(Looper.getMainLooper()).post {
+                    invalidateRenderedStatusSnapshot()
                     updateStatusBarText()
                 }
             } else if (

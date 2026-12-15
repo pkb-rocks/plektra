@@ -97,6 +97,15 @@ internal class SmoothCaretOverlayController(context: Context) {
         val startY = y
         val startHeight = height
         animator?.cancel()
+        animator = null
+        if (!KeyboardMotionPolicy.animationsEnabled(appContext)) {
+            x = targetX
+            y = targetY
+            height = targetHeight
+            applyLayout()
+            caretView.alpha = 1f
+            return
+        }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 110L
             interpolator = DecelerateInterpolator()

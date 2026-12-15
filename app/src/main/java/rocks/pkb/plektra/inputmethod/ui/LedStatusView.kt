@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.T2eCornerCalibration
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.inputmethod.StatusBarController
 import rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry
 import kotlin.math.roundToInt
@@ -249,22 +250,26 @@ class LedStatusView(
 
     private fun animateLedColor(led: View?, targetColor: Int) {
         led ?: return
+        (led.getTag(R.id.tag_animator) as? ValueAnimator)?.cancel()
+        led.setTag(R.id.tag_animator, null)
         val previousColor = (led.getTag(R.id.led_previous_color) as? Int) ?: LED_COLOR_GRAY_OFF
         led.setTag(R.id.led_previous_color, targetColor)
 
-        if (previousColor == targetColor) {
-            led.background = createDrawable(targetColor, segmentsByView.getValue(led))
+        if (previousColor == targetColor || !KeyboardMotionPolicy.animationsEnabled(context)) {
+            segmentsByView[led]?.let { led.background = createDrawable(targetColor, it) }
             return
         }
 
-        ValueAnimator.ofArgb(previousColor, targetColor).apply {
+        val animator = ValueAnimator.ofArgb(previousColor, targetColor).apply {
             duration = 200
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { animator ->
                 val color = animator.animatedValue as Int
                 segmentsByView[led]?.let { led.background = createDrawable(color, it) }
             }
-        }.start()
+        }
+        led.setTag(R.id.tag_animator, animator)
+        animator.start()
     }
 
     private inner class ModifierLedCanvas(

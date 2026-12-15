@@ -1,10 +1,8 @@
 package rocks.pkb.plektra.inputmethod.statusbar
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 
 /**
  * Handles animations for status bar elements.
@@ -28,28 +26,12 @@ class StatusBarAnimator {
      * @param onComplete Optional callback when animation completes
      */
     fun animateIn(view: View, onComplete: (() -> Unit)? = null) {
-        // Cancel any running animation
         currentAnimator?.cancel()
-        
-        view.alpha = 0f
-        view.visibility = View.VISIBLE
-        
-        currentAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = FADE_IN_DURATION_MS
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener { animation ->
-                val progress = animation.animatedValue as Float
-                view.alpha = progress
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    view.alpha = 1f
-                    currentAnimator = null
-                    onComplete?.invoke()
-                }
-            })
+        currentAnimator = null
+        currentAnimator = KeyboardMotionPolicy.fadeIn(view, FADE_IN_DURATION_MS) {
+            currentAnimator = null
+            onComplete?.invoke()
         }
-        currentAnimator?.start()
     }
     
     /**
@@ -60,28 +42,12 @@ class StatusBarAnimator {
      * @param onComplete Optional callback when animation completes
      */
     fun animateOut(view: View, hideAfter: Boolean = true, onComplete: (() -> Unit)? = null) {
-        // Cancel any running animation
         currentAnimator?.cancel()
-        
-        currentAnimator = ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = FADE_OUT_DURATION_MS
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener { animation ->
-                val progress = animation.animatedValue as Float
-                view.alpha = progress
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (hideAfter) {
-                        view.visibility = View.GONE
-                    }
-                    view.alpha = 1f
-                    currentAnimator = null
-                    onComplete?.invoke()
-                }
-            })
+        currentAnimator = null
+        currentAnimator = KeyboardMotionPolicy.fadeOut(view, FADE_OUT_DURATION_MS, hideAfter) {
+            currentAnimator = null
+            onComplete?.invoke()
         }
-        currentAnimator?.start()
     }
     
     /**

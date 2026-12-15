@@ -639,8 +639,14 @@ class StatusBarController(
 
     private fun activeThemeColors(
         isFullSoftwareKeyboardMode: Boolean = isFullSoftwareKeyboardMode()
-    ): KeyboardThemeColors =
-        activeThemeSettings(isFullSoftwareKeyboardMode).toKeyboardThemeColors()
+    ): KeyboardThemeColors {
+        val colors = activeThemeSettings(isFullSoftwareKeyboardMode).toKeyboardThemeColors()
+        return if (!KeyboardMotionPolicy.decorativeRedrawsEnabled(context) && colors.ledGlow) {
+            colors.copy(ledGlow = false)
+        } else {
+            colors
+        }
+    }
 
     private fun resetAppliedThemeCache() {
         lastAppliedThemeColors = null

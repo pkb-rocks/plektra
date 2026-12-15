@@ -964,6 +964,17 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="app_appearance_settings_fullscreen_title">Ustawienia na pełnym ekranie</string>
     <string name="app_appearance_settings_fullscreen_description">Ukrywa pasek stanu w ustawieniach. Tytuł strony i akcje zajmują górny wiersz. Przesuń w dół od górnej krawędzi, aby na chwilę pokazać pasek stanu.</string>
     <string name="kw_app_appearance_settings_fullscreen">pełny ekran, pasek stanu, ukryj, immersyjny, nagłówek, górny wiersz, notch, wycięcie</string>
+    <string name="app_appearance_e_ink_mode_title">Tryb E-Ink</string>
+    <string name="app_appearance_e_ink_mode_description">Domyślnie używa motywu klawiatury ePaper i wyłącza animacje, przejścia, efekty falowania oraz dekoracyjne odświeżanie interfejsu klawiatury.</string>
+    <string name="app_appearance_e_ink_mode_auto">Automatycznie</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Włącza się automatycznie na urządzeniach Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Aktywny automatycznie na tym urządzeniu Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_on">Włączony</string>
+    <string name="app_appearance_e_ink_mode_on_description">Zawsze używaj trybu E-Ink dla interfejsu klawiatury</string>
+    <string name="app_appearance_e_ink_mode_off">Wyłączony</string>
+    <string name="app_appearance_e_ink_mode_off_description">Nigdy nie włączaj trybu E-Ink automatycznie</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, e-papier, boox, onyx, animacje, przejścia, ripple, odświeżanie</string>
     <string name="settings_search_close">Zamknij wyszukiwanie</string>
     <string name="keyboard_backlight_section_title">Podświetlenie klawiatury</string>
     <string name="keyboard_backlight_follows_display_title">Podświetlenie podąża za ekranem</string>

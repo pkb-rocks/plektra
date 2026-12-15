@@ -36,6 +36,7 @@ import androidx.recyclerview.widget.RecyclerView
 import android.content.res.Configuration
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.data.emoji.EmojiRepository
 import rocks.pkb.plektra.data.emoji.RecentEmojiManager
 import rocks.pkb.plektra.data.emoji.EmojiSearchRepository
@@ -236,7 +237,7 @@ class EmojiPickerView(
 
         // RecyclerView with headers and emoji grid
         recyclerView = RecyclerView(context).apply {
-            overScrollMode = View.OVER_SCROLL_ALWAYS
+            KeyboardMotionPolicy.configureScrollableView(this, context, View.OVER_SCROLL_ALWAYS)
             setHasFixedSize(false)
             clipToPadding = false
             setPadding(smallPadding, smallPadding, smallPadding, smallPadding)
@@ -309,6 +310,7 @@ class EmojiPickerView(
                 Gravity.CENTER
             )
             visibility = View.VISIBLE
+            KeyboardMotionPolicy.configureLoadingIndicator(this, context, visibleWhenEnabled = true)
         }
         emptyView = TextView(context).apply {
             rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
@@ -835,7 +837,7 @@ class EmojiPickerView(
         // Cancel any previous loading job to avoid race conditions
         loadingJob?.cancel()
 
-        loadingView.visibility = View.VISIBLE
+        KeyboardMotionPolicy.configureLoadingIndicator(loadingView, context, visibleWhenEnabled = true)
         emptyView.visibility = View.GONE
         recyclerView.visibility = View.GONE
 
@@ -1407,6 +1409,8 @@ class EmojiPickerView(
         rocks.pkb.plektra.ThemeTextureBackground.set(this, theme?.background ?: Color.TRANSPARENT, image)
         vertical.setBackgroundColor(background)
         recyclerView.setBackgroundColor(background)
+        KeyboardMotionPolicy.configureScrollableView(recyclerView, context, View.OVER_SCROLL_ALWAYS)
+        KeyboardMotionPolicy.configureLoadingIndicator(loadingView, context)
         // This panel overlays results: keep text legible and prevent emoji showing through it.
         searchPanel.setBackgroundColor(if (image != null) colorWithAlpha(theme.background, 255) else background)
         loadingView.setBackgroundColor(background)
@@ -1500,6 +1504,7 @@ class EmojiPickerView(
             isOutsideTouchable = true
             isFocusable = false
             elevation = 12f
+            KeyboardMotionPolicy.configurePopupWindow(this, context)
         }
 
         // Position popup above the anchor

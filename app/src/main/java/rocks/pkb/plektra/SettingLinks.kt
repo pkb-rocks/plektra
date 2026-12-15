@@ -36,6 +36,7 @@ object SettingLinkIds {
     const val APP_APPEARANCE_URBANIST_FONT = "app_appearance.urbanist_font"
     const val APP_APPEARANCE_SETTINGS_STYLE = "app_appearance.settings_style"
     const val APP_APPEARANCE_SETTINGS_FULLSCREEN = "app_appearance.settings_fullscreen"
+    const val APP_APPEARANCE_E_INK_MODE = "app_appearance.e_ink_mode"
 
     // Text input screen
     const val TEXT_INPUT_TEXT_EXPANSION = "text_input.text_expansion"
@@ -379,6 +380,12 @@ object SettingLinkRegistry {
             SettingLinkIds.APP_APPEARANCE_SETTINGS_FULLSCREEN,
             R.string.app_appearance_settings_fullscreen_title,
             R.string.app_appearance_settings_fullscreen_description,
+            destination = SettingsDestination.AppAppearance
+        ),
+        entry(
+            SettingLinkIds.APP_APPEARANCE_E_INK_MODE,
+            R.string.app_appearance_e_ink_mode_title,
+            R.string.app_appearance_e_ink_mode_description,
             destination = SettingsDestination.AppAppearance
         ),
         entry(
@@ -1212,6 +1219,7 @@ object SettingLinkRegistry {
         SettingLinkIds.APP_APPEARANCE_URBANIST_FONT to R.string.kw_app_appearance_urbanist_font,
         SettingLinkIds.APP_APPEARANCE_SETTINGS_STYLE to R.string.kw_app_appearance_settings_style,
         SettingLinkIds.APP_APPEARANCE_SETTINGS_FULLSCREEN to R.string.kw_app_appearance_settings_fullscreen,
+        SettingLinkIds.APP_APPEARANCE_E_INK_MODE to R.string.kw_app_appearance_e_ink_mode,
         SettingLinkIds.MAIN_APP_LANGUAGE to R.string.kw_main_app_language,
         SettingLinkIds.MAIN_CUSTOMIZATION to R.string.kw_main_customization,
         SettingLinkIds.MAIN_ADVANCED to R.string.kw_main_advanced,

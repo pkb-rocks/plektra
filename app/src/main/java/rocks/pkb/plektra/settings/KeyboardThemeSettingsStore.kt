@@ -7,6 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import rocks.pkb.plektra.LEGACY_SOFTWARE_THEME_DEFAULT_KEY_HEIGHT
+import rocks.pkb.plektra.ePaperKeyboardThemePreset
+import rocks.pkb.plektra.toSettingsTheme
+import rocks.pkb.plektra.withSoftwareKeyboardDefaults
 import rocks.pkb.plektra.SOFTWARE_THEME_DEFAULT_CHROME_CORNER_RADIUS
 import rocks.pkb.plektra.SOFTWARE_THEME_DEFAULT_KEY_CORNER_RADIUS
 import rocks.pkb.plektra.SOFTWARE_THEME_DEFAULT_KEY_HEIGHT
@@ -294,6 +297,14 @@ internal object KeyboardThemeSettingsStore {
         return nightModeFlags == Configuration.UI_MODE_NIGHT_YES
     }
 
+    internal fun defaultEInkKeyboardTheme(target: KeyboardThemeTarget): KeyboardThemeSettings =
+        ePaperKeyboardThemePreset().let { preset ->
+            when (target) {
+                KeyboardThemeTarget.HARDWARE -> preset
+                KeyboardThemeTarget.SOFTWARE -> preset.withSoftwareKeyboardDefaults()
+            }
+        }.toSettingsTheme()
+
     fun getEffectiveKeyboardTheme(
         context: Context,
         target: KeyboardThemeTarget,
@@ -301,11 +312,20 @@ internal object KeyboardThemeSettingsStore {
         layout: String? = null
     ): KeyboardThemeSettings {
         findKeyboardThemeLayoutOverride(context, target, locale, layout)?.let { return it.theme }
-        return if (getKeyboardThemeAssignmentMode(context, target) == SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM) {
-            getKeyboardThemeSystemSlot(context, target, dark = isSystemDarkTheme(context))
-        } else {
-            getKeyboardTheme(context, target)
+        val prefs = SettingsManager.getPreferences(context)
+        if (getKeyboardThemeAssignmentMode(context, target) == SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM) {
+            val dark = isSystemDarkTheme(context)
+            val slotKey = if (dark) keyboardThemeDarkKeyForTarget(target) else keyboardThemeLightKeyForTarget(target)
+            if (
+                SettingsManager.isEInkModeActive(context) &&
+                !prefs.contains(slotKey) &&
+                !prefs.contains(keyboardThemeAssignmentModeKeyForTarget(target))
+            ) {
+                return defaultEInkKeyboardTheme(target)
+            }
+            return getKeyboardThemeSystemSlot(context, target, dark = dark)
         }
+        return getKeyboardTheme(context, target)
     }
 
     fun getKeyboardThemeLayoutOverrides(

@@ -1806,6 +1806,17 @@ QWERTZ σε φυσικό QWERTY
     <string name="app_appearance_settings_fullscreen_title">Ρυθμίσεις σε πλήρη οθόνη</string>
     <string name="app_appearance_settings_fullscreen_description">Αποκρύπτει τη γραμμή κατάστασης στις ρυθμίσεις. Ο τίτλος της σελίδας και οι ενέργειες χρησιμοποιούν την επάνω γραμμή. Σύρετε προς τα κάτω από το επάνω άκρο για να εμφανιστεί προσωρινά η γραμμή κατάστασης.</string>
     <string name="kw_app_appearance_settings_fullscreen">πλήρης οθόνη, γραμμή κατάστασης, απόκρυψη, κεφαλίδα, εγκοπή, οπή κάμερας</string>
+    <string name="app_appearance_e_ink_mode_title">Λειτουργία E-Ink</string>
+    <string name="app_appearance_e_ink_mode_description">Χρησιμοποιεί από προεπιλογή το θέμα πληκτρολογίου ePaper και απενεργοποιεί κινούμενα σχέδια, μεταβάσεις, εφέ κυματισμού και διακοσμητικές ανανεώσεις στο περιβάλλον του πληκτρολογίου.</string>
+    <string name="app_appearance_e_ink_mode_auto">Αυτόματα</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Ενεργοποιείται αυτόματα σε συσκευές Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Ενεργό αυτόματα σε αυτήν τη συσκευή Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_on">Ενεργό</string>
+    <string name="app_appearance_e_ink_mode_on_description">Πάντα χρήση της λειτουργίας E-Ink για το περιβάλλον του πληκτρολογίου</string>
+    <string name="app_appearance_e_ink_mode_off">Ανενεργό</string>
+    <string name="app_appearance_e_ink_mode_off_description">Να μην ενεργοποιείται ποτέ αυτόματα η λειτουργία E-Ink</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, boox, onyx, κινούμενα σχέδια, μεταβάσεις, ανανέωση</string>
     <string name="settings_search_close">Κλείσιμο αναζήτησης</string>
     <string name="keyboard_backlight_section_title">Φωτισμός πληκτρολογίου</string>
     <string name="keyboard_backlight_follows_display_title">Ο φωτισμός ακολουθεί την οθόνη</string>

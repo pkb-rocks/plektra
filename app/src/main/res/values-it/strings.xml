@@ -1141,6 +1141,17 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="app_appearance_settings_fullscreen_title">Impostazioni a schermo intero</string>
     <string name="app_appearance_settings_fullscreen_description">Nasconde la barra di stato nelle impostazioni. Il titolo della pagina e le azioni usano la riga superiore. Scorri verso il basso dal bordo superiore per mostrare brevemente la barra di stato.</string>
     <string name="kw_app_appearance_settings_fullscreen">schermo intero, barra di stato, nascondere, immersivo, intestazione, riga superiore, notch, foro fotocamera</string>
+    <string name="app_appearance_e_ink_mode_title">Modalità E-Ink</string>
+    <string name="app_appearance_e_ink_mode_description">Usa il tema tastiera ePaper come predefinito e disattiva animazioni, transizioni, effetti ripple e ridisegni decorativi nell’interfaccia della tastiera.</string>
+    <string name="app_appearance_e_ink_mode_auto">Automatico</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Si attiva automaticamente sui dispositivi Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Attivo automaticamente su questo dispositivo Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_on">Attivo</string>
+    <string name="app_appearance_e_ink_mode_on_description">Usa sempre la modalità E-Ink per l’interfaccia della tastiera</string>
+    <string name="app_appearance_e_ink_mode_off">Disattivo</string>
+    <string name="app_appearance_e_ink_mode_off_description">Non attivare mai automaticamente la modalità E-Ink</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, inchiostro elettronico, boox, onyx, animazioni, transizioni, ripple, aggiornamento</string>
     <string name="settings_search_close">Chiudi ricerca</string>
     <string name="keyboard_backlight_section_title">Retroilluminazione tastiera</string>
     <string name="keyboard_backlight_follows_display_title">La retroilluminazione segue lo schermo</string>

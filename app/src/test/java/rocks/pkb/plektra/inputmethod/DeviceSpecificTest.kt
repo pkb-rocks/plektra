@@ -609,6 +609,55 @@ class DeviceSpecificTest {
         assertTrue(profile.autoDetected)
     }
 
+    @Test
+    fun deviceProfileCache_reusesResolvedProfileAndInvalidatesOnTestOverrides() {
+        // Ensure runtime profile is populated once, then measure subsequent lookups.
+        DeviceSpecific.clearTestOverrides()
+        DeviceSpecific.physicalKeyboardName()
+        val afterRuntimeWarmup = DeviceSpecific.profileResolutionCountForTests
+
+        repeat(5) {
+            DeviceSpecific.isTitan2EliteDevice()
+            DeviceSpecific.isEInkDevice()
+            DeviceSpecific.physicalKeyboardName()
+            DeviceSpecific.detectedDeviceIdentity()
+        }
+        assertEquals(afterRuntimeWarmup, DeviceSpecific.profileResolutionCountForTests)
+
+        DeviceSpecific.setBuildFingerprintForTests(
+            brand = "Onyx",
+            manufacturer = "ONYX",
+            model = "Go103",
+            device = "Go103",
+            product = "Go103"
+        )
+        assertTrue(DeviceSpecific.isEInkDevice())
+        assertFalse(DeviceSpecific.isTitan2EliteDevice())
+        assertEquals(afterRuntimeWarmup + 1, DeviceSpecific.profileResolutionCountForTests)
+
+        repeat(4) {
+            assertTrue(DeviceSpecific.isEInkDevice())
+            assertEquals("unknown", DeviceSpecific.physicalKeyboardName())
+        }
+        assertEquals(afterRuntimeWarmup + 1, DeviceSpecific.profileResolutionCountForTests)
+
+        DeviceSpecific.setBuildFingerprintForTests(
+            brand = "Unihertz",
+            manufacturer = "Unihertz",
+            model = "Titan2Elite_QWERTY",
+            device = "Titan2Elite_QWERTY",
+            product = "Titan2Elite_QWERTY"
+        )
+        assertTrue(DeviceSpecific.isTitan2EliteDevice())
+        assertFalse(DeviceSpecific.isEInkDevice())
+        assertEquals(afterRuntimeWarmup + 2, DeviceSpecific.profileResolutionCountForTests)
+
+        DeviceSpecific.clearTestOverrides()
+        assertFalse(DeviceSpecific.isTitan2EliteDevice())
+        assertFalse(DeviceSpecific.isEInkDevice())
+        assertEquals(afterRuntimeWarmup + 2, DeviceSpecific.profileResolutionCountForTests)
+    }
+
     private fun keyboardIdentity(
         name: String,
         vendorId: Int,

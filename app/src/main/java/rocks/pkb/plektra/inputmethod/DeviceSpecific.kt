@@ -67,6 +67,12 @@ object DeviceSpecific {
     private const val EINK_VENDOR_ONYX = "onyx"
 
     private var testBuildFingerprintOverride: BuildFingerprint? = null
+    @Volatile
+    private var cachedRuntimeDeviceProfile: DeviceProfile? = null
+    @Volatile
+    private var cachedTestDeviceProfile: DeviceProfile? = null
+    @Volatile
+    internal var profileResolutionCountForTests: Int = 0
 
     // Unihertz scan codes (Titan2)
     private const val SCANCODE_TITAN2_CTRL: Int = 251
@@ -278,6 +284,7 @@ object DeviceSpecific {
     }
 
     private fun resolveDeviceProfile(): DeviceProfile {
+        profileResolutionCountForTests++
         val fp = buildFingerprint()
         val eInkDisplay = isEInkDevice(manufacturer = fp.manufacturer, brand = fp.brand)
         if (isQ25(fp)) {
@@ -352,7 +359,12 @@ object DeviceSpecific {
         )
     }
 
-    private fun currentDeviceProfile(): DeviceProfile = resolveDeviceProfile()
+    private fun currentDeviceProfile(): DeviceProfile {
+        if (testBuildFingerprintOverride != null) {
+            return cachedTestDeviceProfile ?: resolveDeviceProfile().also { cachedTestDeviceProfile = it }
+        }
+        return cachedRuntimeDeviceProfile ?: resolveDeviceProfile().also { cachedRuntimeDeviceProfile = it }
+    }
 
     private fun keyboardModelForProfile(profileId: String?): KeyboardModel {
         return when (normalizePhysicalProfileOverride(profileId)) {
@@ -546,10 +558,12 @@ object DeviceSpecific {
             display = display.lowercase(),
             fingerprint = fingerprint
         )
+        cachedTestDeviceProfile = null
     }
 
     internal fun clearTestOverrides() {
         testBuildFingerprintOverride = null
+        cachedTestDeviceProfile = null
         lastQ25MetaState = 0
     }
 
@@ -610,7 +624,7 @@ object DeviceSpecific {
 
     fun detectedDeviceIdentity(): DeviceIdentitySnapshot {
         val fingerprint = buildFingerprint()
-        val model = resolveDeviceProfile().model
+        val model = currentDeviceProfile().model
         val fallbackName = listOf(fingerprint.brand, fingerprint.model)
             .filter(String::isNotBlank)
             .joinToString(" ")

@@ -94,11 +94,15 @@ internal object KeyboardBarRowGeometry {
                 }
             }
             val listener = ViewTreeObserver.OnPreDrawListener {
+                if (!view.isShown) return@OnPreDrawListener true
                 (view.getTag(R.id.keyboard_bar_surface_geometry) as? Surface)?.let { geometry ->
                     drawSurface(view, geometry, force = false)
                     placeContent(view, geometry)
                 }
                 true
+            }
+            if (view.isAttachedToWindow) {
+                view.viewTreeObserver.addOnPreDrawListener(listener)
             }
             view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(attached: View) {
@@ -339,7 +343,9 @@ internal object KeyboardBarRowGeometry {
                     contentSize.second / drawable.intrinsicHeight
                 )
                 val scale = baseScale * placement.scale
-                content.scaleType = ImageView.ScaleType.MATRIX
+                if (content.scaleType != ImageView.ScaleType.MATRIX) {
+                    content.scaleType = ImageView.ScaleType.MATRIX
+                }
                 val matrix = Matrix().apply {
                     setScale(scale, scale)
                     postTranslate(
@@ -432,8 +438,16 @@ internal object KeyboardBarRowGeometry {
             view.setTextSize(TypedValue.COMPLEX_UNIT_PX, surface.textSize)
         }
         if (view is ImageView && surface.scaleType != null) {
-            view.scaleType = surface.scaleType
-            surface.imageMatrix?.let { if (view.imageMatrix != it) view.imageMatrix = Matrix(it) }
+            if (view.scaleType != surface.scaleType) {
+                view.scaleType = surface.scaleType
+            }
+            if (surface.scaleType == ImageView.ScaleType.MATRIX) {
+                surface.imageMatrix?.let { original ->
+                    if (view.imageMatrix != original) {
+                        view.imageMatrix = Matrix(original)
+                    }
+                }
+            }
         }
     }
 }

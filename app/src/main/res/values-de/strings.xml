@@ -2045,7 +2045,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="app_appearance_e_ink_mode_on">An</string>
     <string name="app_appearance_e_ink_mode_on_description">E-Ink-Modus für die Tastatur-Oberfläche immer verwenden</string>
     <string name="app_appearance_e_ink_mode_off">Aus</string>
-    <string name="app_appearance_e_ink_mode_off_description">E-Ink-Modus nicht automatisch aktivieren</string>
+    <string name="app_appearance_e_ink_mode_off_description">E-Ink-Modus auch auf Onyx-BOOX-Geräten nicht verwenden</string>
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">E-Ink, EInk, ePaper, E-Paper, BOOX, Onyx, Animationen, Übergänge, Ripple, Neuzeichnen, Ghosting, Display</string>
     <string name="settings_search_close">Suche schließen</string>

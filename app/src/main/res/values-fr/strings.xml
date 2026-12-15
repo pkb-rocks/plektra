@@ -971,7 +971,7 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="app_appearance_e_ink_mode_on">Activé</string>
     <string name="app_appearance_e_ink_mode_on_description">Toujours utiliser le mode E-Ink pour l’interface du clavier</string>
     <string name="app_appearance_e_ink_mode_off">Désactivé</string>
-    <string name="app_appearance_e_ink_mode_off_description">Ne jamais activer le mode E-Ink automatiquement</string>
+    <string name="app_appearance_e_ink_mode_off_description">Ne pas utiliser le mode E-Ink, même sur les appareils Onyx BOOX</string>
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, encre électronique, boox, onyx, animations, transitions, ondulation, rafraîchissement</string>
     <string name="settings_search_close">Fermer la recherche</string>

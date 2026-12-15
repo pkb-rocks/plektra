@@ -39,6 +39,7 @@ internal object KeyboardThemeSettingsStore {
         val storageKey: String,
         val target: KeyboardThemeTarget,
         val dark: Boolean?,
+        val eInkDefault: Boolean = false,
         val rawStored: String
     )
 
@@ -255,19 +256,44 @@ internal object KeyboardThemeSettingsStore {
             .apply()
     }
 
+    private fun shouldUseEInkDefaultForSystemSlot(
+        context: Context,
+        target: KeyboardThemeTarget
+    ): Boolean =
+        SettingsManager.isEInkModeActive(context) &&
+            !SettingsManager.getPreferences(context).contains(keyboardThemeAssignmentModeKeyForTarget(target))
+
+    private fun defaultSystemKeyboardTheme(
+        context: Context,
+        target: KeyboardThemeTarget,
+        dark: Boolean
+    ): KeyboardThemeSettings =
+        if (shouldUseEInkDefaultForSystemSlot(context, target)) {
+            defaultEInkKeyboardTheme(target)
+        } else {
+            defaultSystemKeyboardTheme(target, dark)
+        }
+
     fun getKeyboardThemeSystemSlot(
         context: Context,
         target: KeyboardThemeTarget,
         dark: Boolean
     ): KeyboardThemeSettings {
         val key = if (dark) keyboardThemeDarkKeyForTarget(target) else keyboardThemeLightKeyForTarget(target)
+        val useEInkDefault = shouldUseEInkDefaultForSystemSlot(context, target)
         val stored = SettingsManager.getPreferences(context).getString(key, null)
-            ?: return defaultSystemKeyboardTheme(target, dark)
-        val cacheKey = ThemeParseCacheKey(storageKey = key, target = target, dark = dark, rawStored = stored)
+            ?: return defaultSystemKeyboardTheme(context, target, dark)
+        val cacheKey = ThemeParseCacheKey(
+            storageKey = key,
+            target = target,
+            dark = dark,
+            eInkDefault = useEInkDefault,
+            rawStored = stored
+        )
         synchronized(parseCacheLock) {
             parsedThemeCache[cacheKey]?.let { return it }
         }
-        val defaults = defaultSystemKeyboardTheme(target, dark)
+        val defaults = defaultSystemKeyboardTheme(context, target, dark)
         return try {
             keyboardThemeFromJson(JSONObject(stored), defaults).also { parsed ->
                 synchronized(parseCacheLock) {
@@ -312,20 +338,11 @@ internal object KeyboardThemeSettingsStore {
         layout: String? = null
     ): KeyboardThemeSettings {
         findKeyboardThemeLayoutOverride(context, target, locale, layout)?.let { return it.theme }
-        val prefs = SettingsManager.getPreferences(context)
-        if (getKeyboardThemeAssignmentMode(context, target) == SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM) {
-            val dark = isSystemDarkTheme(context)
-            val slotKey = if (dark) keyboardThemeDarkKeyForTarget(target) else keyboardThemeLightKeyForTarget(target)
-            if (
-                SettingsManager.isEInkModeActive(context) &&
-                !prefs.contains(slotKey) &&
-                !prefs.contains(keyboardThemeAssignmentModeKeyForTarget(target))
-            ) {
-                return defaultEInkKeyboardTheme(target)
-            }
-            return getKeyboardThemeSystemSlot(context, target, dark = dark)
+        return if (getKeyboardThemeAssignmentMode(context, target) == SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM) {
+            getKeyboardThemeSystemSlot(context, target, dark = isSystemDarkTheme(context))
+        } else {
+            getKeyboardTheme(context, target)
         }
-        return getKeyboardTheme(context, target)
     }
 
     fun getKeyboardThemeLayoutOverrides(

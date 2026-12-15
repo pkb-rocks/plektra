@@ -3,9 +3,11 @@ package rocks.pkb.plektra
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Looper
 import android.view.View
 import android.widget.PopupWindow
 import android.widget.ProgressBar
+import androidx.recyclerview.widget.RecyclerView
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,16 +21,22 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import rocks.pkb.plektra.clipboard.ClipboardHistoryManager
 import rocks.pkb.plektra.inputmethod.DeviceSpecific
+import rocks.pkb.plektra.inputmethod.DirectBootKeyboardConfig
 import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarAnimator
+import rocks.pkb.plektra.inputmethod.ui.ClipboardHistoryView
+import rocks.pkb.plektra.inputmethod.ui.EmojiPickerView
 import rocks.pkb.plektra.settings.ApplyPlanResult
 import rocks.pkb.plektra.settings.EInkMode
 import rocks.pkb.plektra.settings.EffectiveContext
 import rocks.pkb.plektra.settings.InMemoryKeyValueBacking
 import rocks.pkb.plektra.settings.PlektraSettingsCatalog
 import rocks.pkb.plektra.settings.SettingsEngine
+import java.time.Duration
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -292,14 +300,71 @@ class EInkModeTest {
             )
         )
 
-        // 5. Error path: corrupted theme JSON falls back cleanly without crashing
+        // 5. Error path: corrupted system-slot JSON in E-Ink FOLLOW_SYSTEM mode falls back to ePaper
         SettingsManager.getPreferences(context).edit().clear().commit()
+        val activeSlotKey = if (SettingsManager.isSystemDarkTheme(context)) {
+            SettingsManager.KEY_KEYBOARD_THEME_DARK_HARDWARE
+        } else {
+            SettingsManager.KEY_KEYBOARD_THEME_LIGHT_HARDWARE
+        }
         SettingsManager.getPreferences(context).edit()
-            .putString(SettingsManager.KEY_KEYBOARD_THEME_HARDWARE, "{not-valid-json")
+            .putString(activeSlotKey, "{not-valid-json")
             .commit()
         assertEquals(
-            SettingsManager.defaultKeyboardTheme(),
+            ePaperKeyboardThemePreset().toSettingsTheme(),
             SettingsManager.getEffectiveKeyboardTheme(context, SettingsManager.KeyboardThemeTarget.HARDWARE)
+        )
+    }
+
+    @Test
+    fun themePrecedence_editorSystemSlotsMatchEffectiveEPaperThemeInEInkMode() {
+        val ePaperHardware = ePaperKeyboardThemePreset().toSettingsTheme()
+        val ePaperSoftware = ePaperKeyboardThemePreset().withSoftwareKeyboardDefaults().toSettingsTheme()
+
+        // On Onyx BOOX without explicit theme selection, editor slots match the effective ePaper theme.
+        DeviceSpecific.setBuildFingerprintForTests("Onyx", "ONYX", "Go103", "Go103", "Go103")
+        assertEquals(
+            ePaperHardware,
+            SettingsManager.getKeyboardThemeSystemSlot(context, SettingsManager.KeyboardThemeTarget.HARDWARE, dark = false)
+        )
+        assertEquals(
+            ePaperHardware,
+            SettingsManager.getKeyboardThemeSystemSlot(context, SettingsManager.KeyboardThemeTarget.HARDWARE, dark = true)
+        )
+        assertEquals(
+            SettingsManager.getEffectiveKeyboardTheme(context, SettingsManager.KeyboardThemeTarget.HARDWARE),
+            SettingsManager.getKeyboardThemeSystemSlot(
+                context,
+                SettingsManager.KeyboardThemeTarget.HARDWARE,
+                dark = SettingsManager.isSystemDarkTheme(context)
+            )
+        )
+        assertEquals(
+            ePaperSoftware,
+            SettingsManager.getKeyboardThemeSystemSlot(context, SettingsManager.KeyboardThemeTarget.SOFTWARE, dark = false)
+        )
+        assertEquals(
+            ePaperSoftware,
+            SettingsManager.getKeyboardThemeSystemSlot(context, SettingsManager.KeyboardThemeTarget.SOFTWARE, dark = true)
+        )
+        assertEquals(
+            SettingsManager.getEffectiveKeyboardTheme(context, SettingsManager.KeyboardThemeTarget.SOFTWARE),
+            SettingsManager.getKeyboardThemeSystemSlot(
+                context,
+                SettingsManager.KeyboardThemeTarget.SOFTWARE,
+                dark = SettingsManager.isSystemDarkTheme(context)
+            )
+        )
+
+        // When E-Ink mode is OFF, system slots return the regular Plektra Light/Dark defaults.
+        SettingsManager.setEInkMode(context, EInkMode.OFF)
+        assertNotEquals(
+            ePaperHardware,
+            SettingsManager.getKeyboardThemeSystemSlot(context, SettingsManager.KeyboardThemeTarget.HARDWARE, dark = false)
+        )
+        assertNotEquals(
+            ePaperHardware,
+            SettingsManager.getKeyboardThemeSystemSlot(context, SettingsManager.KeyboardThemeTarget.HARDWARE, dark = true)
         )
     }
 
@@ -346,10 +411,159 @@ class EInkModeTest {
         assertEquals(View.VISIBLE, progress.visibility)
         SettingsManager.setEInkMode(context, EInkMode.ON)
 
-        // Scrollable overscroll glow & fading scrollbar disabled
+        // Scrollable overscroll glow & fading scrollbar disabled, then restored when E-Ink turns off
         KeyboardMotionPolicy.configureScrollableView(view, context)
         assertEquals(View.OVER_SCROLL_NEVER, view.overScrollMode)
         assertFalse(view.isScrollbarFadingEnabled)
+
+        SettingsManager.setEInkMode(context, EInkMode.OFF)
+        KeyboardMotionPolicy.configureScrollableView(view, context)
+        assertEquals(View.OVER_SCROLL_ALWAYS, view.overScrollMode)
+        assertTrue(view.isScrollbarFadingEnabled)
+    }
+
+    @Test
+    fun motionPolicy_preservesStartDelayAndSupportsCancelWhenEInkActive() {
+        SettingsManager.setEInkMode(context, EInkMode.ON)
+        val view = View(context).apply {
+            visibility = View.VISIBLE
+            alpha = 0f
+        }
+
+        // Delayed alpha snap must not flash immediately before startDelayMs elapses.
+        var cancelledEndFired = false
+        KeyboardMotionPolicy.animateAlpha(
+            view = view,
+            targetAlpha = 0.7f,
+            durationMs = 420L,
+            startDelayMs = 1000L,
+            onEnd = { cancelledEndFired = true }
+        )
+        assertEquals(0f, view.alpha, 0.0001f)
+
+        // Cancelling before the delay completes prevents the snap and callback.
+        view.animate().cancel()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1200))
+        assertEquals(0f, view.alpha, 0.0001f)
+        assertFalse(cancelledEndFired)
+
+        // Letting the delay elapse snaps cleanly to targetAlpha with duration 0.
+        var completed = false
+        KeyboardMotionPolicy.animateAlpha(
+            view = view,
+            targetAlpha = 0.7f,
+            durationMs = 420L,
+            startDelayMs = 1000L,
+            onEnd = { completed = true }
+        )
+        assertEquals(0f, view.alpha, 0.0001f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1200))
+        assertEquals(0.7f, view.alpha, 0.0001f)
+        assertTrue(completed)
+    }
+
+    @Test
+    fun motionPolicy_keepsAsynchronousAnimationsWhenEInkInactive() {
+        DeviceSpecific.setBuildFingerprintForTests("google", "Google", "Pixel 7a", "lynx", "lynx")
+        SettingsManager.setEInkMode(context, EInkMode.OFF)
+        assertTrue(KeyboardMotionPolicy.animationsEnabled(context))
+
+        val view = View(context).apply {
+            visibility = View.GONE
+            alpha = 0f
+        }
+        val animator = StatusBarAnimator()
+        var inDone = false
+        animator.animateIn(view) { inDone = true }
+        assertTrue(animator.isAnimating())
+        assertFalse(inDone)
+        animator.cancel()
+
+        var outDone = false
+        animator.animateOut(view, hideAfter = true) { outDone = true }
+        assertTrue(animator.isAnimating())
+        assertFalse(outDone)
+        animator.cancel()
+
+        // animateAlpha schedules asynchronously rather than snapping synchronously when animations are enabled.
+        val alphaView = View(context).apply {
+            visibility = View.VISIBLE
+            alpha = 0f
+        }
+        var alphaDone = false
+        KeyboardMotionPolicy.animateAlpha(
+            view = alphaView,
+            targetAlpha = 1f,
+            durationMs = 200L,
+            onEnd = { alphaDone = true }
+        )
+        assertEquals(0f, alphaView.alpha, 0.0001f)
+        assertFalse(alphaDone)
+        alphaView.animate().cancel()
+    }
+
+    @Test
+    fun directBootSnapshot_mirrorsValidEInkModeAndRejectsInvalidValues() {
+        val source = SettingsManager.getPreferences(context)
+        val config = DirectBootKeyboardConfig(context)
+
+        listOf("auto", "on", "off").forEach { validValue ->
+            source.edit().putString(SettingsManager.KEY_E_INK_MODE, validValue).commit()
+            assertTrue(config.refresh(source, context.filesDir))
+            assertEquals(validValue, config.read()[SettingsManager.KEY_E_INK_MODE])
+        }
+
+        source.edit().putString(SettingsManager.KEY_E_INK_MODE, "invalid_value").commit()
+        assertTrue(config.refresh(source, context.filesDir))
+        assertFalse(config.read().containsKey(SettingsManager.KEY_E_INK_MODE))
+    }
+
+    @Test
+    fun runtimeToggle_reconfiguresExistingClipboardAndEmojiViewsWithoutThemeColorChange() {
+        DeviceSpecific.setBuildFingerprintForTests("google", "Google", "Pixel 7a", "lynx", "lynx")
+        SettingsManager.setEInkMode(context, EInkMode.OFF)
+
+        val clipboardManager = ClipboardHistoryManager(context)
+        val clipboardView = ClipboardHistoryView(context, clipboardManager)
+        val clipboardRecycler = findFirstViewOfType(clipboardView, RecyclerView::class.java)!!
+        assertEquals(View.OVER_SCROLL_ALWAYS, clipboardRecycler.overScrollMode)
+        assertTrue(clipboardRecycler.isScrollbarFadingEnabled)
+        assertNotNull(clipboardRecycler.itemAnimator)
+
+        val emojiView = EmojiPickerView(context)
+        val emojiRecycler = findFirstViewOfType(emojiView, RecyclerView::class.java)!!
+        assertEquals(View.OVER_SCROLL_ALWAYS, emojiRecycler.overScrollMode)
+        assertTrue(emojiRecycler.isScrollbarFadingEnabled)
+
+        // Toggle E-Ink ON at runtime without changing theme colors
+        SettingsManager.setEInkMode(context, EInkMode.ON)
+        clipboardView.refreshMotionPolicy()
+        emojiView.refreshMotionPolicy()
+        assertEquals(View.OVER_SCROLL_NEVER, clipboardRecycler.overScrollMode)
+        assertFalse(clipboardRecycler.isScrollbarFadingEnabled)
+        assertNull(clipboardRecycler.itemAnimator)
+        assertEquals(View.OVER_SCROLL_NEVER, emojiRecycler.overScrollMode)
+        assertFalse(emojiRecycler.isScrollbarFadingEnabled)
+
+        // Toggle E-Ink OFF at runtime -> original overscroll, scrollbar fading, and itemAnimator restored
+        SettingsManager.setEInkMode(context, EInkMode.OFF)
+        clipboardView.refreshMotionPolicy()
+        emojiView.refreshMotionPolicy()
+        assertEquals(View.OVER_SCROLL_ALWAYS, clipboardRecycler.overScrollMode)
+        assertTrue(clipboardRecycler.isScrollbarFadingEnabled)
+        assertNotNull(clipboardRecycler.itemAnimator)
+        assertEquals(View.OVER_SCROLL_ALWAYS, emojiRecycler.overScrollMode)
+        assertTrue(emojiRecycler.isScrollbarFadingEnabled)
+    }
+
+    private fun <T : View> findFirstViewOfType(root: View, type: Class<T>): T? {
+        if (type.isInstance(root)) return type.cast(root)
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) {
+                findFirstViewOfType(root.getChildAt(i), type)?.let { return it }
+            }
+        }
+        return null
     }
 
     // --- 5. Deep link registration, resolution, search, and error paths ---

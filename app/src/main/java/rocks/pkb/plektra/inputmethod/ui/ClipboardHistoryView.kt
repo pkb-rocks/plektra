@@ -393,18 +393,22 @@ class ClipboardHistoryView(
         )
     }
 
-    private fun applyTheme() {
-        val theme = themeOverride
-        val image = theme?.textures?.get("background")
-        val background = if (image != null) Color.TRANSPARENT else theme?.background ?: Color.TRANSPARENT
-        rocks.pkb.plektra.ThemeTextureBackground.set(this, theme?.background ?: Color.TRANSPARENT, image)
-        recyclerView.setBackgroundColor(background)
+    internal fun refreshMotionPolicy() {
         KeyboardMotionPolicy.configureRecyclerView(
             recyclerView = recyclerView,
             context = context,
             normalOverScrollMode = View.OVER_SCROLL_ALWAYS,
             defaultItemAnimator = defaultItemAnimator
         )
+    }
+
+    private fun applyTheme() {
+        val theme = themeOverride
+        val image = theme?.textures?.get("background")
+        val background = if (image != null) Color.TRANSPARENT else theme?.background ?: Color.TRANSPARENT
+        rocks.pkb.plektra.ThemeTextureBackground.set(this, theme?.background ?: Color.TRANSPARENT, image)
+        recyclerView.setBackgroundColor(background)
+        refreshMotionPolicy()
         heading.applyTheme(theme)
         titleText.setTextColor(colorWithAlpha(theme?.textAndIcons ?: Color.WHITE, 200))
         clearButton.setTextColor(theme?.accent ?: Color.parseColor("#FF6B6B"))

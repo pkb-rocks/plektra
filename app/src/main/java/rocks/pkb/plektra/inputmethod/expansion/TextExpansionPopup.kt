@@ -34,7 +34,12 @@ class TextExpansionPopup(
         addView(entries)
         isVerticalScrollBarEnabled = true
         isScrollbarFadingEnabled = false
-        KeyboardMotionPolicy.configureScrollableView(this, context, View.OVER_SCROLL_IF_CONTENT_SCROLLS)
+        KeyboardMotionPolicy.configureScrollableView(
+            view = this,
+            context = context,
+            normalOverScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS,
+            normalScrollbarFadingEnabled = false
+        )
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(12).toFloat()
@@ -58,7 +63,12 @@ class TextExpansionPopup(
 
     fun show(anchor: View, values: List<ExpansionMatch>) {
         KeyboardMotionPolicy.configurePopupWindow(window, context)
-        KeyboardMotionPolicy.configureScrollableView(content, context, View.OVER_SCROLL_IF_CONTENT_SCROLLS)
+        KeyboardMotionPolicy.configureScrollableView(
+            view = content,
+            context = context,
+            normalOverScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS,
+            normalScrollbarFadingEnabled = false
+        )
         matches = values.take(10)
         selectedIndex = 0
         render()

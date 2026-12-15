@@ -972,7 +972,7 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="app_appearance_e_ink_mode_on">Увімк.</string>
     <string name="app_appearance_e_ink_mode_on_description">Завжди використовувати режим E-Ink для інтерфейсу клавіатури</string>
     <string name="app_appearance_e_ink_mode_off">Вимк.</string>
-    <string name="app_appearance_e_ink_mode_off_description">Ніколи не вмикати режим E-Ink автоматично</string>
+    <string name="app_appearance_e_ink_mode_off_description">Не використовувати режим E-Ink, навіть на пристроях Onyx BOOX</string>
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, електронні чорнила, boox, onyx, анімації, переходи, оновлення</string>
     <string name="settings_search_close">Закрити пошук</string>

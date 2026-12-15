@@ -969,7 +969,7 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="app_appearance_e_ink_mode_on">Bật</string>
     <string name="app_appearance_e_ink_mode_on_description">Luôn dùng chế độ E-Ink cho giao diện bàn phím</string>
     <string name="app_appearance_e_ink_mode_off">Tắt</string>
-    <string name="app_appearance_e_ink_mode_off_description">Không bao giờ tự động bật chế độ E-Ink</string>
+    <string name="app_appearance_e_ink_mode_off_description">Không dùng chế độ E-Ink, ngay cả trên thiết bị Onyx BOOX</string>
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, boox, onyx, hoạt ảnh, chuyển cảnh, làm mới</string>
     <string name="settings_search_close">Đóng tìm kiếm</string>

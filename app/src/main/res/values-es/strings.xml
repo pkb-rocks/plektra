@@ -971,7 +971,7 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="app_appearance_e_ink_mode_on">Activado</string>
     <string name="app_appearance_e_ink_mode_on_description">Usar siempre el modo E-Ink en la interfaz del teclado</string>
     <string name="app_appearance_e_ink_mode_off">Desactivado</string>
-    <string name="app_appearance_e_ink_mode_off_description">No activar nunca el modo E-Ink automáticamente</string>
+    <string name="app_appearance_e_ink_mode_off_description">No usar el modo E-Ink, incluso en dispositivos Onyx BOOX</string>
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, tinta electrónica, boox, onyx, animaciones, transiciones, ondas, refresco</string>
     <string name="settings_search_close">Cerrar búsqueda</string>

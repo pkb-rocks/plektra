@@ -28,10 +28,12 @@ internal object KeyboardMotionPolicy {
     fun configureScrollableView(
         view: View,
         context: Context,
-        normalOverScrollMode: Int = View.OVER_SCROLL_ALWAYS
+        normalOverScrollMode: Int = View.OVER_SCROLL_ALWAYS,
+        normalScrollbarFadingEnabled: Boolean = true
     ) {
         if (decorativeRedrawsEnabled(context)) {
             view.overScrollMode = normalOverScrollMode
+            view.isScrollbarFadingEnabled = normalScrollbarFadingEnabled
         } else {
             view.overScrollMode = View.OVER_SCROLL_NEVER
             view.isScrollbarFadingEnabled = false
@@ -42,9 +44,15 @@ internal object KeyboardMotionPolicy {
         recyclerView: RecyclerView,
         context: Context,
         normalOverScrollMode: Int = View.OVER_SCROLL_ALWAYS,
-        defaultItemAnimator: RecyclerView.ItemAnimator? = null
+        defaultItemAnimator: RecyclerView.ItemAnimator? = null,
+        normalScrollbarFadingEnabled: Boolean = true
     ) {
-        configureScrollableView(recyclerView, context, normalOverScrollMode)
+        configureScrollableView(
+            view = recyclerView,
+            context = context,
+            normalOverScrollMode = normalOverScrollMode,
+            normalScrollbarFadingEnabled = normalScrollbarFadingEnabled
+        )
         recyclerView.itemAnimator = if (animationsEnabled(context)) defaultItemAnimator else null
     }
 
@@ -72,7 +80,9 @@ internal object KeyboardMotionPolicy {
         if (visibleBefore) {
             view.visibility = View.VISIBLE
         }
-        if (!animationsEnabled(view.context) || durationMs <= 0L) {
+        val effectiveDelayMs = startDelayMs.coerceAtLeast(0L)
+        val effectiveDurationMs = if (animationsEnabled(view.context)) durationMs.coerceAtLeast(0L) else 0L
+        if (effectiveDurationMs == 0L && effectiveDelayMs == 0L) {
             view.alpha = targetAlpha
             if (hideAfter) {
                 view.visibility = View.GONE
@@ -81,13 +91,20 @@ internal object KeyboardMotionPolicy {
             return
         }
         view.animate()
-            .setStartDelay(startDelayMs)
+            .setStartDelay(effectiveDelayMs)
             .alpha(targetAlpha)
-            .setDuration(durationMs)
+            .setDuration(effectiveDurationMs)
             .setListener(
                 if (hideAfter || onEnd != null) {
                     object : AnimatorListenerAdapter() {
+                        private var cancelled = false
+
+                        override fun onAnimationCancel(animation: Animator) {
+                            cancelled = true
+                        }
+
                         override fun onAnimationEnd(animation: Animator) {
+                            if (cancelled) return
                             if (hideAfter) {
                                 view.visibility = View.GONE
                             }

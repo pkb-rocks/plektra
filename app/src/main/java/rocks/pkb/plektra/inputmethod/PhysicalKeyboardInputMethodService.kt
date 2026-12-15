@@ -2837,6 +2837,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 key == SettingsManager.KEY_E_INK_MODE
             ) {
                 Handler(Looper.getMainLooper()).post {
+                    if (key == SettingsManager.KEY_E_INK_MODE && ::candidatesBarController.isInitialized) {
+                        candidatesBarController.invalidateThemeCache()
+                    }
                     invalidateRenderedStatusSnapshot()
                     updateStatusBarText()
                 }

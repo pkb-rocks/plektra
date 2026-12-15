@@ -972,7 +972,7 @@ Nav Mode использует физическое положение клави
     <string name="app_appearance_e_ink_mode_on">Вкл.</string>
     <string name="app_appearance_e_ink_mode_on_description">Всегда использовать режим E-Ink для интерфейса клавиатуры</string>
     <string name="app_appearance_e_ink_mode_off">Выкл.</string>
-    <string name="app_appearance_e_ink_mode_off_description">Никогда не включать режим E-Ink автоматически</string>
+    <string name="app_appearance_e_ink_mode_off_description">Не использовать режим E-Ink, даже на устройствах Onyx BOOX</string>
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, электронные чернила, boox, onyx, анимации, переходы, обновление</string>
     <string name="settings_search_close">Закрыть поиск</string>

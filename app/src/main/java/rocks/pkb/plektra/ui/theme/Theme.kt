@@ -258,11 +258,8 @@ fun PlektraTheme(
             colorScheme = colorScheme,
             typography = PlektraFonts.typography(effectivePreferences.urbanistFont)
         ) {
-            if (eInkActive) {
-                CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                    SettingsImeArea(effectivePreferences.settingsFullscreen, content)
-                }
-            } else {
+            val rippleConfiguration = if (eInkActive) null else LocalRippleConfiguration.current
+            CompositionLocalProvider(LocalRippleConfiguration provides rippleConfiguration) {
                 SettingsImeArea(effectivePreferences.settingsFullscreen, content)
             }
         }

@@ -2131,7 +2131,7 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="app_appearance_e_ink_mode_on">On</string>
     <string name="app_appearance_e_ink_mode_on_description">Always use E-Ink mode for the keyboard UI</string>
     <string name="app_appearance_e_ink_mode_off">Off</string>
-    <string name="app_appearance_e_ink_mode_off_description">Never activate E-Ink mode automatically</string>
+    <string name="app_appearance_e_ink_mode_off_description">Don\'t use E-Ink mode, even on Onyx BOOX devices</string>
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, e-paper, boox, onyx, animations, transitions, ripple, refresh, redraw</string>
     <string name="settings_search_close">Close search</string>

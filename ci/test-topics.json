@@ -262,6 +262,7 @@
       "rocks.pkb.plektra.inputmethod.AutoLearnUnknownWordServiceE2ETest",
       "rocks.pkb.plektra.inputmethod.DirectBootImeLifecycleTest",
       "rocks.pkb.plektra.inputmethod.DisabledSmartFeaturesRegressionTest",
+      "rocks.pkb.plektra.inputmethod.ExternalKeyboardInputTest",
       "rocks.pkb.plektra.inputmethod.HardwareOnlySmoothCaretTest",
       "rocks.pkb.plektra.inputmethod.ImeBottomInsetPolicyTest",
       "rocks.pkb.plektra.inputmethod.ImeCaptionBarControllerTest",

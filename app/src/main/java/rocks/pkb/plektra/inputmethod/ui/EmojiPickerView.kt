@@ -1402,6 +1402,11 @@ class EmojiPickerView(
         )
     }
 
+    internal fun refreshMotionPolicy() {
+        KeyboardMotionPolicy.configureScrollableView(recyclerView, context, View.OVER_SCROLL_ALWAYS)
+        KeyboardMotionPolicy.configureLoadingIndicator(loadingView, context)
+    }
+
     private fun applyTheme() {
         val theme = themeOverride
         val image = theme?.textures?.get("background")
@@ -1409,8 +1414,7 @@ class EmojiPickerView(
         rocks.pkb.plektra.ThemeTextureBackground.set(this, theme?.background ?: Color.TRANSPARENT, image)
         vertical.setBackgroundColor(background)
         recyclerView.setBackgroundColor(background)
-        KeyboardMotionPolicy.configureScrollableView(recyclerView, context, View.OVER_SCROLL_ALWAYS)
-        KeyboardMotionPolicy.configureLoadingIndicator(loadingView, context)
+        refreshMotionPolicy()
         // This panel overlays results: keep text legible and prevent emoji showing through it.
         searchPanel.setBackgroundColor(if (image != null) colorWithAlpha(theme.background, 255) else background)
         loadingView.setBackgroundColor(background)

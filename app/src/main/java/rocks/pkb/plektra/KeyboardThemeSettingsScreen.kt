@@ -485,9 +485,17 @@ fun KeyboardThemeScreen(
                         if (target == SettingsManager.KeyboardThemeTarget.HARDWARE) {
                             hardwareAssignmentMode = mode
                             SettingsManager.setKeyboardThemeAssignmentMode(context, target, mode)
+                            hardwareLightTheme = SettingsManager.getKeyboardThemeSystemSlot(context, target, dark = false)
+                                .toKeyboardThemePreset("Plektra Light")
+                            hardwareDarkTheme = SettingsManager.getKeyboardThemeSystemSlot(context, target, dark = true)
+                                .toKeyboardThemePreset("Plektra Dark")
                         } else {
                             softwareAssignmentMode = mode
                             SettingsManager.setKeyboardThemeAssignmentMode(context, target, mode)
+                            softwareLightTheme = SettingsManager.getKeyboardThemeSystemSlot(context, target, dark = false)
+                                .toKeyboardThemePreset("Plektra Light")
+                            softwareDarkTheme = SettingsManager.getKeyboardThemeSystemSlot(context, target, dark = true)
+                                .toKeyboardThemePreset("Plektra Dark")
                         }
                     },
                     onPickLightTheme = {

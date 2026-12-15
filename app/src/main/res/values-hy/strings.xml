@@ -970,7 +970,7 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="app_appearance_e_ink_mode_on">Միացված</string>
     <string name="app_appearance_e_ink_mode_on_description">Միշտ օգտագործել E-Ink ռեժիմը ստեղնաշարի միջերեսի համար</string>
     <string name="app_appearance_e_ink_mode_off">Անջատված</string>
-    <string name="app_appearance_e_ink_mode_off_description">Երբեք ավտոմատ չմիացնել E-Ink ռեժիմը</string>
+    <string name="app_appearance_e_ink_mode_off_description">Չօգտագործել E-Ink ռեժիմը, նույնիսկ Onyx BOOX սարքերում</string>
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, boox, onyx, անիմացիա, անցումներ, թարմացում</string>
     <string name="settings_search_close">Փակել որոնումը</string>

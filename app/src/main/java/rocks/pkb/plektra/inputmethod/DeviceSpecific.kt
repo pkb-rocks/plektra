@@ -386,6 +386,24 @@ object DeviceSpecific {
         return resolveInputProfile(keyboardInputIdentity(device), physicalProfileOverride)
     }
 
+    // InputManager replaces the device object when its capabilities change. Avoid a binder
+    // query per keystroke while keeping compact phone keyboards on their existing profiles.
+    private val standardKeyboards = java.util.WeakHashMap<InputDevice, Boolean>()
+
+    internal fun isStandardExternalKeyboard(event: KeyEvent?, override: String?): Boolean {
+        if (event == null || event.deviceId < 0 || !event.isFromSource(InputDevice.SOURCE_KEYBOARD) ||
+            normalizePhysicalProfileOverride(override) != null
+        ) return false
+        val device = InputDevice.getDevice(event.deviceId) ?: return false
+        return standardKeyboards.getOrPut(device) {
+            device.isExternal && !device.isVirtual &&
+                device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC &&
+                !isClicksPowerKeyboard(device) &&
+                device.hasKeys(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_TAB,
+                    KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.KEYCODE_RIGHT_BRACKET).all { it }
+        }
+    }
+
     fun isClicksPowerKeyboard(device: InputDevice): Boolean {
         return isClicksPowerKeyboard(keyboardInputIdentity(device))
     }

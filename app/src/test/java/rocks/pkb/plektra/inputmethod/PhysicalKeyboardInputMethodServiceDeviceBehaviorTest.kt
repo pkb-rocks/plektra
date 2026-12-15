@@ -96,6 +96,102 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun externalKeyboardsSharePlektraLayoutEvenWhenAndroidDisagrees() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17, 18)
+        ShadowConnectedInputDevices.devices = listOf(17, 18).associateWith {
+            ShadowConnectedInputDevices.externalKeyboard(it)
+        }
+        try {
+            useLayout("qwertz")
+            for (id in listOf(17, 18)) {
+                for ((key, scan) in listOf(KeyEvent.KEYCODE_Y to 21, KeyEvent.KEYCODE_SEMICOLON to 39)) {
+                    assertTrue(service.onKeyDown(key, externalKey(key, '?'.code, device = id, scan = scan)))
+                    assertTrue(service.onKeyUp(key, externalKey(key, 0, device = id, action = KeyEvent.ACTION_UP, scan = scan)))
+                }
+            }
+            assertEquals("zözö", recorder.committedTexts.joinToString(""))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun exactTypingStillUsesTheExternalKeyboardLayout() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            SettingsManager.setRawModeApp(service, "rocks.pkb.plektra.test", true)
+            focusNewField(RecordingInputConnection(), InputType.TYPE_CLASS_TEXT)
+            useLayout("qwertz")
+            assertTrue(getField<InputContextState>(service, "inputContextState").isAppRawMode)
+            val key = KeyEvent.KEYCODE_Y
+            assertTrue(service.onKeyDown(key, externalKey(key, 'y'.code, scan = 21)))
+            assertTrue(service.onKeyUp(key, externalKey(key, 0, action = KeyEvent.ACTION_UP, scan = 21)))
+            assertEquals(listOf("z"), recorder.committedTexts)
+        } finally {
+            SettingsManager.setRawModeApp(service, "rocks.pkb.plektra.test", false)
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun externalKeyboardKeepsEmojiSearchSeparateFromTheApp() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            val picker = openEmojiPickerSearch()
+            assertTrue(service.onKeyDown(KeyEvent.KEYCODE_Y, externalKey(KeyEvent.KEYCODE_Y, 'z'.code)))
+            assertTrue(service.onKeyUp(KeyEvent.KEYCODE_Y, externalKey(KeyEvent.KEYCODE_Y, 0, action = KeyEvent.ACTION_UP)))
+            assertEquals("z", searchText(picker))
+            assertTrue(recorder.committedTexts.isEmpty())
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun externalKeyboardRetainsEditorActions() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            focusNewField(RecordingInputConnection(),
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE, "com.beeper.android")
+            val enter = KeyEvent.KEYCODE_ENTER
+            service.onKeyDown(enter, externalKey(enter, 10))
+            assertEquals(listOf(EditorInfo.IME_ACTION_SEND), recorder.editorActions)
+            assertFalse(recorder.committedTexts.contains("\n"))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun externalKeyboardsWithoutScanCodesUseTheirAndroidCharacters() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17, 18)
+        ShadowConnectedInputDevices.devices = listOf(17, 18).associateWith {
+            ShadowConnectedInputDevices.externalKeyboard(it)
+        }
+        try {
+            for ((id, chars) in listOf(17 to "züöä", 18 to "yåøæ")) {
+                val keys = listOf(KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_LEFT_BRACKET,
+                    KeyEvent.KEYCODE_SEMICOLON, KeyEvent.KEYCODE_APOSTROPHE)
+                for ((key, ch) in keys.zip(chars.toList())) {
+                    assertTrue(service.onKeyDown(key, externalKey(key, ch.code, device = id)))
+                    assertTrue(service.onKeyUp(key, externalKey(key, 0, device = id, action = KeyEvent.ACTION_UP)))
+                }
+            }
+            assertEquals("züöäyåøæ", recorder.committedTexts.joinToString(""))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
     fun mp01DedicatedEmojiKey_isIgnoredWhenMp01IsNotActive() {
         DeviceSpecific.setBuildFingerprintForTests(
             brand = "unihertz",

@@ -108,6 +108,98 @@ class LanguageSwitchServiceE2ETest {
         shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
     }
 
+    private fun withStandardKeyboard(test: () -> Unit) {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            test()
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [LanguageImeShadow::class, ShadowConnectedInputDevices::class])
+    fun switchingStyleOnOneKeyboardOverridesAnUnchangedGermanAndroidLayout() = withStandardKeyboard {
+        val norwegian = subtype("nb_NO", "norwegian_multitap_qwerty", additional = true)
+        LanguageImeShadow.enabled = listOf(english, german, norwegian)
+        val edits = inOrder(connection)
+        for ((style, expected) in listOf(german to "zü", norwegian to "yå", english to "y[")) {
+            val space = KeyEvent.KEYCODE_SPACE
+            assertTrue(service.onKeyDown(space, externalKey(space, 32, KeyEvent.META_CTRL_ON, scan = 57)))
+            assertTrue(service.onKeyUp(space, externalKey(space, 0, action = KeyEvent.ACTION_UP, scan = 57)))
+            assertEquals(style, imm.currentInputMethodSubtype)
+            // Robolectric's input manager records the switch but does not deliver the IME callback.
+            service.javaClass.getDeclaredMethod("onCurrentInputMethodSubtypeChanged", InputMethodSubtype::class.java)
+                .apply { isAccessible = true }.invoke(service, style)
+            for ((index, scan) in listOf(21, 26).withIndex()) {
+                val key = if (index == 0) KeyEvent.KEYCODE_Z else KeyEvent.KEYCODE_LEFT_BRACKET
+                assertTrue(service.onKeyDown(key, externalKey(key, "zü"[index].code, scan = scan)))
+                assertTrue(service.onKeyUp(key, externalKey(key, 0, action = KeyEvent.ACTION_UP, scan = scan)))
+                edits.verify(connection).commitText(expected[index].toString(), 1)
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    @Test
+    @Config(shadows = [LanguageImeShadow::class, ShadowConnectedInputDevices::class])
+    fun externalKeyboardCyclesBothWaysWithoutTypingOrRepeating() = withStandardKeyboard {
+        val space = KeyEvent.KEYCODE_SPACE
+        assertTrue(service.onKeyDown(space, externalKey(space, 32, KeyEvent.META_CTRL_ON)))
+        assertEquals(german, imm.currentInputMethodSubtype)
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        val repeat = KeyEvent.changeTimeRepeat(externalKey(space, 32), 400L, 1)
+        assertTrue(service.onKeyDown(space, repeat))
+        assertTrue(service.onKeyUp(space, externalKey(space, 0, action = KeyEvent.ACTION_UP)))
+        assertTrue(service.onKeyDown(space, externalKey(space, 32, KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON)))
+        assertTrue(service.onKeyUp(space, externalKey(space, 0, action = KeyEvent.ACTION_UP)))
+        assertEquals(listOf(german, english), LanguageImeShadow.switches)
+        verify(connection, never()).commitText(any(CharSequence::class.java), anyInt())
+    }
+
+    @Test
+    @Config(shadows = [LanguageImeShadow::class, ShadowConnectedInputDevices::class])
+    fun externalKeyboardHonorsOptionalShortcutsAndReservesRightAltForAltGr() = withStandardKeyboard {
+        val alt = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        val altGr = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON
+        val enter = KeyEvent.KEYCODE_ENTER
+        val shift = KeyEvent.KEYCODE_SHIFT_LEFT
+        SettingsManager.setAltEnterLayoutSwitchEnabled(context, false)
+        service.onKeyDown(enter, externalKey(enter, 10, alt))
+        service.onKeyUp(enter, externalKey(enter, 0, action = KeyEvent.ACTION_UP))
+        SettingsManager.setAltShiftLayoutSwitchEnabled(context, true)
+        SettingsManager.setAltEnterLayoutSwitchEnabled(context, true)
+        service.onKeyDown(shift, externalKey(shift, 0, altGr or KeyEvent.META_SHIFT_ON))
+        service.onKeyDown(KeyEvent.KEYCODE_ALT_RIGHT, externalKey(KeyEvent.KEYCODE_ALT_RIGHT, 0, KeyEvent.META_SHIFT_ON))
+        service.onKeyDown(KeyEvent.KEYCODE_Q, externalKey(KeyEvent.KEYCODE_Q, '@'.code, altGr))
+        assertTrue(LanguageImeShadow.switches.isEmpty())
+        verify(connection).commitText("@", 1)
+        assertTrue(service.onKeyDown(enter, externalKey(enter, 10, alt)))
+        assertTrue(service.onKeyUp(enter, externalKey(enter, 0, action = KeyEvent.ACTION_UP)))
+        shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+        assertTrue(service.onKeyDown(shift, externalKey(shift, 0, alt or KeyEvent.META_SHIFT_ON)))
+        assertTrue(service.onKeyUp(shift, externalKey(shift, 0, action = KeyEvent.ACTION_UP)))
+        assertEquals(listOf(german, italian), LanguageImeShadow.switches)
+    }
+
+    @Test
+    @Config(shadows = [LanguageImeShadow::class, ShadowConnectedInputDevices::class])
+    fun externalKeyboardLeavesAltGrSpaceAndDisabledShortcutsAlone() = withStandardKeyboard {
+        val space = KeyEvent.KEYCODE_SPACE
+        val altGr = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON
+        service.onKeyDown(space, externalKey(space, 0xa0, altGr))
+        service.onKeyUp(space, externalKey(space, 0, action = KeyEvent.ACTION_UP))
+        verify(connection).commitText("\u00a0", 1)
+        SettingsManager.setCtrlSpaceLayoutSwitchEnabled(context, false)
+        service.onKeyDown(space, externalKey(space, 32, KeyEvent.META_CTRL_ON))
+        service.onKeyUp(space, externalKey(space, 0, action = KeyEvent.ACTION_UP))
+        SettingsManager.setAltSpacePreviousLanguageEnabled(context, false)
+        service.onKeyDown(space, externalKey(space, 0, KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON))
+        service.onKeyUp(space, externalKey(space, 0, action = KeyEvent.ACTION_UP))
+        assertTrue(LanguageImeShadow.switches.isEmpty())
+    }
+
     @Test fun altSpaceCyclesBackwardsWrapsAndDoesNotInsertSpace() {
         altSpace()
         assertEquals(italian, imm.currentInputMethodSubtype)

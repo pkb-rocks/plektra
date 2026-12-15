@@ -786,6 +786,73 @@ class EInkModeTest {
         assertEquals(0xFFB8B8B8.toInt(), effectiveSoftware.divider)
     }
 
+    @Test
+    fun reTappingActiveAssignmentMode_doesNotWritePreferenceOrLoseEPaperDefault() {
+        DeviceSpecific.setBuildFingerprintForTests(
+            brand = "Onyx",
+            manufacturer = "ONYX",
+            model = "Go103",
+            device = "Go103",
+            product = "Go103"
+        )
+        val prefs = SettingsManager.getPreferences(context)
+        prefs.edit().clear().commit()
+
+        val ePaperHardware = ePaperKeyboardThemePreset().toSettingsTheme()
+        val ePaperSoftware = ePaperKeyboardThemePreset().withSoftwareKeyboardDefaults().toSettingsTheme()
+
+        // Re-tapping already-active FOLLOW_SYSTEM must be a no-op and preserve the ePaper default.
+        assertFalse(
+            applyKeyboardThemeAssignmentModeSelection(
+                context = context,
+                target = SettingsManager.KeyboardThemeTarget.HARDWARE,
+                currentMode = SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM,
+                selectedMode = SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM
+            )
+        )
+        assertFalse(prefs.contains(SettingsManager.KEY_KEYBOARD_THEME_ASSIGNMENT_MODE_HARDWARE))
+        assertEquals(
+            ePaperHardware,
+            SettingsManager.getEffectiveKeyboardTheme(context, SettingsManager.KeyboardThemeTarget.HARDWARE)
+        )
+
+        assertFalse(
+            applyKeyboardThemeAssignmentModeSelection(
+                context = context,
+                target = SettingsManager.KeyboardThemeTarget.SOFTWARE,
+                currentMode = SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM,
+                selectedMode = SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM
+            )
+        )
+        assertFalse(prefs.contains(SettingsManager.KEY_KEYBOARD_THEME_ASSIGNMENT_MODE_SOFTWARE))
+        assertEquals(
+            ePaperSoftware,
+            SettingsManager.getEffectiveKeyboardTheme(context, SettingsManager.KeyboardThemeTarget.SOFTWARE)
+        )
+
+        // Switching to a different mode writes the selection as expected.
+        assertTrue(
+            applyKeyboardThemeAssignmentModeSelection(
+                context = context,
+                target = SettingsManager.KeyboardThemeTarget.HARDWARE,
+                currentMode = SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FOLLOW_SYSTEM,
+                selectedMode = SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FIXED
+            )
+        )
+        assertEquals(
+            SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FIXED,
+            SettingsManager.getKeyboardThemeAssignmentMode(context, SettingsManager.KeyboardThemeTarget.HARDWARE)
+        )
+        assertFalse(
+            applyKeyboardThemeAssignmentModeSelection(
+                context = context,
+                target = SettingsManager.KeyboardThemeTarget.HARDWARE,
+                currentMode = SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FIXED,
+                selectedMode = SettingsManager.KEYBOARD_THEME_ASSIGNMENT_MODE_FIXED
+            )
+        )
+    }
+
     private fun contextWithLocale(locale: Locale): Context {
         val config = Configuration(context.resources.configuration)
         config.setLocale(locale)

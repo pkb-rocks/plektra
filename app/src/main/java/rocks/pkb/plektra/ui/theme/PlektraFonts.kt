@@ -63,8 +63,14 @@ object PlektraFonts {
 
     fun apply(view: TextView, weight: Weight = Weight.REGULAR) {
         val urbanist = isUrbanist(view.context)
-        view.typeface = if (urbanist) urbanist(view.context, weight) else system(weight)
-        view.textScaleX = if (urbanist) URBANIST_SCALE_X else 1f
+        val targetTypeface = if (urbanist) urbanist(view.context, weight) else system(weight)
+        val targetScaleX = if (urbanist) URBANIST_SCALE_X else 1f
+        if (view.typeface != targetTypeface) {
+            view.typeface = targetTypeface
+        }
+        if (view.textScaleX != targetScaleX) {
+            view.textScaleX = targetScaleX
+        }
     }
 
     fun apply(paint: Paint, context: Context, weight: Weight = Weight.REGULAR) {

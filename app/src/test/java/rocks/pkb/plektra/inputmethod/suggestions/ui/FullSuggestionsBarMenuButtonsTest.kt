@@ -9,6 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonRegistry
@@ -233,6 +234,64 @@ class FullSuggestionsBarMenuButtonsTest {
             assertSame(initialButtons[index], tiles.getChildAt(index))
         }
         assertEquals(listOf("gerne morgen früh", "gerne", "bitte"), initialButtons.map { it.text.toString() })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun suggestionWordsWithDifferentAscendersAndDescendersKeepSameBaselineAndPadding() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val host = android.widget.FrameLayout(activity)
+        val bar = FullSuggestionsBar(activity)
+        val frame = bar.ensureView()
+        bar.setContentEnabled(suggestions = true, menuButtons = false)
+        host.addView(frame, ViewGroup.LayoutParams(600, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(host)
+
+        fun settle() {
+            layout(host)
+            val tiles = bar.suggestionTilesView()!!
+            for (i in 0 until tiles.childCount) {
+                tiles.getChildAt(i).viewTreeObserver.dispatchOnPreDraw()
+            }
+            if (host.isLayoutRequested) {
+                layout(host)
+            }
+        }
+
+        update(bar, listOf("Hg", "ja", "aus"))
+        settle()
+
+        val tiles = bar.suggestionTilesView()!!
+        val slots = (0 until 3).map { tiles.getChildAt(it) as android.widget.TextView }
+        val expectedPadding = listOf(slots[0].paddingLeft, slots[0].paddingTop, slots[0].paddingRight, slots[0].paddingBottom)
+        val expectedBaseline = slots[0].baseline
+        assertEquals(slots[0].paddingLeft, slots[0].paddingRight)
+        assertTrue(expectedBaseline > 0)
+        for (slot in slots) {
+            assertEquals("All slots must share padding", expectedPadding,
+                listOf(slot.paddingLeft, slot.paddingTop, slot.paddingRight, slot.paddingBottom))
+            assertEquals("All slots must share baseline", expectedBaseline, slot.baseline)
+        }
+
+        // Changing words across ascenders/descenders must keep identical padding and baseline.
+        update(bar, listOf("Typ", "ja", "Hg"))
+        settle()
+        for (slot in slots) {
+            assertEquals(expectedPadding,
+                listOf(slot.paddingLeft, slot.paddingTop, slot.paddingRight, slot.paddingBottom))
+            assertEquals(expectedBaseline, slot.baseline)
+        }
+
+        // Re-rendering identical preview slots must not mutate padding or trigger relayout.
+        bar.showPreview(listOf("Typ", "ja", "Hg"))
+        settle()
+        val settledPaddings = slots.map { listOf(it.paddingLeft, it.paddingTop, it.paddingRight, it.paddingBottom) }
+        bar.showPreview(listOf("Typ", "ja", "Hg"))
+        for ((index, slot) in slots.withIndex()) {
+            assertEquals(settledPaddings[index],
+                listOf(slot.paddingLeft, slot.paddingTop, slot.paddingRight, slot.paddingBottom))
+            assertFalse("Unchanged re-render must not request layout on slot $index", slot.isLayoutRequested)
+        }
     }
 
     private fun layout(view: View) {

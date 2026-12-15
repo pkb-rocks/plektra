@@ -7,12 +7,15 @@ import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.drawable.ShapeDrawable
 import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.widget.TextViewCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -25,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import rocks.pkb.plektra.inputmethod.statusbar.button.StatusBarButtonFactory
 import rocks.pkb.plektra.inputmethod.ui.HamburgerMenuView
 import rocks.pkb.plektra.inputmethod.ui.KeyboardThemeColors
@@ -367,5 +371,150 @@ class StatusBarButtonHostTest {
         assertFalse(clipboardContainer.isLayoutRequested)
         assertFalse(menuRow.isLayoutRequested)
         assertSame(closeBackgroundBefore, closeButton.background)
+    }
+
+    private class CountingTextView(context: Context) : TextView(context) {
+        var setPaddingCalls = 0
+        var requestLayoutCalls = 0
+
+        fun resetCounters() {
+            setPaddingCalls = 0
+            requestLayoutCalls = 0
+        }
+
+        override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
+            setPaddingCalls++
+            super.setPadding(left, top, right, bottom)
+        }
+
+        override fun requestLayout() {
+            requestLayoutCalls++
+            super.requestLayout()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun keyboardBarRowGeometry_textBaselineAndPaddingStayConstantAcrossAscendersAndDescenders() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val container = FrameLayout(activity)
+        val button = CountingTextView(activity).apply {
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f)
+            setPadding(8, 3, 8, 3)
+            text = "H"
+        }
+        KeyboardBarRowGeometry.style(
+            view = button,
+            normal = Color.DKGRAY,
+            pressed = Color.BLUE,
+            radius = 8f,
+            border = Color.GRAY,
+            borderWidth = 1
+        )
+        container.addView(button, FrameLayout.LayoutParams(200, 48))
+        activity.setContentView(container)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        fun layoutAndPreDraw() {
+            button.forceLayout()
+            container.forceLayout()
+            container.measure(
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY)
+            )
+            container.layout(0, 0, 200, 48)
+            button.viewTreeObserver.dispatchOnPreDraw()
+            if (button.isLayoutRequested || button.layout == null) {
+                button.forceLayout()
+                container.forceLayout()
+                container.measure(
+                    View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY)
+                )
+                container.layout(0, 0, 200, 48)
+            }
+        }
+
+        layoutAndPreDraw()
+        val capBounds = Rect().also { button.paint.getTextBounds("H", 0, 1, it) }
+        val descenderBounds = Rect().also { button.paint.getTextBounds("ja", 0, 2, it) }
+        assertTrue(
+            "Native text bounds should distinguish 'H' ($capBounds) from 'ja' ($descenderBounds)",
+            capBounds.exactCenterY() != descenderBounds.exactCenterY()
+        )
+        val referencePadding = listOf(button.paddingLeft, button.paddingTop, button.paddingRight, button.paddingBottom)
+        val referenceBaseline = button.baseline
+        assertEquals("Flat buttons must keep symmetric left padding", 8, button.paddingLeft)
+        assertEquals("Flat buttons must keep symmetric right padding", 8, button.paddingRight)
+        assertTrue(
+            "Baseline must be measured after layout, got $referenceBaseline (layout=${button.layout}, padding=$referencePadding)",
+            referenceBaseline > 0
+        )
+
+        button.resetCounters()
+        for (word in listOf("ja", "Hg", "aus", "Typ", "H")) {
+            button.text = word
+            layoutAndPreDraw()
+            assertEquals("Padding changed for '$word'", referencePadding,
+                listOf(button.paddingLeft, button.paddingTop, button.paddingRight, button.paddingBottom))
+            assertEquals("Baseline jumped for '$word'", referenceBaseline, button.baseline)
+        }
+        assertEquals("Word changes must not trigger setPadding", 0, button.setPaddingCalls)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun keyboardBarRowGeometry_autoSizeTextUsesActualTextSizeWithoutOverwritingIt() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val container = FrameLayout(activity)
+        val button = TextView(activity).apply {
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(4, 2, 4, 2)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 32f)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 10, 32, 1, TypedValue.COMPLEX_UNIT_PX
+            )
+            text = "Supercalifragilisticexpialidocious"
+        }
+        KeyboardBarRowGeometry.style(
+            view = button,
+            normal = Color.DKGRAY,
+            pressed = Color.BLUE,
+            radius = 8f,
+            border = Color.GRAY,
+            borderWidth = 1
+        )
+        container.addView(button, FrameLayout.LayoutParams(90, 40))
+        activity.setContentView(container)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        container.measure(
+            View.MeasureSpec.makeMeasureSpec(90, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY)
+        )
+        container.layout(0, 0, 90, 40)
+        val shrunkSize = button.textSize
+        assertTrue("Expected auto-size to shrink below 32px, got $shrunkSize", shrunkSize < 32f)
+
+        button.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("Auto-sized textSize must not be overwritten", shrunkSize, button.textSize, 0.01f)
+
+        // Verify vertical padding matches the "H" cap-height optical offset at the actual shrunk textSize.
+        val expectedPaint = android.text.TextPaint(button.paint).apply { textSize = shrunkSize }
+        val capInk = Rect().also { expectedPaint.getTextBounds("H", 0, 1, it) }
+        val metrics = expectedPaint.fontMetrics
+        val opticalOffsetY = capInk.exactCenterY() - (metrics.ascent + metrics.descent) / 2f
+        val dy = -opticalOffsetY
+        val expectedTop = 2 + kotlin.math.round(2f * dy.coerceAtLeast(0f)).toInt()
+        val expectedBottom = 2 + kotlin.math.round(-2f * dy.coerceAtMost(0f)).toInt()
+        assertEquals(expectedTop, button.paddingTop)
+        assertEquals(expectedBottom, button.paddingBottom)
+        assertEquals(4, button.paddingLeft)
+        assertEquals(4, button.paddingRight)
     }
 }

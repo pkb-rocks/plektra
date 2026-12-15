@@ -79,8 +79,11 @@ internal class CurvedCornerButtonDrawable(
         prepareSurface()
         val prepared = surface ?: return null
         val gap = 2f * view.resources.displayMetrics.density + borderWidth / 2f
-        val bandTop = kotlin.math.floor(top + originY - gap).toInt()
-        val bandBottom = kotlin.math.ceil(bottom + originY + gap).toInt()
+        val boundsTop = kotlin.math.ceil(prepared.bounds.top.toDouble()).toInt()
+        val boundsBottom = kotlin.math.floor(prepared.bounds.bottom.toDouble()).toInt()
+        if (boundsTop >= boundsBottom) return null
+        val bandTop = kotlin.math.floor((top + originY - gap).toDouble()).toInt().coerceIn(boundsTop, boundsBottom - 1)
+        val bandBottom = kotlin.math.ceil((bottom + originY + gap).toDouble()).toInt().coerceIn(bandTop + 1, boundsBottom)
         var left = prepared.bounds.left
         var right = prepared.bounds.right
         var covered = bandTop
@@ -92,8 +95,8 @@ internal class CurvedCornerButtonDrawable(
             right = minOf(right, band.right.toFloat())
         }
         if (covered < bandBottom) return null
-        val localLeft = (left - originX + gap).coerceAtLeast(0f)
-        val localRight = (right - originX - gap).coerceAtMost(view.width.toFloat())
+        val localLeft = (left - originX + gap).coerceIn(0f, view.width.toFloat())
+        val localRight = (right - originX - gap).coerceIn(0f, view.width.toFloat())
         return if (localLeft < localRight) localLeft to localRight else null
     }
 

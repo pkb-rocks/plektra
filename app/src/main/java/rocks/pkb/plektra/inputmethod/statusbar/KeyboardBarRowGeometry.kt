@@ -159,17 +159,14 @@ internal object KeyboardBarRowGeometry {
             }
             return
         }
-        val sizeChanged = surface.textSize != textSizePx
+        if (surface.textSize == textSizePx) {
+            return
+        }
         surface.textSize = textSizePx
-        if (!isAutoSizeEnabled(view) && view.textSize != textSizePx) {
-            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx)
-        }
-        if (sizeChanged) {
-            surface.placementKey = null
-            surface.autoSizeLayoutKey = null
-            surface.autoSizeMaxVerticalExtra = 0
-            placeContent(view, surface)
-        }
+        surface.placementKey = null
+        surface.autoSizeLayoutKey = null
+        surface.autoSizeMaxVerticalExtra = 0
+        placeContent(view, surface)
     }
 
     fun surfaces(group: ViewGroup?): List<View> = buildList {
@@ -379,7 +376,11 @@ internal object KeyboardBarRowGeometry {
                     contour.leftEdge
                 ) ?: CurvedCornerButtonDrawable.ContentPlacement(preferredX, preferredY, 1f)
                 val scale = baseScaleRatio * placement.scale
-                if (content.scaleType != ImageView.ScaleType.MATRIX) {
+                val scaleTypeNeedsUpdate = content.scaleType != ImageView.ScaleType.MATRIX
+                if (scaleTypeNeedsUpdate && deferLayoutMutationIfInLayout(view, content, surface)) {
+                    return
+                }
+                if (scaleTypeNeedsUpdate) {
                     content.scaleType = ImageView.ScaleType.MATRIX
                 }
                 val matrix = Matrix().apply {
@@ -394,24 +395,39 @@ internal object KeyboardBarRowGeometry {
             is TextView -> {
                 val text = content.text?.toString().orEmpty()
                 val autoSizedText = isAutoSizeEnabled(content)
-                val baseTextSize = if (autoSizedText) {
+                val rawBaseTextSize = if (autoSizedText) {
                     TextViewCompat.getAutoSizeMaxTextSize(content).takeIf { it > 0 }?.toFloat() ?: content.textSize
                 } else {
                     surface.textSize ?: content.textSize
                 }
+                // Cap the baseline-anchor size to the vertical space available in this slot so
+                // height-constrained auto-size slots anchor to what an unshrunk word actually gets.
+                val availableBaseHeight = (view.height - surface.padding[1] - surface.padding[3]).coerceAtLeast(1).toFloat()
+                val rawBaseMetrics = TextPaint(content.paint).apply { textSize = rawBaseTextSize }.fontMetrics
+                val rawBaseUpper = if (content.includeFontPadding) rawBaseMetrics.top else rawBaseMetrics.ascent
+                val rawBaseLower = if (content.includeFontPadding) rawBaseMetrics.bottom else rawBaseMetrics.descent
+                val rawBaseLineHeight = (rawBaseLower - rawBaseUpper).coerceAtLeast(1f)
+                val anchorTextSize = if (autoSizedText && rawBaseLineHeight > availableBaseHeight) {
+                    (rawBaseTextSize * (availableBaseHeight / rawBaseLineHeight))
+                        .coerceAtLeast(TextViewCompat.getAutoSizeMinTextSize(content).takeIf { it > 0 }?.toFloat() ?: 1f)
+                } else {
+                    rawBaseTextSize
+                }
+                val anchorPaint = TextPaint(content.paint).apply { textSize = anchorTextSize }
+                val anchorMetrics = anchorPaint.fontMetrics
+                val anchorOpticalRef = verticalOpticalReference(anchorPaint, anchorMetrics)
+                val anchoredBaselineY = (view.height + surface.padding[1] - surface.padding[3]) / 2f - anchorOpticalRef.centerY
                 val preferredX = view.width / 2f
-                val preferredY = view.height / 2f
 
-                // Horizontal contour adjustment depends only on slot geometry and contour, never on word ink.
-                val left: Int
-                val right: Int
+                // Horizontal contour adjustment depends only on slot geometry, contour, and anchored vertical band.
+                var left: Int
+                var right: Int
                 val effectiveTextSize: Float
                 var pendingTextSize: Float? = null
                 if (contour != null) {
-                    val bandMetrics = TextPaint(content.paint).apply { textSize = baseTextSize }.fontMetrics
-                    val bandHalfHeight = ((bandMetrics.descent - bandMetrics.ascent) / 2f)
-                        .coerceAtMost((view.height - surface.padding[1] - surface.padding[3]).coerceAtLeast(0) / 2f)
-                    val span = contour.horizontalSpan(preferredY - bandHalfHeight, preferredY + bandHalfHeight)
+                    val bandTop = anchoredBaselineY + anchorMetrics.ascent
+                    val bandBottom = anchoredBaselineY + anchorMetrics.descent
+                    val span = contour.horizontalSpan(bandTop, bandBottom)
                     if (span != null) {
                         val (safeLeft, safeRight) = span
                         left = maxOf(surface.padding[0], kotlin.math.ceil(safeLeft).toInt())
@@ -421,13 +437,19 @@ internal object KeyboardBarRowGeometry {
                         left = surface.padding[0] + kotlin.math.round(2f * dx.coerceAtLeast(0f)).toInt()
                         right = surface.padding[2] + kotlin.math.round(-2f * dx.coerceAtMost(0f)).toInt()
                     }
+                    if (left + right > view.width) {
+                        val excess = left + right - view.width
+                        val trimLeft = minOf(left, excess / 2)
+                        left -= trimLeft
+                        right = (right - (excess - trimLeft)).coerceAtLeast(0)
+                    }
                     if (autoSizedText) {
                         effectiveTextSize = content.textSize
                     } else {
                         val scale = if (text.isEmpty()) {
                             1f
                         } else {
-                            val basePaint = TextPaint(content.paint).apply { textSize = baseTextSize }
+                            val basePaint = TextPaint(content.paint).apply { textSize = rawBaseTextSize }
                             val textWidth = basePaint.measureText(text)
                             val drawables = content.compoundDrawables.filterNotNull()
                             val drawableWidth = drawables.sumOf { it.intrinsicWidth.coerceAtLeast(0) }.toFloat() +
@@ -440,7 +462,7 @@ internal object KeyboardBarRowGeometry {
                                 1f
                             }
                         }
-                        val target = baseTextSize * scale
+                        val target = rawBaseTextSize * scale
                         if (content.textSize != target) {
                             pendingTextSize = target
                         }
@@ -460,34 +482,58 @@ internal object KeyboardBarRowGeometry {
                     }
                 }
 
-                // Vertical baseline is anchored to the fixed mixed (capHeight + xHeight)/4 reference at the active textSize.
-                val paint = TextPaint(content.paint).apply { textSize = effectiveTextSize }
-                val metrics = paint.fontMetrics
-                val opticalRef = verticalOpticalReference(paint, metrics)
-                val lineCenter = if (content.includeFontPadding) {
-                    (metrics.top + metrics.bottom) / 2f
-                } else {
-                    (metrics.ascent + metrics.descent) / 2f
-                }
-                val opticalOffsetY = opticalRef.centerY - lineCenter
-                val shift = kotlin.math.round(-2f * opticalOffsetY).toInt()
+                // Anchor the baseline of scaled-down words to the exact integer TextView baseline
+                // of an unshrunk word at anchorTextSize (mixed (capHeight + xHeight)/4 reference).
+                val anchorMetricsInt = anchorPaint.fontMetricsInt
+                val anchorLineTop = if (content.includeFontPadding) anchorMetricsInt.top else anchorMetricsInt.ascent
+                val anchorLineBottom = if (content.includeFontPadding) anchorMetricsInt.bottom else anchorMetricsInt.descent
+                val anchorShift = kotlin.math.round(
+                    2f * ((anchorLineTop + anchorLineBottom) / 2f - anchorOpticalRef.centerY)
+                ).toInt()
+                val (anchorTop, anchorBottom) = splitVerticalPadding(surface.padding[1], surface.padding[3], anchorShift)
+                val targetBaseline = textViewBaseline(view.height, anchorTop, anchorBottom, anchorLineTop, anchorLineBottom)
+
                 var top: Int
                 var bottom: Int
-                if (shift >= 0) {
-                    val take = minOf(surface.padding[3], shift / 2)
-                    top = surface.padding[1] + (shift - take)
-                    bottom = surface.padding[3] - take
+                if (effectiveTextSize == anchorTextSize) {
+                    top = anchorTop
+                    bottom = anchorBottom
                 } else {
-                    val up = -shift
-                    val take = minOf(surface.padding[1], up / 2)
-                    top = surface.padding[1] - take
-                    bottom = surface.padding[3] + (up - take)
+                    val effectivePaint = TextPaint(content.paint).apply { textSize = effectiveTextSize }
+                    val effectiveMetricsInt = effectivePaint.fontMetricsInt
+                    val effectiveLineTop = if (content.includeFontPadding) effectiveMetricsInt.top else effectiveMetricsInt.ascent
+                    val effectiveLineBottom = if (content.includeFontPadding) effectiveMetricsInt.bottom else effectiveMetricsInt.descent
+                    val initialShift = kotlin.math.round(
+                        2f * ((effectiveLineTop + effectiveLineBottom) / 2f - anchorOpticalRef.centerY)
+                    ).toInt()
+                    var chosenTop = anchorTop
+                    var chosenBottom = anchorBottom
+                    var matched = false
+                    for (delta in intArrayOf(0, 1, -1, 2, -2)) {
+                        val (candTop, candBottom) = splitVerticalPadding(
+                            surface.padding[1], surface.padding[3], initialShift + delta
+                        )
+                        if (textViewBaseline(view.height, candTop, candBottom, effectiveLineTop, effectiveLineBottom) == targetBaseline) {
+                            chosenTop = candTop
+                            chosenBottom = candBottom
+                            matched = true
+                            break
+                        }
+                    }
+                    if (!matched) {
+                        val (fallbackTop, fallbackBottom) = splitVerticalPadding(surface.padding[1], surface.padding[3], initialShift)
+                        chosenTop = fallbackTop
+                        chosenBottom = fallbackBottom
+                    }
+                    top = chosenTop
+                    bottom = chosenBottom
                 }
 
                 if (autoSizedText) {
                     val layoutKey = listOf(
                         contour, contour?.placementRevision(), view.width, view.height,
                         text, content.typeface, content.includeFontPadding,
+                        TextViewCompat.getAutoSizeMaxTextSize(content), content.textScaleX,
                         surface.padding[0], surface.padding[1], surface.padding[2], surface.padding[3]
                     )
                     val extraVertical = (top + bottom) - (surface.padding[1] + surface.padding[3])
@@ -612,6 +658,22 @@ internal object KeyboardBarRowGeometry {
         return VerticalOpticalReference(centerY = (metrics.ascent + metrics.descent) / 2f, height = fallbackHeight)
     }
 
+    private fun splitVerticalPadding(baseTop: Int, baseBottom: Int, shift: Int): Pair<Int, Int> =
+        if (shift >= 0) {
+            val take = minOf(baseBottom, shift / 2)
+            (baseTop + (shift - take)) to (baseBottom - take)
+        } else {
+            val up = -shift
+            val take = minOf(baseTop, up / 2)
+            (baseTop - take) to (baseBottom + (up - take))
+        }
+
+    private fun textViewBaseline(height: Int, top: Int, bottom: Int, lineTop: Int, lineBottom: Int): Int {
+        val boxHeight = height - top - bottom
+        val textHeight = lineBottom - lineTop
+        return top + ((boxHeight - textHeight) shr 1) - lineTop
+    }
+
     private fun isAutoSizeEnabled(view: TextView): Boolean =
         TextViewCompat.getAutoSizeTextType(view) != TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE
 
@@ -620,16 +682,11 @@ internal object KeyboardBarRowGeometry {
 
     private fun Int?.orZero(): Int = this ?: 0
 
+    // isInLayout implies the view is attached to a window, so the registered OnPreDrawListener
+    // will re-run placeContent right after performLayout() finishes (with placementKey cleared).
     private fun deferLayoutMutationIfInLayout(view: View, content: View, surface: Surface): Boolean {
         if (!view.isInLayout && !content.isInLayout) return false
         surface.placementKey = null
-        if (!view.isAttachedToWindow) {
-            view.post {
-                (view.getTag(R.id.keyboard_bar_surface_geometry) as? Surface)?.let { geometry ->
-                    placeContent(view, geometry)
-                }
-            }
-        }
         return true
     }
 
@@ -647,27 +704,24 @@ internal object KeyboardBarRowGeometry {
             view.paddingRight != surface.padding[2] || view.paddingBottom != surface.padding[3]
         val baseTextSize = surface.textSize
         val textSizeNeedsRestore = view is TextView && !isAutoSizeEnabled(view) && baseTextSize != null && view.textSize != baseTextSize
-        if (paddingNeedsRestore || textSizeNeedsRestore) {
-            if (!view.isInLayout) {
-                if (paddingNeedsRestore) {
-                    view.setPadding(surface.padding[0], surface.padding[1], surface.padding[2], surface.padding[3])
-                }
-                if (textSizeNeedsRestore) {
-                    (view as TextView).setTextSize(TypedValue.COMPLEX_UNIT_PX, baseTextSize!!)
-                }
-            } else if (!view.isAttachedToWindow) {
-                view.post { restoreContent(view, surface) }
+        val scaleTypeNeedsRestore = view is ImageView && surface.scaleType != null && view.scaleType != surface.scaleType
+        if (paddingNeedsRestore || textSizeNeedsRestore || scaleTypeNeedsRestore) {
+            // isInLayout implies attached, so OnPreDrawListener will complete the restore after layout.
+            if (view.isInLayout) return
+            if (paddingNeedsRestore) {
+                view.setPadding(surface.padding[0], surface.padding[1], surface.padding[2], surface.padding[3])
+            }
+            if (textSizeNeedsRestore) {
+                (view as TextView).setTextSize(TypedValue.COMPLEX_UNIT_PX, baseTextSize!!)
+            }
+            if (scaleTypeNeedsRestore) {
+                (view as ImageView).scaleType = surface.scaleType
             }
         }
-        if (view is ImageView && surface.scaleType != null) {
-            if (view.scaleType != surface.scaleType) {
-                view.scaleType = surface.scaleType
-            }
-            if (surface.scaleType == ImageView.ScaleType.MATRIX) {
-                surface.imageMatrix?.let { original ->
-                    if (view.imageMatrix != original) {
-                        view.imageMatrix = Matrix(original)
-                    }
+        if (view is ImageView && surface.scaleType == ImageView.ScaleType.MATRIX) {
+            surface.imageMatrix?.let { original ->
+                if (view.imageMatrix != original) {
+                    view.imageMatrix = Matrix(original)
                 }
             }
         }

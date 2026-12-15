@@ -421,6 +421,107 @@ class FullSuggestionsBarMenuButtonsTest {
         )
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun curvedSpeechPreviewSlotKeepsScaledSizeAndBaselineAcrossRepeatedRenders() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        SettingsManager.setTitan2EliteRoundedCornerInsetsEnabled(activity, true)
+        try {
+            val chrome = rocks.pkb.plektra.inputmethod.ImeChromeLayout(activity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                bottomCornerRadiiPx = 100 to 100
+            }
+            val bar = FullSuggestionsBar(activity)
+            val frame = bar.ensureView()
+            bar.setContentEnabled(suggestions = true, menuButtons = false)
+            chrome.addView(frame, ViewGroup.LayoutParams(320, ViewGroup.LayoutParams.WRAP_CONTENT))
+            activity.setContentView(chrome)
+
+            fun settle() {
+                repeat(2) {
+                    val tiles = bar.suggestionTilesView()!!
+                    for (i in 0 until tiles.childCount) tiles.getChildAt(i).forceLayout()
+                    tiles.forceLayout()
+                    frame.forceLayout()
+                    chrome.requestLayout()
+                    chrome.measure(
+                        View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST)
+                    )
+                    chrome.layout(0, 0, 320, chrome.measuredHeight)
+                    rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.updateRows(chrome)
+                    for (i in 0 until tiles.childCount) tiles.getChildAt(i).viewTreeObserver.dispatchOnPreDraw()
+                }
+                val tiles = bar.suggestionTilesView()!!
+                if ((0 until tiles.childCount).any {
+                        val tv = tiles.getChildAt(it) as? android.widget.TextView
+                        tv == null || tv.isLayoutRequested || tv.layout == null
+                    }) {
+                    for (i in 0 until tiles.childCount) tiles.getChildAt(i).forceLayout()
+                    tiles.forceLayout()
+                    frame.forceLayout()
+                    chrome.requestLayout()
+                    chrome.measure(
+                        View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST)
+                    )
+                    chrome.layout(0, 0, 320, chrome.measuredHeight)
+                }
+            }
+
+            val basePreviewPx = rocks.pkb.plektra.KeyboardBarTypography.preferredMaxPx(activity, 7, 14).toFloat()
+            val longSpeech = "Das ist ein sehr langer diktierter Satz für die Sprachvorschau am abgerundeten Rand"
+            bar.update(
+                listOf(longSpeech), true, null, null, false, null,
+                null, null, null, null, null, null,
+                displayOnly = true, continuousPreview = true
+            )
+            settle()
+
+            val tiles = bar.suggestionTilesView()!!
+            val slot = tiles.getChildAt(0) as android.widget.TextView
+            assertTrue("Expected curved contour on full-width speech preview slot",
+                slot.background is rocks.pkb.plektra.inputmethod.statusbar.CurvedCornerButtonDrawable)
+            assertTrue("Expected contour scaling below $basePreviewPx, got ${slot.textSize}",
+                slot.textSize < basePreviewPx)
+
+            val scaledSize = slot.textSize
+            val scaledPadding = listOf(slot.paddingLeft, slot.paddingTop, slot.paddingRight, slot.paddingBottom)
+            val scaledBaseline = slot.baseline
+            assertFalse("Slot must be settled before identical re-render", slot.isLayoutRequested)
+
+            // Force a re-render with identical text (simulating theme/lastSlots invalidation):
+            // setBaseTextSize must NOT reset the contour-scaled textSize back to basePreviewPx.
+            bar.resetActionMode()
+            bar.update(
+                listOf(longSpeech), true, null, null, false, null,
+                null, null, null, null, null, null,
+                displayOnly = true, continuousPreview = true
+            )
+            assertEquals("Identical re-render must keep contour-scaled textSize", scaledSize, slot.textSize, 0.01f)
+            assertEquals("Identical re-render must keep padding", scaledPadding,
+                listOf(slot.paddingLeft, slot.paddingTop, slot.paddingRight, slot.paddingBottom))
+            assertFalse("Identical re-render must not request layout", slot.isLayoutRequested)
+            slot.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals(scaledSize, slot.textSize, 0.01f)
+            assertEquals(scaledBaseline, slot.baseline)
+
+            // Updating to another long partial speech result must also avoid bouncing back to basePreviewPx.
+            val longerSpeech = "$longSpeech mit noch mehr Text"
+            bar.update(
+                listOf(longerSpeech), true, null, null, false, null,
+                null, null, null, null, null, null,
+                displayOnly = true, continuousPreview = true
+            )
+            assertTrue("Changed long text must not bounce back to unscaled basePreviewPx ($basePreviewPx), got ${slot.textSize}",
+                slot.textSize < basePreviewPx)
+            settle()
+            assertEquals("Baseline must stay anchored across speech updates", scaledBaseline, slot.baseline)
+        } finally {
+            SettingsManager.getPreferences(activity).edit().clear().commit()
+        }
+    }
+
     private fun layout(view: View) {
         view.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST))

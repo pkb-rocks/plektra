@@ -248,12 +248,21 @@ class FullSuggestionsBarMenuButtonsTest {
         activity.setContentView(host)
 
         fun settle() {
-            layout(host)
-            val tiles = bar.suggestionTilesView()!!
-            for (i in 0 until tiles.childCount) {
-                tiles.getChildAt(i).viewTreeObserver.dispatchOnPreDraw()
+            repeat(2) {
+                val tiles = bar.suggestionTilesView()!!
+                for (i in 0 until tiles.childCount) {
+                    tiles.getChildAt(i).requestLayout()
+                }
+                layout(host)
+                for (i in 0 until tiles.childCount) {
+                    tiles.getChildAt(i).viewTreeObserver.dispatchOnPreDraw()
+                }
             }
-            if (host.isLayoutRequested) {
+            val tiles = bar.suggestionTilesView()!!
+            if ((0 until tiles.childCount).any { (tiles.getChildAt(it) as? android.widget.TextView)?.layout == null }) {
+                for (i in 0 until tiles.childCount) {
+                    tiles.getChildAt(i).requestLayout()
+                }
                 layout(host)
             }
         }
@@ -292,6 +301,124 @@ class FullSuggestionsBarMenuButtonsTest {
                 listOf(slot.paddingLeft, slot.paddingTop, slot.paddingRight, slot.paddingBottom))
             assertFalse("Unchanged re-render must not request layout on slot $index", slot.isLayoutRequested)
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun addWordSlotKeepsSameBaselineAsNormalSuggestionAndAvoidsDrawableChurn() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val host = android.widget.FrameLayout(activity)
+        val bar = FullSuggestionsBar(activity)
+        val frame = bar.ensureView()
+        bar.setContentEnabled(suggestions = true, menuButtons = false)
+        host.addView(frame, ViewGroup.LayoutParams(600, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(host)
+
+        fun settle() {
+            repeat(2) {
+                host.forceLayout()
+                layout(host)
+                val tiles = bar.suggestionTilesView()!!
+                for (i in 0 until tiles.childCount) {
+                    tiles.getChildAt(i).viewTreeObserver.dispatchOnPreDraw()
+                }
+            }
+        }
+
+        fun updateWithAdd(suggestions: List<String>, addWord: String?) {
+            bar.update(suggestions, true, null, null, false, addWord,
+                null, null, null, null, null, null)
+        }
+
+        // Center slot is "+ Hg", side slots are normal suggestions.
+        updateWithAdd(listOf("Hg", "ja", "aus"), addWord = "Hg")
+        settle()
+
+        val tiles = bar.suggestionTilesView()!!
+        val slots = (0 until 3).map { tiles.getChildAt(it) as android.widget.TextView }
+        val addSlot = slots.single { it.text.toString() == "Hg" }
+        val normalSlot = slots.first { it !== addSlot }
+        val initialAddDrawable = addSlot.compoundDrawables[2]
+        assertNotNull("Add-word slot should show '+' drawable", initialAddDrawable)
+        assertEquals(normalSlot.paddingTop, addSlot.paddingTop)
+        assertEquals(normalSlot.paddingBottom, addSlot.paddingBottom)
+        assertEquals(normalSlot.baseline, addSlot.baseline)
+
+        // Updating another slot while "+ Hg" stays must keep the same drawable instance without relayout.
+        updateWithAdd(listOf("Hg", "Typ", "aus"), addWord = "Hg")
+        assertSame("Add-word drawable must not be cleared and recreated", initialAddDrawable, addSlot.compoundDrawables[2])
+        assertFalse("Unchanged add-word slot must not request layout", addSlot.isLayoutRequested)
+
+        // Switching "+ Hg" to a normal suggestion must keep identical vertical padding and baseline.
+        updateWithAdd(listOf("Hg", "Typ", "aus"), addWord = null)
+        settle()
+        assertNull(addSlot.compoundDrawables[2])
+        assertEquals(normalSlot.paddingTop, addSlot.paddingTop)
+        assertEquals(normalSlot.paddingBottom, addSlot.paddingBottom)
+        assertEquals(normalSlot.baseline, addSlot.baseline)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun reusedSingleSlotSwitchesCleanlyBetweenAddOnlyAutoSizeAndSpeechPreview() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val host = android.widget.FrameLayout(activity)
+        val bar = FullSuggestionsBar(activity)
+        val frame = bar.ensureView()
+        bar.setContentEnabled(suggestions = true, menuButtons = false)
+        host.addView(frame, ViewGroup.LayoutParams(600, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(host)
+
+        fun settle() {
+            repeat(2) {
+                host.forceLayout()
+                layout(host)
+                val tiles = bar.suggestionTilesView()!!
+                for (i in 0 until tiles.childCount) {
+                    tiles.getChildAt(i).viewTreeObserver.dispatchOnPreDraw()
+                }
+            }
+        }
+
+        // 1. Start in add-only single-slot auto-size mode (empty suggestions + addWordCandidate).
+        bar.update(emptyList(), true, null, null, false, "Wort",
+            null, null, null, null, null, null)
+        settle()
+        val tiles = bar.suggestionTilesView()!!
+        assertEquals(1, tiles.childCount)
+        val slot = tiles.getChildAt(0) as android.widget.TextView
+        assertEquals(
+            androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_UNIFORM,
+            androidx.core.widget.TextViewCompat.getAutoSizeTextType(slot)
+        )
+
+        // 2. Switch the same reused slot to continuous speech preview (fixed text size).
+        bar.update(
+            listOf("Hallo Welt"), true, null, null, false, null,
+            null, null, null, null, null, null,
+            displayOnly = true, continuousPreview = true
+        )
+        settle()
+        assertSame("Single slot should be reused across add-only and speech preview", slot, tiles.getChildAt(0))
+        val expectedPreviewPx = rocks.pkb.plektra.KeyboardBarTypography.preferredMaxPx(activity, 7, 14).toFloat()
+        assertEquals(
+            androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE,
+            androidx.core.widget.TextViewCompat.getAutoSizeTextType(slot)
+        )
+        assertEquals(expectedPreviewPx, slot.textSize, 0.01f)
+        slot.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals(expectedPreviewPx, slot.textSize, 0.01f)
+
+        // 3. Switch back to normal auto-size suggestions.
+        bar.update(listOf("ja", "Hg", "aus"), true, null, null, false, null,
+            null, null, null, null, null, null)
+        settle()
+        assertEquals(3, tiles.childCount)
+        val first = tiles.getChildAt(0) as android.widget.TextView
+        assertEquals(
+            androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_UNIFORM,
+            androidx.core.widget.TextViewCompat.getAutoSizeTextType(first)
+        )
     }
 
     private fun layout(view: View) {

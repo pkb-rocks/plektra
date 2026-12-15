@@ -504,17 +504,426 @@ class StatusBarButtonHostTest {
         button.viewTreeObserver.dispatchOnPreDraw()
         assertEquals("Auto-sized textSize must not be overwritten", shrunkSize, button.textSize, 0.01f)
 
-        // Verify vertical padding matches the "H" cap-height optical offset at the actual shrunk textSize.
+        // Verify vertical padding matches the mixed (capHeight + xHeight)/4 optical offset
+        // at the actual shrunk textSize, split symmetrically across top/bottom padding.
         val expectedPaint = android.text.TextPaint(button.paint).apply { textSize = shrunkSize }
-        val capInk = Rect().also { expectedPaint.getTextBounds("H", 0, 1, it) }
+        val capBounds = Rect().also { expectedPaint.getTextBounds("H", 0, 1, it) }
+        val xBounds = Rect().also { expectedPaint.getTextBounds("x", 0, 1, it) }
         val metrics = expectedPaint.fontMetrics
-        val opticalOffsetY = capInk.exactCenterY() - (metrics.ascent + metrics.descent) / 2f
-        val dy = -opticalOffsetY
-        val expectedTop = 2 + kotlin.math.round(2f * dy.coerceAtLeast(0f)).toInt()
-        val expectedBottom = 2 + kotlin.math.round(-2f * dy.coerceAtMost(0f)).toInt()
+        val refCenterY = -(capBounds.height() + xBounds.height()) / 4f
+        val opticalOffsetY = refCenterY - (metrics.ascent + metrics.descent) / 2f
+        val shift = kotlin.math.round(-2f * opticalOffsetY).toInt()
+        val expectedTop: Int
+        val expectedBottom: Int
+        if (shift >= 0) {
+            val take = minOf(2, shift / 2)
+            expectedTop = 2 + (shift - take)
+            expectedBottom = 2 - take
+        } else {
+            val up = -shift
+            val take = minOf(2, up / 2)
+            expectedTop = 2 - take
+            expectedBottom = 2 + (up - take)
+        }
         assertEquals(expectedTop, button.paddingTop)
         assertEquals(expectedBottom, button.paddingBottom)
         assertEquals(4, button.paddingLeft)
         assertEquals(4, button.paddingRight)
+
+        // Repeated layout + PreDraw passes must remain stable (no auto-size <-> padding oscillation).
+        val settledPadding = listOf(button.paddingLeft, button.paddingTop, button.paddingRight, button.paddingBottom)
+        val settledSize = button.textSize
+        repeat(6) {
+            button.forceLayout()
+            container.forceLayout()
+            container.measure(
+                View.MeasureSpec.makeMeasureSpec(90, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY)
+            )
+            container.layout(0, 0, 90, 40)
+            button.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals(settledSize, button.textSize, 0.01f)
+            assertEquals(settledPadding,
+                listOf(button.paddingLeft, button.paddingTop, button.paddingRight, button.paddingBottom))
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun keyboardBarRowGeometry_zeroBasePaddingAutoSizeSettlesWithoutOscillation() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val container = FrameLayout(activity)
+        val button = TextView(activity).apply {
+            gravity = Gravity.CENTER
+            includeFontPadding = true
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, 0, 0, 0)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 6, 36, 1, TypedValue.COMPLEX_UNIT_PX
+            )
+            text = "ä"
+        }
+        KeyboardBarRowGeometry.style(
+            view = button,
+            normal = Color.DKGRAY,
+            pressed = Color.BLUE,
+            radius = 8f,
+            border = Color.GRAY,
+            borderWidth = 1
+        )
+        container.addView(button, FrameLayout.LayoutParams(48, 36))
+        activity.setContentView(container)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        fun layoutAndPreDraw() {
+            button.forceLayout()
+            container.forceLayout()
+            container.measure(
+                View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(36, View.MeasureSpec.EXACTLY)
+            )
+            container.layout(0, 0, 48, 36)
+            button.viewTreeObserver.dispatchOnPreDraw()
+        }
+
+        // First two passes allow initial optical padding + any single auto-size shrink to converge.
+        repeat(2) { layoutAndPreDraw() }
+        val settledSize = button.textSize
+        val settledPadding = listOf(button.paddingLeft, button.paddingTop, button.paddingRight, button.paddingBottom)
+        val settledBaseline = button.baseline
+
+        repeat(6) {
+            layoutAndPreDraw()
+            assertEquals("Auto-size must stay stable across passes", settledSize, button.textSize, 0.01f)
+            assertEquals("Padding must stay stable across passes", settledPadding,
+                listOf(button.paddingLeft, button.paddingTop, button.paddingRight, button.paddingBottom))
+            assertEquals("Baseline must stay stable across passes", settledBaseline, button.baseline)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun keyboardBarRowGeometry_curvedOuterSlotKeepsAnchoredBaselineAndFixedHorizontalPaddingAcrossWords() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        rocks.pkb.plektra.SettingsManager.setTitan2EliteRoundedCornerInsetsEnabled(activity, true)
+        try {
+            val chrome = rocks.pkb.plektra.inputmethod.ImeChromeLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                bottomCornerRadiiPx = 100 to 100
+            }
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                isBaselineAligned = false
+            }
+            fun makeSlot(initialText: String) = TextView(activity).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(8, 6, 8, 6)
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    this, 10, 28, 1, TypedValue.COMPLEX_UNIT_PX
+                )
+                text = initialText
+                KeyboardBarRowGeometry.style(
+                    view = this,
+                    normal = Color.DKGRAY,
+                    pressed = Color.BLUE,
+                    radius = 8f,
+                    border = Color.GRAY,
+                    borderWidth = 1
+                )
+                layoutParams = LinearLayout.LayoutParams(0, 96, 1f)
+            }
+            val leftSlot = makeSlot("ja")
+            val centerSlot = makeSlot("Hg")
+            val rightSlot = makeSlot("aus")
+            row.addView(leftSlot)
+            row.addView(centerSlot)
+            row.addView(rightSlot)
+            KeyboardBarRowGeometry.bind(row, listOf(leftSlot, centerSlot, rightSlot))
+            chrome.addView(row, LinearLayout.LayoutParams(900, 96))
+            activity.setContentView(chrome)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            fun settle() {
+                repeat(2) {
+                    leftSlot.requestLayout()
+                    centerSlot.requestLayout()
+                    rightSlot.requestLayout()
+                    chrome.measure(
+                        View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(96, View.MeasureSpec.EXACTLY)
+                    )
+                    chrome.layout(0, 0, 900, 96)
+                    KeyboardBarRowGeometry.updateRows(chrome)
+                    leftSlot.viewTreeObserver.dispatchOnPreDraw()
+                    centerSlot.viewTreeObserver.dispatchOnPreDraw()
+                    rightSlot.viewTreeObserver.dispatchOnPreDraw()
+                }
+                if (leftSlot.layout == null || centerSlot.layout == null || rightSlot.layout == null) {
+                    leftSlot.requestLayout()
+                    centerSlot.requestLayout()
+                    rightSlot.requestLayout()
+                    chrome.measure(
+                        View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(96, View.MeasureSpec.EXACTLY)
+                    )
+                    chrome.layout(0, 0, 900, 96)
+                }
+            }
+
+            settle()
+            assertTrue(leftSlot.background is CurvedCornerButtonDrawable)
+            assertFalse(centerSlot.background is CurvedCornerButtonDrawable)
+            assertTrue(rightSlot.background is CurvedCornerButtonDrawable)
+
+            val expectedLeftPadH = leftSlot.paddingLeft to leftSlot.paddingRight
+            val expectedLeftPadV = leftSlot.paddingTop to leftSlot.paddingBottom
+            val expectedBaseline = centerSlot.baseline
+            assertTrue("Curved left slot should inset from rounded corner", leftSlot.paddingLeft > 8)
+            assertEquals("Outer curved slot must share baseline with center flat slot", expectedBaseline, leftSlot.baseline)
+
+            for (word in listOf("ja", "Hg", "aus", "Typ", "Donaudampfschifffahrtsgesellschaft")) {
+                leftSlot.text = word
+                settle()
+                assertEquals(
+                    "Horizontal padding must stay constant for '$word'",
+                    expectedLeftPadH, leftSlot.paddingLeft to leftSlot.paddingRight
+                )
+                if (leftSlot.textSize == centerSlot.textSize) {
+                    assertEquals("Vertical padding must stay constant for '$word'",
+                        expectedLeftPadV, leftSlot.paddingTop to leftSlot.paddingBottom)
+                    assertEquals("Baseline must stay anchored for '$word'", expectedBaseline, leftSlot.baseline)
+                }
+            }
+        } finally {
+            rocks.pkb.plektra.SettingsManager.getPreferences(activity).edit().clear().commit()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun keyboardBarRowGeometry_setBaseTextSizeHandlesAutoSizeToFixedModeTransitions() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val container = FrameLayout(activity)
+        val button = TextView(activity).apply {
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(8, 4, 8, 4)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 16f)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 10, 24, 1, TypedValue.COMPLEX_UNIT_PX
+            )
+            text = "Wort"
+        }
+        KeyboardBarRowGeometry.style(
+            view = button,
+            normal = Color.DKGRAY,
+            pressed = Color.BLUE,
+            radius = 8f,
+            border = Color.GRAY,
+            borderWidth = 1
+        )
+        container.addView(button, FrameLayout.LayoutParams(200, 48))
+        activity.setContentView(container)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        fun settle() {
+            button.forceLayout()
+            container.forceLayout()
+            container.measure(
+                View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY)
+            )
+            container.layout(0, 0, 200, 48)
+            button.viewTreeObserver.dispatchOnPreDraw()
+        }
+
+        settle()
+        // Switch from auto-size to fixed size larger than initially captured 16px.
+        TextViewCompat.setAutoSizeTextTypeWithDefaults(button, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
+        KeyboardBarRowGeometry.setBaseTextSize(button, 28f)
+        settle()
+        assertEquals(28f, button.textSize, 0.01f)
+
+        // Update fixed base text size again (e.g. suggestionsHeightScale change).
+        KeyboardBarRowGeometry.setBaseTextSize(button, 32f)
+        settle()
+        assertEquals(32f, button.textSize, 0.01f)
+
+        // Switch back to auto-size with a long word -> must shrink cleanly without being reverted to 32px.
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            button, 10, 32, 1, TypedValue.COMPLEX_UNIT_PX
+        )
+        button.text = "Supercalifragilisticexpialidocious"
+        settle()
+        assertTrue("Expected auto-size to shrink below 32px, got ${button.textSize}", button.textSize < 32f)
+        val shrunk = button.textSize
+        button.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals(shrunk, button.textSize, 0.01f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun keyboardBarRowGeometry_placeGroupAppliesBasePaddingOnCurvedActionSlotAndClearsDescenders() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        rocks.pkb.plektra.SettingsManager.setTitan2EliteRoundedCornerInsetsEnabled(activity, true)
+        try {
+            val chrome = rocks.pkb.plektra.inputmethod.ImeChromeLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                bottomCornerRadiiPx = 80 to 80
+            }
+            val actionSlot = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(8, 8, 8, 8)
+                addView(ImageView(activity), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            }
+            KeyboardBarRowGeometry.style(
+                view = actionSlot,
+                normal = Color.DKGRAY,
+                pressed = Color.BLUE,
+                radius = 8f,
+                border = Color.GRAY,
+                borderWidth = 1,
+                left = true
+            )
+            val symKey = FrameLayout(activity)
+            val contentText = TextView(activity).apply {
+                text = "_"
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 24f)
+            }
+            val labelText = TextView(activity).apply {
+                text = "Q"
+                gravity = Gravity.TOP or Gravity.END
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f)
+            }
+            val contentGroup = FrameLayout(activity).apply {
+                addView(contentText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                addView(labelText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            symKey.addView(contentGroup, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            KeyboardBarRowGeometry.style(
+                view = symKey,
+                normal = Color.DKGRAY,
+                pressed = Color.BLUE,
+                radius = 8f,
+                border = Color.GRAY,
+                borderWidth = 1,
+                content = contentGroup,
+                right = true
+            )
+
+            chrome.addView(actionSlot, LinearLayout.LayoutParams(200, 80))
+            chrome.addView(symKey, LinearLayout.LayoutParams(120, 80))
+            activity.setContentView(chrome)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            fun layoutChrome() {
+                chrome.forceLayout()
+                chrome.measure(
+                    View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY)
+                )
+                chrome.layout(0, 0, 200, 160)
+                actionSlot.viewTreeObserver.dispatchOnPreDraw()
+                symKey.viewTreeObserver.dispatchOnPreDraw()
+            }
+
+            layoutChrome()
+            assertTrue(actionSlot.background is CurvedCornerButtonDrawable)
+            assertEquals(listOf(8, 8, 8, 8),
+                listOf(actionSlot.paddingLeft, actionSlot.paddingTop, actionSlot.paddingRight, actionSlot.paddingBottom))
+
+            // Updating base padding while curved (e.g. toggling Slim mode) must apply immediately.
+            KeyboardBarRowGeometry.setBasePadding(actionSlot, 4, 4, 4, 4)
+            assertEquals(listOf(4, 4, 4, 4),
+                listOf(actionSlot.paddingLeft, actionSlot.paddingTop, actionSlot.paddingRight, actionSlot.paddingBottom))
+
+            // Descender glyph in placeGroup must be scaled/translated cleanly without NaN or zero scale.
+            assertTrue(symKey.background is CurvedCornerButtonDrawable)
+            assertTrue(contentText.scaleX > 0f && contentText.scaleX <= 1f)
+            assertFalse(contentText.translationY.isNaN())
+            assertFalse(labelText.translationY.isNaN())
+        } finally {
+            rocks.pkb.plektra.SettingsManager.getPreferences(activity).edit().clear().commit()
+        }
+    }
+
+    private class LayoutGuardedTextView(context: Context) : TextView(context) {
+        var simulateInLayout = false
+        var requestLayoutDuringLayoutCalls = 0
+
+        override fun isInLayout(): Boolean = simulateInLayout || super.isInLayout()
+
+        override fun requestLayout() {
+            if (isInLayout) {
+                requestLayoutDuringLayoutCalls++
+            }
+            super.requestLayout()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun keyboardBarRowGeometry_doesNotCallRequestLayoutDuringLayoutPass() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val container = FrameLayout(activity)
+        val button = LayoutGuardedTextView(activity).apply {
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 28f)
+            setPadding(8, 3, 8, 3)
+            text = ""
+        }
+        KeyboardBarRowGeometry.style(
+            view = button,
+            normal = Color.DKGRAY,
+            pressed = Color.BLUE,
+            radius = 8f,
+            border = Color.GRAY,
+            borderWidth = 1
+        )
+        container.addView(button, FrameLayout.LayoutParams(240, 48))
+        activity.setContentView(container)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        fun layoutInLayoutPass() {
+            button.requestLayout()
+            container.measure(
+                View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY)
+            )
+            button.simulateInLayout = true
+            try {
+                container.layout(0, 0, 240, 48)
+            } finally {
+                button.simulateInLayout = false
+            }
+        }
+
+        // First layout (empty slot): must defer padding mutation to PreDraw rather than requesting layout in layout.
+        layoutInLayoutPass()
+        assertEquals("Must not requestLayout during initial layout pass", 0, button.requestLayoutDuringLayoutCalls)
+        button.viewTreeObserver.dispatchOnPreDraw()
+
+        // Word transitions with and without '+' compound drawable must never requestLayout during layout.
+        val addDrawable = ShapeDrawable().apply {
+            intrinsicWidth = 18
+            intrinsicHeight = 18
+            setBounds(0, 0, 18, 18)
+        }
+        for ((word, drawable) in listOf("ja" to null, "Hg" to addDrawable, "aus" to null, "Typ" to addDrawable)) {
+            button.text = word
+            button.setCompoundDrawables(null, null, drawable, null)
+            layoutInLayoutPass()
+            button.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("Must not requestLayout during layout for '$word'", 0, button.requestLayoutDuringLayoutCalls)
+        }
     }
 }

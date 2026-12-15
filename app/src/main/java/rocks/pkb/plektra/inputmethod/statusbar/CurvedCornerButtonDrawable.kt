@@ -69,6 +69,34 @@ internal class CurvedCornerButtonDrawable(
         return surfaceRevision to geometry.minimumContentScale
     }
 
+    fun minimumContentScale(): Float {
+        prepareSurface()
+        return geometry.minimumContentScale
+    }
+
+    /** Safe horizontal span [left, right] in view coordinates across the vertical band [top, bottom]. */
+    fun horizontalSpan(top: Float, bottom: Float): Pair<Float, Float>? {
+        prepareSurface()
+        val prepared = surface ?: return null
+        val gap = 2f * view.resources.displayMetrics.density + borderWidth / 2f
+        val bandTop = kotlin.math.floor(top + originY - gap).toInt()
+        val bandBottom = kotlin.math.ceil(bottom + originY + gap).toInt()
+        var left = prepared.bounds.left
+        var right = prepared.bounds.right
+        var covered = bandTop
+        for (band in prepared.bands) {
+            if (band.bottom <= bandTop || band.top >= bandBottom) continue
+            if (band.top > covered) return null
+            covered = maxOf(covered, band.bottom)
+            left = maxOf(left, band.left.toFloat())
+            right = minOf(right, band.right.toFloat())
+        }
+        if (covered < bandBottom) return null
+        val localLeft = (left - originX + gap).coerceAtLeast(0f)
+        val localRight = (right - originX - gap).coerceAtMost(view.width.toFloat())
+        return if (localLeft < localRight) localLeft to localRight else null
+    }
+
     fun contentCenter(contentWidth: Float, contentHeight: Float, preferredX: Float,
                       preferredY: Float, leftEdge: Boolean): ContentPlacement {
         prepareSurface()

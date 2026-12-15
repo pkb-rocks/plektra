@@ -26,7 +26,6 @@ import androidx.core.widget.TextViewCompat
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsActivity
-import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.inputmethod.NotificationHelper
 import rocks.pkb.plektra.inputmethod.suggestions.SuggestionButtonHandler
 import rocks.pkb.plektra.inputmethod.VariationButtonHandler
@@ -1203,7 +1202,6 @@ class FullSuggestionsBar(
     }
 
     private fun flashSlot(slotIndex: Int) {
-        if (!KeyboardMotionPolicy.decorativeRedrawsEnabled(context)) return
         val button = suggestionButtons.getOrNull(slotIndex) ?: return
         button.isPressed = true
         button.refreshDrawableState()

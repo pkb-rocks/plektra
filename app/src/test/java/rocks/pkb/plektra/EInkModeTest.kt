@@ -2,6 +2,8 @@ package rocks.pkb.plektra
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Looper
 import android.view.View
@@ -28,6 +30,8 @@ import rocks.pkb.plektra.inputmethod.DeviceSpecific
 import rocks.pkb.plektra.inputmethod.DirectBootKeyboardConfig
 import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarAnimator
+import rocks.pkb.plektra.inputmethod.statusbar.StatusBarCallbacks
+import rocks.pkb.plektra.inputmethod.statusbar.button.MicrophoneButtonFactory
 import rocks.pkb.plektra.inputmethod.ui.ClipboardHistoryView
 import rocks.pkb.plektra.inputmethod.ui.EmojiPickerView
 import rocks.pkb.plektra.settings.ApplyPlanResult
@@ -554,6 +558,89 @@ class EInkModeTest {
         assertNotNull(clipboardRecycler.itemAnimator)
         assertEquals(View.OVER_SCROLL_ALWAYS, emojiRecycler.overScrollMode)
         assertTrue(emojiRecycler.isScrollbarFadingEnabled)
+    }
+
+    @Test
+    fun microphoneAudioLevel_quantizesToThreeStepsWithHysteresisAndSkipsUnchangedRedrawsInEInkMode() {
+        // Pure 3-level quantization and hysteresis boundaries
+        assertEquals(0, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.10f, null))
+        assertEquals(1, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.50f, null))
+        assertEquals(2, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.85f, null))
+        // Hysteresis prevents flicker near 0.33 and 0.67
+        assertEquals(0, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.36f, previousLevel = 0))
+        assertEquals(1, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.40f, previousLevel = 0))
+        assertEquals(1, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.30f, previousLevel = 1))
+        assertEquals(0, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.25f, previousLevel = 1))
+        assertEquals(1, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.70f, previousLevel = 1))
+        assertEquals(2, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.75f, previousLevel = 1))
+        assertEquals(2, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.64f, previousLevel = 2))
+        assertEquals(1, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.60f, previousLevel = 2))
+        // Direct jumps across two steps still work
+        assertEquals(2, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.80f, previousLevel = 0))
+        assertEquals(0, MicrophoneButtonFactory.quantizeEInkAudioLevel(0.10f, previousLevel = 2))
+
+        // E-Ink active: redraws and invalidates only when the quantized step changes
+        SettingsManager.setEInkMode(context, EInkMode.ON)
+        val factory = MicrophoneButtonFactory()
+        val button = factory.create(context, 48, StatusBarCallbacks()).view
+        val renderedColors = mutableListOf<Int?>()
+        factory.setBackgroundRenderer(button) { renderedColors += it }
+        factory.setActive(button, true)
+        renderedColors.clear()
+
+        var invalidations = 0
+        button.background?.callback = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) {
+                invalidations++
+            }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) = Unit
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) = Unit
+        }
+
+        // First sample enters level 0 -> 1 redraw
+        factory.updateAudioLevel(button, -9.0f)
+        assertEquals(listOf<Int?>(Color.rgb(128, 0, 0)), renderedColors)
+        assertEquals(1, invalidations)
+
+        // Same level and hysteresis zone (< 0.39) -> no redraw, no invalidate
+        factory.updateAudioLevel(button, -8.0f)
+        factory.updateAudioLevel(button, -6.5f)
+        assertEquals(1, renderedColors.size)
+        assertEquals(1, invalidations)
+
+        // Cross up into level 1 (>= 0.39) -> 1 redraw
+        factory.updateAudioLevel(button, -5.5f)
+        assertEquals(2, renderedColors.size)
+        assertEquals(Color.rgb(191, 25, 25), renderedColors.last())
+        assertEquals(2, invalidations)
+
+        // Jitter near lower/upper hysteresis edges while in level 1 -> no redraw
+        factory.updateAudioLevel(button, -6.8f) // 0.32 > 0.27
+        factory.updateAudioLevel(button, -3.0f) // 0.70 < 0.73
+        assertEquals(2, renderedColors.size)
+        assertEquals(2, invalidations)
+
+        // Cross up into level 2 (>= 0.73) -> 1 redraw
+        factory.updateAudioLevel(button, -2.0f)
+        assertEquals(3, renderedColors.size)
+        assertEquals(Color.rgb(255, 50, 50), renderedColors.last())
+        assertEquals(3, invalidations)
+
+        // Stay in level 2 hysteresis zone (> 0.61) -> no redraw
+        factory.updateAudioLevel(button, -3.5f) // 0.65
+        assertEquals(3, renderedColors.size)
+        assertEquals(3, invalidations)
+
+        // Without E-Ink mode: continuous updates redraw on every sample
+        SettingsManager.setEInkMode(context, EInkMode.OFF)
+        renderedColors.clear()
+        invalidations = 0
+        factory.updateAudioLevel(button, -8.0f) // norm 0.2 -> intensity 0.04
+        factory.updateAudioLevel(button, -7.0f) // norm 0.3 -> intensity 0.09
+        factory.updateAudioLevel(button, -5.0f) // norm 0.5 -> intensity 0.25
+        assertEquals(3, renderedColors.size)
+        assertEquals(3, invalidations)
+        assertEquals(3, renderedColors.toSet().size)
     }
 
     private fun <T : View> findFirstViewOfType(root: View, type: Class<T>): T? {

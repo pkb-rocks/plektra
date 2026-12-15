@@ -28,15 +28,12 @@ internal object KeyboardMotionPolicy {
     fun configureScrollableView(
         view: View,
         context: Context,
-        normalOverScrollMode: Int = View.OVER_SCROLL_ALWAYS,
-        normalScrollbarFadingEnabled: Boolean = true
+        normalOverScrollMode: Int = View.OVER_SCROLL_ALWAYS
     ) {
-        if (decorativeRedrawsEnabled(context)) {
-            view.overScrollMode = normalOverScrollMode
-            view.isScrollbarFadingEnabled = normalScrollbarFadingEnabled
+        view.overScrollMode = if (decorativeRedrawsEnabled(context)) {
+            normalOverScrollMode
         } else {
-            view.overScrollMode = View.OVER_SCROLL_NEVER
-            view.isScrollbarFadingEnabled = false
+            View.OVER_SCROLL_NEVER
         }
     }
 
@@ -44,14 +41,12 @@ internal object KeyboardMotionPolicy {
         recyclerView: RecyclerView,
         context: Context,
         normalOverScrollMode: Int = View.OVER_SCROLL_ALWAYS,
-        defaultItemAnimator: RecyclerView.ItemAnimator? = null,
-        normalScrollbarFadingEnabled: Boolean = true
+        defaultItemAnimator: RecyclerView.ItemAnimator? = null
     ) {
         configureScrollableView(
             view = recyclerView,
             context = context,
-            normalOverScrollMode = normalOverScrollMode,
-            normalScrollbarFadingEnabled = normalScrollbarFadingEnabled
+            normalOverScrollMode = normalOverScrollMode
         )
         recyclerView.itemAnimator = if (animationsEnabled(context)) defaultItemAnimator else null
     }

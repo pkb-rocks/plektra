@@ -2,6 +2,8 @@ package rocks.pkb.plektra
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -9,6 +11,8 @@ import android.os.Looper
 import android.view.View
 import android.widget.PopupWindow
 import android.widget.ProgressBar
+import android.widget.ScrollView
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -415,15 +419,13 @@ class EInkModeTest {
         assertEquals(View.VISIBLE, progress.visibility)
         SettingsManager.setEInkMode(context, EInkMode.ON)
 
-        // Scrollable overscroll glow & fading scrollbar disabled, then restored when E-Ink turns off
+        // Scrollable overscroll glow disabled in E-Ink mode and restored when E-Ink turns off
         KeyboardMotionPolicy.configureScrollableView(view, context)
         assertEquals(View.OVER_SCROLL_NEVER, view.overScrollMode)
-        assertFalse(view.isScrollbarFadingEnabled)
 
         SettingsManager.setEInkMode(context, EInkMode.OFF)
         KeyboardMotionPolicy.configureScrollableView(view, context)
         assertEquals(View.OVER_SCROLL_ALWAYS, view.overScrollMode)
-        assertTrue(view.isScrollbarFadingEnabled)
     }
 
     @Test
@@ -531,33 +533,74 @@ class EInkModeTest {
         val clipboardView = ClipboardHistoryView(context, clipboardManager)
         val clipboardRecycler = findFirstViewOfType(clipboardView, RecyclerView::class.java)!!
         assertEquals(View.OVER_SCROLL_ALWAYS, clipboardRecycler.overScrollMode)
-        assertTrue(clipboardRecycler.isScrollbarFadingEnabled)
         assertNotNull(clipboardRecycler.itemAnimator)
 
         val emojiView = EmojiPickerView(context)
         val emojiRecycler = findFirstViewOfType(emojiView, RecyclerView::class.java)!!
         assertEquals(View.OVER_SCROLL_ALWAYS, emojiRecycler.overScrollMode)
-        assertTrue(emojiRecycler.isScrollbarFadingEnabled)
 
         // Toggle E-Ink ON at runtime without changing theme colors
         SettingsManager.setEInkMode(context, EInkMode.ON)
         clipboardView.refreshMotionPolicy()
         emojiView.refreshMotionPolicy()
         assertEquals(View.OVER_SCROLL_NEVER, clipboardRecycler.overScrollMode)
-        assertFalse(clipboardRecycler.isScrollbarFadingEnabled)
         assertNull(clipboardRecycler.itemAnimator)
         assertEquals(View.OVER_SCROLL_NEVER, emojiRecycler.overScrollMode)
-        assertFalse(emojiRecycler.isScrollbarFadingEnabled)
 
-        // Toggle E-Ink OFF at runtime -> original overscroll, scrollbar fading, and itemAnimator restored
+        // Toggle E-Ink OFF at runtime -> original overscroll and itemAnimator restored
         SettingsManager.setEInkMode(context, EInkMode.OFF)
         clipboardView.refreshMotionPolicy()
         emojiView.refreshMotionPolicy()
         assertEquals(View.OVER_SCROLL_ALWAYS, clipboardRecycler.overScrollMode)
-        assertTrue(clipboardRecycler.isScrollbarFadingEnabled)
         assertNotNull(clipboardRecycler.itemAnimator)
         assertEquals(View.OVER_SCROLL_ALWAYS, emojiRecycler.overScrollMode)
-        assertTrue(emojiRecycler.isScrollbarFadingEnabled)
+    }
+
+    @Test
+    fun configureScrollableView_drawsViewsWithAndWithoutScrollbarsSafelyAcrossEInkToggles() {
+        // Programmatic RecyclerView without XML scrollbar attributes (same setup as EmojiPickerView / ClipboardHistoryView)
+        val programmaticRecycler = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+        }
+        val scrollViewWithScrollbars = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            addView(View(context).apply { minimumHeight = 1200 })
+        }
+        val emojiView = EmojiPickerView(context)
+        val clipboardView = ClipboardHistoryView(context, ClipboardHistoryManager(context))
+        val bitmap = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        fun layoutAndDraw(view: View) {
+            val widthSpec = View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
+            val heightSpec = View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
+            view.measure(widthSpec, heightSpec)
+            view.layout(0, 0, 400, 400)
+            view.draw(canvas)
+        }
+
+        // E-Ink ON -> OFF -> ON must never crash in View.onDrawScrollBars / ScrollBarDrawable.mutate()
+        for (mode in listOf(EInkMode.ON, EInkMode.OFF, EInkMode.ON)) {
+            SettingsManager.setEInkMode(context, mode)
+            KeyboardMotionPolicy.configureScrollableView(programmaticRecycler, context)
+            KeyboardMotionPolicy.configureScrollableView(scrollViewWithScrollbars, context)
+            emojiView.refreshMotionPolicy()
+            clipboardView.refreshMotionPolicy()
+
+            layoutAndDraw(programmaticRecycler)
+            layoutAndDraw(scrollViewWithScrollbars)
+            layoutAndDraw(emojiView)
+            layoutAndDraw(clipboardView)
+
+            val expectedOverScroll = if (mode == EInkMode.ON) View.OVER_SCROLL_NEVER else View.OVER_SCROLL_ALWAYS
+            assertEquals(expectedOverScroll, programmaticRecycler.overScrollMode)
+            assertEquals(expectedOverScroll, scrollViewWithScrollbars.overScrollMode)
+        }
+
+        // Scrollbar-less programmatic RecyclerView must not have ScrollabilityCache initialized by KeyboardMotionPolicy
+        val scrollCacheField = View::class.java.getDeclaredField("mScrollCache").apply { isAccessible = true }
+        assertNull(scrollCacheField.get(programmaticRecycler))
+        bitmap.recycle()
     }
 
     @Test

@@ -741,6 +741,28 @@ class EInkModeTest {
         assertNotNull(SettingLinkRegistry.byId(SettingLinkIds.APP_APPEARANCE_THEME_MODE))
     }
 
+    @Test
+    fun eInkSettingDescription_isLocalizedAndWiredToLinkEntry() {
+        val entry = SettingLinkRegistry.byId(SettingLinkIds.APP_APPEARANCE_E_INK_MODE)
+        assertNotNull(entry)
+        assertEquals(R.string.app_appearance_e_ink_mode_description, entry!!.summaryRes)
+
+        val englishDescription = contextWithLocale(Locale.ENGLISH)
+            .getString(R.string.app_appearance_e_ink_mode_description)
+        assertEquals("Adapts the keyboard theme and motion for E-Ink displays", englishDescription)
+
+        val germanDescription = contextWithLocale(Locale.GERMAN)
+            .getString(R.string.app_appearance_e_ink_mode_description)
+        assertEquals("Passt Tastatur-Theme und Bewegungen an E-Ink-Displays an", germanDescription)
+
+        for (tag in listOf("de", "el", "es", "fr", "hy", "it", "pl", "ru", "uk", "vi")) {
+            val localized = contextWithLocale(Locale.forLanguageTag(tag))
+                .getString(R.string.app_appearance_e_ink_mode_description)
+            assertTrue("Missing translation for locale $tag", localized.isNotBlank())
+            assertNotEquals("Locale $tag should not fall back to English", englishDescription, localized)
+        }
+    }
+
     private fun contextWithLocale(locale: Locale): Context {
         val config = Configuration(context.resources.configuration)
         config.setLocale(locale)

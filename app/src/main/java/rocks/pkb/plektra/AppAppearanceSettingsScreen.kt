@@ -294,14 +294,13 @@ fun AppAppearanceSettingsScreen(
                 }
             )
 
-            SettingsSupportingText(stringResource(R.string.app_appearance_scope_note))
-
             // E-Ink mode section (Automatic / On / Off)
             val eInkDetected = DeviceSpecific.isEInkDevice()
             SettingsSectionDivider(
                 label = stringResource(R.string.app_appearance_e_ink_mode_title),
                 accentRole = SettingsAccentRole.TERTIARY
             )
+            SettingsSupportingText(stringResource(R.string.app_appearance_e_ink_mode_description))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -357,6 +356,8 @@ fun AppAppearanceSettingsScreen(
                     }
                 )
             }
+
+            SettingsSupportingText(stringResource(R.string.app_appearance_scope_note))
             SettingsBottomSpacer()
         }
     }

@@ -964,7 +964,7 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="app_appearance_settings_fullscreen_description">Oculta la barra de estado en los ajustes. El título de la página y las acciones usan la fila superior. Desliza hacia abajo desde el borde superior para ver la barra de estado un momento.</string>
     <string name="kw_app_appearance_settings_fullscreen">pantalla completa, barra de estado, ocultar, inmersivo, cabecera, fila superior, muesca, recorte</string>
     <string name="app_appearance_e_ink_mode_title">Modo E-Ink</string>
-    <string name="app_appearance_e_ink_mode_description">Usa el tema de teclado ePaper por defecto y desactiva animaciones, transiciones, ondas y redibujados decorativos en la interfaz del teclado.</string>
+    <string name="app_appearance_e_ink_mode_description">Adapta el tema del teclado y el movimiento para pantallas E-Ink</string>
     <string name="app_appearance_e_ink_mode_auto">Automático</string>
     <string name="app_appearance_e_ink_mode_auto_description">Se activa automáticamente en dispositivos Onyx BOOX</string>
     <string name="app_appearance_e_ink_mode_auto_description_detected">Activo automáticamente en este dispositivo Onyx BOOX</string>

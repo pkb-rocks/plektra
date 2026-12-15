@@ -965,7 +965,7 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="app_appearance_settings_fullscreen_description">Приховує рядок стану в налаштуваннях. Заголовок сторінки й дії займають верхній рядок. Проведіть донизу від верхнього краю, щоб ненадовго показати рядок стану.</string>
     <string name="kw_app_appearance_settings_fullscreen">весь екран, повноекранний, рядок стану, приховати, заголовок, верхній рядок, виріз, камера</string>
     <string name="app_appearance_e_ink_mode_title">Режим E-Ink</string>
-    <string name="app_appearance_e_ink_mode_description">Типово використовує тему клавіатури ePaper і вимикає анімації, переходи, ефекти хвиль та декоративні перемалювання інтерфейсу клавіатури.</string>
+    <string name="app_appearance_e_ink_mode_description">Адаптує тему клавіатури та рух для екранів E-Ink</string>
     <string name="app_appearance_e_ink_mode_auto">Автоматично</string>
     <string name="app_appearance_e_ink_mode_auto_description">Автоматично вмикається на пристроях Onyx BOOX</string>
     <string name="app_appearance_e_ink_mode_auto_description_detected">Автоматично активний на цьому пристрої Onyx BOOX</string>

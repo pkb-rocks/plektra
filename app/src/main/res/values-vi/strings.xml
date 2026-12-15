@@ -962,7 +962,7 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="app_appearance_settings_fullscreen_description">Ẩn thanh trạng thái trong phần cài đặt. Tiêu đề trang và các thao tác dùng hàng trên cùng. Vuốt xuống từ cạnh trên để hiện thanh trạng thái trong giây lát.</string>
     <string name="kw_app_appearance_settings_fullscreen">toàn màn hình, thanh trạng thái, ẩn, tiêu đề, hàng trên cùng, tai thỏ, lỗ camera</string>
     <string name="app_appearance_e_ink_mode_title">Chế độ E-Ink</string>
-    <string name="app_appearance_e_ink_mode_description">Mặc định dùng chủ đề bàn phím ePaper và tắt hoạt ảnh, chuyển cảnh, hiệu ứng gợn sóng cùng các lần vẽ lại trang trí trên giao diện bàn phím.</string>
+    <string name="app_appearance_e_ink_mode_description">Điều chỉnh chủ đề bàn phím và chuyển động cho màn hình E-Ink</string>
     <string name="app_appearance_e_ink_mode_auto">Tự động</string>
     <string name="app_appearance_e_ink_mode_auto_description">Tự động bật trên thiết bị Onyx BOOX</string>
     <string name="app_appearance_e_ink_mode_auto_description_detected">Đang tự động bật trên thiết bị Onyx BOOX này</string>

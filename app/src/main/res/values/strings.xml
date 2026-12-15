@@ -2124,7 +2124,7 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="app_appearance_settings_fullscreen_description">Hides the status bar in settings and notes. The page title and actions use the top row. Swipe down from the top edge to show the status bar briefly.</string>
     <string name="kw_app_appearance_settings_fullscreen">full screen, fullscreen, status bar, hide, immersive, header, top row, notch, cutout</string>
     <string name="app_appearance_e_ink_mode_title">E-Ink mode</string>
-    <string name="app_appearance_e_ink_mode_description">Uses the ePaper keyboard theme by default and disables keyboard animations, transitions, ripples, and decorative redraws.</string>
+    <string name="app_appearance_e_ink_mode_description">Adapts the keyboard theme and motion for E-Ink displays</string>
     <string name="app_appearance_e_ink_mode_auto">Automatic</string>
     <string name="app_appearance_e_ink_mode_auto_description">Activates automatically on Onyx BOOX devices</string>
     <string name="app_appearance_e_ink_mode_auto_description_detected">Active automatically on this Onyx BOOX device</string>

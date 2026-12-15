@@ -763,6 +763,29 @@ class EInkModeTest {
         }
     }
 
+    @Test
+    fun ePaperPreset_usesSlightlyDarkerDividerWithoutMigratingSavedUserThemes() {
+        val preset = ePaperKeyboardThemePreset()
+        assertEquals(0xFF9E9E9E.toInt(), preset.divider)
+        assertEquals(0xFFF2F2F2.toInt(), preset.background)
+        assertEquals(0xFFFAFAFA.toInt(), preset.normalKey)
+        assertEquals(0xFFDDDDDD.toInt(), preset.specialKey)
+        assertEquals(0xFF111111.toInt(), preset.textAndIcons)
+        assertEquals(0xFF9E9E9E.toInt(), preset.toKeyboardThemeColors().statusButtonBorder)
+        assertEquals(0xFF9E9E9E.toInt(), preset.toAospThemeOverride().divider)
+
+        // Previously saved user themes keep their persisted divider color without migration.
+        val legacySavedTheme = preset.toSettingsTheme().copy(divider = 0xFFB8B8B8.toInt())
+        SettingsManager.setKeyboardTheme(context, SettingsManager.KeyboardThemeTarget.SOFTWARE, legacySavedTheme)
+        SettingsManager.setEInkMode(context, EInkMode.ON)
+
+        val effectiveSoftware = SettingsManager.getEffectiveKeyboardTheme(
+            context,
+            SettingsManager.KeyboardThemeTarget.SOFTWARE
+        )
+        assertEquals(0xFFB8B8B8.toInt(), effectiveSoftware.divider)
+    }
+
     private fun contextWithLocale(locale: Locale): Context {
         val config = Configuration(context.resources.configuration)
         config.setLocale(locale)

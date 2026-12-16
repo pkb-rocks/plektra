@@ -24,6 +24,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
@@ -37,6 +38,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -343,6 +345,22 @@ class SettingsFullscreenTest {
         compose.waitForIdle()
         trigger.assertIsFocused()
         assertEquals(originalBounds, compose.onNode(localMatch).fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    fun headerSearchCanScrollToTheLastResultAndShowAnEmptyList() {
+        fullscreen(true)
+        launchPage(SettingsPage(SettingsDestination.AppAppearance))
+        compose.onNodeWithContentDescription(search).performClick()
+        val field = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+        field.performTextInput("a")
+        val last = SettingLinkRegistry.search(context, "a").last()
+        compose.onNode(hasScrollToIndexAction()).performScrollToKey(last.id)
+        result(context.getString(last.titleRes)).assertIsDisplayed()
+        field.performTextInput("zzzzzzzz")
+        compose.onNodeWithText(context.getString(R.string.settings_search_no_results)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(closeSearch).performClick()
+        compose.onNodeWithContentDescription(search).assertIsFocused()
     }
 
     @Test

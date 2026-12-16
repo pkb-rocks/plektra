@@ -266,6 +266,7 @@ internal fun PlektraSettingsHeader(
                 contentColor = MaterialTheme.colorScheme.onBackground
             ) {
                 SettingsSearchResultList(
+                    query = searchQuery,
                     results = results,
                     onOpen = { entry ->
                         closeSearch()

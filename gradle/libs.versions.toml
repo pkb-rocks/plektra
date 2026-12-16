@@ -7,7 +7,7 @@ junitVersion = "1.3.0"
 espressoCore = "3.7.0"
 lifecycleRuntimeKtx = "2.9.2"
 activityCompose = "1.10.1"
-composeBom = "2024.09.00"
+composeBom = "2024.09.02"
 robolectric = "4.11.1"
 # Exact org.robolectric:android-all-instrumented versions from Robolectric 4.11.1 DefaultSdkProvider
 # for the @Config(sdk = [29..34]) levels used by unit tests (keep aligned when upgrading Robolectric).

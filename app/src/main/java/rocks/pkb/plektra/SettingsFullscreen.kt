@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -411,16 +413,21 @@ private fun withSoftInputAdjust(mode: Int, adjust: Int): Int = (mode and SOFT_IN
 /** Global settings search results, shared by the main page and the page headers. */
 @Composable
 internal fun SettingsSearchResultList(
+    query: String,
     results: List<SettingEntry>,
     onOpen: (SettingEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    // A new query starts at the best match. Refreshing availability on resume keeps the position.
+    val listState = key(query) { rememberLazyListState() }
+    LazyColumn(modifier = modifier.fillMaxWidth(), state = listState) {
         if (results.isEmpty()) {
-            SettingsSupportingText(stringResource(R.string.settings_search_no_results))
+            item { SettingsSupportingText(stringResource(R.string.settings_search_no_results)) }
         } else {
-            results.forEach { entry -> SettingSearchResultRow(entry = entry, onClick = { onOpen(entry) }) }
+            items(results, key = { it.id }) { entry ->
+                SettingSearchResultRow(entry = entry, onClick = { onOpen(entry) })
+            }
         }
-        SettingsBottomSpacer()
+        item { SettingsBottomSpacer() }
     }
 }

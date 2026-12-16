@@ -450,6 +450,7 @@ private fun SettingsMainScreen(
         ) {
             if (searchQuery.isNotBlank()) {
                 SettingsSearchResultList(
+                    query = searchQuery,
                     results = searchResults,
                     onOpen = onOpenSettingEntry,
                     modifier = Modifier.navigationBarsPadding()

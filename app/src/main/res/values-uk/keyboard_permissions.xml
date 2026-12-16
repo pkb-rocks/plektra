@@ -1,0 +1,10 @@
+<resources>
+    <string name="speech_futo_description">Для диктування Plektra перемикається на FUTO. FUTO отримує доступ до поточного поля й обробляє мовлення на пристрої.</string>
+    <string name="clicks_launcher_interception_title">Фільтр клавіш Clicks</string>
+    <string name="clicks_bluetooth_permission_title">Підключити Clicks через Bluetooth?</string>
+    <string name="clicks_bluetooth_permission_description">Доступ до пристроїв поблизу дає змогу Plektra показувати заряд і стан спареної клавіатури Clicks. Можна налаштувати кнопки, підсвічування й заряджання.</string>
+    <string name="alt_key_shortcuts_title">Сполучення Alt (⌥ Option)</string>
+    <string name="alt_key_shortcuts_description">Призначені сполучення Alt мають перевагу над символами Option.</string>
+    <string name="speech_key_storage">Plektra шифрує ключ на пристрої. Під час перевірки ключа й диктування його отримує постачальник.</string>
+    <string name="speech_android_availability">Служба мовлення Android перетворює диктування на текст і може надіслати запис своєму постачальнику.</string>
+</resources>

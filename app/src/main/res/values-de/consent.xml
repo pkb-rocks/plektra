@@ -1,0 +1,30 @@
+<resources>
+    <string name="consent_overview">Berechtigungen &amp; Einwilligungen</string>
+    <string name="consent_overview_summary">Sieh nach, was du erlaubt hast. Tippe auf eine Funktion, um ihre Einstellungen zu öffnen.</string>
+    <string name="kw_permissions">Datenschutz Freigabe Rechte Einwilligungen Zustimmung widerrufen Berechtigungen Mikrofon Bluetooth Tastenfilter</string>
+    <string name="consent_android">App-Berechtigungen in Android</string>
+    <string name="consent_android_summary">Hier kannst du zum Beispiel den Mikrofonzugriff wieder entziehen.</string>
+    <string name="consent_launcher_title">Tastenfilter für den QuickLauncher</string>
+    <string name="consent_launcher_summary">Für Meta-Kürzel wie ⌘ + Leertaste, auch außerhalb von Textfeldern.</string>
+    <string name="consent_launcher_body">Mit dem Bedienungshilfedienst öffnest du den QuickLauncher oder startest zugewiesene Aktionen mit Meta (⌘), auch außerhalb von Textfeldern. Android kann dabei Tastendrücke aller physischen Tastaturen melden, auch in Passwortfeldern. Der Filter erkennt deine Kürzel auf dem Gerät. Er speichert und versendet keine Eingaben.</string>
+    <string name="consent_openai_title">Diktat mit OpenAI</string>
+    <string name="consent_router_title">Diktat mit OpenRouter</string>
+    <string name="consent_openai_body">Damit OpenAI dein Diktat in Text umwandelt, sendet Plektra deine Aufnahme und den API-Schlüssel an OpenAI. Beim Live-Diktat beginnt die Übertragung schon beim Sprechen.</string>
+    <string name="consent_router_body">Plektra sendet deine Aufnahme und den API-Schlüssel zur Texterkennung an OpenRouter. OpenRouter kann die Aufnahme an den Anbieter des gewählten Modells weitergeben.</string>
+    <string name="consent_speech_summary">Erlaube die Übertragung deiner Aufnahme für das Diktat.</string>
+    <string name="consent_training">Tippübungen teilen</string>
+    <string name="consent_training_manage">Freigabe für Tippübungen verwalten</string>
+    <string name="consent_update_notifications">Über neue Versionen informieren</string>
+    <string name="consent_notifications">Benachrichtigungen</string>
+    <string name="consent_notifications_summary">Erhalte Hinweise auf verfügbare Updates oder Erinnerungen ans Tipptraining, je nach Version.</string>
+    <string name="consent_mic">Mikrofon für Diktat</string>
+    <string name="consent_mic_system">Zum Diktieren braucht Plektra das Mikrofon. Der Android-Sprachdienst wandelt deine Stimme in Text um und kann die Aufnahme dafür an seinen Anbieter senden.</string>
+    <string name="consent_mic_cloud">Damit du diktieren kannst, braucht Plektra Zugriff auf das Mikrofon.</string>
+    <string name="consent_bluetooth">Bluetooth für Clicks</string>
+    <string name="consent_overlay">Über anderen Apps einblenden</string>
+    <string name="consent_shizuku">Shizuku</string>
+    <string name="consent_allow">Erlauben</string>
+    <string name="consent_allowed">Erlaubt</string>
+    <string name="consent_continue">Weiter</string>
+    <string name="consent_manage">Freigabe prüfen oder widerrufen</string>
+</resources>

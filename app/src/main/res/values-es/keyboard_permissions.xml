@@ -1,0 +1,10 @@
+<resources>
+    <string name="speech_futo_description">Plektra cambia a FUTO para dictar. FUTO accede al campo de texto actual y procesa tu voz en el dispositivo.</string>
+    <string name="clicks_launcher_interception_title">Filtro de teclas de Clicks</string>
+    <string name="clicks_bluetooth_permission_title">¿Conectar Clicks por Bluetooth?</string>
+    <string name="clicks_bluetooth_permission_description">El acceso a dispositivos cercanos permite a Plektra mostrar la batería y el estado del teclado Clicks vinculado. Puedes ajustar las teclas, la iluminación y la carga.</string>
+    <string name="alt_key_shortcuts_title">Atajos de Alt (⌥ Opción)</string>
+    <string name="alt_key_shortcuts_description">Los atajos asignados a Alt tienen prioridad sobre los símbolos de Opción.</string>
+    <string name="speech_key_storage">Plektra cifra la clave en tu dispositivo. La envía al proveedor al verificarla y al dictar.</string>
+    <string name="speech_android_availability">El servicio de voz de Android transcribe el dictado y puede enviar la grabación a su proveedor.</string>
+</resources>

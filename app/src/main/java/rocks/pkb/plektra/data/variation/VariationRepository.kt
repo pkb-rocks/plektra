@@ -91,7 +91,10 @@ object VariationRepository {
                 assets = assets
             )
             val variationsObject = jsonObject.getJSONObject("variations")
-            val layoutName = cacheKey.effectiveLayoutName
+            val layoutName = when (val name = cacheKey.effectiveLayoutName) {
+                "german_mac_qwertz" -> "qwertz"
+                else -> name
+            }
             val layoutPriorities = loadLayoutPriorityMap(jsonObject, layoutName)
 
             val keys = variationsObject.keys()

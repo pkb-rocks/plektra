@@ -3,13 +3,13 @@
     <string name="clicks_launcher_interception_service_label">Plektra · Clicks key filter</string>
     <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Clicks key filter</string>
     <string name="clicks_filter_description">For Clicks Power Keyboard shortcuts, first agree in Plektra under Special buttons. Android can send hardware key presses from any keyboard. Plektra only remaps matching Clicks buttons and combinations.</string>
-    <string name="clicks_filter_enabled">Allowed in Plektra and enabled in Android. Review access or withdraw consent.</string>
-    <string name="clicks_filter_disabled">Key filtering is off. Review optional access for Clicks shortcuts.</string>
+    <string name="clicks_filter_enabled">Active. You can withdraw consent here.</string>
+    <string name="clicks_filter_disabled">Let Plektra handle special buttons before Android does.</string>
     <string name="clicks_access_granted">Key filtering allowed</string>
     <string name="clicks_disclosure_title">Allow key filtering?</string>
-    <string name="clicks_disclosure_body">Android handles some keys before the keyboard app can use them. With this optional accessibility service enabled, Android can send Plektra hardware key presses and releases from any keyboard across apps, even in password fields. These can reveal what you type. The service does not read the screen.\n\nPlektra checks the device and your assignments. Only on a recognized Clicks Power Keyboard does it run assigned actions or pass remapped keys and combinations with held buttons to the active Plektra keyboard. Other keys pass through unchanged.\n\nThe service keeps button state in memory. It does not record key histories or send events over the network. The keyboard processes forwarded input as usual, including entry in the current app and local word learning when enabled.\n\nIf you start typing training, Plektra records forwarded key events locally during exercises. In versions with sharing, it can send training sessions to the maintainer only with separate consent.\n\nPlektra saves your consent on this device. If the service is already on in Android, agreeing starts filtering immediately. You can withdraw consent here or turn the service off in Android Accessibility. You can keep typing without it.</string>
+    <string name="clicks_disclosure_body">Use the accessibility service to remap the special buttons on your Clicks Power Keyboard. Android can send key presses from all physical keyboards, including in password fields. The filter runs your actions or forwards keys to Plektra. It keeps no keystroke history and sends no input over the network.</string>
     <string name="clicks_consent">Agree and open settings</string>
-    <string name="clicks_decline">Decline</string>
+    <string name="clicks_decline">Not now</string>
     <string name="clicks_manage">Android settings</string>
     <string name="clicks_revoke">Withdraw consent</string>
     <string name="clicks_consent_error">Could not save your choice. Please try again.</string>

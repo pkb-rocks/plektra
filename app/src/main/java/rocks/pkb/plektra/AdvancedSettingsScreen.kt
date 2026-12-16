@@ -524,6 +524,7 @@ fun AdvancedSettingsScreen(
                             }
                         }
 
+                        if (offersNotifications(context)) NotificationPermissionRow()
                         TypingTrainingReminderSetting()
                         UpdateReminderSetting()
 

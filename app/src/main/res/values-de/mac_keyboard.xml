@@ -1,0 +1,89 @@
+<resources>
+    <string name="external_keyboards_title">Externe Tastaturen</string>
+    <string name="external_keyboard_connected">Verbunden · %1$s</string>
+    <string name="external_keyboard_disconnected">USB &amp; Bluetooth · Nicht verbunden</string>
+    <string name="keyboard_switching_status_external">Physisch · Externe Tastatur verbunden</string>
+
+    <string name="external_keyboard_section_layout">Belegung</string>
+    <string name="external_keyboard_layout_title">Aktives Layout</string>
+    <string name="external_keyboard_layout_mac_active">Deutsches Mac-QWERTZ mit Option- und Shift+Option-Zeichen aktiv.</string>
+    <string name="external_keyboard_layout_open_hint">Unter »Eingabesprachen« für Option-Zeichen »QWERTZ | Deutsch (Mac)« wählen.</string>
+
+    <string name="external_keyboard_section_shortcuts">Kurzbefehle</string>
+    <string name="mac_shortcuts_title">Mac-Kurzbefehle</string>
+    <string name="mac_shortcuts_summary">Option und Command zum Bewegen, Markieren, Löschen und Bearbeiten.</string>
+    <string name="mac_shortcuts_info">Gilt für externe Standardtastaturen in aktiven Textfeldern:\n\n• Option + Links / Rechts – wortweise bewegen\n• Option + Hoch / Runter – absatzweise bewegen\n• Command + Links / Rechts – Zeilenanfang oder -ende\n• Command + Hoch / Runter – Dokumentanfang oder -ende\n• Mit Shift – Auswahl erweitern\n• Option + Rücktaste – Wort löschen\n• Command + Rücktaste – bis zum Zeilenanfang löschen\n• Command + C / V / X / A / Z / Shift+Z – Kopieren, Einfügen, Ausschneiden, Alles auswählen, Rückgängig, Wiederholen\n\nLauncher-Kürzel legst du separat im QuickLauncher fest.</string>
+    <string name="native_mac_apps_title">Apps mit nativen Mac-Kurzbefehlen</string>
+    <string name="native_mac_apps_summary">Plektras Mac-Übersetzung in ausgewählten Apps aussetzen (z. B. Deltos).</string>
+    <string name="native_mac_apps_description">Ausgewählte Apps verarbeiten Mac-Kurzbefehle selbst (zum Beispiel Deltos). In diesen Apps setzt Plektra nur die eigene Mac-Übersetzung im Editor aus. Layoutgerechte Kurzbefehle und ausdrücklich belegte Launcher-Kürzel bleiben erhalten.</string>
+    <string name="external_layout_shortcuts_title">Layoutgerechte Kurzbefehle</string>
+    <string name="external_layout_shortcuts_summary">Strg und Meta folgen deinem aktiven Layout für Buchstaben und Satzzeichen inkl. + und -.</string>
+    <string name="external_layout_shortcuts_info">Gilt für externe Standardtastaturen bei Strg- und Meta-Kurzbefehlen (Buchstaben und Satzzeichen einschließlich + und -).\n\nStandardmäßig aus. Empfohlen, wenn Androids Hardware-Belegung vom aktiven Plektra-Layout abweicht (etwa US-QWERTY in Android bei deutschem QWERTZ in Plektra, damit Kürzel wie Z, Y, + und - zur Belegung passen).\n\nUnabhängig von der Strg-Buchstaben-Option im Nav-Modus.</string>
+
+    <string name="mac_command_title">Command-Tastenfilter zum Bearbeiten</string>
+    <string name="mac_command_status_off">Aus</string>
+    <string name="mac_command_status_android_off">In Android aus</string>
+    <string name="mac_command_status_paused">Pausiert</string>
+    <string name="mac_command_status_active">Aktiv</string>
+    <string name="mac_command_summary">Für Mac-Kürzel in Textfeldern, die Android sonst abfängt.</string>
+    <string name="mac_command_android_off">In Plektra erlaubt. Aktiviere den Tastenfilter in den Android-Bedienungshilfen.</string>
+    <string name="mac_command_disclosure">Mit dem Bedienungshilfedienst kannst du auf externen Tastaturen mit ⌘ Text bearbeiten und den Cursor bewegen. Android kann Tastendrücke aller physischen Tastaturen melden, auch in Passwortfeldern. Der Filter nutzt deine Kürzel nur in aktiven Textfeldern. Er speichert und versendet keine Eingaben.</string>
+
+    <string name="quick_launcher_meta_shortcuts_title">Meta-Kürzel (⌘ Command)</string>
+    <string name="quick_launcher_meta_shortcuts_description">Meta / ⌘ mit zugewiesenen Tasten für Apps und Aktionen nutzen.</string>
+    <string name="quick_launcher_meta_in_text_fields_description">Zugewiesene Meta-Kürzel auch beim Tippen verwenden.</string>
+    <string name="quick_launcher_meta_space_title">Meta / ⌘ + Leertaste für QuickLauncher</string>
+    <string name="quick_launcher_meta_space_description">Eine andere Zuweisung für die Leertaste hat Vorrang.</string>
+    <string name="quick_launcher_meta_tap_title">Mit Meta / ⌘ allein öffnen</string>
+    <string name="quick_launcher_meta_tap_description">QuickLauncher öffnen, wenn Meta / ⌘ ohne weitere Taste losgelassen wird.</string>
+    <string name="quick_launcher_meta_filter_link_description">Optionaler Android-Dienst, falls das System die Meta-Taste (⌘) abfängt.</string>
+
+    <string name="external_keyboard_section_diagnostics">Diagnose</string>
+    <string name="mac_test_title">Tastaturmodus testen</string>
+    <string name="mac_test_summary">Prüfen, ob deine Tastatur Mac- oder Windows-Modifikatortasten sendet.</string>
+    <string name="mac_test_layout_label">Plektra-Layout</string>
+    <string name="mac_test_layout_mac_hint">Aktiv für Option-Zeichen wie ⌥L → @ und ⌥W → ∑.</string>
+    <string name="mac_test_layout_other_hint">Wird unter »Eingabesprachen« gewählt. Für ⌥L → @ »QWERTZ | Deutsch (Mac)« wählen.</string>
+    <string name="mac_test_hardware_label">Gemessene Hardwarebelegung</string>
+    <string name="mac_test_unknown">Wartet auf Tastenkombination</string>
+    <string name="mac_test_waiting_connected">Verbunden: %1$s. Drücke die Testtasten unten.</string>
+    <string name="mac_test_waiting_disconnected">Externe Tastatur verbinden und Testtasten unten drücken.</string>
+    <string name="mac_test_mac">Mac-Belegung erkannt</string>
+    <string name="mac_test_mac_detail">Modifikatortasten entsprechen macOS (Option und Command).</string>
+    <string name="mac_test_mac_detail_device">%1$s · Modifikatortasten entsprechen macOS (Option und Command).</string>
+    <string name="mac_test_pc">Windows-/PC-Belegung erkannt</string>
+    <string name="mac_test_pc_detail">Modifikatortasten entsprechen Windows/PC (Alt und Start/Meta liegen vertauscht zu Mac).</string>
+    <string name="mac_test_pc_detail_device">%1$s · Modifikatortasten entsprechen Windows/PC (Alt und Start/Meta liegen vertauscht zu Mac).</string>
+
+    <string name="mac_test_section_keys">Zu prüfende Taste</string>
+    <string name="mac_test_prompt">Halte die Taste direkt links neben der Leertaste (cmd/alt) gedrückt und tippe auf Shift.</string>
+    <string name="mac_test_option_prompt">Halte die linke Taste opt/start (neben cmd/alt) gedrückt und tippe auf Shift.</string>
+    <string name="mac_test_key_command_title">Taste links der Leertaste (cmd/alt)</string>
+    <string name="mac_test_key_command_description">Standardtest: cmd/alt gedrückt halten und auf Shift tippen.</string>
+    <string name="mac_test_key_option_title">Alternative Taste (opt/start)</string>
+    <string name="mac_test_key_option_description">Nutzen, falls Android cmd/alt (Meta) abfängt, bevor Plektra die Taste erhält.</string>
+
+    <string name="mac_test_switch_section">Hardwaremodus umschalten</string>
+    <string name="mac_test_switch_intro">Multi-OS-Tastaturen können zwischen Mac- und Windows-Modus wechseln. Zum Beispiel auf der Logitech MX Keys Mini jeweils 3 Sekunden gedrückt halten:</string>
+    <string name="mac_test_switch_mac_label">Mac-Modus</string>
+    <string name="mac_test_switch_mac_keys">Fn + O (Buchstabe O)</string>
+    <string name="mac_test_switch_pc_label">Windows-/PC-Modus</string>
+    <string name="mac_test_switch_pc_keys">Fn + P</string>
+    <string name="mac_test_switch_after">Danach erneut testen, um die geänderte Hardwarebelegung zu prüfen.</string>
+    <string name="mac_test_open_layouts_summary">Plektra-Layout ändern (z. B. »QWERTZ | Deutsch (Mac)«).</string>
+
+    <string name="hardware_filter_label">Plektra · Clicks &amp; Meta/Command</string>
+    <string name="hardware_filter_label_nightly">Plektra Nightly · Clicks &amp; Meta/Command</string>
+    <string name="hardware_filter_description">Plektra erkennt Tastendrücke physischer Tastaturen in allen Apps. Unter »Externe Tastaturen« und »Sondertasten« entscheidest du einzeln über Textbearbeitung, QuickLauncher und Clicks.</string>
+
+    <string name="kw_keyboards_devices_external">Bluetooth USB Standard externe Tastatur Mac Logitech MX Keys Mini QWERTZ</string>
+    <string name="kw_mac_test">Logitech MX Keys Mini Fn O P Mac Windows Tastatur Debug Diagnose QWERTZ Option Command Alt Meta</string>
+    <string name="kw_mac_shortcuts">Option Command Cmd Alt Meta kopieren einfügen ausschneiden rückgängig wiederholen Wort Absatz externe Tastatur</string>
+    <string name="kw_native_mac_apps">Ausnahmen native Mac Kurzbefehle Kürzel Deltos Command Cmd Option Apps durchreichen Editor</string>
+    <string name="kw_external_layout_shortcuts">Strg Ctrl Control Meta Command Cmd Layout Belegung QWERTZ QWERTY Satzzeichen Plus Minus Zoom Z Y externe Tastatur Android</string>
+    <string name="kw_mac_command_access">Meta Command Cmd Bedienungshilfe Tastenfilter QuickLauncher ⌘C ⌘V ⌘X ⌘A ⌘Z externe integrierte Tastatur</string>
+    <string name="kw_quick_launcher_meta_shortcuts">Meta Command Cmd Super Win Windows Taste Kurzbefehle Shortcuts QuickLauncher externe integrierte Tastatur</string>
+    <string name="kw_quick_launcher_meta_in_text_fields">Meta Command Cmd Textfelder Tippen QuickLauncher Kurzbefehle Shortcuts</string>
+    <string name="kw_quick_launcher_meta_space">Meta Command Cmd Leertaste Space Spotlight QuickLauncher Suche</string>
+    <string name="kw_quick_launcher_meta_tap">Meta Command Cmd Super Win allein loslassen einzelne Taste QuickLauncher</string>
+</resources>

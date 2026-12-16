@@ -1,0 +1,10 @@
+<resources>
+    <string name="speech_futo_description">Plektra chuyển sang FUTO để đọc chính tả. FUTO có quyền truy cập ô nhập văn bản hiện tại và xử lý giọng nói trên thiết bị của bạn.</string>
+    <string name="clicks_launcher_interception_title">Bộ lọc phím Clicks</string>
+    <string name="clicks_bluetooth_permission_title">Kết nối Clicks qua Bluetooth?</string>
+    <string name="clicks_bluetooth_permission_description">Quyền truy cập thiết bị ở gần cho phép Plektra hiển thị thông tin pin và thiết bị của bàn phím Clicks đã ghép nối. Bạn có thể điều chỉnh các nút, đèn và chế độ sạc.</string>
+    <string name="alt_key_shortcuts_title">Phím tắt Alt (⌥ Option)</string>
+    <string name="alt_key_shortcuts_description">Các phím tắt Alt đã gán được ưu tiên hơn ký hiệu Option.</string>
+    <string name="speech_key_storage">Plektra mã hóa khóa trên thiết bị của bạn. Khóa được gửi đến nhà cung cấp khi bạn kiểm tra khóa hoặc đọc chính tả.</string>
+    <string name="speech_android_availability">Dịch vụ giọng nói của Android chuyển lời đọc thành văn bản và có thể gửi bản ghi âm đến nhà cung cấp dịch vụ.</string>
+</resources>

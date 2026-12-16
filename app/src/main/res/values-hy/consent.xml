@@ -1,0 +1,30 @@
+<resources>
+    <string name="consent_overview">Թույլտվություններ և համաձայնություն</string>
+    <string name="consent_overview_summary">Ստուգիր՝ ինչ ես թույլատրել։ Հպիր գործառույթին՝ դրա կարգավորումները բացելու համար։</string>
+    <string name="kw_permissions">Գաղտնիություն մուտք թույլտվություններ համաձայնություն հետ կանչել խոսափող Bluetooth ստեղների զտիչ</string>
+    <string name="consent_android">Հավելվածի թույլտվություններն Android-ում</string>
+    <string name="consent_android_summary">Այստեղ կարող ես, օրինակ, չեղարկել խոսափողն օգտագործելու թույլտվությունը։</string>
+    <string name="consent_launcher_title">QuickLauncher-ի ստեղների զտիչ</string>
+    <string name="consent_launcher_summary">Meta-ի համակցությունների համար, օրինակ՝ ⌘ + բացատ, նույնիսկ տեքստային դաշտերից դուրս։</string>
+    <string name="consent_launcher_body">Օգտագործիր մատչելիության ծառայությունը՝ Meta (⌘) ստեղնով QuickLauncher-ը բացելու կամ նշանակված գործողությունները կատարելու համար, նույնիսկ տեքստային դաշտերից դուրս։ Android-ը կարող է ուղարկել բոլոր ֆիզիկական ստեղնաշարերի ստեղնահարվածները, նույնիսկ գաղտնաբառի դաշտերում։ Զտիչը ճանաչում է ստեղների համակցությունները քո սարքում։ Զտիչը չի պահում ստեղնահարվածների պատմությունը և ցանցով չի ուղարկում մուտքագրված տվյալները։</string>
+    <string name="consent_openai_title">Թելադրանք OpenAI-ի միջոցով</string>
+    <string name="consent_router_title">Թելադրանք OpenRouter-ի միջոցով</string>
+    <string name="consent_openai_body">Plektra-ն ձայնագրությունն ու API բանալին ուղարկում է OpenAI-ին՝ խոսքը տեքստի վերածելու համար։ Ուղիղ թելադրանքի ժամանակ ձայնը փոխանցվում է խոսելուն զուգընթաց։</string>
+    <string name="consent_router_body">Plektra-ն ձայնագրությունն ու API բանալին ուղարկում է OpenRouter-ին՝ խոսքը տեքստի վերածելու համար։ OpenRouter-ը կարող է ձայնը փոխանցել ընտրածդ մոդելի մատակարարին։</string>
+    <string name="consent_speech_summary">Թույլ տուր Plektra-ին ձայնն ուղարկել տեքստի վերածելու համար։</string>
+    <string name="consent_training">Կիսվել մուտքագրման վարժանքներով</string>
+    <string name="consent_training_manage">Կառավարել կիսվելու համաձայնությունը</string>
+    <string name="consent_update_notifications">Ծանուցել ինձ թարմացումների մասին</string>
+    <string name="consent_notifications">Ծանուցումներ</string>
+    <string name="consent_notifications_summary">Ստացիր թարմացումների ծանուցումներ կամ մուտքագրման վարժանքների հիշեցումներ՝ կախված տարբերակից։</string>
+    <string name="consent_mic">Խոսափող թելադրանքի համար</string>
+    <string name="consent_mic_system">Թելադրանքի համար Plektra-ին անհրաժեշտ է խոսափողը։ Android-ի խոսքի ծառայությունը խոսքը վերածում է տեքստի և կարող է ձայնն ուղարկել իր մատակարարին։</string>
+    <string name="consent_mic_cloud">Թելադրելու համար Plektra-ին անհրաժեշտ է խոսափողն օգտագործելու թույլտվություն։</string>
+    <string name="consent_bluetooth">Bluetooth Clicks-ի համար</string>
+    <string name="consent_overlay">Ցուցադրել մյուս հավելվածների վրայից</string>
+    <string name="consent_shizuku">Shizuku</string>
+    <string name="consent_allow">Թույլատրել</string>
+    <string name="consent_allowed">Թույլատրված է</string>
+    <string name="consent_continue">Շարունակել</string>
+    <string name="consent_manage">Վերանայել կամ հետ կանչել համաձայնությունը</string>
+</resources>

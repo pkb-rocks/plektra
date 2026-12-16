@@ -26,6 +26,29 @@ import org.robolectric.annotation.Config
 class SupportAndRecorderTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun tutorialOffersUpdateNoticesOnlyOnRequestAndOnlyForGithubUpdates() {
+        val app = compose.activity.application
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        shadowOf(app).denyPermissions(permission)
+        val requests = mutableListOf<String>()
+        SettingsManager.setUpdateReminderInterval(app, rocks.pkb.plektra.update.UpdateReminderInterval.ONCE)
+        compose.setContent { MaterialTheme { NotificationPermissionRow(tutorial = true) { requests += it } } }
+        val button = compose.onNodeWithText(app.getString(R.string.consent_update_notifications))
+        compose.runOnIdle { assertTrue(requests.isEmpty()) }
+        if (BuildConfig.ENABLE_GITHUB_UPDATE_CHECKS) {
+            button.assertIsDisplayed().performClick()
+            compose.runOnIdle { assertEquals(listOf(permission), requests) }
+        } else button.assertDoesNotExist()
+    }
+
+    @Test fun tutorialRespectsDisabledUpdateReminders() {
+        val app = compose.activity.application
+        shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        SettingsManager.setUpdateReminderInterval(app, rocks.pkb.plektra.update.UpdateReminderInterval.OFF)
+        compose.setContent { MaterialTheme { NotificationPermissionRow(tutorial = true) } }
+        compose.onNodeWithText(app.getString(R.string.consent_update_notifications)).assertDoesNotExist()
+    }
+
     @Test fun changingDisplaysDoesNotRequestNotificationsAgainAfterDenial() {
         val restore = StateRestorationTester(compose)
         val requests = mutableListOf<String>()
@@ -33,7 +56,9 @@ class SupportAndRecorderTest {
         val application = compose.activity.application
         val shadow = shadowOf(application)
         shadow.denyPermissions(permission)
-        restore.setContent { NotificationPermissionEffect { requests += it } }
+        restore.setContent { MaterialTheme { NotificationPermissionRow { requests += it } } }
+        compose.runOnIdle { assertTrue(requests.isEmpty()) }
+        compose.onNodeWithText(application.getString(R.string.consent_notifications)).performClick()
         compose.runOnIdle { assertEquals(listOf(permission), requests) }
         repeat(2) {
             restore.emulateSavedInstanceStateRestore()

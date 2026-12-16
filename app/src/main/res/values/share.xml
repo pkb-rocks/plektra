@@ -57,7 +57,7 @@
     <string name="share_file_fallback_name">Shared file</string>
     <string name="share_image_fallback_name">Shared picture</string>
     <string name="share_save_folder_title">Location for shared files</string>
-    <string name="share_save_folder_description">Files saved from Android\'s share menu go here</string>
+    <string name="share_save_folder_description">Plektra keeps read and write access to your chosen folder until you switch folders or select Downloads.</string>
     <string name="share_save_folder_choose">Choose folder…</string>
     <string name="share_save_folder_use_downloads">Use Downloads</string>
     <string name="share_save_folder_dialog_message">Shared files currently go to %s.</string>

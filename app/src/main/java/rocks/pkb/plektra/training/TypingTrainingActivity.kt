@@ -98,6 +98,8 @@ import rocks.pkb.plektra.R
 import rocks.pkb.plektra.core.InputContextState
 import rocks.pkb.plektra.inputmethod.aospkeyboard.KeyboardGeometrySnapshot
 import rocks.pkb.plektra.inputmethod.aospkeyboard.TouchTraceHub
+import rocks.pkb.plektra.ConsentDialog
+import rocks.pkb.plektra.ConsentPurpose
 import rocks.pkb.plektra.ui.theme.PlektraTheme
 import java.io.File
 import java.text.DateFormat
@@ -130,7 +132,7 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
     private var lastResult by mutableStateOf<String?>(null)
     private val sessions = mutableStateListOf<SessionFile>()
     private var shareStatus by mutableStateOf<String?>(null)
-    private var sharing by mutableStateOf(false)
+    private var activeShare by mutableStateOf<TypingTrainingUploader.Batch?>(null)
     private var showShareConsent by mutableStateOf(false)
     private val uploader by lazy {
         TypingTrainingUploader(
@@ -183,6 +185,11 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         recorder?.timeline?.onWindow(windowValues())
+    }
+
+    override fun onDestroy() {
+        activeShare?.cancel()
+        super.onDestroy()
     }
 
     override fun onPause() {
@@ -361,19 +368,21 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
 
     @Composable
     private fun ShareSection() {
-        if (sessions.isEmpty()) return
         val configured = TypingTrainingSharing.isConfigured
+        val purpose = ConsentPurpose.TRAINING
+        var granted by remember { mutableStateOf(purpose.granted(this@TypingTrainingActivity)) }
+        if (sessions.isEmpty() && !granted) return
         val pending = sessions.count { !it.shared }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(
                 onClick = {
-                    if (TypingTrainingConsent.isGiven(this@TypingTrainingActivity)) {
+                    if (purpose.granted(this@TypingTrainingActivity)) {
                         shareAll()
                     } else {
                         showShareConsent = true
                     }
                 },
-                enabled = configured && !sharing && pending > 0,
+                enabled = configured && activeShare == null && pending > 0,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
@@ -388,47 +397,47 @@ class TypingTrainingActivity : LocalizedComponentActivity() {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (granted) {
+            TextButton(onClick = { showShareConsent = true }) {
+                Text(stringResource(R.string.consent_training_manage))
+            }
+        }
         if (showShareConsent) {
-            AlertDialog(
-                onDismissRequest = { showShareConsent = false },
-                title = { Text(stringResource(R.string.typing_training_share_consent_title)) },
-                text = { Text(stringResource(R.string.typing_training_share_consent_text)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showShareConsent = false
-                        TypingTrainingConsent.give(this@TypingTrainingActivity)
-                        shareAll()
-                    }) { Text(stringResource(R.string.typing_training_share_consent_confirm)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showShareConsent = false }) {
-                        Text(stringResource(R.string.typing_training_share_consent_cancel))
-                    }
-                }
-            )
+            ConsentDialog(purpose, granted, onDismiss = { showShareConsent = false }) {
+                showShareConsent = false
+                granted = it
+                if (it) shareAll()
+            }
         }
     }
 
     private fun shareAll() {
-        if (!TypingTrainingSharing.isConfigured || !TypingTrainingConsent.isGiven(this)) return
+        if (!TypingTrainingSharing.isConfigured || activeShare != null) return
+        val batch = TypingTrainingConsent.beginSharing(this) ?: return
+        activeShare = batch
         val files = sessions.filter { !it.shared }.map { it.file }
-        sharing = true
         shareStatus = getString(R.string.typing_training_share_progress, 0, files.size)
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                uploader.uploadAll(files) { done, total ->
-                    lifecycleScope.launch {
-                        shareStatus = getString(R.string.typing_training_share_progress, done, total)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    uploader.uploadAll(files, batch) { done, total ->
+                        lifecycleScope.launch {
+                            if (activeShare === batch && !batch.cancelled) {
+                                shareStatus = getString(R.string.typing_training_share_progress, done, total)
+                            }
+                        }
                     }
                 }
+                shareStatus = when {
+                    batch.cancelled -> null
+                    result.failed == 0 -> getString(R.string.typing_training_share_done, result.uploaded + result.alreadyKnown)
+                    else -> getString(R.string.typing_training_share_failed, result.failed)
+                }
+                refreshSessions()
+            } finally {
+                TypingTrainingConsent.endSharing(batch)
+                activeShare = null
             }
-            sharing = false
-            shareStatus = if (result.failed == 0) {
-                getString(R.string.typing_training_share_done, result.uploaded + result.alreadyKnown)
-            } else {
-                getString(R.string.typing_training_share_failed, result.failed)
-            }
-            refreshSessions()
         }
     }
 

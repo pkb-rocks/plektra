@@ -31,6 +31,7 @@ import org.robolectric.shadows.ShadowToast
 import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.permissionStatuses
 import rocks.pkb.plektra.TypingTrainingReminderSetting
 import rocks.pkb.plektra.TypingTrainingWhatsNewCard
 
@@ -63,6 +64,19 @@ class TypingTrainingWithoutUploadServerTest {
     private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
 
     private fun shown(value: String) = activity.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun earlierSharingPermissionRemainsRevocableWithoutServerOrSavedSessions() {
+        TypingTrainingConsent.give(context)
+        activity.activityRule.scenario.recreate()
+        assertTrue(permissionStatuses(context).any { it.title == R.string.consent_training })
+        activity.onNodeWithText(text(R.string.consent_training_manage)).performScrollTo().performClick()
+        activity.onNodeWithText(text(R.string.clicks_revoke)).performClick()
+        activity.waitForIdle()
+        assertFalse(TypingTrainingConsent.isGiven(context))
+        assertFalse(permissionStatuses(context).any { it.title == R.string.consent_training })
+        activity.onNodeWithText(text(R.string.consent_training_manage)).assertDoesNotExist()
+    }
 
     @Test
     fun withoutUploadServerSessionsAreSavedAndExportedButNotShared() {

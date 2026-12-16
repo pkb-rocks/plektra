@@ -2,12 +2,12 @@ Plektra is an open-source Android keyboard for devices with physical keys. Choos
 
 Type with suggestions, insert snippets and switch between symbols and emoji. Customize the keyboard bar, use clipboard history or save your settings to a backup.
 
-Optional Clicks Power Keyboard shortcuts
+Optional hardware keyboard shortcuts
 
 Android handles some hardware keys before a keyboard app can use them. For these shortcuts, Plektra offers an optional Android AccessibilityService. With your consent and the service enabled, Android can send it key presses and releases from any hardware keyboard across apps, including in password fields.
 
-The service checks the keyboard and its button assignments. Only on a recognized Clicks Power Keyboard does it run assigned actions or pass remapped keys and combinations to the active Plektra keyboard. The service does not read the screen, save a key history or transmit key events over the network. The keyboard processes forwarded input as usual, including entry in the current app and local word learning when enabled.
+Choose separately whether to remap Clicks buttons, edit text with Command or use Meta to open QuickLauncher even outside text fields. The service checks the keyboard and assignments, runs your actions or forwards matching keys to Plektra. The service does not read the screen, save a key history or transmit key events over the network. The keyboard processes forwarded input as usual, including entry in the current app and local word learning when enabled.
 
 If you start typing training, Plektra also records forwarded key events locally during exercises. In versions with sharing enabled, you can send training sessions to the maintainer with separate consent.
 
-You can decline and keep typing. Review or withdraw consent under Clicks Power Keyboard → Special buttons, or turn the service off in Android Accessibility.
+You can decline and keep typing. Open About → Permissions & consent to review each choice and find where to withdraw it. You can turn the service off in Android Accessibility.

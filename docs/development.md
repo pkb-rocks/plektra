@@ -1,5 +1,7 @@
 # Development
 
+Follow the [permissions and consent guide](consent.md) for every feature that requests access or changes how data is used. Its review checklist applies to all builds.
+
 ## Requirements
 
 - JDK 17

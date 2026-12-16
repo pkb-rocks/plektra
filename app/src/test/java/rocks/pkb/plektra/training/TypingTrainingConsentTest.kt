@@ -26,6 +26,20 @@ class TypingTrainingConsentTest {
     }
 
     @Test
+    fun withdrawingStopsEveryActiveBatchEvenAfterGrantingAgain() {
+        assertTrue(TypingTrainingConsent.beginSharing(context) == null)
+        TypingTrainingConsent.give(context)
+        val batches = List(2) { requireNotNull(TypingTrainingConsent.beginSharing(context)) }
+        try {
+            TypingTrainingConsent.setGiven(context, false)
+            TypingTrainingConsent.give(context)
+            assertTrue(batches.all { it.cancelled })
+        } finally {
+            batches.forEach(TypingTrainingConsent::endSharing)
+        }
+    }
+
+    @Test
     fun consentIsStoredOutsideTheBackedUpSettings() {
         assertFalse(TypingTrainingConsent.isGiven(context))
 

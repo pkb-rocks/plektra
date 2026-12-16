@@ -1,88 +1,85 @@
 package rocks.pkb.plektra.inputmethod
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.util.Log
-import androidx.core.app.ActivityCompat
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import rocks.pkb.plektra.ConsentDialog
+import rocks.pkb.plektra.ConsentPurpose
+import rocks.pkb.plektra.LocalizedComponentActivity
+import rocks.pkb.plektra.PermissionExplanation
+import rocks.pkb.plektra.R
+import rocks.pkb.plektra.inputmethod.speech.SpeechProvider
+import rocks.pkb.plektra.inputmethod.speech.SpeechSettings
+import rocks.pkb.plektra.ui.theme.PlektraTheme
 
-/**
- * Helper activity for requesting RECORD_AUDIO permission.
- * Used by services that cannot request runtime permissions directly.
- */
-class PermissionRequestActivity : Activity() {
+/** The IME cannot show a runtime permission prompt itself. Never start a recording here. */
+class PermissionRequestActivity : LocalizedComponentActivity() {
     companion object {
-        private const val TAG = "PermissionRequest"
         const val ACTION_PERMISSION_GRANTED = "rocks.pkb.plektra.PERMISSION_GRANTED"
         const val ACTION_PERMISSION_DENIED = "rocks.pkb.plektra.PERMISSION_DENIED"
-        const val REQUEST_CODE_PERMISSION = 1002
     }
-    
+
+    private val request = registerForActivityResult(ActivityResultContracts.RequestPermission()) { finishRequest(it) }
+    private lateinit var provider: SpeechProvider
+    private var requesting = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Log.i(TAG, "PermissionRequestActivity onCreate - requesting RECORD_AUDIO permission")
-        
-        // Check if permission is already granted
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) 
-            == PackageManager.PERMISSION_GRANTED) {
-            Log.i(TAG, "RECORD_AUDIO permission already granted")
-            sendPermissionResult(true)
-            finish()
-            return
-        }
-        
-        // Request permission
-        ActivityCompat.requestPermissions(
-            this,
-            arrayOf(Manifest.permission.RECORD_AUDIO),
-            REQUEST_CODE_PERMISSION
-        )
-    }
-    
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        
-        if (requestCode == REQUEST_CODE_PERMISSION) {
-            val granted = grantResults.isNotEmpty() && 
-                         grantResults[0] == PackageManager.PERMISSION_GRANTED
-            
-            if (granted) {
-                Log.i(TAG, "RECORD_AUDIO permission granted")
-            } else {
-                Log.w(TAG, "RECORD_AUDIO permission denied by user")
+        provider = SpeechSettings.provider(this)
+        if (savedInstanceState?.getString("provider")?.let { it != provider.name } == true ||
+            provider == SpeechProvider.FUTO
+        ) return finishRequest(false)
+        requesting = savedInstanceState?.getBoolean("requesting") == true
+        if (requesting) return
+        val purpose = ConsentPurpose.forSpeech(provider)
+        if (purpose != null && !purpose.granted(this)) {
+            setContent {
+                PlektraTheme {
+                    ConsentDialog(purpose, false, onDismiss = { finishRequest(false) }) {
+                        if (it) requestMicrophone() else finishRequest(false)
+                    }
+                }
             }
-            
-            sendPermissionResult(granted)
-            finish()
-        }
-    }
-    
-    private fun sendPermissionResult(granted: Boolean) {
-        val action = if (granted) ACTION_PERMISSION_GRANTED else ACTION_PERMISSION_DENIED
-        val broadcastIntent = Intent(action).apply {
-            setPackage(packageName)
-        }
-        sendBroadcast(broadcastIntent)
-        Log.d(TAG, "Broadcast sent: $action")
-    }
-    
-    override fun finish() {
-        super.finish()
-        // Remove activity from recent tasks
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            try {
-                finishAndRemoveTask()
-            } catch (e: Exception) {
-                // Ignore
+        } else if (hasMicrophone()) {
+            finishRequest(true)
+        } else {
+            setContent {
+                PlektraTheme {
+                    PermissionExplanation(
+                        R.string.consent_mic, if (provider.isCloud) R.string.consent_mic_cloud else R.string.consent_mic_system,
+                        R.string.consent_continue, R.string.clicks_decline,
+                        onDismiss = { finishRequest(false) }, onConfirm = ::requestMicrophone
+                    )
+                }
             }
         }
+    }
+
+    private fun hasMicrophone() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED
+
+    private fun requestMicrophone() {
+        if (requesting) return
+        if (hasMicrophone()) return finishRequest(true)
+        requesting = true
+        setContent { }
+        request.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("provider", provider.name)
+        outState.putBoolean("requesting", requesting)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun finishRequest(granted: Boolean) {
+        val accepted = granted && provider == SpeechSettings.provider(this) &&
+            ConsentPurpose.forSpeech(provider)?.granted(this) != false
+        sendBroadcast(Intent(if (accepted) ACTION_PERMISSION_GRANTED else ACTION_PERMISSION_DENIED).setPackage(packageName))
+        finishAndRemoveTask()
     }
 }
-

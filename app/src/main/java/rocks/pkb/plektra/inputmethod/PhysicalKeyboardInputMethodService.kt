@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import rocks.pkb.plektra.AppBroadcastActions
 import rocks.pkb.plektra.ClicksPowerKeyboardController
+import rocks.pkb.plektra.ConsentPurpose
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.inputmethod.speech.*
 import rocks.pkb.plektra.speechErrorMessage
@@ -168,7 +169,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var speechRecognitionManager: SpeechRecognitionManager? = null
     private val speechScreenAwakeController by lazy { ImeTouchScreenAwakeController(this) }
     private var isSpeechRecognitionActive: Boolean = false
-    private var pendingSpeechRecognition: Boolean = false
+    private val speechConsentChanged: (Boolean) -> Unit = { allowed ->
+        if (!allowed) cloudSpeechController?.activeProvider?.let { provider ->
+            if (ConsentPurpose.forSpeech(provider)?.granted(this) == false) cloudSpeechController?.cancel()
+        }
+    }
+    private var pendingSpeechProvider: SpeechProvider? = null
     
     // Broadcast receiver for permission request result
     private var permissionResultReceiver: BroadcastReceiver? = null
@@ -836,28 +842,25 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return
         }
 
-        // Check microphone permission first
-        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) 
-            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            Log.i(TAG, "RECORD_AUDIO permission not granted, requesting...")
-            pendingSpeechRecognition = true
-            val intent = Intent(this, PermissionRequestActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            startActivity(intent)
+        val apiKey = if (provider.isCloud) {
+            try { SpeechSettings.readKey(this, provider) } catch (_: Exception) { null }
+        } else null
+        if (provider.isCloud && apiKey.isNullOrBlank()) {
+            Toast.makeText(this, R.string.speech_key_missing, Toast.LENGTH_LONG).show()
+            rocks.pkb.plektra.openSettingEntryByLink(this, "speech.credentials")
             return
         }
-        
+        if (ConsentPurpose.forSpeech(provider)?.granted(this) == false ||
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingSpeechProvider = provider
+            startActivity(Intent(this, PermissionRequestActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            })
+            return
+        }
         if (provider.isCloud) {
-            val apiKey = try { SpeechSettings.readKey(this, provider) } catch (_: Exception) { null }
-            if (apiKey.isNullOrBlank()) {
-                Toast.makeText(this, R.string.speech_key_missing, Toast.LENGTH_LONG).show()
-                startActivity(Intent(this, rocks.pkb.plektra.SettingsActivity::class.java).apply {
-                    data = android.net.Uri.parse("plektra://setting/speech.credentials")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-                return
-            }
             if (currentInputConnection == null) return
             speechRecognitionManager?.cancelRecognition()
             if (cloudSpeechController == null) {
@@ -866,7 +869,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     scope = speechScope,
                     recorderFactory = { PcmSpeechRecorder(cacheDir = cacheDir) },
                     liveRecorderFactory = { PcmSpeechRecorder(24000, cacheDir) },
-                    transcribe = { request, audio -> api.transcribe(request, audio) },
+                    transcribe = { request, audio ->
+                        check(ConsentPurpose.forSpeech(request.provider)?.granted(this) == true)
+                        api.transcribe(request, audio)
+                    },
                     liveTranscriber = OpenAiLiveSpeechClient(),
                     onPartial = { request, text ->
                         if (request.editorSession == speechEditorSession) {
@@ -916,7 +922,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     !shouldDisableAutoCapitalize && SettingsManager.getAutoCapitalizeFirstLetter(this) &&
                         AutoCapitalizeHelper.shouldAutoCapitalizeAtCursor(this, connection, shouldDisableAutoCapitalize))
             }
-            cloudSpeechController?.start(SpeechRequest(provider, model, apiKey,
+            cloudSpeechController?.start(SpeechRequest(provider, model, requireNotNull(apiKey),
                 languageTag, speechEditorSession, SpeechSettings.silenceMs(this), SpeechSettings.maxDurationMs(this)))
             return
         }
@@ -1039,6 +1045,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (cloudSpeechController?.state != null && cloudSpeechController?.state != SpeechState.IDLE) {
             cloudSpeechController?.toggleStop()
         } else speechRecognitionManager?.stopRecognition()
+    }
+
+    private fun endSpeechEditorSession() {
+        // A permission result belongs to the field that requested dictation.
+        pendingSpeechProvider = null
+        cancelSpeechRecognition()
+        ++speechEditorSession
     }
 
     private fun cancelSpeechRecognition() {
@@ -1915,8 +1928,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return true
     }
 
-    // Full keyboards supply their own modifier state. Right Alt belongs to the device's
-    // character map (AltGr), including Shift+AltGr and AltGr+Space.
+    // Full keyboards supply their own modifiers. Keep the character layer available
+    // on right Alt (AltGr) and on both Option keys for German Mac.
     private fun handleExternalLanguageShortcut(event: KeyEvent): Boolean {
         if (event.repeatCount != 0 || event.isMetaPressed || event.isSymPressed ||
             event.metaState and KeyEvent.META_ALT_RIGHT_ON != 0 || event.keyCode == KeyEvent.KEYCODE_ALT_RIGHT
@@ -1925,6 +1938,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 event.keyCode == KeyEvent.KEYCODE_SPACE)) return false
         val ctrl = event.isCtrlPressed
         val alt = event.isAltPressed
+        // Shift+Option belongs to the character map. Left Option+Space can be a language shortcut.
+        if (activeKeyboardLayoutName == StandardKeyboardLayout.GERMAN_MAC &&
+            (alt || event.keyCode == KeyEvent.KEYCODE_ALT_LEFT) &&
+            event.keyCode != KeyEvent.KEYCODE_ENTER && event.keyCode != KeyEvent.KEYCODE_SPACE
+        ) return false
         val backwards = event.keyCode == KeyEvent.KEYCODE_SPACE && alt && !ctrl
         val enabled = when (event.keyCode) {
             KeyEvent.KEYCODE_SPACE -> when {
@@ -2095,6 +2113,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         super.onCreate()
         val lockedAtCreate = DirectBootStorage.runAfterUnlock(this, directBootUnlockListener)
         smoothCaretOverlayController = SmoothCaretOverlayController(this)
+        ConsentPurpose.OPENAI.onChange = speechConsentChanged
+        ConsentPurpose.OPENROUTER.onChange = speechConsentChanged
         ClicksAccessibilityKeyBridge.register(this)
         QuickLauncherSession.register(application)
         QuickLauncherSession.registerListener(quickLauncherSessionListener)
@@ -2914,17 +2934,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
                     PermissionRequestActivity.ACTION_PERMISSION_GRANTED -> {
-                        Log.d(TAG, "RECORD_AUDIO permission granted, retrying speech recognition")
-                        if (pendingSpeechRecognition) {
-                            pendingSpeechRecognition = false
-                            // Retry speech recognition now that permission is granted
+                        val pending = pendingSpeechProvider
+                        pendingSpeechProvider = null
+                        if (pending != null && pending == SpeechSettings.provider(this@PhysicalKeyboardInputMethodService)) {
                             startSpeechRecognition()
                         }
                     }
-                    PermissionRequestActivity.ACTION_PERMISSION_DENIED -> {
-                        Log.w(TAG, "RECORD_AUDIO permission denied by user")
-                        pendingSpeechRecognition = false
-                    }
+                    PermissionRequestActivity.ACTION_PERMISSION_DENIED -> pendingSpeechProvider = null
                 }
             }
         }
@@ -2934,12 +2950,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             addAction(PermissionRequestActivity.ACTION_PERMISSION_DENIED)
         }
         
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(permissionResultReceiver, permissionFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(permissionResultReceiver, permissionFilter)
-        }
-        
+        ContextCompat.registerReceiver(this, permissionResultReceiver, permissionFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
         Log.d(TAG, "Broadcast receiver registered for permission request results")
         
         // Register broadcast receiver for user dictionary and language model updates
@@ -3365,6 +3376,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         disableSmoothCaretExperiment()
         if (::smoothCaretOverlayController.isInitialized) smoothCaretOverlayController.release()
         caretBadgeController.destroy()
+        for (purpose in listOf(ConsentPurpose.OPENAI, ConsentPurpose.OPENROUTER)) {
+            if (purpose.onChange === speechConsentChanged) purpose.onChange = null
+        }
         ClicksAccessibilityKeyBridge.unregister(this)
         QuickLauncherSession.unregisterListener(quickLauncherSessionListener)
         clicksPowerShiftTapFilter.reset()
@@ -4091,6 +4105,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         externalKeyboard.reset()
+        hardwareShortcuts.endEditor()
         ClicksAccessibilityKeyBridge.endEditor(this)
         if (::nativeTrackpadController.isInitialized) nativeTrackpadController.cancelNativeGesture()
         editorSession.advanceSession(
@@ -4107,8 +4122,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         pendingKeyboardSurfaceTransition = null
         if (!restarting) {
             TextSelectionHelper.clearSelectionAnchor()
-            cancelSpeechRecognition()
-            ++speechEditorSession
+            endSpeechEditorSession()
         }
         super.onStartInput(info, restarting)
         multiTapController.finalizeCycle()
@@ -4296,13 +4310,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     override fun onFinishInput() {
         externalKeyboard.reset()
+        hardwareShortcuts.endEditor()
         ClicksAccessibilityKeyBridge.endEditor(this)
         if (::nativeTrackpadController.isInitialized) nativeTrackpadController.cancelNativeGesture()
         AutoSpaceTracker.clear()
         editorSession.advanceSession()
         TouchTraceHub.editorAllowsTrace = false
-        cancelSpeechRecognition()
-        ++speechEditorSession
+        endSpeechEditorSession()
         disableSmoothCaretExperiment()
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
         pendingKeyboardSurfaceTransition = null
@@ -4669,6 +4683,42 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     private val clicksDelivery = ClicksImeKeyDelivery()
+    private val hardwareShortcuts by lazy { HardwareShortcutFilter(this) }
+
+    override fun hasActiveEditor(): Boolean = currentInputStarted && inputContextState.isEditable &&
+        inputContextState.isReallyEditable && currentInputConnection != null
+
+    override fun dispatchMacCommand(event: KeyEvent): Boolean {
+        if (Looper.myLooper() != Looper.getMainLooper() || !inputContextState.isEditable ||
+            !inputContextState.isReallyEditable || !currentInputStarted ||
+            !usesStandardKeyboardAdapter(event) || !SettingsManager.macShortcutsEnabled(this) ||
+            (::candidatesBarController.isInitialized && candidatesBarController.isEmojiPickerSearchInputActive())
+        ) return false
+        val editor = currentInputConnection ?: return false
+        val native = currentInputEditorInfo?.packageName in SettingsManager.nativeMacApps(this)
+        if (event.keyCode == KeyEvent.KEYCODE_META_LEFT || event.keyCode == KeyEvent.KEYCODE_META_RIGHT) {
+            return !native || editor.sendKeyEvent(externalKeyboard.editorEvent(event, event.keyCode))
+        }
+        if (!native && handleMacShortcut(event, editor)) return true
+        // Android 12 reserves Meta chords before the IME. The optional key filter
+        // forwards native editor commands with Meta intact, bypassing translation.
+        if (event.action != KeyEvent.ACTION_DOWN || !event.isMetaPressed || event.isAltPressed ||
+            event.isCtrlPressed || event.isSymPressed || event.isFunctionPressed
+        ) return false
+        val code = if (SettingsManager.externalLayoutShortcutsEnabled(this)) {
+            externalKeyboard.shortcutCode(event, activeKeyboardLayoutName) ?: event.keyCode
+        } else event.keyCode
+        if (code == event.keyCode && !(native && MacKeyboardShortcuts.nativeEditorKey(code))) return false
+        return externalKeyboard.forwardShortcut(event, code, ownRelease = false, send = editor::sendKeyEvent)
+    }
+
+    private fun handleMacShortcut(event: KeyEvent, editor: InputConnection): Boolean {
+        if (currentInputEditorInfo?.packageName in SettingsManager.nativeMacApps(this)) return false
+        if (!MacKeyboardShortcuts.handle(event, activeKeyboardLayoutName, editor)) return false
+        externalKeyboard.clearAccent(event.deviceId)
+        DeferredPunctuationSpaceTracker.clear()
+        return true
+    }
 
     override fun dispatchClicksAccessibilityKeyEvent(event: KeyEvent): Boolean {
         if (Looper.myLooper() != Looper.getMainLooper() || !inputContextState.isEditable) return false
@@ -4730,6 +4780,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     private fun cancelDeviceKeys(deviceId: Int) {
+        hardwareShortcuts.removeDevice(deviceId)
         externalKeyboard.disconnect(deviceId)
         consumedLanguageSwitchKeys.removeAll { it.deviceId == deviceId }
         consumedEnterKeys.removeAll { it.deviceId == deviceId }
@@ -5246,7 +5297,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             )
         ) {
             if (standardKeyboard && event != null && keyCode != KeyEvent.KEYCODE_ENTER) {
-                externalKeyboard.consumeSearchKey(event)
+                externalKeyboard.consumeKey(event)
             }
             // A successful pick closes the panel while Enter can still repeat.
             if (keyCode == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.add(enterKey(event))
@@ -5289,6 +5340,29 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
 
+        if (event != null && emojiSearchInputConnection == null &&
+            hardwareShortcuts.dispatch(
+                event, hasEditableField, standardKeyboard,
+                optionLayout = activeKeyboardLayoutName == StandardKeyboardLayout.GERMAN_MAC
+            ) {
+                standardKeyboard && initialInputConnection != null && inputContextState.isReallyEditable &&
+                    SettingsManager.macShortcutsEnabled(this) && handleMacShortcut(it, initialInputConnection)
+            }
+        ) {
+            externalKeyboard.clearAccent(event.deviceId)
+            return true
+        }
+        // Letter shortcuts also work for layouts without a standard punctuation table.
+        if (event != null && (event.isCtrlPressed || event.isMetaPressed) && !event.isAltPressed &&
+            hasEditableField && inputContextState.isReallyEditable && initialInputConnection != null &&
+            emojiSearchInputConnection == null && SettingsManager.externalLayoutShortcutsEnabled(this) &&
+            (standardKeyboard || DeviceSpecific.isStandardExternalKeyboard(event, physicalKeyboardProfileOverride))
+        ) {
+            val mapped = externalKeyboard.shortcutCode(event, activeKeyboardLayoutName)
+            if (mapped != null && mapped != keyCode &&
+                externalKeyboard.forwardShortcut(event, mapped, send = initialInputConnection::sendKeyEvent)
+            ) return true
+        }
         if (standardKeyboard && event != null) {
             if (!hasEditableField || !inputContextState.isReallyEditable ||
                 emojiSearchInputConnection != null
@@ -6002,9 +6076,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (consumedLanguageSwitchKeys.remove(LanguageSwitchKey(event_?.deviceId ?: -1, keyCode_))) return true
         val remapped = remapClicksPowerEvent(profileEvent, event_)
         traceRemap("up", keyCode_, event_, remapped)
-        if (remapped.consume) return true
+        if (remapped.consume) {
+            remapped.directAction?.let { ClicksButtonDirectActionExecutor.execute(this, it) }
+            return true
+        }
         val keyCode = remapped.keyCode
         val event = remapped.event
+        if (event != null && hardwareShortcuts.dispatch(event, inEditor = false) { false }) return true
         if (keyCode == KeyEvent.KEYCODE_ENTER && nativeEnterKeys.remove(enterKey(event))) {
             bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
             return false
@@ -6038,8 +6116,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             )
             return true
         }
+        if (event != null && externalKeyboard.release(event)) return true
         if (standardKeyboard && event != null) {
-            if (externalKeyboard.release(event)) return true
             if (!externalKeyboard.usesEditorAction(event) || !inputContextState.isReallyEditable) {
                 return super.onKeyUp(keyCode, event)
             }

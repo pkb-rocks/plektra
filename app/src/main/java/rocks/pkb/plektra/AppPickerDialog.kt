@@ -5,6 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,13 +36,16 @@ import android.graphics.drawable.ColorDrawable
 @Composable
 fun AppPickerDialog(
     onAppSelected: (InstalledApp) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    excludedPackages: Set<String> = emptySet()
 ) {
     val context = LocalContext.current
     
     // Carica le app installate
-    val installedApps by remember {
-        mutableStateOf(AppListHelper.getInstalledApps(context))
+    val installedApps by remember(excludedPackages) {
+        mutableStateOf(
+            AppListHelper.getInstalledApps(context).filterNot { it.packageName in excludedPackages }
+        )
     }
     
     var searchQuery by remember { mutableStateOf("") }
@@ -99,24 +105,56 @@ fun AppPickerDialog(
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
                     placeholder = { Text(stringResource(R.string.app_picker_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.auto_correct_clear_search)
+                                )
+                            }
+                        }
+                    } else null,
                     singleLine = true
                 )
                 
                 // Lista delle app
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(filteredApps) { app ->
-                        AppListItem(
-                            app = app,
-                            onClick = {
-                                onAppSelected(app)
-                                onDismiss()
-                            }
+                if (filteredApps.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.TopStart
+                    ) {
+                        Text(
+                            text = stringResource(R.string.app_enter_behaviour_app_picker_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp)
                         )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filteredApps, key = { it.packageName }) { app ->
+                            AppListItem(
+                                app = app,
+                                onClick = {
+                                    onAppSelected(app)
+                                    onDismiss()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -158,8 +196,10 @@ private fun AppListItem(
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
                             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                            setImageDrawable(app.icon)
                         }
+                    },
+                    update = { view ->
+                        view.setImageDrawable(app.icon?.constantState?.newDrawable() ?: app.icon)
                     },
                     modifier = Modifier.size(48.dp)
                 )

@@ -105,11 +105,11 @@ class ClicksPowerButtonEventMapperTest {
         )
 
         assertTrue(down.consume)
-        assertEquals(ClicksButtonDirectAction.QUICK_LAUNCHER, down.directAction)
+        assertEquals(null, down.directAction)
         assertTrue(repeat.consume)
         assertEquals(null, repeat.directAction)
         assertTrue(up.consume)
-        assertEquals(null, up.directAction)
+        assertEquals(ClicksButtonDirectAction.QUICK_LAUNCHER, up.directAction)
     }
 
     @Test

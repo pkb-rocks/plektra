@@ -2,5 +2,5 @@
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRequestFilterKeyEvents="true"
-    android:description="@string/clicks_filter_description"
+    android:description="@string/hardware_filter_description"
     android:notificationTimeout="0" />

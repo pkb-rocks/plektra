@@ -1,0 +1,5 @@
+<resources>
+    <string name="speech_futo_description">Το Plektra μεταβαίνει στο FUTO για υπαγόρευση. Το FUTO αποκτά πρόσβαση στο τρέχον πεδίο κειμένου και επεξεργάζεται την ομιλία στη συσκευή σου.</string>
+    <string name="speech_key_storage">Το Plektra κρυπτογραφεί το κλειδί στη συσκευή σου. Το στέλνει στον πάροχό σου κατά τον έλεγχο του κλειδιού και την υπαγόρευση.</string>
+    <string name="speech_android_availability">Η υπηρεσία ομιλίας του Android μεταγράφει την υπαγόρευση και μπορεί να στείλει την ηχογράφηση στον πάροχό της.</string>
+</resources>

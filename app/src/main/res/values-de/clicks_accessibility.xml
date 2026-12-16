@@ -3,13 +3,13 @@
     <string name="clicks_launcher_interception_service_label">Plektra · Clicks-Tastenfilter</string>
     <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Clicks-Tastenfilter</string>
     <string name="clicks_filter_description">Für Kurzbefehle auf dem Clicks Power Keyboard zuerst in Plektra unter »Sondertasten« zustimmen. Android kann Tastendrücke aller Hardwaretastaturen übermitteln. Plektra belegt nur passende Clicks-Tasten und Kombinationen um.</string>
-    <string name="clicks_filter_enabled">In Plektra erlaubt und in Android eingeschaltet. Zugriff prüfen oder Einwilligung widerrufen.</string>
-    <string name="clicks_filter_disabled">Tastenfilter aus. Optionalen Zugriff für Clicks-Kurzbefehle prüfen.</string>
+    <string name="clicks_filter_enabled">Aktiv. Hier kannst du die Freigabe widerrufen.</string>
+    <string name="clicks_filter_disabled">Damit Plektra deine Sondertasten vor Android erkennt.</string>
     <string name="clicks_access_granted">Tastenfilter erlaubt</string>
     <string name="clicks_disclosure_title">Tastenfilter erlauben?</string>
-    <string name="clicks_disclosure_body">Android verarbeitet einige Tasten vor der Tastatur-App. Ist dieser optionale Bedienungshilfedienst aktiv, kann Android Plektra appübergreifend das Drücken und Loslassen von Tasten jeder Hardwaretastatur melden, auch in Passwortfeldern. Daraus können sich deine Eingaben ableiten lassen. Der Dienst liest den Bildschirm nicht aus.\n\nPlektra prüft das Gerät und deine Belegung. Nur bei einem erkannten Clicks Power Keyboard führt der Dienst zugewiesene Aktionen aus oder leitet umbelegte Tasten und Kombinationen mit gehaltenen Sondertasten an die aktive Plektra-Tastatur weiter. Andere Tasten bleiben unverändert.\n\nDer Dienst hält Tastenzustände im Arbeitsspeicher. Er speichert keinen Tastenverlauf und sendet keine Tastendaten übers Netz. Die Tastatur verarbeitet weitergeleitete Eingaben wie gewohnt, etwa für die Eingabe in der aktuellen App und bei aktiviertem Wortlernen für das lokale Wörterbuch.\n\nWenn du das Tipptraining startest, zeichnet Plektra bei den Übungen auch weitergeleitete Tastenereignisse lokal auf. In Versionen mit Teilen-Funktion kann Plektra die Trainingssitzungen mit gesonderter Einwilligung an den Entwickler senden.\n\nPlektra speichert deine Einwilligung auf diesem Gerät. Ist der Dienst in Android bereits eingeschaltet, beginnt die Filterung mit deiner Zustimmung. Du kannst hier widerrufen oder den Dienst in Android unter »Bedienungshilfen« ausschalten. Tippen geht auch ohne ihn.</string>
+    <string name="clicks_disclosure_body">Mit dem Bedienungshilfedienst kannst du die Sondertasten deines Clicks Power Keyboard neu belegen. Android kann Tastendrücke aller physischen Tastaturen melden, auch in Passwortfeldern. Der Filter führt deine Aktionen aus oder reicht die Tasten an Plektra weiter. Er speichert und versendet keine Eingaben.</string>
     <string name="clicks_consent">Zustimmen und Einstellungen öffnen</string>
-    <string name="clicks_decline">Ablehnen</string>
+    <string name="clicks_decline">Jetzt nicht</string>
     <string name="clicks_manage">Android-Einstellungen</string>
     <string name="clicks_revoke">Widerrufen</string>
     <string name="clicks_consent_error">Deine Wahl konnte nicht gespeichert werden. Bitte versuche es erneut.</string>

@@ -1,0 +1,30 @@
+<resources>
+    <string name="consent_overview">Autorizzazioni e consenso</string>
+    <string name="consent_overview_summary">Controlla cosa hai autorizzato. Tocca una funzione per aprirne le impostazioni.</string>
+    <string name="kw_permissions">privacy accesso autorizzazioni consenso revoca microfono Bluetooth filtro tasti</string>
+    <string name="consent_android">Autorizzazioni dell’app in Android</string>
+    <string name="consent_android_summary">Qui puoi revocare, ad esempio, l’accesso al microfono.</string>
+    <string name="consent_launcher_title">Filtro tasti per QuickLauncher</string>
+    <string name="consent_launcher_summary">Per scorciatoie Meta come ⌘ + Spazio, anche fuori dai campi di testo.</string>
+    <string name="consent_launcher_body">Il servizio di accessibilità permette di aprire QuickLauncher o eseguire azioni con Meta (⌘) anche fuori dai campi di testo. Android può trasmettere i tasti premuti su tutte le tastiere fisiche, anche nei campi password. Il filtro riconosce le scorciatoie sul dispositivo. Non conserva la cronologia dei tasti e non invia gli input in rete.</string>
+    <string name="consent_openai_title">Dettatura con OpenAI</string>
+    <string name="consent_router_title">Dettatura con OpenRouter</string>
+    <string name="consent_openai_body">Plektra invia la registrazione e la chiave API a OpenAI per trascrivere il dettato. In modalità dal vivo l’audio viene inviato mentre parli.</string>
+    <string name="consent_router_body">Plektra invia la registrazione e la chiave API a OpenRouter per la trascrizione. OpenRouter può inoltrare l’audio al fornitore del modello scelto.</string>
+    <string name="consent_speech_summary">Consenti a Plektra di inviare l’audio per la trascrizione.</string>
+    <string name="consent_training">Condividi sessioni di digitazione</string>
+    <string name="consent_training_manage">Gestisci il consenso alla condivisione</string>
+    <string name="consent_update_notifications">Avvisami degli aggiornamenti</string>
+    <string name="consent_notifications">Notifiche</string>
+    <string name="consent_notifications_summary">Ricevi avvisi di aggiornamento o promemoria per gli esercizi in base alla versione.</string>
+    <string name="consent_mic">Microfono per la dettatura</string>
+    <string name="consent_mic_system">Plektra richiede il microfono per la dettatura. Il servizio vocale di Android trascrive la tua voce e può inviare l’audio al proprio fornitore.</string>
+    <string name="consent_mic_cloud">Plektra richiede l’accesso al microfono per la dettatura.</string>
+    <string name="consent_bluetooth">Bluetooth per Clicks</string>
+    <string name="consent_overlay">Mostra sopra altre app</string>
+    <string name="consent_shizuku">Shizuku</string>
+    <string name="consent_allow">Consenti</string>
+    <string name="consent_allowed">Consentito</string>
+    <string name="consent_continue">Continua</string>
+    <string name="consent_manage">Verifica o revoca il consenso</string>
+</resources>

@@ -5,6 +5,8 @@ import android.view.KeyEvent
 /** Connects the optional system key filter to the currently active Plektra input method. */
 internal object ClicksAccessibilityKeyBridge {
     interface Target {
+        fun hasActiveEditor(): Boolean = false
+        fun dispatchMacCommand(event: KeyEvent): Boolean = false
         fun dispatchClicksAccessibilityKeyEvent(event: KeyEvent): Boolean
         fun dispatchClicksDirectAction(action: ClicksButtonDirectAction): Boolean
         fun cancelClicksKeys(deviceId: Int?)
@@ -36,6 +38,10 @@ internal object ClicksAccessibilityKeyBridge {
             this.target = null
         }
     }
+
+    fun hasActiveEditor(): Boolean = target?.hasActiveEditor() == true
+
+    fun dispatchMacCommand(event: KeyEvent): Boolean = target?.dispatchMacCommand(event) == true
 
     fun dispatch(event: KeyEvent): Boolean =
         target?.dispatchClicksAccessibilityKeyEvent(event) == true

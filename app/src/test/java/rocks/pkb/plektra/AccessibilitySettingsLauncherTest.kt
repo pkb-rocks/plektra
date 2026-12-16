@@ -38,6 +38,60 @@ class AccessibilitySettingsLauncherTest {
     }
 
     @Test
+    fun editorOnlyConsentDoesNotAuthorizeGlobalMetaShortcuts() {
+        val context = RuntimeEnvironment.getApplication()
+        if (!BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) return
+        val old = java.io.File(context.noBackupFilesDir, "mac-key-filter-consent-v1")
+        old.createNewFile()
+        try {
+            assertTrue(MacAccessibilityConsent.granted(context))
+            assertFalse(ConsentPurpose.LAUNCHER.granted(context))
+            assertTrue(ConsentPurpose.LAUNCHER.setGranted(context, true))
+            assertTrue(ConsentPurpose.LAUNCHER.setGranted(context, false))
+            assertTrue(MacAccessibilityConsent.granted(context))
+        } finally {
+            old.delete()
+        }
+    }
+
+    @Test
+    fun combinedGrantCanBeWithdrawnOnePurposeAtATimeInEitherOrder() {
+        if (!BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) return
+        val context = RuntimeEnvironment.getApplication()
+        val combined = java.io.File(context.noBackupFilesDir, "mac-key-filter-consent-v2")
+        for (pair in listOf(ConsentPurpose.EDITING to ConsentPurpose.LAUNCHER,
+            ConsentPurpose.LAUNCHER to ConsentPurpose.EDITING)) {
+            combined.createNewFile()
+            assertTrue(pair.first.granted(context))
+            assertTrue(pair.second.granted(context))
+            assertTrue(pair.first.setGranted(context, false))
+            assertFalse(pair.first.granted(context))
+            assertTrue(pair.second.granted(context))
+            assertTrue(pair.second.setGranted(context, false))
+            assertFalse(pair.second.granted(context))
+            assertFalse(combined.exists())
+        }
+    }
+
+    @Test
+    fun commandConsentNeverEnablesClicksAndSurvivesIndependentClicksWithdrawal() {
+        val context = RuntimeEnvironment.getApplication()
+        try {
+            assertEquals(BuildConfig.ENABLE_ACCESSIBILITY_SERVICE, MacAccessibilityConsent.setGranted(context, true))
+            assertFalse(ClicksAccessibilityConsent.granted(context))
+            if (!BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) return
+            assertTrue(ClicksAccessibilityConsent.setGranted(context, true))
+            assertTrue(ClicksAccessibilityConsent.setGranted(context, false))
+            assertTrue(MacAccessibilityConsent.granted(context))
+            assertTrue(MacAccessibilityConsent.setGranted(context, false))
+            assertFalse(AccessibilitySettingsLauncher.open(context))
+        } finally {
+            ClicksAccessibilityConsent.setGranted(context, false)
+            MacAccessibilityConsent.setGranted(context, false)
+        }
+    }
+
+    @Test
     fun withdrawalNotifiesTheFilterAndBlocksLaunchUntilFreshConsent() {
         if (!BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) return
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()

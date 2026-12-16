@@ -25,6 +25,75 @@ class InputDeviceSettingLinkTest {
     }
 
     @Test
+    fun permissionsOverviewIsSearchableInEnglishAndGerman() {
+        for ((language, query) in listOf(Locale.GERMAN to "Berechtigungen", Locale.ENGLISH to "consent")) {
+            val localized = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+                setLocale(language)
+            })
+            val entry = SettingLinkRegistry.search(localized, query).single { it.id == SettingLinkIds.ABOUT_PERMISSIONS }
+            assertEquals(SettingsDestination.About, SettingLinkRegistry.visibleTarget(localized, entry).route.destination)
+        }
+    }
+
+    @Test
+    fun keyboardTestAndMacControlsResolveUnderExternalKeyboards() {
+        val entries = mutableMapOf(
+            SettingLinkIds.EXTERNAL_KEYBOARD_TEST to "MX Keys Mini",
+            SettingLinkIds.MAC_SHORTCUTS to "Mac shortcuts",
+            SettingLinkIds.NATIVE_MAC_APPS to "Deltos",
+            SettingLinkIds.EXTERNAL_LAYOUT_SHORTCUTS to "Layout-accurate shortcuts"
+        )
+        if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) entries[SettingLinkIds.MAC_COMMAND_ACCESS] = "Command key filter"
+        else assertEquals(null, SettingLinkRegistry.byId(SettingLinkIds.MAC_COMMAND_ACCESS))
+        for ((id, query) in entries) {
+            val entry = requireNotNull(SettingLinkRegistry.byId(id))
+            assertTrue(entry.isAvailable(context))
+            assertEquals(id, SettingLinkRegistry.visibleTarget(context, entry).id)
+            assertEquals(SettingsDestination.KeyboardsDevices, entry.route.toSettingsPage().destination)
+            assertEquals(KeyboardsDevicesDestination.ExternalKeyboards, entry.route.keyboardsDevicesDestination)
+            assertTrue(query, SettingLinkRegistry.search(context, query).any { it.id == id })
+        }
+    }
+
+    @Test
+    fun metaLauncherChildrenUseTheirOwnParentAndTapIsIndependent() {
+        val parent = SettingLinkIds.QUICK_LAUNCHER_META_SHORTCUTS
+        val tap = requireNotNull(SettingLinkRegistry.byId(SettingLinkIds.QUICK_LAUNCHER_META_TAP))
+        SettingsManager.setQuickLauncherMetaShortcuts(context, false)
+        assertTrue(tap.isAvailable(context))
+        val children = listOf(SettingLinkIds.QUICK_LAUNCHER_META_IN_TEXT_FIELDS, SettingLinkIds.QUICK_LAUNCHER_META_SPACE)
+        children.forEach { id ->
+            val entry = requireNotNull(SettingLinkRegistry.byId(id))
+            assertEquals("launcher_shortcuts", entry.route.customizationDestination)
+            assertEquals(parent, SettingLinkRegistry.visibleTarget(context, entry).id)
+        }
+        SettingsManager.setQuickLauncherMetaShortcuts(context, true)
+        children.forEach { id -> assertTrue(SettingLinkRegistry.byId(id)!!.isAvailable(context)) }
+        assertTrue(SettingLinkRegistry.search(context, "Spotlight").any { it.id == SettingLinkIds.QUICK_LAUNCHER_META_SPACE })
+    }
+
+    @Test
+    fun germanSearchFindsTheKeyboardTestAndShortcutsByUseCase() {
+        val german = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+            setLocale(Locale.GERMAN)
+        })
+        val queries = mapOf(
+            "MX Keys" to SettingLinkIds.EXTERNAL_KEYBOARD_TEST,
+            "Tastaturmodus" to SettingLinkIds.EXTERNAL_KEYBOARD_TEST,
+            "Mac Kurzbefehle" to SettingLinkIds.MAC_SHORTCUTS,
+            "Deltos" to SettingLinkIds.NATIVE_MAC_APPS,
+            "Ausnahmen Mac" to SettingLinkIds.NATIVE_MAC_APPS,
+            "Layoutgerechte Kurzbefehle" to SettingLinkIds.EXTERNAL_LAYOUT_SHORTCUTS,
+            "Satzzeichen" to SettingLinkIds.EXTERNAL_LAYOUT_SHORTCUTS
+        )
+        for ((query, expected) in queries) {
+            assertTrue(query, SettingLinkRegistry.search(german, query).any { it.id == expected })
+        }
+        assertEquals(BuildConfig.ENABLE_ACCESSIBILITY_SERVICE,
+            SettingLinkRegistry.search(german, "Command").any { it.id == SettingLinkIds.MAC_COMMAND_ACCESS })
+    }
+
+    @Test
     fun hiddenPopupPositionFallsBackToItsEnablingControl() {
         val position = requireNotNull(SettingLinkRegistry.byId("on_screen.layer_popup_below"))
         SettingsManager.setSoftwareKeyboardLongPressLayerPopupEnabled(context, false)

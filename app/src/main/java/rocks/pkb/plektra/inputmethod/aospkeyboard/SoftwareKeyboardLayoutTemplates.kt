@@ -5,7 +5,7 @@ internal object SoftwareKeyboardLayoutTemplates {
 
     fun familyFor(layout: String): Family =
         when (layout) {
-            "qwertz", "german_multitap_qwertz" -> Family.QWERTZ
+            "qwertz", "german_mac_qwertz", "german_multitap_qwertz" -> Family.QWERTZ
             "azerty" -> Family.AZERTY
             else -> Family.QWERTY
         }

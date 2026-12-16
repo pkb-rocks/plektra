@@ -86,12 +86,175 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         setField(service, "inputContextState", InputContextState.fromEditorInfo(editorInfo))
     }
 
+    @Test
+    fun returningFromDictationPermissionCannotStartInAnotherEditor() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).denyPermissions(android.Manifest.permission.RECORD_AUDIO)
+        val start = service.javaClass.getDeclaredMethod("startSpeechRecognition").apply { isAccessible = true }
+        val receiver = getField<android.content.BroadcastReceiver>(service, "permissionResultReceiver")
+        val granted = android.content.Intent(PermissionRequestActivity.ACTION_PERMISSION_GRANTED)
+        for (finishFirst in listOf(false, true)) {
+            start.invoke(service)
+            assertEquals(PermissionRequestActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
+            if (finishFirst) service.onFinishInput()
+            service.onStartInput(editorInfo, false)
+            receiver.onReceive(service, granted)
+            // With the microphone still unavailable a stale retry would reopen the request.
+            assertEquals(null, shadowOf(app).nextStartedActivity)
+        }
+    }
+
     @After
     fun tearDown() {
         try {
             if (::serviceController.isInitialized) serviceController.destroy()
         } finally {
             DeviceSpecific.clearTestOverrides()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun configuredLauncherChordsOverrideOnlyAssignedOptionKeys() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            useLayout("german_mac_qwertz")
+            SettingsManager.setQuickLauncherAltShortcutsOutsideTextFields(service, true)
+            SettingsManager.setQuickLauncherAltSpaceInTextFields(service, true)
+            SettingsManager.setQuickLauncherShortcut(service, KeyEvent.KEYCODE_SPACE)
+            SettingsManager.setMacShortcutsEnabled(service, true)
+            assertFalse(SettingsManager.getQuickLauncherMetaShortcuts(service))
+            SettingsManager.setQuickLauncherMetaShortcuts(service, true)
+            val app = shadowOf(RuntimeEnvironment.getApplication())
+            val left = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+            val right = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON
+            val meta = KeyEvent.META_META_ON or KeyEvent.META_META_LEFT_ON
+            fun type(key: Int, scan: Int, modifier: Int, launch: Boolean) {
+                val down = externalKey(key, 0, modifier, scan = scan)
+                assertTrue(service.onKeyDown(key, down))
+                if (launch) {
+                    assertTrue(service.onKeyDown(key, KeyEvent.changeTimeRepeat(down, 2, 1)))
+                    assertTrue(app.nextStartedActivity?.getBooleanExtra(QuickLauncherActivity.EXTRA_TOGGLE_REQUEST, false) == true)
+                }
+                assertTrue(service.onKeyUp(key, externalKey(key, 0, action = KeyEvent.ACTION_UP, scan = scan)))
+                assertEquals(null, app.nextStartedActivity)
+            }
+            for (modifier in listOf(left, right, meta)) type(KeyEvent.KEYCODE_SPACE, 57, modifier, true)
+            type(KeyEvent.KEYCODE_W, 17, left, false)
+            type(KeyEvent.KEYCODE_L, 38, right, false)
+            SettingsManager.setQuickLauncherShortcut(service, KeyEvent.KEYCODE_W)
+            type(KeyEvent.KEYCODE_W, 17, left, true)
+            SettingsManager.setQuickLauncherAltShortcutsInTextFields(service, false)
+            type(KeyEvent.KEYCODE_W, 17, right, false)
+            type(KeyEvent.KEYCODE_SPACE, 57, left, false)
+            assertEquals("∑@∑\u00a0", recorder.committedTexts.joinToString(""))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun nativeMacExemptionKeepsLayoutAndModifierEdges() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            useLayout("german_mac_qwertz")
+            setField(service, "mInputStarted", true)
+            SettingsManager.setExternalLayoutShortcutsEnabled(service, true)
+            SettingsManager.setMacShortcutsEnabled(service, true)
+            SettingsManager.setNativeMacApps(service, setOf(editorInfo.packageName))
+            val meta = KeyEvent.META_META_ON
+            val filter = HardwareShortcutFilter(service)
+            fun filtered(code: Int, scan: Int, action: Int) =
+                filter.dispatch(externalKey(code, 0, meta, action = action, scan = scan), inEditor = true,
+                    allowLauncher = false, edit = service::dispatchMacCommand)
+            assertTrue(filtered(KeyEvent.KEYCODE_META_LEFT, 125, KeyEvent.ACTION_DOWN))
+            val commands = listOf(KeyEvent.KEYCODE_C to 46, KeyEvent.KEYCODE_F to 33, KeyEvent.KEYCODE_PLUS to 27,
+                KeyEvent.KEYCODE_MINUS to 53)
+            for ((code, scan) in commands) {
+                val physical = when (scan) {
+                    27 -> KeyEvent.KEYCODE_RIGHT_BRACKET
+                    53 -> KeyEvent.KEYCODE_SLASH
+                    else -> code
+                }
+                assertTrue(filtered(physical, scan, KeyEvent.ACTION_DOWN))
+                assertTrue(filtered(physical, scan, KeyEvent.ACTION_UP))
+                assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), recorder.sentKeyEvents.takeLast(2).map { it.action })
+                assertTrue(recorder.sentKeyEvents.takeLast(2).all { it.keyCode == code && it.metaState == meta })
+            }
+            assertFalse(filtered(KeyEvent.KEYCODE_TAB, 15, KeyEvent.ACTION_DOWN))
+            assertTrue(filtered(KeyEvent.KEYCODE_META_LEFT, 125, KeyEvent.ACTION_UP))
+            assertEquals(2 + 2 * commands.size, recorder.sentKeyEvents.size)
+            assertEquals(KeyEvent.KEYCODE_META_LEFT, recorder.sentKeyEvents.first().keyCode)
+            assertEquals(KeyEvent.ACTION_UP, recorder.sentKeyEvents.last().action)
+            assertEquals(KeyEvent.KEYCODE_META_LEFT, recorder.sentKeyEvents.last().keyCode)
+            SettingsManager.setExternalLayoutShortcutsEnabled(service, false)
+            assertTrue(service.dispatchMacCommand(externalKey(KeyEvent.KEYCODE_SLASH, 0, meta, scan = 53)))
+            assertEquals(KeyEvent.KEYCODE_SLASH, recorder.sentKeyEvents.last().keyCode)
+            SettingsManager.setExternalLayoutShortcutsEnabled(service, true)
+            for (modifier in listOf(meta, KeyEvent.META_CTRL_ON)) {
+                for ((code, scan, expected) in listOf(
+                    Triple(KeyEvent.KEYCODE_Y, 21, KeyEvent.KEYCODE_Z),
+                    Triple(KeyEvent.KEYCODE_Z, 44, KeyEvent.KEYCODE_Y),
+                    Triple(KeyEvent.KEYCODE_RIGHT_BRACKET, 27, KeyEvent.KEYCODE_PLUS),
+                    Triple(KeyEvent.KEYCODE_SLASH, 53, KeyEvent.KEYCODE_MINUS)
+                )) {
+                    val flags = modifier or if (scan == 21) KeyEvent.META_SHIFT_ON else 0
+                    assertTrue(service.onKeyDown(code, externalKey(code, 0, flags, scan = scan)))
+                    assertTrue(service.onKeyUp(code, externalKey(code, 0, action = KeyEvent.ACTION_UP, scan = scan)))
+                    val pair = recorder.sentKeyEvents.takeLast(2)
+                    assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), pair.map { it.action })
+                    assertTrue(pair.all { it.keyCode == expected && it.metaState == flags })
+                }
+            }
+            assertTrue(recorder.contextMenuActions.isEmpty())
+            SettingsManager.setNativeMacApps(service, emptySet())
+            assertTrue(service.dispatchMacCommand(externalKey(KeyEvent.KEYCODE_C, 0, meta)))
+            assertEquals(listOf(android.R.id.copy), recorder.contextMenuActions)
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun germanMacInputAndShortcutsAreIndependentAndScopedToExternalEditors() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            useLayout("german_mac_qwertz")
+            val alt = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+            val meta = KeyEvent.META_META_ON or KeyEvent.META_META_LEFT_ON
+            fun type(key: Int, scan: Int, modifier: Int) {
+                assertTrue(service.onKeyDown(key, externalKey(key, 0, modifier, scan = scan)))
+                assertTrue(service.onKeyUp(key, externalKey(key, 0, action = KeyEvent.ACTION_UP, scan = scan)))
+            }
+            SettingsManager.setAltShiftLayoutSwitchEnabled(service, true)
+            type(KeyEvent.KEYCODE_W, 17, alt)
+            type(KeyEvent.KEYCODE_L, 38, alt)
+            type(KeyEvent.KEYCODE_7, 8, alt or KeyEvent.META_SHIFT_ON)
+            assertEquals("∑@\\", recorder.committedTexts.joinToString(""))
+            assertFalse(SettingsManager.macShortcutsEnabled(service))
+            assertFalse(service.dispatchMacCommand(externalKey(KeyEvent.KEYCODE_C, 0, meta)))
+            SettingsManager.setMacShortcutsEnabled(service, true)
+            type(KeyEvent.KEYCODE_DPAD_LEFT, 105, alt or KeyEvent.META_SHIFT_ON)
+            assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), recorder.sentKeyEvents.map { it.action })
+            assertTrue(recorder.sentKeyEvents.all { it.isCtrlPressed && it.isShiftPressed && !it.isAltPressed })
+            setField(service, "mInputStarted", true)
+            assertTrue(ClicksAccessibilityKeyBridge.dispatchMacCommand(externalKey(KeyEvent.KEYCODE_C, 0, meta)))
+            assertFalse(ClicksAccessibilityKeyBridge.dispatchMacCommand(externalKey(KeyEvent.KEYCODE_C, 0, meta, device = 19)))
+            type(KeyEvent.KEYCODE_Y, 21, meta)
+            type(KeyEvent.KEYCODE_Y, 21, meta or KeyEvent.META_SHIFT_ON)
+            assertEquals(listOf(android.R.id.copy, android.R.id.undo, android.R.id.redo), recorder.contextMenuActions)
+            recorder.textBeforeCursor = "abc\ndef"
+            type(KeyEvent.KEYCODE_DEL, 14, meta)
+            assertEquals("abc\n", recorder.textBeforeCursor)
+            setField(service, "mInputStarted", false)
+            assertFalse(service.dispatchMacCommand(externalKey(KeyEvent.KEYCODE_C, 0, meta)))
+        } finally {
+            ShadowConnectedInputDevices.reset()
         }
     }
 

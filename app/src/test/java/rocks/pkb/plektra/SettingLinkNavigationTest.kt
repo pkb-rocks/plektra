@@ -51,6 +51,31 @@ class SettingLinkNavigationTest {
     }
 
     @Test
+    fun savedExternalKeyboardLinksResolveToTheSameControlsAsSearch() {
+        val links = listOf(
+            "custom_input_styles.keyboard_mode_test" to SettingLinkIds.EXTERNAL_KEYBOARD_TEST,
+            "custom_input_styles.mac_shortcuts" to SettingLinkIds.MAC_SHORTCUTS,
+            "external_keyboards.native_mac_apps" to SettingLinkIds.NATIVE_MAC_APPS,
+            "external_keyboards.layout_shortcuts" to SettingLinkIds.EXTERNAL_LAYOUT_SHORTCUTS,
+            "custom_input_styles.mac_command_access" to SettingLinkIds.MAC_COMMAND_ACCESS
+        )
+        for ((savedId, target) in links) {
+            for (url in listOf("https://pkb.rocks/settings/$savedId", "plektra://setting/$savedId")) {
+                val intent = link(url)
+                val entry = intent.prepareSettingLink(context)
+                if (target == SettingLinkIds.MAC_COMMAND_ACCESS && !BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) {
+                    assertNull(entry)
+                    continue
+                }
+                val expected = requireNotNull(SettingLinkRegistry.byId(target))
+                assertEquals(expected, entry)
+                assertEquals(expected.route.toSettingsPage(), intent.settingsPage())
+                assertTrue(intent.matchesSettingChildren(expected.route))
+            }
+        }
+    }
+
+    @Test
     fun nestedLinksSetTheSameChildExtrasAsManualNavigation() {
         val sensitivity = link("plektra://setting/trackpad.delete_swipe_threshold")
         val target = requireNotNull(sensitivity.prepareSettingLink(context))

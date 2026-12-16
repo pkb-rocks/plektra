@@ -1200,6 +1200,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         val layoutName = resolveSoftwareKeyboardLayoutName(snapshot)
         val layout = when (layoutName) {
             "german_multitap_qwertz" -> "QWERTZ DE"
+            "german_mac_qwertz" -> "QWERTZ Mac"
             "qwertz" -> "QWERTZ"
             "azerty" -> "AZERTY"
             "qwerty", "vietnamese_telex_qwerty" -> "QWERTY"

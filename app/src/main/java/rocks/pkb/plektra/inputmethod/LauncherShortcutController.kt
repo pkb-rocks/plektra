@@ -78,14 +78,13 @@ class LauncherShortcutController(
             if (intent != null) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
-                Log.d(TAG, "App aperta: $packageName")
                 return true
             } else {
-                Log.w(TAG, "Nessun launch intent trovato per: $packageName")
+                Log.w(TAG, "Launcher target unavailable")
                 return false
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Errore nell'apertura dell'app $packageName", e)
+            Log.e(TAG, "Could not open launcher target")
             return false
         }
     }
@@ -128,7 +127,6 @@ class LauncherShortcutController(
                     if (shortcut.packageName != null) {
                         val success = executeShortcutCommand(shortcut) || launchApp(shortcut.packageName)
                         if (success) {
-                            Log.d(TAG, "Scorciatoia launcher eseguita: tasto $keyCode -> ${shortcut.packageName}")
                             return true // Consumiamo l'evento
                         }
                     }
@@ -139,13 +137,11 @@ class LauncherShortcutController(
                 }
                 SettingsManager.LauncherShortcut.TYPE_QUICK_LAUNCHER -> {
                     if (QuickLauncherOpener.open(context)) {
-                        Log.d(TAG, "Quick launcher shortcut executed: key $keyCode")
                         return true
                     }
                 }
                 SettingsManager.LauncherShortcut.TYPE_COMMAND -> {
                     if (executeShortcutCommand(shortcut)) {
-                        Log.d(TAG, "Command shortcut executed: key $keyCode -> ${shortcut.commandId}")
                         return true
                     }
                 }
@@ -174,7 +170,6 @@ class LauncherShortcutController(
                 putExtra(LauncherShortcutAssignmentActivity.EXTRA_KEY_CODE, keyCode)
             }
             context.startActivity(intent)
-            Log.d(TAG, "Dialog assegnazione mostrato per tasto $keyCode")
         } catch (e: Exception) {
             Log.e(TAG, "Errore nel mostrare il dialog di assegnazione", e)
         }

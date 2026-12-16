@@ -49,6 +49,43 @@ class ExternalKeyboardInputTest {
         assertEquals("@", output.toString())
     }
 
+    @Test fun externalShortcutsUseTheSelectedLayoutAndKeepModifiers() {
+        val app = RuntimeEnvironment.getApplication()
+        LayoutMappingRepository.loadLayout(app.assets, "qwertz")
+        val shiftMeta = KeyEvent.META_META_ON or KeyEvent.META_SHIFT_ON
+        val ctrl = KeyEvent.META_CTRL_ON
+        val plus = externalKey(KeyEvent.KEYCODE_RIGHT_BRACKET, 0, ctrl, scan = 27)
+        val minus = externalKey(KeyEvent.KEYCODE_SLASH, 0, KeyEvent.META_META_ON, scan = 53)
+        val redo = externalKey(KeyEvent.KEYCODE_Y, 0, shiftMeta, scan = 21)
+        assertEquals(KeyEvent.KEYCODE_PLUS, input.shortcutCode(plus, "qwertz"))
+        assertEquals(KeyEvent.KEYCODE_MINUS, input.shortcutCode(minus, "german_mac_qwertz"))
+        assertEquals(KeyEvent.KEYCODE_Z, input.shortcutCode(redo, "qwertz"))
+        assertEquals(KeyEvent.KEYCODE_RIGHT_BRACKET, input.shortcutCode(plus, "qwerty"))
+        assertEquals(null, input.shortcutCode(externalKey(KeyEvent.KEYCODE_Q, 0,
+            ctrl or KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON, scan = 16), "qwertz"))
+        assertEquals(null, input.shortcutCode(externalKey(KeyEvent.KEYCODE_MINUS, 0, ctrl, scan = 12), "qwertz"))
+        assertEquals(null, input.shortcutCode(externalKey(KeyEvent.KEYCODE_Y, 0, ctrl), "qwertz"))
+        val edges = mutableListOf<KeyEvent>()
+        assertTrue(input.forwardShortcut(redo, KeyEvent.KEYCODE_Z) { edges.add(it) })
+        assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), edges.map { it.action })
+        assertTrue(edges.all { it.keyCode == KeyEvent.KEYCODE_Z && it.metaState == shiftMeta && it.scanCode == 0 })
+        assertTrue(input.release(KeyEvent.changeAction(redo, KeyEvent.ACTION_UP)))
+        assertFalse(input.forwardShortcut(plus, KeyEvent.KEYCODE_PLUS) { false })
+        assertFalse(input.release(plus))
+    }
+
+    @Test fun compatibilityDefaultsAndNativeEditorExemptionsAreIndependent() {
+        val app = RuntimeEnvironment.getApplication()
+        val settings = rocks.pkb.plektra.SettingsManager
+        assertFalse(settings.externalLayoutShortcutsEnabled(app))
+        assertTrue(settings.nativeMacApps(app).isEmpty())
+        settings.setExternalLayoutShortcutsEnabled(app, true)
+        settings.setNativeMacApps(app, setOf("rocks.pkb.deltos"))
+        assertTrue(settings.externalLayoutShortcutsEnabled(app))
+        assertEquals(setOf("rocks.pkb.deltos"), settings.nativeMacApps(app))
+        assertFalse(settings.macShortcutsEnabled(app))
+    }
+
     @Test fun disconnectAndBackspaceCancelPendingAccents() {
         val acute = externalKey(KeyEvent.KEYCODE_EQUALS, KeyCharacterMap.COMBINING_ACCENT or 0xb4)
         val e = externalKey(KeyEvent.KEYCODE_E, 'e'.code)
@@ -81,6 +118,30 @@ class ExternalKeyboardInputTest {
         assertEquals("qwertyuiopåasdfghjkløæzxcvbnm,.-<", typePositions("norwegian_multitap_qwerty", scans))
         assertEquals("qwertyuiop[asdfghjkl;'zxcvbnm,./<", typePositions("qwerty", scans))
         assertEquals("ZÜÖÄY>", typePositions("german_multitap_qwertz", listOf(21,26,39,40,44,86), KeyEvent.META_SHIFT_ON))
+    }
+
+    @Test fun germanMacUsesBothOptionKeysAndAllFourIsoRows() {
+        val layout = "german_mac_qwertz"
+        val scans = (16..27).toList() + (30..40).toList() + 43 + 86 + (44..53).toList()
+        assertEquals("qwertzuiopü+asdfghjklöä#<yxcvbnm,.-", typePositions(layout, scans))
+        for (side in listOf(KeyEvent.META_ALT_LEFT_ON, KeyEvent.META_ALT_RIGHT_ON)) {
+            val alt = KeyEvent.META_ALT_ON or side
+            val shiftAlt = alt or KeyEvent.META_SHIFT_ON
+            assertEquals("„¡“¶¢[]|{}≠¿'", typePositions(layout, listOf(41) + (2..13), alt))
+            assertEquals("“¬”#£ﬁ", typePositions(layout, listOf(41) + (2..6), shiftAlt))
+            assertEquals("\\˜·¯˙˚", typePositions(layout, (8..13).toList(), shiftAlt))
+            assertEquals("«∑€®†Ω⁄øπ•±å‚∂ƒ©ªº∆@œæ‘≤¥≈ç√∫µ∞…–",
+                typePositions(layout, scans - setOf(22, 49), alt))
+            assertEquals("»„‰¸˝ˇÁÛØ∏°\uf8ffÅÍ™ÏÌÓıˆﬂŒÆ’≥‡ÙÇ◊‹›˘˛÷\u2014",
+                typePositions(layout, scans, shiftAlt))
+            assertEquals("\u00a0", typePositions(layout, listOf(57), alt))
+            assertEquals("", typePositions(layout, listOf(22), alt))
+            assertEquals("ä", typePositions(layout, listOf(30)))
+            assertEquals("", typePositions(layout, listOf(49), alt))
+            assertEquals("ñ", typePositions(layout, listOf(49)))
+            assertEquals("", typePositions(layout, listOf(7), shiftAlt))
+            assertEquals("ê", typePositions(layout, listOf(18)))
+        }
     }
 
     @Test fun shiftAndAltGrUseTheSelectedNumberRowAndIsoKey() {

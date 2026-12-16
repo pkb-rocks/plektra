@@ -2,12 +2,12 @@ Plektra ist eine quelloffene Android-Tastatur für Geräte mit physischen Tasten
 
 Nutze Wortvorschläge, füge Textbausteine ein und wechsle zwischen Symbolen und Emoji. Du kannst die Tastaturleiste anpassen, den Verlauf der Zwischenablage nutzen und deine Einstellungen sichern.
 
-Optionale Kurzbefehle für das Clicks Power Keyboard
+Optionale Kurzbefehle für physische Tastaturen
 
 Android verarbeitet manche Hardwaretasten vor der Tastatur-App. Für diese Kurzbefehle bietet Plektra einen optionalen Android-Bedienungshilfedienst (AccessibilityService). Mit deiner Einwilligung und bei aktiviertem Dienst kann Android ihm appübergreifend das Drücken und Loslassen von Tasten jeder Hardwaretastatur melden, auch in Passwortfeldern.
 
-Der Dienst prüft Tastatur und Belegung. Nur bei einem erkannten Clicks Power Keyboard führt er zugewiesene Aktionen aus oder leitet umbelegte Tasten und Kombinationen an die aktive Plektra-Tastatur weiter. Der Dienst liest den Bildschirm nicht aus, speichert keinen Tastenverlauf und sendet keine Tastendaten übers Netz. Die Tastatur verarbeitet weitergeleitete Eingaben wie gewohnt, etwa für die Eingabe in der aktuellen App und bei aktiviertem Wortlernen für das lokale Wörterbuch.
+Du entscheidest einzeln, ob du Clicks-Sondertasten umbelegen, mit Command in Textfeldern arbeiten oder den QuickLauncher mit Meta auch außerhalb von Textfeldern nutzen möchtest. Der Dienst prüft Tastatur und Belegung, führt deine Aktionen aus oder reicht passende Tasten an Plektra weiter. Der Dienst liest den Bildschirm nicht aus, speichert keinen Tastenverlauf und sendet keine Tastendaten übers Netz. Die Tastatur verarbeitet weitergeleitete Eingaben wie gewohnt, etwa für die Eingabe in der aktuellen App und bei aktiviertem Wortlernen für das lokale Wörterbuch.
 
 Wenn du das Tipptraining startest, zeichnet Plektra während der Übungen auch weitergeleitete Tastenereignisse lokal auf. In Versionen mit Teilen-Funktion kannst du die Trainingssitzungen mit gesonderter Einwilligung an den Entwickler senden.
 
-Du kannst ablehnen und weiter tippen. Unter Clicks Power Keyboard → Sondertasten kannst du deine Einwilligung prüfen oder widerrufen. In den Android-Bedienungshilfen kannst du den Dienst ausschalten.
+Du kannst ablehnen und weiter tippen. Unter Über → Berechtigungen & Einwilligungen findest du die Einstellungen für jede Freigabe und kannst sie einzeln widerrufen. In den Android-Bedienungshilfen kannst du den Dienst ausschalten.

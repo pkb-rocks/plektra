@@ -713,6 +713,7 @@ fun TutorialWhatsNewPageContent(
             )
         }
     ) {
+        NotificationPermissionRow(tutorial = true)
         LanguagePackSetupCard(isUpdate = true)
         Spacer(modifier = Modifier.height(4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -879,6 +880,7 @@ fun TutorialWelcomePageContent(
         }
 
         WritingLanguagesPicker()
+        NotificationPermissionRow(tutorial = true)
         LanguagePackSetupCard(isUpdate = false)
     }
 }

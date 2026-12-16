@@ -30,6 +30,7 @@ class SpeechSessionController(
         var state = SpeechState.RECORDING
     }
     private var current: Session? = null
+    internal val activeProvider: SpeechProvider? get() = current?.request?.provider
     val state: SpeechState get() = current?.state ?: SpeechState.IDLE
 
     fun start(request: SpeechRequest) {

@@ -1,7 +1,20 @@
 package rocks.pkb.plektra
 
+import rocks.pkb.plektra.inputmethod.speech.SpeechSettings
+
+private fun speechConsentEntry(purpose: ConsentPurpose) = SettingEntry(
+    purpose.speechLink(), purpose.title, R.string.consent_speech_summary,
+    route = SettingRoute(SettingsDestination.SpeechRecognition),
+    availabilityCheck = { context ->
+        ConsentPurpose.forSpeech(SpeechSettings.provider(context)) == purpose || purpose.granted(context)
+    },
+    unavailableFallbackId = "speech.provider"
+)
+
 /** Entries for system controls whose screens also expose the same stable IDs. */
 internal fun systemSettingEntries(): List<SettingEntry> = listOf(
+    speechConsentEntry(ConsentPurpose.OPENAI),
+    speechConsentEntry(ConsentPurpose.OPENROUTER),
     SettingEntry(SettingLinkIds.LANGUAGE_MODELS, R.string.installed_dictionaries_tab_models,
         route = SettingRoute(SettingsDestination.CustomInputStyles, languageModels = true)),
     SettingEntry("advanced.notes", R.string.notes_title,
@@ -14,6 +27,9 @@ internal fun systemSettingEntries(): List<SettingEntry> = listOf(
         summaryRes = R.string.typing_training_reminder_setting_description, route = SettingRoute(SettingsDestination.Advanced),
         unavailableFallbackId = "advanced.typing_training",
         availabilityCheck = { rocks.pkb.plektra.training.TypingTrainingReminderPolicy.isAvailable() }),
+    SettingEntry(SettingLinkIds.NOTIFICATIONS, R.string.consent_notifications,
+        R.string.consent_notifications_summary, route = SettingRoute(SettingsDestination.Advanced),
+        availabilityCheck = ::offersNotifications, unavailableFallbackId = SettingLinkIds.ABOUT_PERMISSIONS),
     SettingEntry("advanced.update_reminders", R.string.update_reminder_title,
         summaryRes = R.string.update_reminder_description, route = SettingRoute(SettingsDestination.Advanced),
         availabilityCheck = { context -> rocks.pkb.plektra.update.shouldUseGithubUpdateChecks(context) }),

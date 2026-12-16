@@ -29,6 +29,7 @@ internal class ClicksKeyFilter(
         if (key !in held) return false
         val code = held[key]
         if (event.action == KeyEvent.ACTION_UP) held.remove(key)
+        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) result.directAction?.let(execute)
         if (code != null) {
             // The mapped modifier may have been released before the other key of its chord.
             val mapped = result.forwardedEvent ?: event.withKeyCodeAndMetaState(code, event.metaState)

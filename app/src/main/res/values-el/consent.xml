@@ -1,0 +1,30 @@
+<resources>
+    <string name="consent_overview">Δικαιώματα και συγκατάθεση</string>
+    <string name="consent_overview_summary">Δες τι έχεις επιτρέψει. Πάτησε μια λειτουργία για να ανοίξεις τις ρυθμίσεις της.</string>
+    <string name="kw_permissions">Απόρρητο πρόσβαση δικαιώματα συγκατάθεση ανάκληση μικρόφωνο Bluetooth φίλτρο πλήκτρων</string>
+    <string name="consent_android">Δικαιώματα εφαρμογής στο Android</string>
+    <string name="consent_android_summary">Εδώ μπορείς, για παράδειγμα, να ανακαλέσεις την πρόσβαση στο μικρόφωνο.</string>
+    <string name="consent_launcher_title">Φίλτρο πλήκτρων QuickLauncher</string>
+    <string name="consent_launcher_summary">Για συντομεύσεις Meta όπως ⌘ + διάστημα, ακόμη και εκτός πεδίων κειμένου.</string>
+    <string name="consent_launcher_body">Χρησιμοποίησε την υπηρεσία προσβασιμότητας για να ανοίγεις το QuickLauncher ή να εκτελείς ενέργειες με το Meta (⌘), ακόμη και εκτός πεδίων κειμένου. Το Android μπορεί να στέλνει πατήματα πλήκτρων από όλα τα φυσικά πληκτρολόγια, ακόμη και σε πεδία κωδικών πρόσβασης. Το φίλτρο αναγνωρίζει τις συντομεύσεις στη συσκευή σου. Δεν διατηρεί ιστορικό πληκτρολογήσεων και δεν στέλνει δεδομένα εισαγωγής μέσω δικτύου.</string>
+    <string name="consent_openai_title">Υπαγόρευση με OpenAI</string>
+    <string name="consent_router_title">Υπαγόρευση με OpenRouter</string>
+    <string name="consent_openai_body">Το Plektra στέλνει την ηχογράφηση και το κλειδί API σου στο OpenAI για μετατροπή ομιλίας σε κείμενο. Στη ζωντανή υπαγόρευση ο ήχος μεταδίδεται καθώς μιλάς.</string>
+    <string name="consent_router_body">Το Plektra στέλνει την ηχογράφηση και το κλειδί API σου στο OpenRouter για μεταγραφή. Το OpenRouter μπορεί να προωθήσει τον ήχο στον πάροχο του μοντέλου που επέλεξες.</string>
+    <string name="consent_speech_summary">Επίτρεψε στο Plektra να στέλνει ήχο για μεταγραφή.</string>
+    <string name="consent_training">Κοινοποίηση συνεδριών πληκτρολόγησης</string>
+    <string name="consent_training_manage">Διαχείριση συγκατάθεσης για κοινοποίηση</string>
+    <string name="consent_update_notifications">Ειδοποιήσεις για ενημερώσεις</string>
+    <string name="consent_notifications">Ειδοποιήσεις</string>
+    <string name="consent_notifications_summary">Λάβε ειδοποιήσεις ενημερώσεων ή υπενθυμίσεις εξάσκησης στην πληκτρολόγηση, ανάλογα με την έκδοσή σου.</string>
+    <string name="consent_mic">Μικρόφωνο για υπαγόρευση</string>
+    <string name="consent_mic_system">Το Plektra χρειάζεται το μικρόφωνο για υπαγόρευση. Η υπηρεσία ομιλίας του Android μετατρέπει την ομιλία σε κείμενο και μπορεί να στείλει τον ήχο στον πάροχό της.</string>
+    <string name="consent_mic_cloud">Το Plektra χρειάζεται πρόσβαση στο μικρόφωνο για να υπαγορεύεις.</string>
+    <string name="consent_bluetooth">Bluetooth για Clicks</string>
+    <string name="consent_overlay">Εμφάνιση πάνω από άλλες εφαρμογές</string>
+    <string name="consent_shizuku">Shizuku</string>
+    <string name="consent_allow">Να επιτρέπεται</string>
+    <string name="consent_allowed">Επιτρέπεται</string>
+    <string name="consent_continue">Συνέχεια</string>
+    <string name="consent_manage">Έλεγχος ή ανάκληση συγκατάθεσης</string>
+</resources>

@@ -2,6 +2,7 @@ package rocks.pkb.plektra.training
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -55,13 +56,31 @@ class TypingTrainingUploader(
 ) {
     data class Result(val uploaded: Int, val alreadyKnown: Int, val failed: Int)
 
+    /** One share action. Cancellation also covers a request prepared while consent was withdrawn. */
+    class Batch {
+        @Volatile var cancelled = false
+            private set
+        @Volatile private var current: Call? = null
+
+        fun cancel() {
+            cancelled = true
+            current?.cancel()
+        }
+
+        internal fun execute(call: Call): okhttp3.Response {
+            current = call
+            if (cancelled) throw IOException("Sharing cancelled")
+            return call.execute()
+        }
+    }
+
     private val encryptor = AgeEncryptor(recipient)
 
     fun uploadedIds(): Set<String> =
         if (uploadedLog.exists()) uploadedLog.readLines().filter { it.isNotBlank() }.toSet() else emptySet()
 
     /** Uploads every session not yet confirmed by the server. Blocking; call off the main thread. */
-    fun uploadAll(sessions: List<File>, onProgress: (done: Int, total: Int) -> Unit): Result {
+    fun uploadAll(sessions: List<File>, batch: Batch = Batch(), onProgress: (done: Int, total: Int) -> Unit): Result {
         val confirmed = uploadedIds().toMutableSet()
         // A session deleted meanwhile is skipped.
         val pending = sessions.mapNotNull { file -> runCatching { file to sessionId(file.readBytes()) }.getOrNull() }
@@ -69,14 +88,15 @@ class TypingTrainingUploader(
         if (pending.isEmpty()) return Result(0, 0, 0)
         val pendingIds = pending.map { it.second }
         // Only ids that were asked about count; anything else the server lists is ignored.
-        val known = runCatching { knownIds(pendingIds) }.getOrDefault(emptySet()) intersect pendingIds.toSet()
+        val known = runCatching { knownIds(pendingIds, batch) }.getOrDefault(emptySet()) intersect pendingIds.toSet()
         var uploaded = 0
         var failed = 0
         known.forEach(::markUploaded)
         val toSend = pending.filter { (_, id) -> id !in known }
         toSend.forEachIndexed { index, (file, id) ->
+            if (batch.cancelled) return Result(uploaded, known.size, failed)
             onProgress(index, toSend.size)
-            if (runCatching { upload(id, file.readBytes()) }.isSuccess) {
+            if (runCatching { upload(id, file.readBytes(), batch) }.isSuccess) {
                 markUploaded(id)
                 uploaded++
             } else {
@@ -87,22 +107,23 @@ class TypingTrainingUploader(
         return Result(uploaded, known.size, failed)
     }
 
-    private fun knownIds(ids: List<String>): Set<String> {
+    private fun knownIds(ids: List<String>, batch: Batch): Set<String> {
         val body = json.encodeToString(KnownRequest.serializer(), KnownRequest(ids)).toRequestBody(JSON)
-        client.newCall(Request.Builder().url("$baseUrl/v1/sessions/known").post(body).build()).execute().use { response ->
+        val request = Request.Builder().url("$baseUrl/v1/sessions/known").post(body).build()
+        batch.execute(client.newCall(request)).use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             return json.decodeFromString(KnownResponse.serializer(), response.body?.string().orEmpty()).known.toSet()
         }
     }
 
-    private fun upload(id: String, plaintext: ByteArray) {
+    private fun upload(id: String, plaintext: ByteArray, batch: Batch) {
         val ciphertext = encryptor.encrypt(gzip(plaintext))
         val request = Request.Builder()
             .url("$baseUrl/v1/sessions/$id")
             .header("X-Plektra-Version", appVersion)
             .put(ciphertext.toRequestBody(AGE))
             .build()
-        client.newCall(request).execute().use { response ->
+        batch.execute(client.newCall(request)).use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
         }
     }

@@ -57,7 +57,7 @@
     <string name="share_file_fallback_name">Geteilte Datei</string>
     <string name="share_image_fallback_name">Geteiltes Bild</string>
     <string name="share_save_folder_title">Speicherort für geteilte Dateien</string>
-    <string name="share_save_folder_description">Hier landen Dateien, die du über Androids Teilen-Menü speicherst</string>
+    <string name="share_save_folder_description">Plektra behält Lese- und Schreibzugriff auf den gewählten Ordner, bis du ihn wechselst oder Downloads wählst.</string>
     <string name="share_save_folder_choose">Ordner wählen …</string>
     <string name="share_save_folder_use_downloads">Downloads verwenden</string>
     <string name="share_save_folder_dialog_message">Geteilte Dateien landen derzeit in %s.</string>

@@ -1,0 +1,30 @@
+<resources>
+    <string name="consent_overview">Quyền truy cập và sự đồng ý</string>
+    <string name="consent_overview_summary">Xem những gì bạn đã cho phép. Nhấn vào một tính năng để mở phần cài đặt.</string>
+    <string name="kw_permissions">Quyền riêng tư truy cập quyền đồng ý thu hồi micrô Bluetooth bộ lọc phím</string>
+    <string name="consent_android">Quyền của ứng dụng trong Android</string>
+    <string name="consent_android_summary">Ví dụ, bạn có thể thu hồi quyền truy cập micrô tại đây.</string>
+    <string name="consent_launcher_title">Bộ lọc phím QuickLauncher</string>
+    <string name="consent_launcher_summary">Dùng phím tắt Meta như ⌘ + dấu cách, kể cả ngoài ô nhập văn bản.</string>
+    <string name="consent_launcher_body">Dùng dịch vụ hỗ trợ tiếp cận để mở QuickLauncher hoặc thực hiện thao tác đã gán bằng Meta (⌘), kể cả ngoài ô nhập văn bản. Android có thể gửi thông tin nhấn phím từ mọi bàn phím vật lý, kể cả trong ô mật khẩu. Bộ lọc nhận diện phím tắt ngay trên thiết bị của bạn. Bộ lọc không lưu lịch sử gõ phím và không gửi dữ liệu nhập qua mạng.</string>
+    <string name="consent_openai_title">Đọc chính tả với OpenAI</string>
+    <string name="consent_router_title">Đọc chính tả với OpenRouter</string>
+    <string name="consent_openai_body">Plektra gửi bản ghi âm và khóa API của bạn đến OpenAI để chuyển giọng nói thành văn bản. Khi đọc chính tả trực tiếp, âm thanh được truyền ngay khi bạn nói.</string>
+    <string name="consent_router_body">Plektra gửi bản ghi âm và khóa API của bạn đến OpenRouter để chuyển thành văn bản. OpenRouter có thể chuyển âm thanh cho nhà cung cấp mô hình bạn chọn.</string>
+    <string name="consent_speech_summary">Cho phép Plektra gửi âm thanh để chuyển thành văn bản.</string>
+    <string name="consent_training">Chia sẻ các phiên luyện gõ</string>
+    <string name="consent_training_manage">Quản lý sự đồng ý chia sẻ</string>
+    <string name="consent_update_notifications">Báo cho tôi khi có bản cập nhật</string>
+    <string name="consent_notifications">Thông báo</string>
+    <string name="consent_notifications_summary">Nhận thông báo cập nhật hoặc lời nhắc luyện gõ tùy theo phiên bản.</string>
+    <string name="consent_mic">Micrô để đọc chính tả</string>
+    <string name="consent_mic_system">Plektra cần dùng micrô để bạn đọc chính tả. Dịch vụ giọng nói của Android chuyển lời nói thành văn bản và có thể gửi âm thanh đến nhà cung cấp dịch vụ.</string>
+    <string name="consent_mic_cloud">Plektra cần quyền truy cập micrô để bạn đọc chính tả.</string>
+    <string name="consent_bluetooth">Bluetooth cho Clicks</string>
+    <string name="consent_overlay">Hiển thị trên các ứng dụng khác</string>
+    <string name="consent_shizuku">Shizuku</string>
+    <string name="consent_allow">Cho phép</string>
+    <string name="consent_allowed">Đã cho phép</string>
+    <string name="consent_continue">Tiếp tục</string>
+    <string name="consent_manage">Xem lại hoặc rút lại sự đồng ý</string>
+</resources>

@@ -1,0 +1,30 @@
+<resources>
+    <string name="consent_overview">Разрешения и согласия</string>
+    <string name="consent_overview_summary">Проверьте, что вы разрешили. Нажмите на функцию, чтобы открыть её настройки.</string>
+    <string name="kw_permissions">конфиденциальность доступ разрешения согласие отозвать микрофон Bluetooth фильтр клавиш</string>
+    <string name="consent_android">Разрешения приложения в Android</string>
+    <string name="consent_android_summary">Здесь можно, например, отозвать доступ к микрофону.</string>
+    <string name="consent_launcher_title">Фильтр клавиш QuickLauncher</string>
+    <string name="consent_launcher_summary">Для сочетаний с Meta, например ⌘ + Пробел, даже вне текстовых полей.</string>
+    <string name="consent_launcher_body">Служба специальных возможностей позволяет открывать QuickLauncher и запускать действия с помощью Meta (⌘) даже вне текстовых полей. Android может передавать нажатия со всех физических клавиатур, даже в полях паролей. Фильтр распознаёт сочетания на устройстве. Фильтр не хранит историю нажатий и не отправляет ввод по сети.</string>
+    <string name="consent_openai_title">Диктовка через OpenAI</string>
+    <string name="consent_router_title">Диктовка через OpenRouter</string>
+    <string name="consent_openai_body">Plektra отправляет запись и ключ API в OpenAI для преобразования речи в текст. В режиме реального времени звук передаётся, пока вы говорите.</string>
+    <string name="consent_router_body">Plektra отправляет запись и ключ API в OpenRouter для распознавания речи. OpenRouter может передать запись поставщику выбранной модели.</string>
+    <string name="consent_speech_summary">Разрешите Plektra отправлять аудио для распознавания речи.</string>
+    <string name="consent_training">Поделиться тренировками печати</string>
+    <string name="consent_training_manage">Управление согласием на передачу данных</string>
+    <string name="consent_update_notifications">Уведомлять об обновлениях</string>
+    <string name="consent_notifications">Уведомления</string>
+    <string name="consent_notifications_summary">Получайте уведомления об обновлениях или напоминания о тренировках в зависимости от версии.</string>
+    <string name="consent_mic">Микрофон для диктовки</string>
+    <string name="consent_mic_system">Для диктовки Plektra нужен микрофон. Речевая служба Android преобразует речь в текст и может отправить запись своему поставщику.</string>
+    <string name="consent_mic_cloud">Для диктовки Plektra нужен доступ к микрофону.</string>
+    <string name="consent_bluetooth">Bluetooth для Clicks</string>
+    <string name="consent_overlay">Поверх других приложений</string>
+    <string name="consent_shizuku">Shizuku</string>
+    <string name="consent_allow">Разрешить</string>
+    <string name="consent_allowed">Разрешено</string>
+    <string name="consent_continue">Продолжить</string>
+    <string name="consent_manage">Проверить или отозвать согласие</string>
+</resources>

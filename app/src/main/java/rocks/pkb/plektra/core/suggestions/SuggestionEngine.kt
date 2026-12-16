@@ -104,7 +104,7 @@ class SuggestionEngine(
                 "KEYCODE_X" to 'x', "KEYCODE_C" to 'c', "KEYCODE_V" to 'v', "KEYCODE_B" to 'b',
                 "KEYCODE_N" to 'n', "KEYCODE_M" to 'm'
             )
-            "qwertz" -> mapOf(
+            "qwertz", "german_mac_qwertz" -> mapOf(
                 "KEYCODE_Q" to 'q', "KEYCODE_W" to 'w', "KEYCODE_E" to 'e', "KEYCODE_R" to 'r',
                 "KEYCODE_T" to 't', "KEYCODE_Y" to 'z', "KEYCODE_U" to 'u', "KEYCODE_I" to 'i',
                 "KEYCODE_O" to 'o', "KEYCODE_P" to 'p', "KEYCODE_A" to 'a', "KEYCODE_S" to 's',

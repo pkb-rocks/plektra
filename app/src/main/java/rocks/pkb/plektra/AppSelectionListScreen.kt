@@ -22,6 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import rocks.pkb.plektra.inputmethod.WebApkHost
 
 private data class SelectedApp(
@@ -72,6 +75,26 @@ fun KeyboardBarHiddenAppsScreen(
     )
 }
 
+@Composable
+fun NativeMacAppsScreen(
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit
+) {
+    AppSelectionListScreen(
+        modifier = modifier,
+        onBack = onBack,
+        titleRes = R.string.native_mac_apps_title,
+        descriptionRes = R.string.native_mac_apps_description,
+        webApkNoteRes = null,
+        readPackages = SettingsManager::nativeMacApps,
+        setSelected = { context, packageName, selected ->
+            val current = SettingsManager.nativeMacApps(context)
+            val updated = if (selected) current + packageName else current - packageName
+            SettingsManager.setNativeMacApps(context, updated)
+        }
+    )
+}
+
 /** A per-app package list: the apps picked here get one setting switched on. */
 @Composable
 private fun AppSelectionListScreen(
@@ -79,13 +102,25 @@ private fun AppSelectionListScreen(
     onBack: () -> Unit,
     @StringRes titleRes: Int,
     @StringRes descriptionRes: Int,
-    @StringRes webApkNoteRes: Int,
+    @StringRes webApkNoteRes: Int? = null,
     readPackages: (Context) -> Set<String>,
     setSelected: (Context, String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var packages by remember { mutableStateOf(readPackages(context)) }
     var showPicker by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                packages = readPackages(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val apps = remember(packages) {
         packages.map { resolveSelectedApp(context, it) }.sortedBy { it.label.lowercase() }
     }
@@ -113,6 +148,21 @@ private fun AppSelectionListScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         )
+
+        if (apps.isEmpty()) {
+            OutlinedButton(
+                onClick = { showPicker = true },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.app_enter_behaviour_add_app))
+            }
+        }
 
         apps.forEach { app ->
             Row(
@@ -157,15 +207,17 @@ private fun AppSelectionListScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    app.hostBrowser?.let { host ->
-                        Text(
-                            text = stringResource(
-                                webApkNoteRes,
-                                resolveSelectedApp(context, host).label
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    if (webApkNoteRes != null) {
+                        app.hostBrowser?.let { host ->
+                            Text(
+                                text = stringResource(
+                                    webApkNoteRes,
+                                    resolveSelectedApp(context, host).label
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = {
@@ -189,7 +241,8 @@ private fun AppSelectionListScreen(
                 setSelected(context, app.packageName, true)
                 packages = readPackages(context)
             },
-            onDismiss = { showPicker = false }
+            onDismiss = { showPicker = false },
+            excludedPackages = packages
         )
     }
 }

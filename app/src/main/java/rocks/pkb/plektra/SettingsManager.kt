@@ -135,12 +135,12 @@ object SettingsManager {
         "titan2_elite_rounded_corners_enforced_v1"
     internal const val KEY_COMPACT_SOFTWARE_KEY_HEIGHT_MIGRATED_V1 = "compact_software_key_height_migrated_v1"
     private const val KEY_ALT_ENTER_LAYOUT_SWITCH = "alt_enter_layout_switch" // Enable Alt+Enter shortcut for layout cycling
+    internal const val KEY_MAC_SHORTCUTS = "external_mac_shortcuts"
     private const val KEY_CTRL_SPACE_LAYOUT_SWITCH = "ctrl_space_layout_switch" // Enable Ctrl+Space shortcut for layout cycling
     private const val KEY_PHYSICAL_KEYBOARD_PROFILE_OVERRIDE = "physical_keyboard_profile_override" // auto | key2 | Q25 | titan | titan2 | titan2elite_qwerty | mp01 | clicks_razr | clicks_pixel | clicks_power
     private const val KEY_PHYSICAL_KEYBOARD_CURRENCY_SYMBOL = "physical_keyboard_currency_symbol" // Currency symbol for dedicated hardware keys
     private const val KEY_CLICKS_CLOSE_INPUT_ON_DISCONNECT = "clicks_close_input_on_disconnect"
     private const val KEY_CLICKS_SHOW_KEYBOARD_ONLY_WITH_TEXT_FOCUS = "clicks_show_keyboard_only_with_text_focus"
-    private const val KEY_CLICKS_BLUETOOTH_PERMISSION_EXPLAINED = "clicks_bluetooth_permission_explained"
     private const val KEY_CLICKS_CHARGING_AUTOMATION = "clicks_charging_automation"
     private const val KEY_CLICKS_CHARGING_START_PERCENT = "clicks_charging_start_percent"
     private const val KEY_CLICKS_CHARGING_STOP_PERCENT = "clicks_charging_stop_percent"
@@ -3938,6 +3938,34 @@ object SettingsManager {
         getPreferences(context).edit().putBoolean("ctrl_language_previous", enabled).apply()
     }
 
+    fun getQuickLauncherMetaShortcuts(context: Context): Boolean =
+        getPreferences(context).getBoolean("quick_launcher_meta_shortcuts", false)
+
+    fun setQuickLauncherMetaShortcuts(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean("quick_launcher_meta_shortcuts", enabled).apply()
+    }
+
+    fun getQuickLauncherMetaShortcutsInTextFields(context: Context): Boolean =
+        getPreferences(context).getBoolean("quick_launcher_meta_in_text_fields", true)
+
+    fun setQuickLauncherMetaShortcutsInTextFields(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean("quick_launcher_meta_in_text_fields", enabled).apply()
+    }
+
+    fun getQuickLauncherMetaSpace(context: Context): Boolean =
+        getPreferences(context).getBoolean("quick_launcher_meta_space", true)
+
+    fun setQuickLauncherMetaSpace(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean("quick_launcher_meta_space", enabled).apply()
+    }
+
+    fun getQuickLauncherMetaTap(context: Context): Boolean =
+        getPreferences(context).getBoolean("quick_launcher_meta_tap", false)
+
+    fun setQuickLauncherMetaTap(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean("quick_launcher_meta_tap", enabled).apply()
+    }
+
     // The legacy preference name applies to every assigned Alt shortcut in text fields.
     fun getQuickLauncherAltShortcutsInTextFields(context: Context): Boolean =
         getPreferences(context).getBoolean(KEY_QUICK_LAUNCHER_ALT_SPACE_IN_TEXT_FIELDS,
@@ -4432,16 +4460,6 @@ object SettingsManager {
             .apply()
     }
 
-    fun hasExplainedClicksBluetoothPermission(context: Context): Boolean {
-        return getPreferences(context).getBoolean(KEY_CLICKS_BLUETOOTH_PERMISSION_EXPLAINED, false)
-    }
-
-    fun setClicksBluetoothPermissionExplained(context: Context) {
-        getPreferences(context).edit()
-            .putBoolean(KEY_CLICKS_BLUETOOTH_PERMISSION_EXPLAINED, true)
-            .apply()
-    }
-
     fun isClicksChargingAutomationEnabled(context: Context): Boolean =
         getPreferences(context).getBoolean(KEY_CLICKS_CHARGING_AUTOMATION, false)
 
@@ -4658,6 +4676,27 @@ object SettingsManager {
         getPreferences(context).edit()
             .putBoolean(KEY_ALT_ENTER_LAYOUT_SWITCH, enabled)
             .apply()
+    }
+
+    fun externalLayoutShortcutsEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean("external_layout_shortcuts", false)
+
+    fun setExternalLayoutShortcutsEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean("external_layout_shortcuts", enabled).apply()
+    }
+
+    fun nativeMacApps(context: Context): Set<String> =
+        getPreferences(context).getStringSet("native_mac_apps", null).orEmpty().toSet()
+
+    fun setNativeMacApps(context: Context, packages: Set<String>) {
+        getPreferences(context).edit().putStringSet("native_mac_apps", packages.toSet()).apply()
+    }
+
+    fun macShortcutsEnabled(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_MAC_SHORTCUTS, false)
+
+    fun setMacShortcutsEnabled(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_MAC_SHORTCUTS, enabled).apply()
     }
 
     /**

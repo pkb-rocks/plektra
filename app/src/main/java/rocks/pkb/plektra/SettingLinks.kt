@@ -73,6 +73,7 @@ object SettingLinkIds {
     const val KEYBOARDS_DEVICES_TOGGLE_TOASTS = "keyboards_devices.toggle_toasts"
     const val KEYBOARDS_DEVICES_ON_SCREEN_KEYBOARD = "keyboards_devices.on_screen_keyboard"
     const val KEYBOARDS_DEVICES_BUILT_IN_KEYBOARDS = "keyboards_devices.built_in_keyboards"
+    const val KEYBOARDS_DEVICES_EXTERNAL_KEYBOARDS = "keyboards_devices.external_keyboards"
     const val KEYBOARDS_DEVICES_KEYBOARD_ACCESSORIES = "keyboards_devices.keyboard_accessories"
 
     // Auto-correction category screen
@@ -156,6 +157,15 @@ object SettingLinkIds {
     const val MODIFIERS_SMART_CTRL_OFF = "modifiers.smart_ctrl_off"
     // Custom input styles screen
     const val CUSTOM_INPUT_STYLES_LAYOUT_MODE = "custom_input_styles.layout_mode"
+    const val EXTERNAL_KEYBOARD_TEST = "custom_input_styles.keyboard_mode_test"
+    const val MAC_SHORTCUTS = "custom_input_styles.mac_shortcuts"
+    const val NATIVE_MAC_APPS = "external_keyboards.native_mac_apps"
+    const val EXTERNAL_LAYOUT_SHORTCUTS = "external_keyboards.layout_shortcuts"
+    const val MAC_COMMAND_ACCESS = "custom_input_styles.mac_command_access"
+    const val QUICK_LAUNCHER_META_SHORTCUTS = "quick_launcher.meta_shortcuts"
+    const val QUICK_LAUNCHER_META_IN_TEXT_FIELDS = "quick_launcher.meta_in_text_fields"
+    const val QUICK_LAUNCHER_META_SPACE = "quick_launcher.meta_space"
+    const val QUICK_LAUNCHER_META_TAP = "quick_launcher.meta_tap"
     const val CUSTOM_INPUT_STYLES_ALT_SHIFT_LAYOUT_SWITCH =
         "custom_input_styles.alt_shift_layout_switch"
     const val CUSTOM_INPUT_STYLES_ALT_ENTER_LAYOUT_SWITCH =
@@ -168,6 +178,12 @@ object SettingLinkIds {
     const val ABOUT_SUPPORT_KO_FI = "about.support_ko_fi"
     const val ABOUT_SUPPORT_OPEN_COLLECTIVE = "about.support_open_collective"
     const val ABOUT_PLEKTRA_GITHUB = "about.plektra_github"
+    const val ABOUT_PERMISSIONS = "about.permissions"
+    const val LAUNCHER_FILTER = "quick_launcher.key_filter"
+    const val CLICKS_BLUETOOTH = "clicks.bluetooth"
+    const val NOTIFICATIONS = "advanced.notifications"
+    const val OPENAI_AUDIO = "speech.openai_audio"
+    const val ROUTER_AUDIO = "speech.openrouter_audio"
     const val ABOUT_PRIVACY = "about.privacy"
     const val CLICKS_KEY_FILTER = "clicks.buttons.key_filter"
 
@@ -626,6 +642,11 @@ object SettingLinkRegistry {
             destination = SettingsDestination.KeyboardsDevices
         ),
         entry(
+            SettingLinkIds.KEYBOARDS_DEVICES_EXTERNAL_KEYBOARDS,
+            R.string.external_keyboards_title,
+            destination = SettingsDestination.KeyboardsDevices
+        ),
+        entry(
             SettingLinkIds.KEYBOARDS_DEVICES_KEYBOARD_ACCESSORIES,
             R.string.keyboard_accessories_title,
             destination = SettingsDestination.KeyboardsDevices
@@ -1056,6 +1077,8 @@ object SettingLinkRegistry {
             destination = SettingsDestination.About
         ),
 
+        entry(SettingLinkIds.ABOUT_PERMISSIONS, R.string.consent_overview,
+            R.string.consent_overview_summary, destination = SettingsDestination.About),
         entry(
             SettingLinkIds.ABOUT_PRIVACY,
             R.string.about_privacy,
@@ -1205,6 +1228,7 @@ object SettingLinkRegistry {
     internal val keywordsById: Map<String, Int> = mapOf(
         "status_bar.presentation" to R.string.kw_status_bar_presentation,
         "on_screen.key_hints" to R.string.kw_on_screen_key_hints,
+        SettingLinkIds.ABOUT_PERMISSIONS to R.string.kw_permissions,
         SettingLinkIds.MAIN_KEYBOARDS_DEVICES to R.string.kw_main_keyboards_devices,
         SettingLinkIds.MAIN_MODIFIERS to R.string.kw_main_modifiers,
         SettingLinkIds.MAIN_CUSTOM_INPUT_STYLES to R.string.kw_main_custom_input_styles,
@@ -1235,6 +1259,7 @@ object SettingLinkRegistry {
         SettingLinkIds.TEXT_INPUT_BACKSPACE_AT_START_DELETE to R.string.kw_text_input_backspace_start,
         SettingLinkIds.KEYBOARDS_DEVICES_ON_SCREEN_KEYBOARD to R.string.kw_keyboards_devices_on_screen,
         SettingLinkIds.KEYBOARDS_DEVICES_BUILT_IN_KEYBOARDS to R.string.kw_keyboards_devices_built_in,
+        SettingLinkIds.KEYBOARDS_DEVICES_EXTERNAL_KEYBOARDS to R.string.kw_keyboards_devices_external,
         SettingLinkIds.KEYBOARDS_DEVICES_KEYBOARD_ACCESSORIES to R.string.kw_keyboards_devices_accessories,
         SettingLinkIds.AUTO_CORRECTION_LANGUAGES to R.string.kw_auto_correction_languages,
         SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS to R.string.kw_auto_correction_suggestions,
@@ -1252,6 +1277,14 @@ object SettingLinkRegistry {
         SettingLinkIds.MODIFIERS_LONG_PRESS_THRESHOLD to R.string.kw_modifiers_long_press_threshold,
         SettingLinkIds.MODIFIERS_INDICATORS to R.string.kw_modifier_indicators,
         SettingLinkIds.CUSTOM_INPUT_STYLES_LAYOUT_MODE to R.string.kw_custom_input_styles_layout_mode,
+        SettingLinkIds.EXTERNAL_KEYBOARD_TEST to R.string.kw_mac_test,
+        SettingLinkIds.MAC_SHORTCUTS to R.string.kw_mac_shortcuts,
+        SettingLinkIds.NATIVE_MAC_APPS to R.string.kw_native_mac_apps,
+        SettingLinkIds.EXTERNAL_LAYOUT_SHORTCUTS to R.string.kw_external_layout_shortcuts,
+        SettingLinkIds.QUICK_LAUNCHER_META_SHORTCUTS to R.string.kw_quick_launcher_meta_shortcuts,
+        SettingLinkIds.QUICK_LAUNCHER_META_IN_TEXT_FIELDS to R.string.kw_quick_launcher_meta_in_text_fields,
+        SettingLinkIds.QUICK_LAUNCHER_META_SPACE to R.string.kw_quick_launcher_meta_space,
+        SettingLinkIds.QUICK_LAUNCHER_META_TAP to R.string.kw_quick_launcher_meta_tap,
         SettingLinkIds.ABOUT_SUPPORT_KO_FI to R.string.kw_about_support_ko_fi,
         SettingLinkIds.ABOUT_SUPPORT_OPEN_COLLECTIVE to R.string.kw_about_support_open_collective,
         SettingLinkIds.ABOUT_PLEKTRA_GITHUB to R.string.kw_about_plektra_github,
@@ -1267,7 +1300,9 @@ object SettingLinkRegistry {
         SettingLinkIds.MODIFIERS_INDICATOR_MENU_BAR to R.string.kw_indicator_menu_bar,
         SettingLinkIds.MODIFIERS_INDICATOR_STATUS_BAR to R.string.kw_indicator_status_bar,
         SettingLinkIds.MODIFIERS_CARET_BADGE to R.string.kw_caret_modifier_badge
-    )
+    ) + if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) {
+        mapOf(SettingLinkIds.MAC_COMMAND_ACCESS to R.string.kw_mac_command_access)
+    } else emptyMap()
 
     private val aliases = mapOf(
         "advanced.backup" to SettingLinkIds.BACKUP_EXPORT,
@@ -1344,6 +1379,7 @@ object SettingLinkRegistry {
     val keyboardsDevicesSubtitles: Map<KeyboardsDevicesDestination, Int> = mapOf(
         KeyboardsDevicesDestination.OnScreen to R.string.on_screen_keyboard_title,
         KeyboardsDevicesDestination.BuiltIn to R.string.built_in_keyboards_title,
+        KeyboardsDevicesDestination.ExternalKeyboards to R.string.external_keyboards_title,
         KeyboardsDevicesDestination.PowerKeyboard to R.string.keyboard_accessories_title
     )
 

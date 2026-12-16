@@ -15,12 +15,10 @@ import android.view.InputDevice
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.ViewModel
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -56,7 +54,6 @@ import rocks.pkb.plektra.R
 import rocks.pkb.plektra.data.layout.JsonLayoutLoader
 import rocks.pkb.plektra.inputmethod.DebugCaptureStore
 import rocks.pkb.plektra.inputmethod.KeyboardEventTracker
-import rocks.pkb.plektra.inputmethod.NotificationHelper
 import rocks.pkb.plektra.ui.CustomTopBar
 import rocks.pkb.plektra.ui.theme.PlektraTheme
 import rocks.pkb.plektra.BuildConfig
@@ -405,20 +402,6 @@ private fun debugReportLineColor(line: String, colors: ColorScheme): Color {
     }
 }
 
-@Composable
-internal fun NotificationPermissionEffect(launch: (String) -> Unit) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-    val context = LocalContext.current
-    var requested by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!requested && !NotificationHelper.hasNotificationPermission(context)) {
-            // A fold or rotation can recreate the screen while the system dialog is open.
-            requested = true
-            launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KeyboardSetupScreen(
@@ -478,19 +461,6 @@ fun KeyboardSetupScreen(
             isPlektraSelected = selected
         }
     }
-
-    // Request notification permission (Android 13+)
-    val requestPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted: Boolean ->
-        if (isGranted) {
-            android.util.Log.d("MainActivity", "Notification permission granted")
-        } else {
-            android.util.Log.w("MainActivity", "Notification permission denied")
-        }
-    }
-
-    NotificationPermissionEffect { requestPermissionLauncher.launch(it) }
 
     // Connect state to the global tracker
     LaunchedEffect(Unit) {

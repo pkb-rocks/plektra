@@ -24,7 +24,7 @@ internal object AccessibilitySettingsLauncher {
     }
 
     fun open(context: Context): Boolean {
-        if (!ClicksAccessibilityConsent.granted(context)) return false
+        if (ConsentPurpose.entries.none { it.keyFilter && it.granted(context) }) return false
         return try {
             context.startActivity(intent(context))
             true

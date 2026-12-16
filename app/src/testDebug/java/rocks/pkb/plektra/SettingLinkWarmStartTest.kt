@@ -69,7 +69,6 @@ class SettingLinkWarmStartTest {
         RuntimeEnvironment.setFontScale(1.5f)
         val scenario = compose.activityRule.scenario
         scenario.onActivity { activity ->
-            SettingsManager.setClicksBluetoothPermissionExplained(activity)
             // Start on the parent page so a replayed link cannot reopen Special buttons for us.
             activity.intent.putSettingsPage(
                 SettingsPage(SettingsDestination.KeyboardsDevices,
@@ -77,6 +76,7 @@ class SettingLinkWarmStartTest {
             )
         }
         scenario.recreate()
+        row(R.string.clicks_bluetooth_permission_description).assertDoesNotExist()
         row(R.string.clicks_button_bindings_title).performScrollTo().performClick()
         row(R.string.clicks_launcher_interception_title).performScrollTo().performClick()
         row(R.string.clicks_disclosure_title).assertIsDisplayed()

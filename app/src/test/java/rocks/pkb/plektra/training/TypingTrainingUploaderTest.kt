@@ -1,5 +1,8 @@
 package rocks.pkb.plektra.training
 
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -29,6 +32,30 @@ class TypingTrainingUploaderTest {
         appVersion = "26.11-test",
         uploadedLog = temp.root.resolve("shared-ids.txt")
     )
+
+    @Test
+    fun cancellationDuringFirstUploadInterruptsTheCallAndSkipsTheNextSession() {
+        val files = List(2) { index -> temp.newFile("$index.json").apply { writeText("session $index") } }
+        server.enqueue(MockResponse().setBody("""{"known":[]}"""))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        server.enqueue(MockResponse().setResponseCode(201))
+        val batch = TypingTrainingUploader.Batch()
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val result = executor.submit<TypingTrainingUploader.Result> {
+                uploader().uploadAll(files, batch) { _, _ -> }
+            }
+            assertEquals("POST", server.takeRequest(5, TimeUnit.SECONDS)?.method)
+            assertEquals("PUT", server.takeRequest(5, TimeUnit.SECONDS)?.method)
+            batch.cancel()
+            assertEquals(0, result.get(5, TimeUnit.SECONDS).uploaded)
+            assertEquals(2, server.requestCount)
+            assertTrue(uploader().uploadedIds().isEmpty())
+        } finally {
+            batch.cancel()
+            executor.shutdownNow()
+        }
+    }
 
     @Test
     fun skipsKnownSessionsAndUploadsOthersAsAgeCiphertext() {

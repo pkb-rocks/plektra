@@ -5,7 +5,7 @@
     <string name="speech_external_missing">Installiere FUTO Voice Input, um diesen Anbieter zu verwenden.</string>
     <string name="speech_external_settings">FUTO-Einstellungen öffnen</string>
     <string name="speech_external_install">Über F-Droid installieren</string>
-    <string name="speech_futo_description">FUTO übernimmt das Diktat lokal und kehrt danach zu Plektra zurück. Sprache, Modelle und Aufnahmeoptionen wählst du in FUTO.</string>
+    <string name="speech_futo_description">Zum Diktieren wechselt Plektra zu FUTO. FUTO erhält Zugriff auf das aktuelle Textfeld und verarbeitet deine Stimme auf dem Gerät.</string>
     <string name="app_name">Plektra</string>
     <string name="input_method_name">Plektra</string>
     <string name="input_method_name_en">English</string>
@@ -681,7 +681,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="clicks_button_binding_reading">Aktuelle Belegung wird vom Keyboard gelesen …</string>
     <string name="clicks_button_binding_last_known">Zuletzt bekannte Belegung; das Keyboard ist nicht verbunden.</string>
     <string name="clicks_launcher_interception_service_description">Fängt ausschließlich ausdrücklich konfigurierte Tasten eines unterstützten Clicks Power Keyboards ab.</string>
-    <string name="clicks_launcher_interception_title">Android-Abfang für Clicks-Tasten</string>
+    <string name="clicks_launcher_interception_title">Tastenfilter für Clicks</string>
     <string name="clicks_launcher_interception_enabled">Aktiv. Nur ausdrücklich konfigurierte Tasten eines unterstützten Clicks Power Keyboards werden gefiltert.</string>
     <string name="clicks_launcher_interception_disabled">Für softwareseitig belegte Clicks-Tasten erforderlich. Antippen, um den Dienst in Androids Bedienungshilfen zu aktivieren.</string>
     <string name="clicks_button_mode_native">Nativ</string>
@@ -726,8 +726,8 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="clicks_firmware_updates_title">Firmwareupdates</string>
     <string name="clicks_firmware_updates_open_app">Clicks-App öffnen, um Firmwareupdates zu suchen und zu installieren.</string>
     <string name="clicks_firmware_updates_install_app">Clicks-App über Google Play installieren, um die Keyboard-Firmware zu aktualisieren.</string>
-    <string name="clicks_bluetooth_permission_title">Zugriff auf Geräte in der Nähe erlauben?</string>
-    <string name="clicks_bluetooth_permission_description">Plektra benötigt den Zugriff auf Geräte in der Nähe, um direkt mit dem gekoppelten Clicks Power Keyboard zu kommunizieren. So kann Plektra Status und Keyboard-Akku lesen und erweiterte Funktionen wie Tastenverhalten, Beleuchtung, Remapping und Ladeautomatik steuern.</string>
+    <string name="clicks_bluetooth_permission_title">Clicks per Bluetooth verbinden?</string>
+    <string name="clicks_bluetooth_permission_description">Mit Zugriff auf Geräte in der Nähe kann Plektra den Akku und den Gerätestatus deines gekoppelten Clicks anzeigen. Du kannst Tasten, Licht und Ladeautomatik einstellen.</string>
     <string name="clicks_bluetooth_permission_continue">Weiter</string>
     <string name="clicks_bluetooth_permission_not_now">Nicht jetzt</string>
     <string name="clicks_section_keyboard_behavior">Tastaturverhalten</string>
@@ -1307,8 +1307,8 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="keyboard_layout_mode_manual_description">AUS: Ein manuell ausgewähltes Layout für alle Sprachen verwenden.</string>
     <string name="power_shortcuts_title">SYM-Tastenkürzel</string>
     <string name="power_shortcuts_description">SYM mit zugewiesenen Tasten verwenden, um Apps und Aktionen zu starten.</string>
-    <string name="alt_key_shortcuts_title">Alt-Tasten-Shortcuts</string>
-    <string name="alt_key_shortcuts_description">Alt mit zugewiesenen Tasten verwenden, um Apps und Aktionen zu starten.</string>
+    <string name="alt_key_shortcuts_title">Alt-Kürzel (⌥ Option)</string>
+    <string name="alt_key_shortcuts_description">Zugewiesene Kürzel haben Vorrang vor Option-Sonderzeichen.</string>
     <string name="alt_key_shortcuts_modifier_link_description">Alt-Shortcuts und Zugriff in Textfeldern konfigurieren.</string>
     <string name="key_shortcuts_allow_in_text_fields_title">In Textfeldern erlauben</string>
     <string name="sym_shortcuts_in_text_fields_description">Zugewiesene SYM-Shortcuts auch beim Tippen verwenden.</string>
@@ -1679,7 +1679,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="speech_pause_countdown">Endet in %1$d Sekunden – zum Fortsetzen weitersprechen.</string>
     <string name="speech_recording_state">Aufnahme läuft; zum Beenden tippen</string>
     <string name="speech_processing_state">Transkription läuft; zum Abbrechen tippen</string>
-    <string name="speech_key_storage">Schlüssel bleiben verschlüsselt auf diesem Gerät.</string>
+    <string name="speech_key_storage">Plektra speichert den Schlüssel verschlüsselt auf deinem Gerät. Beim Prüfen und Diktieren geht er an den Anbieter.</string>
     <string name="speech_provider_key">%1$s-Schlüssel</string>
     <string name="speech_key_placeholder">Schlüssel eingeben</string>
     <string name="speech_key_show">Eingegebenen Schlüssel anzeigen</string>
@@ -1713,7 +1713,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="speech_duration_unlimited">Unbegrenzt</string>
     <string name="speech_duration_minutes">%1$d Minuten</string>
     <string name="speech_duration_description">Stoppen bei Stille bleibt unabhängig davon aktiv. Externe Anbieter und der Android-Sprachdienst können eigene Grenzen haben.</string>
-    <string name="speech_android_availability">Benötigt einen installierten Android-Spracherkennungsdienst, häufig von Google auf Geräten mit Google-Diensten. Auf Geräten ohne diesen Dienst ist die System-Spracheingabe nicht verfügbar.</string>
+    <string name="speech_android_availability">Der Android-Sprachdienst wandelt dein Diktat in Text um. Je nach Dienst kann deine Aufnahme an dessen Anbieter gehen.</string>
     <string name="speech_zdr_compact">Nur Modelle mit Zero Data Retention (ZDR).</string>
     <string name="speech_provider_android_short">System-Sprachdienst</string>
     <string name="speech_provider_futo_short">Lokal auf dem Gerät</string>
@@ -1732,7 +1732,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="ctrl_language_previous_description">Ctrl halten oder einrasten und die Sprachtaste der Bildschirmtastatur tippen</string>
     <string name="caret_modifier_badge_title">Modifier am Cursor anzeigen</string>
     <string name="caret_modifier_badge_description">Shift, Alt, Ctrl und SYM erscheinen neben dem Textcursor, wenn sie aktiv sind. Funktioniert in Apps, die die Cursorposition melden.</string>
-    <string name="caret_modifier_badge_needs_overlay">Damit die Modifier neben dem Textcursor erscheinen, erlaube Plektra die Anzeige über anderen Apps.</string>
+    <string name="caret_modifier_badge_needs_overlay">Damit du aktive Sondertasten am Cursor siehst, muss Plektra über anderen Apps zeichnen dürfen.</string>
     <string name="caret_modifier_badge_grant_overlay">Anzeige über anderen Apps erlauben</string>
     <string name="caret_badge_color_armed">Farbe für die nächste Taste</string>
     <string name="caret_badge_color_armed_description">Shift, Alt oder Ctrl ist für die nächste Taste aktiviert.</string>
@@ -1815,7 +1815,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="keyboard_backlight_read_at">%1$s (gelesen um %2$s)</string>
     <string name="keyboard_backlight_last_read">%1$s (zuletzt gelesen %2$s; kann sich seither geändert haben)</string>
     <string name="keyboard_backlight_shizuku_not_running">Starte Shizuku, um diese Einstellung zu lesen und zu ändern.</string>
-    <string name="keyboard_backlight_shizuku_not_authorized">Erlaube Plektra in Shizuku, um diese Einstellung zu lesen und zu ändern.</string>
+    <string name="keyboard_backlight_shizuku_not_authorized">Mit Shizuku kann Plektra die Tastaturbeleuchtung lesen und steuern.</string>
     <string name="keyboard_backlight_shizuku_allow">In Shizuku erlauben</string>
     <string name="keyboard_backlight_check_again">Erneut prüfen</string>
     <string name="keyboard_backlight_open_system_settings">System-Beleuchtungseinstellungen</string>
@@ -1848,7 +1848,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
 
     <!-- Completed German translations -->
     <string name="experimental_smooth_caret_title">Weicher Cursor-Overlay</string>
-    <string name="experimental_smooth_caret_description">Ersetzt experimentell den App-Cursor durch einen animierten Plektra-Cursor. Benötigt die Berechtigung, über anderen Apps einzublenden; die Unterstützung hängt vom Editor ab.</string>
+    <string name="experimental_smooth_caret_description">Zeigt einen animierten Cursor über anderen Apps. Dafür braucht Plektra die Erlaubnis, über anderen Apps zu zeichnen. Funktioniert je nach App unterschiedlich.</string>
     <string name="auto_capitalize_respect_manual_shift_off_title">Manuell ausgeschaltetes Shift respektieren</string>
     <string name="auto_capitalize_respect_manual_shift_off_description">Automatisches Shift bleibt aus, solange du im selben Textfeld bleibst.</string>
     <string name="auto_capitalize_restricted_fields_title">Shift in allen Textfeldern</string>
@@ -2053,7 +2053,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <!-- Typing training -->
     <string name="typing_training_title">Tipptraining</string>
     <string name="typing_training_settings_description">Ohne Autokorrektur auf der physischen Tastatur oder der Bildschirmtastatur üben</string>
-    <string name="typing_training_description">Tippe die angezeigten Wörter zügig, aber konzentriert. Fehler bleiben stehen: Die Autokorrektur ist aus und die Rücktaste löscht nicht. Wenn du einen Fehler bemerkst, drücke einmal die Rücktaste, um das Wort zu markieren, und tippe einfach weiter. Berührungen der Bildschirmtastatur und Tastendrücke einer Hardware-Tastatur werden für eine spätere Auswertung auf diesem Gerät gespeichert.</string>
+    <string name="typing_training_description">Tippe die Wörter zügig und konzentriert. Die Autokorrektur ist aus. Mit der Rücktaste markierst du ein fehlerhaftes Wort, ohne es zu löschen. Plektra speichert den Übungstext, deine Eingaben, Berührungen und Tastendrücke zur Auswertung auf diesem Gerät.</string>
     <string name="typing_training_language">Sprache</string>
     <string name="typing_training_word_list">Wortliste</string>
     <string name="typing_training_words_1k">1.000 häufigste</string>
@@ -2091,7 +2091,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="typing_training_share_done">Geteilte Sitzungen: %1$d.</string>
     <string name="typing_training_share_failed">Sitzungen, die nicht geteilt werden konnten: %1$d. Versuche es später erneut.</string>
     <string name="typing_training_share_consent_title">Tippsitzungen teilen?</string>
-    <string name="typing_training_share_consent_text">Deine gespeicherten Sitzungen gehen an den Plektra-Maintainer, um Tastenerkennung und Korrektur zu verbessern. Sie enthalten die Übungstexte, deine Eingabe, jede Berührung der Bildschirmtastatur und jeden Tastendruck einer Hardware-Tastatur mit Zeitpunkt und Position sowie Diagnosedaten zu Verzögerungen. Dazu kommt der technische Kontext: Gerät und Android-Build, App-Version, Display und Faltzustand, Tastaturlayout und -geometrie, angeschlossene Tastaturen mit Typ sowie Hersteller- und Produktkennung, mit Namen nur bei eingebauten Tastaturen, und die Plektra-Einstellungen, die das Tippen beeinflussen, ohne persönliche Inhalte wie Textbausteine, dein Wörterbuch oder App-Verknüpfungen. Anderer Text, den du tippst, ist nicht enthalten.\n\nJede Sitzung wird auf diesem Gerät so verschlüsselt, dass nur der Maintainer sie lesen kann. Der Server speichert nur verschlüsselte Daten und keine IP-Adressen; sein Quellcode ist frei verfügbar (AGPL): github.com/pkb-rocks/plektra-datadrop. Bereits geteilte Sitzungen werden erkannt und nicht erneut gesendet.</string>
+    <string name="typing_training_share_consent_text">Damit der Plektra-Entwickler die Tastenerkennung und Korrektur verbessern kann, erhält er deine bisherigen, noch nicht geteilten Übungen. Dazu gehören Übungstext, Eingaben, Tasten und Berührungen mit Zeit und Position sowie Verzögerungen, Geräte- und Tastaturdaten und relevante Einstellungen. Plektra verschlüsselt die Sitzungen vor dem Versand für den Entwickler. Neue Übungen sendest du nur, wenn du erneut auf Teilen tippst.</string>
     <string name="typing_training_reminder_setting_title">An Tipptraining erinnern</string>
     <string name="typing_training_reminder_setting_description">Höchstens wöchentlich, wenn ungeteilte Sitzungen liegen oder länger nicht geübt wurde</string>
     <string name="typing_training_reminder_channel_name">Tipptraining</string>

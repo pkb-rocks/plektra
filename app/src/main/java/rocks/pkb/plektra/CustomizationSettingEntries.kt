@@ -136,6 +136,46 @@ internal fun customizationSettingEntries(): List<SettingEntry> = listOf(
         unavailableFallbackId = "quick_launcher.alt_shortcuts"
     ),
     SettingEntry(
+        id = SettingLinkIds.QUICK_LAUNCHER_META_SHORTCUTS,
+        titleRes = R.string.quick_launcher_meta_shortcuts_title,
+        summaryRes = R.string.quick_launcher_meta_shortcuts_description,
+        route = SettingRoute(
+            destination = SettingsDestination.Customization,
+            customizationDestination = "launcher_shortcuts"
+        )
+    ),
+    SettingEntry(
+        id = SettingLinkIds.QUICK_LAUNCHER_META_IN_TEXT_FIELDS,
+        titleRes = R.string.key_shortcuts_allow_in_text_fields_title,
+        summaryRes = R.string.quick_launcher_meta_in_text_fields_description,
+        route = SettingRoute(
+            destination = SettingsDestination.Customization,
+            customizationDestination = "launcher_shortcuts"
+        ),
+        availabilityCheck = { SettingsManager.getQuickLauncherMetaShortcuts(it) },
+        unavailableFallbackId = SettingLinkIds.QUICK_LAUNCHER_META_SHORTCUTS
+    ),
+    SettingEntry(
+        id = SettingLinkIds.QUICK_LAUNCHER_META_SPACE,
+        titleRes = R.string.quick_launcher_meta_space_title,
+        summaryRes = R.string.quick_launcher_meta_space_description,
+        route = SettingRoute(
+            destination = SettingsDestination.Customization,
+            customizationDestination = "launcher_shortcuts"
+        ),
+        availabilityCheck = { SettingsManager.getQuickLauncherMetaShortcuts(it) },
+        unavailableFallbackId = SettingLinkIds.QUICK_LAUNCHER_META_SHORTCUTS
+    ),
+    SettingEntry(
+        id = SettingLinkIds.QUICK_LAUNCHER_META_TAP,
+        titleRes = R.string.quick_launcher_meta_tap_title,
+        summaryRes = R.string.quick_launcher_meta_tap_description,
+        route = SettingRoute(
+            destination = SettingsDestination.Customization,
+            customizationDestination = "launcher_shortcuts"
+        )
+    ),
+    SettingEntry(
         id = "quick_launcher.behavior",
         titleRes = R.string.quick_launcher_behaviour_title,
         summaryRes = R.string.quick_launcher_behaviour_description,

@@ -60,6 +60,15 @@ internal fun inputDeviceSettingEntries(): List<SettingEntry> = listOf(
     SettingEntry("clicks.button_bindings", R.string.clicks_button_bindings_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
     SettingEntry("clicks.number_row", R.string.clicks_number_row_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
     SettingEntry("clicks.host_slots", R.string.clicks_host_slots_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
+    SettingEntry(SettingLinkIds.LAUNCHER_FILTER, R.string.consent_launcher_title, R.string.consent_launcher_summary,
+        route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.ExternalKeyboards)),
+    SettingEntry(SettingLinkIds.CLICKS_BLUETOOTH, R.string.clicks_device_status_title, R.string.clicks_bluetooth_permission_description,
+        route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
+    SettingEntry(SettingLinkIds.MAC_SHORTCUTS, R.string.mac_shortcuts_title, R.string.mac_shortcuts_summary, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.ExternalKeyboards)),
+    SettingEntry(SettingLinkIds.NATIVE_MAC_APPS, R.string.native_mac_apps_title, R.string.native_mac_apps_summary, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.ExternalKeyboards)),
+    SettingEntry(SettingLinkIds.EXTERNAL_LAYOUT_SHORTCUTS, R.string.external_layout_shortcuts_title, R.string.external_layout_shortcuts_summary, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.ExternalKeyboards)),
+    SettingEntry(SettingLinkIds.MAC_COMMAND_ACCESS, R.string.mac_command_title, R.string.mac_command_summary, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.ExternalKeyboards)),
+    SettingEntry(SettingLinkIds.EXTERNAL_KEYBOARD_TEST, R.string.mac_test_title, R.string.mac_test_summary, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.ExternalKeyboards)),
     SettingEntry(SettingLinkIds.CLICKS_KEY_FILTER, R.string.clicks_launcher_interception_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
     SettingEntry("clicks.buttons.launcher_button", R.string.clicks_launcher_button_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
     SettingEntry("clicks.buttons.red_button", R.string.clicks_red_button_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
@@ -84,5 +93,5 @@ internal fun inputDeviceSettingEntries(): List<SettingEntry> = listOf(
     SettingEntry("clicks.manual_wireless_charging", R.string.clicks_manual_wireless_charging_title, route = SettingRoute(SettingsDestination.KeyboardsDevices, keyboardsDevicesDestination = KeyboardsDevicesDestination.PowerKeyboard)),
 ).filter {
     BuildConfig.ENABLE_ACCESSIBILITY_SERVICE ||
-        (it.id != "clicks.buttons.launcher_button" && it.id != SettingLinkIds.CLICKS_KEY_FILTER)
+        (it.id != SettingLinkIds.LAUNCHER_FILTER && it.id != SettingLinkIds.MAC_COMMAND_ACCESS && it.id != "clicks.buttons.launcher_button" && it.id != SettingLinkIds.CLICKS_KEY_FILTER)
 }

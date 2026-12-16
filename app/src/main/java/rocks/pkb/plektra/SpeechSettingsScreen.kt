@@ -153,6 +153,11 @@ fun SpeechSettingsScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                     }
                 }
             }
+            for (purpose in listOf(ConsentPurpose.OPENAI, ConsentPurpose.OPENROUTER)) {
+                if (purpose == ConsentPurpose.forSpeech(provider) || purpose.granted(context)) {
+                    key(purpose) { ConsentRow(purpose, purpose.speechLink()) }
+                }
+            }
             SpeechCard {
             if (provider.isCloud) {
                 SpeechSettingRow(stringResource(R.string.speech_model_title), selectedModel.name, Icons.Default.Memory,
@@ -349,6 +354,7 @@ private fun SpeechCredentialEditor(provider: SpeechProvider, client: SpeechApiCl
     var message by remember { mutableStateOf<String?>(null) }
     var keyVisible by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().settingRow("speech.credentials").padding(horizontal = 16.dp)) {
+        Text(stringResource(R.string.speech_key_storage), style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(value = newKey, onValueChange = { newKey = it; message = null }, enabled = !busy,
             label = { Text(stringResource(R.string.speech_provider_key, if (provider == SpeechProvider.OPENROUTER) "OpenRouter" else "OpenAI")) },
             placeholder = { Text(stringResource(R.string.speech_key_placeholder)) }, singleLine = true,

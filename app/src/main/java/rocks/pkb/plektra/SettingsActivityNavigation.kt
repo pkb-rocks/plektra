@@ -105,6 +105,9 @@ internal fun openSettingEntryByLink(context: Context, entry: SettingEntry) {
     context.startActivity(target.externalSettingIntent(context)
         ?: Intent(context, SettingsActivity::class.java).apply {
             data = Uri.parse(SettingLinkRegistry.buildLink(target.id))
+            if (context is android.app.Service) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         })
 }
 

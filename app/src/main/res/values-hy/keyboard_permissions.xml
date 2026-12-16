@@ -1,0 +1,10 @@
+<resources>
+    <string name="speech_futo_description">Plektra-ն թելադրանքի համար անցնում է FUTO-ին։ FUTO-ն հասանելիություն է ստանում ընթացիկ տեքստային դաշտին և մշակում է խոսքը քո սարքում։</string>
+    <string name="clicks_launcher_interception_title">Clicks-ի ստեղների զտիչ</string>
+    <string name="clicks_bluetooth_permission_title">Միացնե՞լ Clicks-ը Bluetooth-ով։</string>
+    <string name="clicks_bluetooth_permission_description">Մոտակա սարքերին հասանելիությունը թույլ է տալիս Plektra-ին ցուցադրել զուգակցված Clicks ստեղնաշարի և դրա մարտկոցի տվյալները։ Կարող ես կարգավորել կոճակները, լուսավորությունն ու լիցքավորումը։</string>
+    <string name="alt_key_shortcuts_title">Alt համակցություններ (⌥ Option)</string>
+    <string name="alt_key_shortcuts_description">Նշանակված Alt համակցությունները գերակայում են Option-ի նշանների նկատմամբ։</string>
+    <string name="speech_key_storage">Plektra-ն գաղտնագրում է բանալին քո սարքում։ Բանալին ուղարկվում է մատակարարիդ ստուգման և թելադրանքի ժամանակ։</string>
+    <string name="speech_android_availability">Android-ի խոսքի ծառայությունը թելադրանքը վերածում է տեքստի և կարող է ձայնագրությունն ուղարկել իր մատակարարին։</string>
+</resources>

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardAlt
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,7 +47,7 @@ import rocks.pkb.plektra.data.mappings.KeyMappingLoader
 import rocks.pkb.plektra.inputmethod.DeviceSpecific
 import rocks.pkb.plektra.inputmethod.SoftwareKeyboardAutoDetector
 
-enum class KeyboardsDevicesDestination { Main, OnScreen, BuiltIn, PowerKeyboard }
+enum class KeyboardsDevicesDestination { Main, OnScreen, BuiltIn, ExternalKeyboards, PowerKeyboard }
 
 @Composable
 fun KeyboardsDevicesSettingsScreen(
@@ -63,6 +64,7 @@ fun KeyboardsDevicesSettingsScreen(
             onBack = onBack,
             onOnScreen = { onDestinationChange(KeyboardsDevicesDestination.OnScreen) },
             onBuiltIn = { onDestinationChange(KeyboardsDevicesDestination.BuiltIn) },
+            onExternalKeyboards = { onDestinationChange(KeyboardsDevicesDestination.ExternalKeyboards) },
             onPowerKeyboard = { onDestinationChange(KeyboardsDevicesDestination.PowerKeyboard) },
             onNavModeSettingsClick = onNavModeSettingsClick
         )
@@ -72,6 +74,10 @@ fun KeyboardsDevicesSettingsScreen(
             onOpenKeyboardTheme = onOpenKeyboardTheme
         )
         KeyboardsDevicesDestination.BuiltIn -> HardwareKeyboardSettingsScreen(
+            modifier = modifier,
+            onBack = { onDestinationChange(KeyboardsDevicesDestination.Main) }
+        )
+        KeyboardsDevicesDestination.ExternalKeyboards -> ExternalKeyboardsSettingsScreen(
             modifier = modifier,
             onBack = { onDestinationChange(KeyboardsDevicesDestination.Main) }
         )
@@ -88,6 +94,7 @@ private fun KeyboardsDevicesMainScreen(
     onBack: () -> Unit,
     onOnScreen: () -> Unit,
     onBuiltIn: () -> Unit,
+    onExternalKeyboards: () -> Unit,
     onPowerKeyboard: () -> Unit,
     onNavModeSettingsClick: (Int?) -> Unit
 ) {
@@ -142,6 +149,9 @@ private fun KeyboardsDevicesMainScreen(
             it.kind == DeviceSpecific.InputDeviceKind.BUILT_IN
         }
     }
+    val externalKeyboards = remember(inputDeviceRevision) {
+        connectedStandardExternalKeyboards()
+    }
     val shortcutKeyCode = remember {
         KeyMappingLoader.loadCtrlKeyMappings(context.assets, context)
             .entries.firstOrNull { (_, mapping) ->
@@ -185,6 +195,7 @@ private fun KeyboardsDevicesMainScreen(
                     isVirtual && !DeviceSpecific.hasConnectedHardwareKeyboard() -> stringResource(R.string.keyboard_switching_status_no_physical)
                     isVirtual -> stringResource(R.string.keyboard_switching_status_virtual)
                     clicksDevice != null -> stringResource(R.string.keyboard_switching_status_clicks)
+                    externalKeyboards.isNotEmpty() -> stringResource(R.string.keyboard_switching_status_external)
                     else -> stringResource(R.string.keyboard_switching_status_built_in)
                 },
                 value = if (isVirtual) stringResource(R.string.keyboard_source_on_screen) else stringResource(R.string.keyboard_source_physical)
@@ -222,6 +233,25 @@ private fun KeyboardsDevicesMainScreen(
                 description = if (builtInDetected) stringResource(R.string.keyboard_source_device_bound_detected) else stringResource(R.string.keyboard_source_device_bound),
                 linkId = SettingLinkIds.KEYBOARDS_DEVICES_BUILT_IN_KEYBOARDS,
                 onClick = onBuiltIn
+            )
+            NavigationRow(
+                icon = Icons.Filled.KeyboardAlt,
+                title = stringResource(R.string.external_keyboards_title),
+                description = if (externalKeyboards.isNotEmpty()) {
+                    val names = externalKeyboards
+                        .mapNotNull { it.name?.takeIf(String::isNotBlank) }
+                        .distinct()
+                        .joinToString(", ")
+                    if (names.isNotEmpty()) {
+                        stringResource(R.string.external_keyboard_connected, names)
+                    } else {
+                        stringResource(R.string.keyboard_switching_status_external)
+                    }
+                } else {
+                    stringResource(R.string.external_keyboard_disconnected)
+                },
+                linkId = SettingLinkIds.KEYBOARDS_DEVICES_EXTERNAL_KEYBOARDS,
+                onClick = onExternalKeyboards
             )
             NavigationRow(
                 icon = Icons.Filled.Bluetooth,

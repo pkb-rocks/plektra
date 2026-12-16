@@ -101,8 +101,9 @@ fun KeyboardLayoutSettingsScreen(
                     if (locale.startsWith("de", ignoreCase = true)) {
                         when (layout) {
                             "qwertz" -> 0
-                            "german_multitap_qwertz" -> 1
-                            else -> 2
+                            "german_mac_qwertz" -> 1
+                            "german_multitap_qwertz" -> 2
+                            else -> 3
                         }
                     } else {
                         0
@@ -364,6 +365,9 @@ fun KeyboardLayoutSettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 2.dp)
+                            .clickable {
+                                selectedLayout = layout
+                            }
                     ) {
                         Column(
                             modifier = Modifier

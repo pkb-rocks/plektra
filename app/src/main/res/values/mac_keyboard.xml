@@ -1,0 +1,89 @@
+<resources>
+    <string name="external_keyboards_title">External Keyboards</string>
+    <string name="external_keyboard_connected">Connected, %1$s</string>
+    <string name="external_keyboard_disconnected">USB &amp; Bluetooth, Not connected</string>
+    <string name="keyboard_switching_status_external">Physical, External keyboard connected</string>
+
+    <string name="external_keyboard_section_layout">Layout</string>
+    <string name="external_keyboard_layout_title">Active layout</string>
+    <string name="external_keyboard_layout_mac_active">German Mac QWERTZ active with Option and Shift+Option symbols.</string>
+    <string name="external_keyboard_layout_open_hint">Open Input Languages to choose “QWERTZ | Deutsch (Mac)” for Option symbols.</string>
+
+    <string name="external_keyboard_section_shortcuts">Shortcuts</string>
+    <string name="mac_shortcuts_title">Mac shortcuts</string>
+    <string name="mac_shortcuts_summary">Option and Command for cursor movement, selection, deletion, and editing.</string>
+    <string name="mac_shortcuts_info">Applies to standard external keyboards in active text fields:\n\n• Option + Left / Right – move by word\n• Option + Up / Down – move by paragraph\n• Command + Left / Right – start or end of line\n• Command + Up / Down – start or end of document\n• Hold Shift – extend selection\n• Option + Backspace – delete word\n• Command + Backspace – delete to line start\n• Command + C / V / X / A / Z / Shift+Z – copy, paste, cut, select all, undo, redo\n\nConfigure launcher shortcuts separately in QuickLauncher.</string>
+    <string name="native_mac_apps_title">Apps with native Mac shortcuts</string>
+    <string name="native_mac_apps_summary">Skip Plektra’s Mac translation in selected apps (e.g. Deltos).</string>
+    <string name="native_mac_apps_description">Selected apps handle Mac shortcuts themselves (for example Deltos). In these apps, Plektra suspends only its Mac shortcut translation in the editor. Layout-accurate shortcuts and explicitly assigned launcher shortcuts stay active.</string>
+    <string name="external_layout_shortcuts_title">Layout-accurate shortcuts</string>
+    <string name="external_layout_shortcuts_summary">Ctrl and Meta follow your active layout for letters and punctuation, including + and -.</string>
+    <string name="external_layout_shortcuts_info">Applies to standard external keyboards for Ctrl and Meta shortcuts (letters and punctuation, including + and -).\n\nOff by default. Recommended when Android’s hardware keyboard layout differs from your active Plektra layout (for example US QWERTY in Android with German QWERTZ in Plektra, so shortcuts match the printed keys such as Z, Y, + and -).\n\nIndependent of the Ctrl-letter option in Nav Mode.</string>
+
+    <string name="mac_command_title">Command key filter for editing</string>
+    <string name="mac_command_status_off">Off</string>
+    <string name="mac_command_status_android_off">Android service off</string>
+    <string name="mac_command_status_paused">Paused</string>
+    <string name="mac_command_status_active">Active</string>
+    <string name="mac_command_summary">Use Mac editing shortcuts that Android intercepts in text fields.</string>
+    <string name="mac_command_android_off">Allowed in Plektra. Enable the Plektra key filter in Android Accessibility.</string>
+    <string name="mac_command_disclosure">The accessibility service lets you edit text and move the cursor with ⌘ on external keyboards. Android can send key presses from all physical keyboards, including in password fields. The filter uses your editing shortcuts only in active text fields. It keeps no keystroke history and sends no input over the network.</string>
+
+    <string name="quick_launcher_meta_shortcuts_title">Meta / ⌘ Command shortcuts</string>
+    <string name="quick_launcher_meta_shortcuts_description">Use Meta / ⌘ with assigned keys to launch apps and actions.</string>
+    <string name="quick_launcher_meta_in_text_fields_description">Also use assigned Meta / ⌘ shortcuts while typing.</string>
+    <string name="quick_launcher_meta_space_title">Meta / ⌘ + Space for QuickLauncher</string>
+    <string name="quick_launcher_meta_space_description">Open QuickLauncher with Meta / ⌘ + Space unless Space has another assignment.</string>
+    <string name="quick_launcher_meta_tap_title">Open with Meta / ⌘ alone</string>
+    <string name="quick_launcher_meta_tap_description">Open QuickLauncher when releasing Meta / ⌘ without another key.</string>
+    <string name="quick_launcher_meta_filter_link_description">Optional Android service if the system intercepts Meta / ⌘ keys.</string>
+
+    <string name="external_keyboard_section_diagnostics">Diagnostics</string>
+    <string name="mac_test_title">Test keyboard mode</string>
+    <string name="mac_test_summary">Check whether your keyboard sends Mac or Windows modifier keys.</string>
+    <string name="mac_test_layout_label">Plektra layout</string>
+    <string name="mac_test_layout_mac_hint">Active for Option symbols such as ⌥L → @ and ⌥W → ∑.</string>
+    <string name="mac_test_layout_other_hint">Configured under Input Languages. Choose “QWERTZ | Deutsch (Mac)” for ⌥L → @.</string>
+    <string name="mac_test_hardware_label">Measured hardware mapping</string>
+    <string name="mac_test_unknown">Waiting for key combination</string>
+    <string name="mac_test_waiting_connected">Connected: %1$s. Press the test keys below.</string>
+    <string name="mac_test_waiting_disconnected">Connect an external keyboard and press the test keys below.</string>
+    <string name="mac_test_mac">Mac mapping detected</string>
+    <string name="mac_test_mac_detail">Modifier keys match macOS (Option and Command).</string>
+    <string name="mac_test_mac_detail_device">%1$s · Modifier keys match macOS (Option and Command).</string>
+    <string name="mac_test_pc">Windows / PC mapping detected</string>
+    <string name="mac_test_pc_detail">Modifier keys match Windows / PC (Alt and Start/Meta are swapped relative to Mac).</string>
+    <string name="mac_test_pc_detail_device">%1$s · Modifier keys match Windows / PC (Alt and Start/Meta are swapped relative to Mac).</string>
+
+    <string name="mac_test_section_keys">Key to test</string>
+    <string name="mac_test_prompt">Hold the key directly left of the space bar (cmd/alt) and tap Shift.</string>
+    <string name="mac_test_option_prompt">Hold the left opt/start key (next to cmd/alt) and tap Shift.</string>
+    <string name="mac_test_key_command_title">Key left of space bar (cmd/alt)</string>
+    <string name="mac_test_key_command_description">Default test: hold cmd/alt and tap Shift.</string>
+    <string name="mac_test_key_option_title">Alternative key (opt/start)</string>
+    <string name="mac_test_key_option_description">Use this if Android intercepts cmd/alt (Meta) before Plektra receives it.</string>
+
+    <string name="mac_test_switch_section">Switching hardware mode</string>
+    <string name="mac_test_switch_intro">Multi-OS keyboards can switch between Mac and Windows mode. For example, on Logitech MX Keys Mini, hold for 3 seconds:</string>
+    <string name="mac_test_switch_mac_label">Mac mode</string>
+    <string name="mac_test_switch_mac_keys">Fn + O (letter O)</string>
+    <string name="mac_test_switch_pc_label">Windows / PC mode</string>
+    <string name="mac_test_switch_pc_keys">Fn + P</string>
+    <string name="mac_test_switch_after">Test again after switching to confirm the updated hardware mapping.</string>
+    <string name="mac_test_open_layouts_summary">Change the Plektra layout (e.g. “QWERTZ | Deutsch (Mac)”).</string>
+
+    <string name="hardware_filter_label">Plektra · Clicks &amp; Meta/Command</string>
+    <string name="hardware_filter_label_nightly">Plektra Nightly · Clicks &amp; Meta/Command</string>
+    <string name="hardware_filter_description">Plektra receives physical keyboard events across apps. Choose editing, QuickLauncher and Clicks separately under External keyboards and Special buttons.</string>
+
+    <string name="kw_keyboards_devices_external">Bluetooth USB standard external keyboard Mac Logitech MX Keys Mini QWERTZ</string>
+    <string name="kw_mac_test">Logitech MX Keys Mini Fn O P Mac Windows keyboard debug diagnostic QWERTZ Option Command Alt Meta</string>
+    <string name="kw_mac_shortcuts">Option Command Cmd Alt Meta copy paste cut undo redo word paragraph external keyboard</string>
+    <string name="kw_native_mac_apps">exceptions native Mac shortcuts Deltos Command Cmd Option apps pass through exclude editor</string>
+    <string name="kw_external_layout_shortcuts">Ctrl Control Meta Command Cmd layout QWERTZ QWERTY punctuation plus minus zoom Z Y external keyboard Android</string>
+    <string name="kw_mac_command_access">Meta Command Cmd accessibility key filter QuickLauncher ⌘C ⌘V ⌘X ⌘A ⌘Z external built-in keyboard</string>
+    <string name="kw_quick_launcher_meta_shortcuts">Meta Command Cmd Super Win Windows key shortcuts QuickLauncher external built-in keyboard</string>
+    <string name="kw_quick_launcher_meta_in_text_fields">Meta Command Cmd text fields typing QuickLauncher shortcuts</string>
+    <string name="kw_quick_launcher_meta_space">Meta Command Cmd Space Spotlight QuickLauncher search</string>
+    <string name="kw_quick_launcher_meta_tap">Meta Command Cmd Super Win alone tap release single key QuickLauncher</string>
+</resources>

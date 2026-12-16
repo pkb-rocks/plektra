@@ -65,6 +65,23 @@ class BackupPreferenceContractIntegrationTest {
     }
 
     @Test
+    fun externalKeyboardPreferencesRoundTripIndependently() = runBlocking {
+        val packages = setOf("rocks.pkb.deltos", "example.native")
+        SettingsManager.setExternalLayoutShortcutsEnabled(context, true)
+        SettingsManager.setNativeMacApps(context, packages)
+        val archive = Uri.fromFile(File(context.cacheDir, "external-keyboard.zip"))
+        assertTrue(BackupManager.createBackup(context, archive) is BackupResult.Success)
+        SettingsManager.getPreferences(context).edit().clear().commit()
+        assertFalse(SettingsManager.externalLayoutShortcutsEnabled(context))
+        assertTrue(SettingsManager.nativeMacApps(context).isEmpty())
+        assertTrue(RestoreManager.restore(context, archive) is RestoreResult.Success)
+        assertTrue(SettingsManager.externalLayoutShortcutsEnabled(context))
+        assertEquals(packages, SettingsManager.nativeMacApps(context))
+        assertFalse(SettingsManager.macShortcutsEnabled(context))
+        assertFalse(SettingsManager.getQuickLauncherMetaShortcuts(context))
+    }
+
+    @Test
     fun legacyPastierinaBackupKeysRestoreAsSlimModeAliases() {
         val summary = PreferencesBackupHelper.restorePreferences(
             context = context,

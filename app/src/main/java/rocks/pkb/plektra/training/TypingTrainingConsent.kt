@@ -24,8 +24,24 @@ object TypingTrainingConsent {
         return local(context).getBoolean(KEY_SHARE_CONSENT, false)
     }
 
-    fun give(context: Context) {
-        local(context).edit().putBoolean(KEY_SHARE_CONSENT, true).apply()
+    // Activities can overlap. A new consent must never restart an earlier share action.
+    private val active = mutableSetOf<TypingTrainingUploader.Batch>()
+
+    internal fun beginSharing(context: Context): TypingTrainingUploader.Batch? {
+        if (!isGiven(context)) return null
+        return TypingTrainingUploader.Batch().also { active.add(it) }
+    }
+
+    internal fun endSharing(batch: TypingTrainingUploader.Batch) {
+        active.remove(batch)
+    }
+
+    fun give(context: Context) = setGiven(context, true)
+
+    internal fun setGiven(context: Context, value: Boolean) {
+        dropLegacyValue(context)
+        if (!value) active.forEach { it.cancel() }
+        local(context).edit().putBoolean(KEY_SHARE_CONSENT, value).apply()
     }
 
     private fun local(context: Context): SharedPreferences =

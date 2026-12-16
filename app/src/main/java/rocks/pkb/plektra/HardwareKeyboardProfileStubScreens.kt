@@ -185,12 +185,6 @@ fun ClicksPowerKeyboardSettingsScreen(
         if (granted) ClicksPowerKeyboardController.onBluetoothPermissionChanged()
     }
 
-    LaunchedEffect(Unit) {
-        if (!hasBluetoothPermission && !SettingsManager.hasExplainedClicksBluetoothPermission(context)) {
-            showBluetoothPermissionExplanation = true
-        }
-    }
-
     val clicksAppInstalled = remember {
         context.packageManager.getLaunchIntentForPackage(CLICKS_COMPANION_PACKAGE) != null
     }
@@ -218,6 +212,7 @@ fun ClicksPowerKeyboardSettingsScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                hasBluetoothPermission = hasClicksBluetoothPermission(context)
                 clicksConsent = ClicksAccessibilityConsent.granted(context)
                 launcherInterceptionEnabled = isClicksLauncherInterceptionEnabled(context)
                 // Assignments may have changed in the Clicks app; show what the keyboard holds now.
@@ -259,47 +254,20 @@ fun ClicksPowerKeyboardSettingsScreen(
     }
 
     if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE && showClicksDisclosure) {
-        ClicksAccessibilityDisclosure(
-            granted = clicksConsent,
-            onDismiss = { showClicksDisclosure = false },
-            onDecision = { grant ->
-                if (ClicksAccessibilityConsent.setGranted(context, grant)) {
-                    clicksConsent = grant
-                    showClicksDisclosure = false
-                    if (grant && !AccessibilitySettingsLauncher.open(context)) {
-                        android.widget.Toast.makeText(context, R.string.clicks_settings_unavailable, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                } else {
-                    android.widget.Toast.makeText(context, R.string.clicks_consent_error, android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-        )
+        ConsentDialog(ConsentPurpose.CLICKS, clicksConsent, onDismiss = { showClicksDisclosure = false }) {
+            clicksConsent = it
+            showClicksDisclosure = false
+        }
     }
 
     if (showBluetoothPermissionExplanation) {
-        AlertDialog(
-            onDismissRequest = {
-                SettingsManager.setClicksBluetoothPermissionExplained(context)
+        PermissionExplanation(
+            R.string.clicks_bluetooth_permission_title, R.string.clicks_bluetooth_permission_description,
+            R.string.clicks_bluetooth_permission_continue, R.string.clicks_bluetooth_permission_not_now,
+            onDismiss = { showBluetoothPermissionExplanation = false },
+            onConfirm = {
                 showBluetoothPermissionExplanation = false
-            },
-            title = { Text(stringResource(R.string.clicks_bluetooth_permission_title)) },
-            text = { Text(stringResource(R.string.clicks_bluetooth_permission_description)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    SettingsManager.setClicksBluetoothPermissionExplained(context)
-                    showBluetoothPermissionExplanation = false
-                    bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                }) {
-                    Text(stringResource(R.string.clicks_bluetooth_permission_continue))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    SettingsManager.setClicksBluetoothPermissionExplained(context)
-                    showBluetoothPermissionExplanation = false
-                }) {
-                    Text(stringResource(R.string.clicks_bluetooth_permission_not_now))
-                }
+                bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
             }
         )
     }
@@ -336,7 +304,8 @@ fun ClicksPowerKeyboardSettingsScreen(
             desiredRedButtonBinding = desiredRedButtonBinding,
             desiredKeyboardButtonBinding = desiredKeyboardButtonBinding,
             desiredMicrophoneButtonBinding = desiredMicrophoneButtonBinding,
-            launcherInterceptionEnabled = launcherInterceptionEnabled && clicksConsent,
+            clicksConsent = clicksConsent,
+            launcherInterceptionEnabled = launcherInterceptionEnabled,
             inProgress = buttonBindingsInProgress,
             resultMessage = buttonBindingResult,
             onBack = { mappingPage = null },
@@ -404,6 +373,7 @@ fun ClicksPowerKeyboardSettingsScreen(
         SettingsSectionDivider(stringResource(R.string.clicks_section_device))
         ClicksDeviceInfoRow(
             icon = Icons.Filled.Bluetooth,
+            linkId = SettingLinkIds.CLICKS_BLUETOOTH,
             title = stringResource(R.string.clicks_device_status_title),
             description = connectedDeviceName?.let { deviceName ->
                 val slot = deviceName.substringAfterLast('-', missingDelimiterValue = "?")
@@ -424,7 +394,9 @@ fun ClicksPowerKeyboardSettingsScreen(
                     powerState.error != null -> powerState.error!!
                     else -> stringResource(R.string.clicks_device_status_connected, slot)
                 }
-            } ?: if (powerState.stale) {
+            } ?: if (!hasBluetoothPermission) {
+                stringResource(R.string.clicks_bluetooth_permission_title)
+            } else if (powerState.stale) {
                 stringResource(
                     R.string.clicks_device_status_last_known,
                     lastKnownDeviceName ?: stringResource(R.string.clicks_device_status_disconnected)
@@ -433,8 +405,8 @@ fun ClicksPowerKeyboardSettingsScreen(
                 stringResource(R.string.clicks_device_status_disconnected)
             },
             onClick = when {
-                connectedDeviceName == null -> null
                 !hasBluetoothPermission -> ({ showBluetoothPermissionExplanation = true })
+                connectedDeviceName == null -> null
                 powerState.error != null -> ({ ClicksPowerKeyboardController.onBluetoothPermissionChanged() })
                 else -> null
             }
@@ -859,6 +831,7 @@ private fun ClicksButtonMappingsScreen(
     desiredRedButtonBinding: ClicksDesiredButtonBinding?,
     desiredKeyboardButtonBinding: ClicksDesiredButtonBinding?,
     desiredMicrophoneButtonBinding: ClicksDesiredButtonBinding?,
+    clicksConsent: Boolean,
     launcherInterceptionEnabled: Boolean,
     inProgress: Set<String>,
     resultMessage: Int?,
@@ -1229,13 +1202,13 @@ private fun ClicksButtonMappingsScreen(
     ) {
         if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) ClicksDeviceInfoRow(
             linkId = SettingLinkIds.CLICKS_KEY_FILTER,
-            icon = if (launcherInterceptionEnabled) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+            icon = if (clicksConsent && launcherInterceptionEnabled) Icons.Filled.CheckCircle else Icons.Filled.Info,
             title = stringResource(R.string.clicks_launcher_interception_title),
             description = stringResource(
-                if (launcherInterceptionEnabled) {
-                    R.string.clicks_filter_enabled
-                } else {
-                    R.string.clicks_filter_disabled
+                when {
+                    !clicksConsent -> R.string.clicks_filter_disabled
+                    !launcherInterceptionEnabled -> R.string.mac_command_android_off
+                    else -> R.string.clicks_filter_enabled
                 }
             ),
             onClick = onOpenLauncherInterceptionSettings
@@ -1379,40 +1352,10 @@ private fun ClicksHostSlotsScreen(
     }
 }
 
-private fun hasClicksBluetoothPermission(context: android.content.Context): Boolean {
+internal fun hasClicksBluetoothPermission(context: android.content.Context): Boolean {
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
         PackageManager.PERMISSION_GRANTED
-}
-
-@Composable
-private fun ClicksAccessibilityDisclosure(
-    granted: Boolean,
-    onDismiss: () -> Unit,
-    onDecision: (Boolean) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (granted) R.string.clicks_access_granted else R.string.clicks_disclosure_title))
-        },
-        text = {
-            Text(
-                stringResource(R.string.clicks_disclosure_body),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onDecision(true) }) {
-                Text(stringResource(if (granted) R.string.clicks_manage else R.string.clicks_consent))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { if (granted) onDecision(false) else onDismiss() }) {
-                Text(stringResource(if (granted) R.string.clicks_revoke else R.string.clicks_decline))
-            }
-        }
-    )
 }
 
 internal fun isClicksLauncherInterceptionEnabled(context: android.content.Context): Boolean {

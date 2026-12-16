@@ -73,6 +73,10 @@ fun AboutScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    if (settingsChild(context, "about") == "permissions") {
+        PermissionsOverview(modifier, onBack)
+        return
+    }
     var markdownContent by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
 
@@ -143,6 +147,12 @@ fun AboutScreen(
             CreditsSection(markdownContent, "history")
 
             SettingsSectionDivider(label = stringResource(R.string.about_legal))
+            SettingsNavigationRow(
+                title = stringResource(R.string.consent_overview),
+                icon = Icons.Filled.VerifiedUser,
+                linkId = SettingLinkIds.ABOUT_PERMISSIONS,
+                onClick = { openSettingsChild(context, "about", "permissions") }
+            )
             SettingsNavigationRow(
                 title = stringResource(R.string.about_privacy),
                 icon = Icons.Filled.VerifiedUser,

@@ -36,11 +36,34 @@ class ClicksLauncherAccessibilityKeyMapperTest {
         val up = map(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT, rawMeta), launcher = mode)
 
         assertTrue(down.consume)
-        assertEquals(ClicksButtonDirectAction.QUICK_LAUNCHER, down.directAction)
+        assertEquals(null, down.directAction)
         assertTrue(repeat.consume)
         assertNull(repeat.directAction)
         assertTrue(up.consume)
-        assertNull(up.directAction)
+        assertEquals(ClicksButtonDirectAction.QUICK_LAUNCHER, up.directAction)
+    }
+
+    @Test
+    fun launcherTapWaitsForReleaseAndNeverFiresAfterAChordOrCancellation() {
+        val actions = mutableListOf<ClicksButtonDirectAction>()
+        val filter = ClicksKeyFilter(mapper, { false }, { actions.add(it) }, {})
+        fun dispatch(key: KeyEvent) =
+            filter.dispatch(key, map(key, launcher = SettingsManager.ClicksPowerButtonMode.QUICK_LAUNCHER))
+        val down = event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_META_LEFT, rawMeta)
+        val up = event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_META_LEFT)
+        assertTrue(dispatch(down))
+        assertFalse(dispatch(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, rawMeta)))
+        assertTrue(dispatch(up))
+        assertTrue(dispatch(down))
+        assertTrue(dispatch(KeyEvent.changeFlags(up, KeyEvent.FLAG_CANCELED)))
+        assertTrue(dispatch(down))
+        filter.endEditor()
+        assertTrue(dispatch(up))
+        assertTrue(dispatch(down))
+        assertTrue(actions.isEmpty())
+        assertTrue(dispatch(up))
+        assertFalse(dispatch(up))
+        assertEquals(listOf(ClicksButtonDirectAction.QUICK_LAUNCHER), actions)
     }
 
     @Test

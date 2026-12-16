@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SmartButton
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -70,6 +71,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.commands.CommandRegistry
 import rocks.pkb.plektra.commands.CommandIcon
@@ -553,16 +557,41 @@ private fun StarterLauncherShortcutsSettingsScreen(
     onManageAssignments: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var altSpaceEnabled by remember { mutableStateOf(SettingsManager.getQuickLauncherAltSpaceInTextFields(context)) }
+    var metaShortcutsEnabled by remember { mutableStateOf(SettingsManager.getQuickLauncherMetaShortcuts(context)) }
+    var metaShortcutsInTextFields by remember {
+        mutableStateOf(SettingsManager.getQuickLauncherMetaShortcutsInTextFields(context))
+    }
+    var metaSpaceEnabled by remember { mutableStateOf(SettingsManager.getQuickLauncherMetaSpace(context)) }
+    var metaTapEnabled by remember { mutableStateOf(SettingsManager.getQuickLauncherMetaTap(context)) }
+    var metaFilterConsent by remember { mutableStateOf(ConsentPurpose.LAUNCHER.granted(context)) }
+    var metaFilterServiceEnabled by remember { mutableStateOf(isClicksLauncherInterceptionEnabled(context)) }
+    fun refreshMetaStates() {
+        altSpaceEnabled = SettingsManager.getQuickLauncherAltSpaceInTextFields(context)
+        metaShortcutsEnabled = SettingsManager.getQuickLauncherMetaShortcuts(context)
+        metaShortcutsInTextFields = SettingsManager.getQuickLauncherMetaShortcutsInTextFields(context)
+        metaSpaceEnabled = SettingsManager.getQuickLauncherMetaSpace(context)
+        metaTapEnabled = SettingsManager.getQuickLauncherMetaTap(context)
+    }
     DisposableEffect(context) {
         val prefs = SettingsManager.getPreferences(context)
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in setOf("quick_launcher_alt_space_enabled", "alt_space_previous_language", "quick_launcher_alt_space_in_text_fields")) {
-                altSpaceEnabled = SettingsManager.getQuickLauncherAltSpaceInTextFields(context)
-            }
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            refreshMetaStates()
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshMetaStates()
+                metaFilterConsent = ConsentPurpose.LAUNCHER.granted(context)
+                metaFilterServiceEnabled = isClicksLauncherInterceptionEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     Scaffold(
         topBar = {
@@ -659,6 +688,81 @@ private fun StarterLauncherShortcutsSettingsScreen(
                     checked = altSpaceEnabled,
                     onCheckedChange = { SettingsManager.setQuickLauncherAltSpaceInTextFields(context, it) },
                     indent = true
+                )
+            }
+
+            LauncherShortcutTriggerRow(
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardCommandKey,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                linkId = SettingLinkIds.QUICK_LAUNCHER_META_SHORTCUTS,
+                title = stringResource(R.string.quick_launcher_meta_shortcuts_title),
+                description = stringResource(R.string.quick_launcher_meta_shortcuts_description),
+                checked = metaShortcutsEnabled,
+                onCheckedChange = {
+                    metaShortcutsEnabled = it
+                    SettingsManager.setQuickLauncherMetaShortcuts(context, it)
+                }
+            )
+            LauncherShortcutTriggerRow(
+                enabled = metaShortcutsEnabled,
+                icon = null,
+                title = stringResource(R.string.key_shortcuts_allow_in_text_fields_title),
+                linkId = SettingLinkIds.QUICK_LAUNCHER_META_IN_TEXT_FIELDS,
+                description = stringResource(R.string.quick_launcher_meta_in_text_fields_description),
+                checked = metaShortcutsInTextFields,
+                onCheckedChange = {
+                    metaShortcutsInTextFields = it
+                    SettingsManager.setQuickLauncherMetaShortcutsInTextFields(context, it)
+                },
+                indent = true
+            )
+            LauncherShortcutTriggerRow(
+                enabled = metaShortcutsEnabled,
+                icon = null,
+                title = stringResource(R.string.quick_launcher_meta_space_title),
+                linkId = SettingLinkIds.QUICK_LAUNCHER_META_SPACE,
+                description = stringResource(R.string.quick_launcher_meta_space_description),
+                checked = metaSpaceEnabled,
+                onCheckedChange = {
+                    metaSpaceEnabled = it
+                    SettingsManager.setQuickLauncherMetaSpace(context, it)
+                },
+                indent = true
+            )
+            LauncherShortcutTriggerRow(
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardCommandKey,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                linkId = SettingLinkIds.QUICK_LAUNCHER_META_TAP,
+                title = stringResource(R.string.quick_launcher_meta_tap_title),
+                description = stringResource(R.string.quick_launcher_meta_tap_description),
+                checked = metaTapEnabled,
+                onCheckedChange = {
+                    metaTapEnabled = it
+                    SettingsManager.setQuickLauncherMetaTap(context, it)
+                }
+            )
+            if (BuildConfig.ENABLE_ACCESSIBILITY_SERVICE) {
+                SettingsNavigationRow(
+                    icon = Icons.Filled.VerifiedUser,
+                    title = stringResource(R.string.consent_launcher_title),
+                    value = stringResource(when {
+                        !metaFilterConsent -> R.string.mac_command_status_off
+                        !metaFilterServiceEnabled -> R.string.mac_command_status_android_off
+                        !metaShortcutsEnabled && !metaTapEnabled -> R.string.mac_command_status_paused
+                        else -> R.string.mac_command_status_active
+                    }),
+                    description = stringResource(R.string.quick_launcher_meta_filter_link_description),
+                    onClick = { openSettingEntryByLink(context, SettingLinkIds.LAUNCHER_FILTER) }
                 )
             }
 

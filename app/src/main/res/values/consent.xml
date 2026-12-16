@@ -1,0 +1,30 @@
+<resources>
+    <string name="consent_overview">Permissions &amp; consent</string>
+    <string name="consent_overview_summary">Check what you’ve allowed. Tap a feature to open its settings.</string>
+    <string name="kw_permissions">Privacy access permissions consent revoke microphone Bluetooth key filter</string>
+    <string name="consent_android">App permissions in Android</string>
+    <string name="consent_android_summary">You can revoke microphone access here, for example.</string>
+    <string name="consent_launcher_title">QuickLauncher key filter</string>
+    <string name="consent_launcher_summary">For Meta shortcuts like ⌘ + Space, even outside text fields.</string>
+    <string name="consent_launcher_body">Use the accessibility service to open QuickLauncher or run assigned actions with Meta (⌘), even outside text fields. Android can send key presses from all physical keyboards, including in password fields. The filter recognizes shortcuts on your device. It keeps no keystroke history and sends no input over the network.</string>
+    <string name="consent_openai_title">Dictation with OpenAI</string>
+    <string name="consent_router_title">Dictation with OpenRouter</string>
+    <string name="consent_openai_body">Plektra sends your recording and API key to OpenAI to turn your speech into text. Live dictation streams audio as you speak.</string>
+    <string name="consent_router_body">Plektra sends your recording and API key to OpenRouter for transcription. OpenRouter may pass the audio to the provider of your chosen model.</string>
+    <string name="consent_speech_summary">Allow Plektra to send audio for transcription.</string>
+    <string name="consent_training">Share typing sessions</string>
+    <string name="consent_training_manage">Manage sharing consent</string>
+    <string name="consent_update_notifications">Notify me about updates</string>
+    <string name="consent_notifications">Notifications</string>
+    <string name="consent_notifications_summary">Get update notices or typing practice reminders, depending on your version.</string>
+    <string name="consent_mic">Microphone for dictation</string>
+    <string name="consent_mic_system">Plektra needs the microphone for dictation. Your Android speech service turns speech into text and may send audio to its provider.</string>
+    <string name="consent_mic_cloud">Plektra needs microphone access so you can dictate.</string>
+    <string name="consent_bluetooth">Bluetooth for Clicks</string>
+    <string name="consent_overlay">Display over other apps</string>
+    <string name="consent_shizuku">Shizuku</string>
+    <string name="consent_allow">Allow</string>
+    <string name="consent_allowed">Allowed</string>
+    <string name="consent_continue">Continue</string>
+    <string name="consent_manage">Review or withdraw consent</string>
+</resources>

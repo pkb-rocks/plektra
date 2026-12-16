@@ -14,6 +14,10 @@ internal class ExternalKeyboardInput {
 
     fun clearAccents() = accents.clear()
 
+    fun clearAccent(device: Int) {
+        accents.remove(device)
+    }
+
     fun reset() {
         consumed.clear()
         clearAccents()
@@ -31,18 +35,58 @@ internal class ExternalKeyboardInput {
 
     fun release(event: KeyEvent): Boolean = consumed.remove(identity(event))
 
-    fun consumeSearchKey(event: KeyEvent) {
+    fun consumeKey(event: KeyEvent) {
         accents.remove(event.deviceId)
         consumed.add(identity(event))
     }
 
+    // Resolve the unmodified legend first. Shift stays a modifier (e.g. redo on Shift+Cmd+Z).
+    fun shortcutCode(event: KeyEvent, layoutName: String): Int? {
+        if (event.scanCode == 0 || event.isAltPressed || event.isSymPressed || event.isFunctionPressed ||
+            event.isCtrlPressed == event.isMetaPressed) return null
+        val layout = StandardKeyboardLayout.forLayout(layoutName)
+        val letter = PhysicalKeyPositionNormalizer.canonicalAlphabeticKeyCode(event.scanCode)
+        val symbol = if (letter != null) {
+            LayoutMappingRepository.getCharacter(letter, isShift = false)?.lowercaseChar()
+        } else layout?.resolve(event.scanCode, false, false, false)?.singleOrNull()
+        return when (symbol ?: return null) {
+            in 'a'..'z' -> KeyEvent.KEYCODE_A + (symbol - 'a')
+            '+' -> KeyEvent.KEYCODE_PLUS
+            '-' -> KeyEvent.KEYCODE_MINUS
+            '=' -> KeyEvent.KEYCODE_EQUALS
+            ',' -> KeyEvent.KEYCODE_COMMA
+            '.' -> KeyEvent.KEYCODE_PERIOD
+            '/' -> KeyEvent.KEYCODE_SLASH
+            ';' -> KeyEvent.KEYCODE_SEMICOLON
+            '[' -> KeyEvent.KEYCODE_LEFT_BRACKET
+            ']' -> KeyEvent.KEYCODE_RIGHT_BRACKET
+            '\\' -> KeyEvent.KEYCODE_BACKSLASH
+            else -> null
+        }
+    }
+
+    fun editorEvent(event: KeyEvent, code: Int): KeyEvent =
+        KeyEvent(event.downTime, event.eventTime, event.action, code,
+            event.repeatCount, event.metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+            KeyEvent.FLAG_SOFT_KEYBOARD or (event.flags and KeyEvent.FLAG_CANCELED), event.source)
+
+    // An editor may take focus during a command. Finish both edges on its original connection.
+    fun forwardShortcut(event: KeyEvent, code: Int, ownRelease: Boolean = true, send: (KeyEvent) -> Boolean): Boolean {
+        val down = editorEvent(event, code)
+        if (!send(down)) return false
+        send(KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
+        if (ownRelease) consumeKey(event) else clearAccent(event.deviceId)
+        return true
+    }
+
     fun resolveText(event: KeyEvent, layoutName: String): String? {
         val scan = event.scanCode
-        if (scan == 57) return " "
         val shift = event.isShiftPressed
         val caps = event.isCapsLockOn
-        val altGr = event.metaState and KeyEvent.META_ALT_RIGHT_ON != 0
         val layout = StandardKeyboardLayout.forLayout(layoutName)
+        val altGr = event.metaState and KeyEvent.META_ALT_RIGHT_ON != 0 ||
+            (layout?.usesOption == true && event.isAltPressed)
+        if (scan == 57 && !(altGr && layout?.usesOption == true)) return " "
         val letter = PhysicalKeyPositionNormalizer.canonicalAlphabeticKeyCode(scan)
         if (letter != null && !altGr) {
             LayoutMappingRepository.getMapping(letter)?.let {
@@ -62,9 +106,10 @@ internal class ExternalKeyboardInput {
         if (KeyEvent.isModifierKey(event.keyCode) || event.keyCode == KeyEvent.KEYCODE_CAPS_LOCK ||
             event.keyCode == KeyEvent.KEYCODE_NUM_LOCK || event.keyCode == KeyEvent.KEYCODE_SCROLL_LOCK
         ) return false
-        if (event.isCtrlPressed || event.isMetaPressed ||
-            event.metaState and KeyEvent.META_ALT_LEFT_ON != 0 ||
+        val shortcutAlt = event.metaState and KeyEvent.META_ALT_LEFT_ON != 0 ||
             (event.isAltPressed && event.metaState and KeyEvent.META_ALT_RIGHT_ON == 0)
+        if (event.isCtrlPressed || event.isMetaPressed ||
+            (shortcutAlt && layoutName != StandardKeyboardLayout.GERMAN_MAC)
         ) {
             accents.remove(device)
             return false

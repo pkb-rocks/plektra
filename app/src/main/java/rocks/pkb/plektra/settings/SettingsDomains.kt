@@ -314,6 +314,41 @@ object PlektraSettingsCatalog {
         directBootPolicy = DirectBootPolicy.MIRROR
     )
 
+    val eInkMode = SettingSpec(
+        id = "bar.e_ink_mode",
+        storageKey = "e_ink_mode",
+        domain = SettingDomain.BAR_APPEARANCE,
+        codec = SettingCodec.StringCodec,
+        defaultResolver = { EInkMode.AUTO.storageValue },
+        allowedValues = EInkMode.entries.mapTo(linkedSetOf()) { it.storageValue },
+        title = "E-Ink mode",
+        summary = "Uses the ePaper keyboard theme by default and disables keyboard UI animations, transitions, ripples, and decorative redraws.",
+        deepLinkId = SettingLinkIds.APP_APPEARANCE_E_INK_MODE,
+        searchKeywords = listOf("e-ink", "eink", "epaper", "boox", "onyx", "animations", "refresh", "display"),
+        syncScope = SyncScope.DEVICE_OVERRIDE,
+        backupPolicy = BackupPolicy.INCLUDE,
+        directBootPolicy = DirectBootPolicy.MIRROR,
+        effectivenessResolver = { stored, ctx ->
+            val mode = EInkMode.fromStorage(stored)
+            val effective = if (mode.isActive(ctx.isEInkDevice)) EInkMode.ON.storageValue else EInkMode.OFF.storageValue
+            val reason = when (mode) {
+                EInkMode.AUTO -> if (ctx.isEInkDevice) {
+                    "Active automatically on a detected E-Ink device"
+                } else {
+                    "Inactive automatically because no E-Ink device was detected"
+                }
+                EInkMode.ON, EInkMode.OFF -> null
+            }
+            EffectiveResolution(
+                settingId = "bar.e_ink_mode",
+                storedValue = stored,
+                effectiveValue = effective,
+                isEffective = true,
+                reason = reason
+            )
+        }
+    )
+
     // --- Domain: SUGGESTIONS & TYPING (key cross-cutting rules) ---
     val suggestionsEnabled = SettingSpec(
         id = "suggestions.enabled",
@@ -767,6 +802,7 @@ object PlektraSettingsCatalog {
         modifierIndicatorMode,
         caretModifierBadge,
         keyboardBarTextScale,
+        eInkMode,
         suggestionsEnabled,
         autoCorrectEnabled,
         compoundSuggestionsEnabled,

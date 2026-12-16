@@ -22,7 +22,12 @@ class ShadowConnectedInputDevices : ShadowInputDevice() {
     @Implementation
     protected fun isEnabled(): Boolean = device.id !in disabledIds
 
+    @Implementation
+    protected fun hasKeys(vararg keys: Int): BooleanArray =
+        BooleanArray(keys.size) { device.id in fullKeyboardIds }
+
     companion object {
+        var fullKeyboardIds: Set<Int> = emptySet()
         @Volatile var devices: Map<Int, InputDevice> = emptyMap()
         @Volatile var disabledIds: Set<Int> = emptySet()
 
@@ -37,6 +42,7 @@ class ShadowConnectedInputDevices : ShadowInputDevice() {
         fun reset() {
             devices = emptyMap()
             disabledIds = emptySet()
+            fullKeyboardIds = emptySet()
         }
 
         fun externalKeyboard(id: Int, name: String = "External Bluetooth Keyboard"): InputDevice =

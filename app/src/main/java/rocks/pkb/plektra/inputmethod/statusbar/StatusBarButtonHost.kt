@@ -93,7 +93,11 @@ class StatusBarButtonHost(
     fun updateButtonLayout(id: StatusBarButtonId, width: Int, height: Int) {
         val hosted = hostedButtons[id] ?: return
         if (hosted.container is FrameLayout) {
-            val params = (hosted.button.layoutParams as? FrameLayout.LayoutParams)
+            val current = hosted.button.layoutParams
+            if (current is FrameLayout.LayoutParams && current.width == width && current.height == height) {
+                return
+            }
+            val params = (current as? FrameLayout.LayoutParams)
                 ?: FrameLayout.LayoutParams(width, height)
             params.width = width
             params.height = height
@@ -169,15 +173,21 @@ class StatusBarButtonHost(
         hosted.button.visibility = View.VISIBLE
         hosted.button.alpha = 1f
         if (hosted.container is FrameLayout) {
-            val params = (hosted.button.layoutParams as? FrameLayout.LayoutParams)
-                ?: FrameLayout.LayoutParams(width, height)
-            params.width = width
-            params.height = height
-            hosted.button.layoutParams = params
+            val current = hosted.button.layoutParams
+            if (current !is FrameLayout.LayoutParams || current.width != width || current.height != height) {
+                val params = (current as? FrameLayout.LayoutParams)
+                    ?: FrameLayout.LayoutParams(width, height)
+                params.width = width
+                params.height = height
+                hosted.button.layoutParams = params
+            }
         } else {
-            hosted.button.layoutParams = (hosted.button.layoutParams ?: ViewGroup.LayoutParams(width, height)).apply {
-                this.width = width
-                this.height = height
+            val current = hosted.button.layoutParams
+            if (current == null || current.width != width || current.height != height) {
+                hosted.button.layoutParams = (current ?: ViewGroup.LayoutParams(width, height)).apply {
+                    this.width = width
+                    this.height = height
+                }
             }
         }
         applyTheme(hosted.button, height)

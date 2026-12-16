@@ -964,6 +964,17 @@ Nav Mode использует физическое положение клави
     <string name="app_appearance_settings_fullscreen_title">Настройки на весь экран</string>
     <string name="app_appearance_settings_fullscreen_description">Скрывает строку состояния в настройках. Заголовок страницы и действия занимают верхнюю строку. Проведите вниз от верхнего края, чтобы ненадолго показать строку состояния.</string>
     <string name="kw_app_appearance_settings_fullscreen">весь экран, полноэкранный, строка состояния, скрыть, заголовок, верхняя строка, вырез, камера</string>
+    <string name="app_appearance_e_ink_mode_title">Режим E-Ink</string>
+    <string name="app_appearance_e_ink_mode_description">Адаптирует тему клавиатуры и движение для экранов E-Ink</string>
+    <string name="app_appearance_e_ink_mode_auto">Автоматически</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Включается автоматически на устройствах Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Автоматически активен на этом устройстве Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_on">Вкл.</string>
+    <string name="app_appearance_e_ink_mode_on_description">Всегда использовать режим E-Ink для интерфейса клавиатуры</string>
+    <string name="app_appearance_e_ink_mode_off">Выкл.</string>
+    <string name="app_appearance_e_ink_mode_off_description">Не использовать режим E-Ink, даже на устройствах Onyx BOOX</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, электронные чернила, boox, onyx, анимации, переходы, обновление</string>
     <string name="settings_search_close">Закрыть поиск</string>
     <string name="keyboard_backlight_section_title">Подсветка клавиатуры</string>
     <string name="keyboard_backlight_follows_display_title">Подсветка следует за экраном</string>

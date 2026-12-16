@@ -127,6 +127,7 @@ class FullSuggestionsBar(
         val roundedCorners: Boolean
     )
     private val appliedSuggestionSurfaceStyles = java.util.WeakHashMap<View, SuggestionSurfaceStyleKey>()
+    private val appliedAddWordIconTints = java.util.WeakHashMap<TextView, Int>()
     private val suggestionButtons: MutableList<TextView> = mutableListOf()
     private var previewOnly = false
     private var variationSlots: VariationSlots? = null
@@ -487,6 +488,7 @@ class FullSuggestionsBar(
             cancelPendingSuggestionsAccessibilityEnable()
             suggestionButtons.clear()
             appliedSuggestionSurfaceStyles.clear()
+            appliedAddWordIconTints.clear()
             frame.visibility = View.GONE
             bar.visibility = View.GONE
             bar.removeAllViews()
@@ -509,6 +511,7 @@ class FullSuggestionsBar(
             cancelPendingSuggestionsAccessibilityEnable()
             suggestionButtons.clear()
             appliedSuggestionSurfaceStyles.clear()
+            appliedAddWordIconTints.clear()
             bar.visibility = View.GONE
             bar.removeAllViews()
             lastSlots = emptyList()
@@ -873,6 +876,7 @@ class FullSuggestionsBar(
             (0 until bar.childCount).all { bar.getChildAt(it) is TextView }
         if (!canReuseButtons) {
             appliedSuggestionSurfaceStyles.clear()
+            appliedAddWordIconTints.clear()
             bar.removeAllViews()
         }
         val surfaceStyleKey = currentSuggestionSurfaceStyleKey()
@@ -903,31 +907,62 @@ class FullSuggestionsBar(
                 bar.addView(actionSlot)
                 continue
             }
+            val isAddWordSlot = suggestion != null && !previewOnly &&
+                onSuggestionSelectedOverride == null &&
+                addWordCandidate != null &&
+                suggestion.equals(addWordCandidate, ignoreCase = true)
             val button = (if (canReuseButtons) bar.getChildAt(index) as TextView else TextView(context)).apply {
                 // Reset actions and decorations when reusing a slot for a different candidate.
                 setOnClickListener(null)
                 setOnLongClickListener(null)
                 isLongClickable = false
-                setCompoundDrawables(null, null, null, null)
+                if (!isAddWordSlot) {
+                    if (appliedAddWordIconTints.remove(this) != null || compoundDrawables.any { it != null }) {
+                        setCompoundDrawables(null, null, null, null)
+                    }
+                }
                 contentDescription = null
                 alpha = 1f
-                visibility = slotVisibility(suggestion)
-                text = (suggestion ?: "")
-                gravity = if (continuousSpeechPreview) Gravity.CENTER_VERTICAL or Gravity.END else Gravity.CENTER
+                val targetVisibility = slotVisibility(suggestion)
+                if (visibility != targetVisibility) {
+                    visibility = targetVisibility
+                }
+                val targetText = suggestion ?: ""
+                if (text.toString() != targetText) {
+                    text = targetText
+                }
+                val targetGravity = if (continuousSpeechPreview) Gravity.CENTER_VERTICAL or Gravity.END else Gravity.CENTER
+                if (gravity != targetGravity) {
+                    gravity = targetGravity
+                }
                 if (continuousSpeechPreview) {
-                    TextViewCompat.setAutoSizeTextTypeWithDefaults(this, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_PX,
-                        KeyboardBarTypography.preferredMaxPx(context, minTextSp, maxTextSp).toFloat())
+                    if (TextViewCompat.getAutoSizeTextType(this) != TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE) {
+                        TextViewCompat.setAutoSizeTextTypeWithDefaults(this, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
+                    }
+                    val previewTextSizePx = KeyboardBarTypography.preferredMaxPx(context, minTextSp, maxTextSp).toFloat()
+                    KeyboardBarRowGeometry.setBaseTextSize(this, previewTextSizePx)
                 } else {
                     KeyboardBarTypography.applyAutoSize(this, minTextSp, maxTextSp)
                 }
-                includeFontPadding = false
-                minHeight = 0
-                setTextColor(themeOverride?.textAndIcons ?: Color.WHITE)
+                if (includeFontPadding) {
+                    includeFontPadding = false
+                }
+                if (minHeight != 0) {
+                    minHeight = 0
+                }
+                val targetTextColor = themeOverride?.textAndIcons ?: Color.WHITE
+                if (currentTextColor != targetTextColor) {
+                    setTextColor(targetTextColor)
+                }
                 PlektraFonts.apply(this, suggestionWeight)
-                maxLines = 1
-                ellipsize = if (continuousSpeechPreview) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END
-                setPadding(padH, padV, padH, padV)
+                if (maxLines != 1) {
+                    maxLines = 1
+                }
+                val targetEllipsize = if (continuousSpeechPreview) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END
+                if (ellipsize != targetEllipsize) {
+                    ellipsize = targetEllipsize
+                }
+                KeyboardBarRowGeometry.setBasePadding(this, padH, padV, padH, padV)
                 if (!canReuseButtons || appliedSuggestionSurfaceStyles[this] != surfaceStyleKey || background == null) {
                     styleSuggestionSurface(this)
                     appliedSuggestionSurfaceStyles[this] = surfaceStyleKey
@@ -962,16 +997,23 @@ class FullSuggestionsBar(
                             NotificationHelper.triggerTapHapticFeedback(view)
                             onSuggestionSelectedOverride(slotIndex, suggestion)
                         }
-                    } else if (addWordCandidate != null && suggestion.equals(addWordCandidate, ignoreCase = true)) {
-                        val addDrawable = androidx.core.content.ContextCompat.getDrawable(context, android.R.drawable.ic_input_add)?.mutate()
-                        addDrawable?.setTint(rocks.pkb.plektra.inputmethod.ui.AddWordIconColor.resolve(
+                    } else if (isAddWordSlot) {
+                        val iconTint = rocks.pkb.plektra.inputmethod.ui.AddWordIconColor.resolve(
                             surface = themeOverride?.suggestion ?: DEFAULT_SUGGESTION_COLOR,
                             accent = themeOverride?.accent,
                             text = themeOverride?.textAndIcons ?: Color.WHITE
-                        ))
-                        addDrawable?.setBounds(0, 0, dpToPx(18f), dpToPx(18f))
-                        setCompoundDrawables(null, null, addDrawable, null)
-                        compoundDrawablePadding = dpToPx(6f)
+                        )
+                        val desiredDrawablePadding = dpToPx(6f)
+                        if (appliedAddWordIconTints[this] != iconTint || compoundDrawables[2] == null) {
+                            val addDrawable = androidx.core.content.ContextCompat.getDrawable(context, android.R.drawable.ic_input_add)?.mutate()
+                            addDrawable?.setTint(iconTint)
+                            addDrawable?.setBounds(0, 0, dpToPx(18f), dpToPx(18f))
+                            setCompoundDrawables(null, null, addDrawable, null)
+                            appliedAddWordIconTints[this] = iconTint
+                        }
+                        if (compoundDrawablePadding != desiredDrawablePadding) {
+                            compoundDrawablePadding = desiredDrawablePadding
+                        }
                         setOnClickListener { view ->
                             resetActionMode()
                             flashSlot(slotIndex)
@@ -1089,7 +1131,7 @@ class FullSuggestionsBar(
     private fun styleActionSlot(slot: LinearLayout) {
         val slim = lastMinimalUiActive == true
         val padding = dpToPx(if (slim) 2f else 4f)
-        slot.setPadding(padding, padding, padding, padding)
+        KeyboardBarRowGeometry.setBasePadding(slot, padding, padding, padding, padding)
         for (index in 0 until slot.childCount) {
             (slot.getChildAt(index) as? ImageView)?.scaleType =
                 if (slim) ImageView.ScaleType.CENTER_INSIDE else ImageView.ScaleType.CENTER

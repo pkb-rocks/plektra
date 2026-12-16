@@ -962,6 +962,17 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="app_appearance_settings_fullscreen_title">Կարգավորումներ ամբողջ էկրանով</string>
     <string name="app_appearance_settings_fullscreen_description">Կարգավորումներում թաքցնում է կարգավիճակի գոտին։ Էջի վերնագիրը և գործողություններն օգտագործում են վերին տողը։ Վերին եզրից ներքև սահեցրեք՝ կարգավիճակի գոտին կարճ ցուցադրելու համար։</string>
     <string name="kw_app_appearance_settings_fullscreen">ամբողջ էկրան, կարգավիճակի գոտի, թաքցնել, վերնագիր, վերին տող, խցիկի անցք</string>
+    <string name="app_appearance_e_ink_mode_title">E-Ink ռեժիմ</string>
+    <string name="app_appearance_e_ink_mode_description">Հարմարեցնում է ստեղնաշարի թեման և շարժումները E-Ink էկրանների համար</string>
+    <string name="app_appearance_e_ink_mode_auto">Ավտոմատ</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Ավտոմատ միանում է Onyx BOOX սարքերում</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Ավտոմատ ակտիվ է այս Onyx BOOX սարքում</string>
+    <string name="app_appearance_e_ink_mode_on">Միացված</string>
+    <string name="app_appearance_e_ink_mode_on_description">Միշտ օգտագործել E-Ink ռեժիմը ստեղնաշարի միջերեսի համար</string>
+    <string name="app_appearance_e_ink_mode_off">Անջատված</string>
+    <string name="app_appearance_e_ink_mode_off_description">Չօգտագործել E-Ink ռեժիմը, նույնիսկ Onyx BOOX սարքերում</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, boox, onyx, անիմացիա, անցումներ, թարմացում</string>
     <string name="settings_search_close">Փակել որոնումը</string>
     <string name="keyboard_backlight_section_title">Ստեղնաշարի լուսավորություն</string>
     <string name="keyboard_backlight_follows_display_title">Լուսավորությունը հետևում է էկրանին</string>

@@ -472,6 +472,11 @@ class CandidatesBarController(
         candidatesStatusBar.flashSuggestionSlot(suggestionIndex)
     }
 
+    fun invalidateThemeCache() {
+        inputStatusBar.invalidateThemeCache()
+        candidatesStatusBar.invalidateThemeCache()
+    }
+
     fun resetSuggestionActionMode() {
         inputStatusBar.resetSuggestionActionMode()
         candidatesStatusBar.resetSuggestionActionMode()

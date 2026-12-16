@@ -2037,6 +2037,17 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="app_appearance_settings_fullscreen_title">Einstellungen im Vollbild</string>
     <string name="app_appearance_settings_fullscreen_description">Blendet in den Einstellungen und Notizen die Statusleiste aus. Seitentitel und Aktionen nutzen die oberste Zeile. Vom oberen Rand nach unten wischen zeigt die Statusleiste kurz an.</string>
     <string name="kw_app_appearance_settings_fullscreen">Vollbild, Statusleiste, ausblenden, immersiv, Kopfzeile, oberste Zeile, Notch, Kameraaussparung</string>
+    <string name="app_appearance_e_ink_mode_title">E-Ink-Modus</string>
+    <string name="app_appearance_e_ink_mode_description">Passt Tastatur-Theme und Bewegungen an E-Ink-Displays an</string>
+    <string name="app_appearance_e_ink_mode_auto">Automatisch</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Wird auf Onyx-BOOX-Geräten automatisch aktiviert</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Auf diesem Onyx-BOOX-Gerät automatisch aktiv</string>
+    <string name="app_appearance_e_ink_mode_on">An</string>
+    <string name="app_appearance_e_ink_mode_on_description">E-Ink-Modus für die Tastatur-Oberfläche immer verwenden</string>
+    <string name="app_appearance_e_ink_mode_off">Aus</string>
+    <string name="app_appearance_e_ink_mode_off_description">E-Ink-Modus auch auf Onyx-BOOX-Geräten nicht verwenden</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">E-Ink, EInk, ePaper, E-Paper, BOOX, Onyx, Animationen, Übergänge, Ripple, Neuzeichnen, Ghosting, Display</string>
     <string name="settings_search_close">Suche schließen</string>
 
     <!-- Typing training -->

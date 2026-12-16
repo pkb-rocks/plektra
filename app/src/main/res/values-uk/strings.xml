@@ -964,6 +964,17 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="app_appearance_settings_fullscreen_title">Налаштування на весь екран</string>
     <string name="app_appearance_settings_fullscreen_description">Приховує рядок стану в налаштуваннях. Заголовок сторінки й дії займають верхній рядок. Проведіть донизу від верхнього краю, щоб ненадовго показати рядок стану.</string>
     <string name="kw_app_appearance_settings_fullscreen">весь екран, повноекранний, рядок стану, приховати, заголовок, верхній рядок, виріз, камера</string>
+    <string name="app_appearance_e_ink_mode_title">Режим E-Ink</string>
+    <string name="app_appearance_e_ink_mode_description">Адаптує тему клавіатури та рух для екранів E-Ink</string>
+    <string name="app_appearance_e_ink_mode_auto">Автоматично</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Автоматично вмикається на пристроях Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Автоматично активний на цьому пристрої Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_on">Увімк.</string>
+    <string name="app_appearance_e_ink_mode_on_description">Завжди використовувати режим E-Ink для інтерфейсу клавіатури</string>
+    <string name="app_appearance_e_ink_mode_off">Вимк.</string>
+    <string name="app_appearance_e_ink_mode_off_description">Не використовувати режим E-Ink, навіть на пристроях Onyx BOOX</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, електронні чорнила, boox, onyx, анімації, переходи, оновлення</string>
     <string name="settings_search_close">Закрити пошук</string>
     <string name="keyboard_backlight_section_title">Підсвічування клавіатури</string>
     <string name="keyboard_backlight_follows_display_title">Підсвічування слідує за екраном</string>

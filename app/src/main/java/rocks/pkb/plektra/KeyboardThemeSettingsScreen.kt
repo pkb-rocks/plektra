@@ -483,11 +483,23 @@ fun KeyboardThemeScreen(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     onModeChanged = { mode ->
                         if (target == SettingsManager.KeyboardThemeTarget.HARDWARE) {
+                            if (!applyKeyboardThemeAssignmentModeSelection(context, target, hardwareAssignmentMode, mode)) {
+                                return@KeyboardThemeAssignmentSection
+                            }
                             hardwareAssignmentMode = mode
-                            SettingsManager.setKeyboardThemeAssignmentMode(context, target, mode)
+                            hardwareLightTheme = SettingsManager.getKeyboardThemeSystemSlot(context, target, dark = false)
+                                .toKeyboardThemePreset("Plektra Light")
+                            hardwareDarkTheme = SettingsManager.getKeyboardThemeSystemSlot(context, target, dark = true)
+                                .toKeyboardThemePreset("Plektra Dark")
                         } else {
+                            if (!applyKeyboardThemeAssignmentModeSelection(context, target, softwareAssignmentMode, mode)) {
+                                return@KeyboardThemeAssignmentSection
+                            }
                             softwareAssignmentMode = mode
-                            SettingsManager.setKeyboardThemeAssignmentMode(context, target, mode)
+                            softwareLightTheme = SettingsManager.getKeyboardThemeSystemSlot(context, target, dark = false)
+                                .toKeyboardThemePreset("Plektra Light")
+                            softwareDarkTheme = SettingsManager.getKeyboardThemeSystemSlot(context, target, dark = true)
+                                .toKeyboardThemePreset("Plektra Dark")
                         }
                     },
                     onPickLightTheme = {
@@ -1193,6 +1205,17 @@ private data class KeyboardThemeOverrideEditorRequest(
     val target: SettingsManager.KeyboardThemeTarget,
     val override: SettingsManager.KeyboardThemeLayoutOverride?
 )
+
+internal fun applyKeyboardThemeAssignmentModeSelection(
+    context: Context,
+    target: SettingsManager.KeyboardThemeTarget,
+    currentMode: String,
+    selectedMode: String
+): Boolean {
+    if (selectedMode == currentMode) return false
+    SettingsManager.setKeyboardThemeAssignmentMode(context, target, selectedMode)
+    return true
+}
 
 @Composable
 private fun KeyboardThemeAssignmentSection(

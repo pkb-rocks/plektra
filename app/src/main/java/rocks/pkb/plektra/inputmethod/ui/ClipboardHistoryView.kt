@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.clipboard.ClipboardHistoryEntry
 import rocks.pkb.plektra.clipboard.ClipboardHistoryManager
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 
 /**
  * Lightweight clipboard history UI that runs inside the SYM layout page.
@@ -36,6 +37,7 @@ class ClipboardHistoryView(
 
     private val adapter = ClipboardHistoryAdapter()
     private val recyclerView: RecyclerView
+    private val defaultItemAnimator: RecyclerView.ItemAnimator?
     private val emptyStateView: TextView
     private val clearButton: TextView
     private val titleText: TextView
@@ -127,7 +129,6 @@ class ClipboardHistoryView(
             layoutManager = GridLayoutManager(context, 3, RecyclerView.VERTICAL, false)
             adapter = this@ClipboardHistoryView.adapter
             clipToPadding = false  // Important: allows scrolling into padding area
-            overScrollMode = View.OVER_SCROLL_ALWAYS
             setHasFixedSize(false)
             // Keep only the clearance needed by the overlaid close control.
             setPadding(smallPadding, smallPadding, smallPadding, dpToPx(32f) + smallPadding)
@@ -137,6 +138,13 @@ class ClipboardHistoryView(
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
+        defaultItemAnimator = recyclerView.itemAnimator
+        KeyboardMotionPolicy.configureRecyclerView(
+            recyclerView = recyclerView,
+            context = context,
+            normalOverScrollMode = View.OVER_SCROLL_ALWAYS,
+            defaultItemAnimator = defaultItemAnimator
+        )
 
         // Spacing between items (no outer left/right padding)
         val spanCount = 3
@@ -385,12 +393,22 @@ class ClipboardHistoryView(
         )
     }
 
+    internal fun refreshMotionPolicy() {
+        KeyboardMotionPolicy.configureRecyclerView(
+            recyclerView = recyclerView,
+            context = context,
+            normalOverScrollMode = View.OVER_SCROLL_ALWAYS,
+            defaultItemAnimator = defaultItemAnimator
+        )
+    }
+
     private fun applyTheme() {
         val theme = themeOverride
         val image = theme?.textures?.get("background")
         val background = if (image != null) Color.TRANSPARENT else theme?.background ?: Color.TRANSPARENT
         rocks.pkb.plektra.ThemeTextureBackground.set(this, theme?.background ?: Color.TRANSPARENT, image)
         recyclerView.setBackgroundColor(background)
+        refreshMotionPolicy()
         heading.applyTheme(theme)
         titleText.setTextColor(colorWithAlpha(theme?.textAndIcons ?: Color.WHITE, 200))
         clearButton.setTextColor(theme?.accent ?: Color.parseColor("#FF6B6B"))

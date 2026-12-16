@@ -51,6 +51,7 @@ class HamburgerMenuView(
     private val buttonHost = StatusBarButtonHost(context, buttonRegistry)
     private var currentButtons: List<StatusBarButtonHost.HostedButton> = emptyList()
     private var closeButton: ImageView? = null
+    private var appliedCloseButtonTheme: Triple<ImageView, KeyboardThemeColors?, Int>? = null
     private var lastClipboardCount: Int? = null
     private var lastMicrophoneActive: Boolean? = null
     private var lastMicrophoneRms: Float? = null
@@ -232,6 +233,7 @@ class HamburgerMenuView(
     private fun clearButtons() {
         buttonHost.detachAll()
         currentButtons = emptyList()
+        appliedCloseButtonTheme = null
         row?.removeAllViews()
     }
 
@@ -317,6 +319,11 @@ class HamburgerMenuView(
             ?: button.layoutParams?.height?.takeIf { it > 0 }
             ?: button.height.takeIf { it > 0 }
             ?: dpToPx(39f)
+        val key = Triple(button, theme, height)
+        if (appliedCloseButtonTheme == key) {
+            return
+        }
+        appliedCloseButtonTheme = key
         button.setColorFilter(theme?.textAndIcons ?: Color.WHITE)
         val flat = StatusBarButtonStyles.createButtonDrawable(
             heightPx = height,

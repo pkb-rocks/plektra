@@ -46,6 +46,23 @@ enum class SettingWriteAccess {
     FIRMWARE_PLANNED
 }
 
+enum class EInkMode(val storageValue: String) {
+    AUTO("auto"),
+    ON("on"),
+    OFF("off");
+
+    fun isActive(isEInkDeviceDetected: Boolean): Boolean = when (this) {
+        AUTO -> isEInkDeviceDetected
+        ON -> true
+        OFF -> false
+    }
+
+    companion object {
+        fun fromStorage(value: String?): EInkMode =
+            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) } ?: AUTO
+    }
+}
+
 /**
  * Runtime context used to resolve whether a stored setting is actually
  * effective right now, and why (#198, #228, Settings API explainEffective).
@@ -56,7 +73,8 @@ data class EffectiveContext(
     val isHardwareKeyboardConnected: Boolean = true,
     val isClicksPowerKeyboardConnected: Boolean = false,
     val isHardwareOnlyMode: Boolean = false,
-    val isRawModeApp: Boolean = false
+    val isRawModeApp: Boolean = false,
+    val isEInkDevice: Boolean = false
 )
 
 data class EffectiveResolution<T>(

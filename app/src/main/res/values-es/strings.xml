@@ -963,6 +963,17 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="app_appearance_settings_fullscreen_title">Ajustes a pantalla completa</string>
     <string name="app_appearance_settings_fullscreen_description">Oculta la barra de estado en los ajustes. El título de la página y las acciones usan la fila superior. Desliza hacia abajo desde el borde superior para ver la barra de estado un momento.</string>
     <string name="kw_app_appearance_settings_fullscreen">pantalla completa, barra de estado, ocultar, inmersivo, cabecera, fila superior, muesca, recorte</string>
+    <string name="app_appearance_e_ink_mode_title">Modo E-Ink</string>
+    <string name="app_appearance_e_ink_mode_description">Adapta el tema del teclado y el movimiento para pantallas E-Ink</string>
+    <string name="app_appearance_e_ink_mode_auto">Automático</string>
+    <string name="app_appearance_e_ink_mode_auto_description">Se activa automáticamente en dispositivos Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_auto_description_detected">Activo automáticamente en este dispositivo Onyx BOOX</string>
+    <string name="app_appearance_e_ink_mode_on">Activado</string>
+    <string name="app_appearance_e_ink_mode_on_description">Usar siempre el modo E-Ink en la interfaz del teclado</string>
+    <string name="app_appearance_e_ink_mode_off">Desactivado</string>
+    <string name="app_appearance_e_ink_mode_off_description">No usar el modo E-Ink, incluso en dispositivos Onyx BOOX</string>
+    <string name="app_appearance_summary_e_ink">E-Ink</string>
+    <string name="kw_app_appearance_e_ink_mode">e-ink, eink, epaper, tinta electrónica, boox, onyx, animaciones, transiciones, ondas, refresco</string>
     <string name="settings_search_close">Cerrar búsqueda</string>
     <string name="keyboard_backlight_section_title">Retroiluminación del teclado</string>
     <string name="keyboard_backlight_follows_display_title">La retroiluminación sigue a la pantalla</string>

@@ -436,6 +436,7 @@ class StatusBarController(
     private var lastAppliedThemeColors: KeyboardThemeColors? = null
     private var lastAppliedThemeRoundedCorners: Boolean? = null
     private var lastAppliedThemeTextureRevision: Long = -1L
+    private var lastAppliedEInkModeActive: Boolean? = null
     private var lastAppliedWasLedOnly: Boolean = false
     private var lastAppliedClipboardView: ClipboardHistoryView? = null
     private var lastAppliedEmojiPickerView: EmojiPickerView? = null
@@ -642,10 +643,15 @@ class StatusBarController(
     ): KeyboardThemeColors =
         activeThemeSettings(isFullSoftwareKeyboardMode).toKeyboardThemeColors()
 
+    internal fun invalidateThemeCache() {
+        resetAppliedThemeCache()
+    }
+
     private fun resetAppliedThemeCache() {
         lastAppliedThemeColors = null
         lastAppliedThemeRoundedCorners = null
         lastAppliedThemeTextureRevision = -1L
+        lastAppliedEInkModeActive = null
         lastAppliedWasLedOnly = false
         lastAppliedClipboardView = null
         lastAppliedEmojiPickerView = null
@@ -655,10 +661,12 @@ class StatusBarController(
     private fun applyKeyboardThemeOverridesIfNeeded(activeColors: KeyboardThemeColors) {
         val roundedCorners = SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
         val textureRevision = rocks.pkb.plektra.ThemeTextureStore.revision
+        val eInkActive = SettingsManager.isEInkModeActive(context)
         if (!lastAppliedWasLedOnly &&
             lastAppliedThemeColors == activeColors &&
             lastAppliedThemeRoundedCorners == roundedCorners &&
             lastAppliedThemeTextureRevision == textureRevision &&
+            lastAppliedEInkModeActive == eInkActive &&
             lastAppliedClipboardView === clipboardHistoryView &&
             lastAppliedEmojiPickerView === emojiPickerView &&
             lastAppliedStatusBarLayout === statusBarLayout
@@ -669,6 +677,7 @@ class StatusBarController(
         lastAppliedThemeColors = activeColors
         lastAppliedThemeRoundedCorners = roundedCorners
         lastAppliedThemeTextureRevision = textureRevision
+        lastAppliedEInkModeActive = eInkActive
         lastAppliedWasLedOnly = false
         lastAppliedClipboardView = clipboardHistoryView
         lastAppliedEmojiPickerView = emojiPickerView
@@ -702,7 +711,9 @@ class StatusBarController(
         fullSuggestionsBar?.themeOverride = activeColors
         hamburgerMenuView?.themeOverride = activeColors
         clipboardHistoryView?.themeOverride = activeColors
+        clipboardHistoryView?.refreshMotionPolicy()
         emojiPickerView?.themeOverride = activeColors
+        emojiPickerView?.refreshMotionPolicy()
         symAndSoftRenderer.applySurfaceCloseButtonTheme(activeColors)
     }
 

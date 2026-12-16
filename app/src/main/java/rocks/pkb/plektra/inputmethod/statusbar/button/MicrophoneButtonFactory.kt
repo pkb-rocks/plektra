@@ -15,6 +15,7 @@ import android.view.View
 import android.widget.ImageView
 import androidx.core.view.ViewCompat
 import rocks.pkb.plektra.R
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.inputmethod.statusbar.ButtonCreationResult
 import rocks.pkb.plektra.inputmethod.statusbar.ButtonState
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarCallbacks
@@ -32,6 +33,51 @@ class MicrophoneButtonFactory : StatusBarButtonFactory {
         // Audio level mapping constants
         private const val MIN_RMS_DB = -10f
         private const val MAX_RMS_DB = 0f
+
+        private const val E_INK_LOW_MEDIUM_THRESHOLD = 0.33f
+        private const val E_INK_MEDIUM_HIGH_THRESHOLD = 0.67f
+        private const val E_INK_HYSTERESIS = 0.06f
+
+        /**
+         * Quantizes a normalized [0, 1] RMS level into 3 discrete E-Ink steps (0 = low,
+         * 1 = medium, 2 = high) with hysteresis around the two boundaries to prevent
+         * flicker and unnecessary redraws.
+         */
+        internal fun quantizeEInkAudioLevel(normalizedLevel: Float, previousLevel: Int?): Int {
+            val level = normalizedLevel.coerceIn(0f, 1f)
+            val lowToMed = E_INK_LOW_MEDIUM_THRESHOLD + E_INK_HYSTERESIS
+            val medToLow = E_INK_LOW_MEDIUM_THRESHOLD - E_INK_HYSTERESIS
+            val medToHigh = E_INK_MEDIUM_HIGH_THRESHOLD + E_INK_HYSTERESIS
+            val highToMed = E_INK_MEDIUM_HIGH_THRESHOLD - E_INK_HYSTERESIS
+            return when (previousLevel) {
+                0 -> when {
+                    level >= medToHigh -> 2
+                    level >= lowToMed -> 1
+                    else -> 0
+                }
+                1 -> when {
+                    level >= medToHigh -> 2
+                    level <= medToLow -> 0
+                    else -> 1
+                }
+                2 -> when {
+                    level <= medToLow -> 0
+                    level <= highToMed -> 1
+                    else -> 2
+                }
+                else -> when {
+                    level < E_INK_LOW_MEDIUM_THRESHOLD -> 0
+                    level < E_INK_MEDIUM_HIGH_THRESHOLD -> 1
+                    else -> 2
+                }
+            }
+        }
+
+        internal fun eInkAudioIntensity(level: Int): Float = when (level) {
+            0 -> 0f
+            1 -> 0.5f
+            else -> 1f
+        }
     }
     
     override fun create(context: Context, size: Int, callbacks: StatusBarCallbacks): ButtonCreationResult {
@@ -91,6 +137,7 @@ class MicrophoneButtonFactory : StatusBarButtonFactory {
         stateHolder?.pulseAnimator?.cancel()
         stateHolder?.currentDrawable = null
         stateHolder?.backgroundRenderer = null
+        stateHolder?.lastEInkAudioLevel = null
     }
     
     /**
@@ -107,6 +154,9 @@ class MicrophoneButtonFactory : StatusBarButtonFactory {
         val holder = view.getTag(R.id.tag_microphone_state) as? MicrophoneStateHolder ?: return
         holder.processing = processing
         holder.countdown = countdown
+        if (processing || countdown != null) {
+            holder.lastEInkAudioLevel = null
+        }
         if (countdown != null) {
             button.setImageDrawable(CountdownIcon(button.context.getDrawable(R.drawable.ic_baseline_mic_24)!!, countdown))
         } else button.setImageResource(R.drawable.ic_baseline_mic_24)
@@ -159,6 +209,7 @@ class MicrophoneButtonFactory : StatusBarButtonFactory {
         // Stop any existing animation
         stateHolder.pulseAnimator?.cancel()
         stateHolder.pulseAnimator = null
+        stateHolder.lastEInkAudioLevel = null
         
         stateHolder.backgroundRenderer?.let { render ->
             render(StatusBarButtonStyles.RECOGNITION_RED)
@@ -200,6 +251,7 @@ class MicrophoneButtonFactory : StatusBarButtonFactory {
         
         // Clear reference to drawable
         stateHolder.currentDrawable = null
+        stateHolder.lastEInkAudioLevel = null
         
         stateHolder.backgroundRenderer?.let { render ->
             render(null)
@@ -216,9 +268,17 @@ class MicrophoneButtonFactory : StatusBarButtonFactory {
         // Map RMS value (-10 to 0) to a normalized value (0.0 to 1.0)
         val normalizedLevel = ((rmsdB - MIN_RMS_DB) / (MAX_RMS_DB - MIN_RMS_DB)).coerceIn(0f, 1f)
         
-        // Map to color intensity: darker red at 0.0, brighter red at 1.0
-        // Use a curve to make the effect more visible (power of 2)
-        val intensity = normalizedLevel * normalizedLevel // Quadratic curve for more noticeable effect
+        val intensity = if (!KeyboardMotionPolicy.decorativeRedrawsEnabled(button.context)) {
+            val quantizedLevel = quantizeEInkAudioLevel(normalizedLevel, stateHolder.lastEInkAudioLevel)
+            if (quantizedLevel == stateHolder.lastEInkAudioLevel) return
+            stateHolder.lastEInkAudioLevel = quantizedLevel
+            eInkAudioIntensity(quantizedLevel)
+        } else {
+            stateHolder.lastEInkAudioLevel = null
+            // Map to color intensity: darker red at 0.0, brighter red at 1.0
+            // Use a curve to make the effect more visible (power of 2)
+            normalizedLevel * normalizedLevel
+        }
         
         // Calculate red color values: from dark red (128, 0, 0) to bright red (255, 50, 50)
         // Keep it red by maintaining lower G and B values relative to R
@@ -245,6 +305,7 @@ class MicrophoneButtonFactory : StatusBarButtonFactory {
         var pulseAnimator: ValueAnimator? = null
         var processing = false
         var countdown: Int? = null
+        var lastEInkAudioLevel: Int? = null
     }
 
     private class CountdownIcon(private val icon: Drawable, private val seconds: Int) : Drawable() {

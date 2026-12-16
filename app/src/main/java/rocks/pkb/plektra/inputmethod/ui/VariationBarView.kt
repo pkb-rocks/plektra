@@ -1,8 +1,5 @@
 package rocks.pkb.plektra.inputmethod.ui
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import rocks.pkb.plektra.KeyboardBarTypography
 import android.content.Context
 import android.content.Intent
@@ -25,7 +22,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -47,6 +43,7 @@ import rocks.pkb.plektra.inputmethod.SubtypeCycler
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonConfig
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonRegistry
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonHost
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarAnimator
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonId
 import rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonPosition
@@ -980,34 +977,29 @@ class VariationBarView(
     private fun revealSwipeIndicator(overlayView: FrameLayout, x: Float) {
         val indicator = swipeIndicator ?: return
         updateSwipeIndicatorPosition(overlayView, x)
-        indicator.animate().cancel()
         indicator.alpha = 0f
-        indicator.visibility = View.VISIBLE
-        indicator.animate()
-            .alpha(1f)
-            .setDuration(60)
-            .setListener(null)
-            .start()
+        KeyboardMotionPolicy.animateAlpha(
+            view = indicator,
+            targetAlpha = 1f,
+            durationMs = 60L,
+            visibleBefore = true
+        )
     }
 
     private fun hideSwipeIndicator(immediate: Boolean = false) {
         val indicator = swipeIndicator ?: return
-        indicator.animate().cancel()
         if (immediate) {
+            indicator.animate().cancel()
             indicator.alpha = 0f
             indicator.visibility = View.GONE
             return
         }
-        indicator.animate()
-            .alpha(0f)
-            .setDuration(140)
-            .setListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    indicator.visibility = View.GONE
-                    indicator.alpha = 0f
-                }
-            })
-            .start()
+        KeyboardMotionPolicy.animateAlpha(
+            view = indicator,
+            targetAlpha = 0f,
+            durationMs = 140L,
+            hideAfter = true
+        )
     }
 
     private fun updateSwipeHintVisibility(animate: Boolean) {
@@ -1022,12 +1014,12 @@ class VariationBarView(
                 hint.alpha = 0f
             }
             if (animate) {
-                hint.animate()
-                    .alpha(0.7f)
-                    .setDuration(420)
-                    .setStartDelay(SWIPE_HINT_SHOW_DELAY_MS)
-                    .setListener(null)
-                    .start()
+                KeyboardMotionPolicy.animateAlpha(
+                    view = hint,
+                    targetAlpha = 0.7f,
+                    durationMs = 420L,
+                    startDelayMs = SWIPE_HINT_SHOW_DELAY_MS
+                )
             } else {
                 hint.alpha = 0.7f
             }
@@ -1035,17 +1027,12 @@ class VariationBarView(
             // Don't hide if we're showing speech recognition hint
             if (!isShowingSpeechRecognitionHint) {
                 if (animate) {
-                    hint.animate()
-                        .setStartDelay(0)
-                        .alpha(0f)
-                        .setDuration(120)
-                        .setListener(object : AnimatorListenerAdapter() {
-                            override fun onAnimationEnd(animation: Animator) {
-                                hint.visibility = View.GONE
-                                hint.alpha = 0f
-                            }
-                        })
-                        .start()
+                    KeyboardMotionPolicy.animateAlpha(
+                        view = hint,
+                        targetAlpha = 0f,
+                        durationMs = 120L,
+                        hideAfter = true
+                    )
                 } else {
                     hint.alpha = 0f
                     hint.visibility = View.GONE
@@ -1084,15 +1071,13 @@ class VariationBarView(
             // Set speech recognition message
             hint.text = context.getString(R.string.speech_recognition_prompt)
             
-            // Show hint immediately (no delay) with animation
-            hint.animate().cancel()
-            hint.visibility = View.VISIBLE
             hint.alpha = 0f
-            hint.animate()
-                .alpha(0.7f)
-                .setDuration(300)
-                .setStartDelay(0)
-                .start()
+            KeyboardMotionPolicy.animateAlpha(
+                view = hint,
+                targetAlpha = 0.7f,
+                durationMs = 300L,
+                visibleBefore = true
+            )
         } else {
             // Restore original hint text
             if (originalHintText != null) {
@@ -1100,20 +1085,16 @@ class VariationBarView(
                 originalHintText = null
             }
             
-            // Hide hint with animation
-            hint.animate().cancel()
-            hint.animate()
-                .alpha(0f)
-                .setDuration(200)
-                .setStartDelay(0)
-                .setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        hint.visibility = View.GONE
-                        // Restore swipe hint visibility logic
-                        updateSwipeHintVisibility(animate = false)
-                    }
-                })
-                .start()
+            KeyboardMotionPolicy.animateAlpha(
+                view = hint,
+                targetAlpha = 0f,
+                durationMs = 200L,
+                hideAfter = true,
+                onEnd = {
+                    // Restore swipe hint visibility logic
+                    updateSwipeHintVisibility(animate = false)
+                }
+            )
         }
     }
 
@@ -1332,39 +1313,11 @@ class VariationBarView(
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
     private fun animateVariationsIn(view: View) {
-        view.alpha = 0f
-        view.visibility = View.VISIBLE
-        ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 75
-            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-            addUpdateListener { animation ->
-                val progress = animation.animatedValue as Float
-                view.alpha = progress
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    view.alpha = 1f
-                }
-            })
-        }.start()
+        KeyboardMotionPolicy.fadeIn(view, 75L)
     }
 
     private fun animateVariationsOut(view: View, onAnimationEnd: (() -> Unit)? = null) {
-        ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = 50
-            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-            addUpdateListener { animation ->
-                val progress = animation.animatedValue as Float
-                view.alpha = progress
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    view.visibility = View.GONE
-                    view.alpha = 1f
-                    onAnimationEnd?.invoke()
-                }
-            })
-        }.start()
+        KeyboardMotionPolicy.fadeOut(view, 50L, hideAfter = true, onEnd = onAnimationEnd)
     }
 
     private fun findClickableViewAt(parent: View, x: Float, y: Float): View? {

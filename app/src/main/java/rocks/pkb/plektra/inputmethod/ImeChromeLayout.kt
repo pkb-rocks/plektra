@@ -562,7 +562,10 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
     private fun animatedModeHeight(target: Int): Int {
         modeTransitionStartHeight?.let { start ->
             modeTransitionStartHeight = null
-            if (start != target && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            if (start != target &&
+                KeyboardMotionPolicy.animationsEnabled(context) &&
+                android.animation.ValueAnimator.areAnimatorsEnabled()
+            ) {
                 animatedHeight = start
                 heightAnimator = ValueAnimator.ofInt(start, target).apply {
                     duration = 180L

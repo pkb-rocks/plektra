@@ -21,6 +21,7 @@ import androidx.core.view.ViewCompat
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.data.layout.LayoutFileStore
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.languageCode
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.localeString
@@ -60,7 +61,9 @@ class LanguageButtonFactory : StatusBarButtonFactory {
                 
                 // Disable button during switch to prevent multiple simultaneous switches
                 button.isEnabled = false
-                button.alpha = 0.5f
+                if (KeyboardMotionPolicy.decorativeRedrawsEnabled(context)) {
+                    button.alpha = 0.5f
+                }
                 
                 originalOnClick()
                 

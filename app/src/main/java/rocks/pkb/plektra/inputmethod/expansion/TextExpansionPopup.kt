@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
 
 class TextExpansionPopup(
     private val context: Context,
@@ -33,7 +34,7 @@ class TextExpansionPopup(
         addView(entries)
         isVerticalScrollBarEnabled = true
         isScrollbarFadingEnabled = false
-        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        KeyboardMotionPolicy.configureScrollableView(this, context, View.OVER_SCROLL_IF_CONTENT_SCROLLS)
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(12).toFloat()
@@ -46,6 +47,7 @@ class TextExpansionPopup(
         isOutsideTouchable = false
         isTouchable = true
         elevation = dp(8).toFloat()
+        KeyboardMotionPolicy.configurePopupWindow(this, context)
         setOnDismissListener {
             if (!recoveringFromFailedShow) onDismissed()
         }
@@ -55,6 +57,8 @@ class TextExpansionPopup(
     private val rows = mutableListOf<TextView>()
 
     fun show(anchor: View, values: List<ExpansionMatch>) {
+        KeyboardMotionPolicy.configurePopupWindow(window, context)
+        KeyboardMotionPolicy.configureScrollableView(content, context, View.OVER_SCROLL_IF_CONTENT_SCROLLS)
         matches = values.take(10)
         selectedIndex = 0
         render()

@@ -7,6 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import rocks.pkb.plektra.LEGACY_SOFTWARE_THEME_DEFAULT_KEY_HEIGHT
+import rocks.pkb.plektra.ePaperKeyboardThemePreset
+import rocks.pkb.plektra.toSettingsTheme
+import rocks.pkb.plektra.withSoftwareKeyboardDefaults
 import rocks.pkb.plektra.SOFTWARE_THEME_DEFAULT_CHROME_CORNER_RADIUS
 import rocks.pkb.plektra.SOFTWARE_THEME_DEFAULT_KEY_CORNER_RADIUS
 import rocks.pkb.plektra.SOFTWARE_THEME_DEFAULT_KEY_HEIGHT
@@ -36,6 +39,7 @@ internal object KeyboardThemeSettingsStore {
         val storageKey: String,
         val target: KeyboardThemeTarget,
         val dark: Boolean?,
+        val eInkDefault: Boolean = false,
         val rawStored: String
     )
 
@@ -252,19 +256,44 @@ internal object KeyboardThemeSettingsStore {
             .apply()
     }
 
+    private fun shouldUseEInkDefaultForSystemSlot(
+        context: Context,
+        target: KeyboardThemeTarget
+    ): Boolean =
+        SettingsManager.isEInkModeActive(context) &&
+            !SettingsManager.getPreferences(context).contains(keyboardThemeAssignmentModeKeyForTarget(target))
+
+    private fun defaultSystemKeyboardTheme(
+        context: Context,
+        target: KeyboardThemeTarget,
+        dark: Boolean
+    ): KeyboardThemeSettings =
+        if (shouldUseEInkDefaultForSystemSlot(context, target)) {
+            defaultEInkKeyboardTheme(target)
+        } else {
+            defaultSystemKeyboardTheme(target, dark)
+        }
+
     fun getKeyboardThemeSystemSlot(
         context: Context,
         target: KeyboardThemeTarget,
         dark: Boolean
     ): KeyboardThemeSettings {
         val key = if (dark) keyboardThemeDarkKeyForTarget(target) else keyboardThemeLightKeyForTarget(target)
+        val useEInkDefault = shouldUseEInkDefaultForSystemSlot(context, target)
         val stored = SettingsManager.getPreferences(context).getString(key, null)
-            ?: return defaultSystemKeyboardTheme(target, dark)
-        val cacheKey = ThemeParseCacheKey(storageKey = key, target = target, dark = dark, rawStored = stored)
+            ?: return defaultSystemKeyboardTheme(context, target, dark)
+        val cacheKey = ThemeParseCacheKey(
+            storageKey = key,
+            target = target,
+            dark = dark,
+            eInkDefault = useEInkDefault,
+            rawStored = stored
+        )
         synchronized(parseCacheLock) {
             parsedThemeCache[cacheKey]?.let { return it }
         }
-        val defaults = defaultSystemKeyboardTheme(target, dark)
+        val defaults = defaultSystemKeyboardTheme(context, target, dark)
         return try {
             keyboardThemeFromJson(JSONObject(stored), defaults).also { parsed ->
                 synchronized(parseCacheLock) {
@@ -293,6 +322,14 @@ internal object KeyboardThemeSettingsStore {
         val nightModeFlags = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         return nightModeFlags == Configuration.UI_MODE_NIGHT_YES
     }
+
+    internal fun defaultEInkKeyboardTheme(target: KeyboardThemeTarget): KeyboardThemeSettings =
+        ePaperKeyboardThemePreset().let { preset ->
+            when (target) {
+                KeyboardThemeTarget.HARDWARE -> preset
+                KeyboardThemeTarget.SOFTWARE -> preset.withSoftwareKeyboardDefaults()
+            }
+        }.toSettingsTheme()
 
     fun getEffectiveKeyboardTheme(
         context: Context,

@@ -253,6 +253,7 @@ object SettingsManager {
     const val KEY_APP_URBANIST_FONT = "app_urbanist_font"
     const val KEY_APP_SETTINGS_FULLSCREEN = "app_settings_fullscreen"
     const val KEY_APP_SETTINGS_STYLE = "app_settings_style"
+    const val KEY_E_INK_MODE = "e_ink_mode"
     private const val KEY_APP_ENTER_BEHAVIOR_ENABLED = "app_enter_behavior_enabled"
     private const val KEY_APP_ENTER_BEHAVIOR_PRESET = "app_enter_behavior_preset"
     private const val KEY_APP_ENTER_BEHAVIOR_OVERRIDES = "app_enter_behavior_overrides"
@@ -692,9 +693,29 @@ object SettingsManager {
             settingsFullscreen = prefs.getBoolean(KEY_APP_SETTINGS_FULLSCREEN, DeviceSpecific.isTitan2EliteDevice()),
             settingsStyle = rocks.pkb.plektra.ui.theme.AppSettingsStyle.fromStorage(
                 prefs.getString(KEY_APP_SETTINGS_STYLE, null)
-            )
+            ),
+            eInkMode = getEInkMode(context)
         )
     }
+
+    fun getEInkMode(context: Context): rocks.pkb.plektra.settings.EInkMode =
+        rocks.pkb.plektra.settings.EInkMode.fromStorage(
+            settingsEngine(context).get(PlektraSettingsCatalog.eInkMode)
+        )
+
+    fun setEInkMode(context: Context, mode: rocks.pkb.plektra.settings.EInkMode) {
+        settingsEngine(context).set(PlektraSettingsCatalog.eInkMode, mode.storageValue)
+    }
+
+    fun resolveEInkModeActive(
+        mode: rocks.pkb.plektra.settings.EInkMode,
+        isEInkDeviceDetected: Boolean
+    ): Boolean = mode.isActive(isEInkDeviceDetected)
+
+    fun isEInkModeActive(
+        context: Context,
+        isEInkDeviceDetected: Boolean = DeviceSpecific.isEInkDevice()
+    ): Boolean = resolveEInkModeActive(getEInkMode(context), isEInkDeviceDetected)
 
     fun isUrbanistFontEnabled(context: Context): Boolean =
         getPreferences(context).getBoolean(KEY_APP_URBANIST_FONT, false)
@@ -724,6 +745,7 @@ object SettingsManager {
             .putBoolean(KEY_APP_SMOKE_PALETTE, preferences.smokePalette)
             .putBoolean(KEY_APP_URBANIST_FONT, preferences.urbanistFont)
             .putString(KEY_APP_SETTINGS_STYLE, preferences.settingsStyle.storageValue)
+            .putString(KEY_E_INK_MODE, preferences.eInkMode.storageValue)
             .apply()
     }
 

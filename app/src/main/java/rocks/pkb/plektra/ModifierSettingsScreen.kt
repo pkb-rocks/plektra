@@ -46,6 +46,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import rocks.pkb.plektra.inputmethod.DeviceSpecific
 
 @Composable
 fun ModifierSettingsScreen(
@@ -71,6 +72,11 @@ fun ModifierSettingsScreen(
     var showSymShortcutCompatibilityInfo by remember { mutableStateOf(false) }
     var longPressExpanded by remember { mutableStateOf(false) }
     var altBindingExpanded by remember { mutableStateOf(false) }
+    val showMp01MicButton = remember {
+        DeviceSpecific.isMinimalPhoneDevice(SettingsManager.getPhysicalKeyboardProfileOverride(context))
+    }
+    var mp01MicButtonMode by remember { mutableStateOf(SettingsManager.getMp01MicButtonMode(context)) }
+    var mp01MicButtonExpanded by remember { mutableStateOf(false) }
 
     val longPressOptions = listOf(
         "alt" to stringResource(R.string.long_press_modifier_alt),
@@ -94,6 +100,14 @@ fun ModifierSettingsScreen(
         AltModifierBinding.DeviceSymProfile("clicks_razr") to stringResource(R.string.keyboard_profile_option_clicks_razr),
         AltModifierBinding.DeviceSymProfile("clicks_pixel") to stringResource(R.string.keyboard_profile_option_clicks_pixel),
         AltModifierBinding.DeviceSymProfile("clicks_power") to stringResource(R.string.clicks_power_keyboard_title)
+    )
+
+    val mp01MicButtonOptions = listOf(
+        SettingsManager.Mp01MicButtonMode.SPEECH to stringResource(R.string.mp01_mic_button_mode_speech),
+        SettingsManager.Mp01MicButtonMode.SHIFT to stringResource(R.string.mp01_mic_button_mode_shift),
+        SettingsManager.Mp01MicButtonMode.CTRL to stringResource(R.string.mp01_mic_button_mode_ctrl),
+        SettingsManager.Mp01MicButtonMode.ALT to stringResource(R.string.mp01_mic_button_mode_alt),
+        SettingsManager.Mp01MicButtonMode.SYM to stringResource(R.string.mp01_mic_button_mode_sym)
     )
 
     Scaffold(
@@ -209,6 +223,25 @@ fun ModifierSettingsScreen(
             ) {
                 smartAltOff = it
                 SettingsManager.setSmartAltOffAfterOpening(context, it)
+            }
+
+            if (showMp01MicButton) {
+                SettingsSectionDivider(stringResource(R.string.modifiers_section_mp01_mic_button))
+                ModifierDropdownRow(
+                    title = stringResource(R.string.mp01_mic_button_title),
+                    description = stringResource(R.string.mp01_mic_button_description),
+                    value = mp01MicButtonOptions.first { it.first == mp01MicButtonMode }.second,
+                    linkId = SettingLinkIds.MODIFIERS_MP01_MIC_BUTTON,
+                    expanded = mp01MicButtonExpanded,
+                    onExpand = { mp01MicButtonExpanded = true },
+                    onDismiss = { mp01MicButtonExpanded = false },
+                    options = mp01MicButtonOptions,
+                    onSelected = { value ->
+                        mp01MicButtonMode = value
+                        SettingsManager.setMp01MicButtonMode(context, value)
+                        mp01MicButtonExpanded = false
+                    }
+                )
             }
 
             SettingsSectionDivider(stringResource(R.string.modifiers_section_control))

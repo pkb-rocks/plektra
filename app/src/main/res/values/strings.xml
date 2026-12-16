@@ -344,6 +344,14 @@
     <string name="modifiers_section_sym">SYM</string>
     <string name="modifiers_section_long_press">Long press</string>
     <string name="modifiers_section_alt_modifier">Alt key</string>
+    <string name="modifiers_section_mp01_mic_button">Microphone key</string>
+    <string name="mp01_mic_button_title">Microphone key function</string>
+    <string name="mp01_mic_button_description">Start dictation, or act as a modifier key instead</string>
+    <string name="mp01_mic_button_mode_speech">Speech input</string>
+    <string name="mp01_mic_button_mode_shift">Shift</string>
+    <string name="mp01_mic_button_mode_ctrl">Ctrl</string>
+    <string name="mp01_mic_button_mode_alt">Alt</string>
+    <string name="mp01_mic_button_mode_sym">SYM</string>
     <string name="modifiers_section_indicators">Modifier indicators</string>
     <string name="modifiers_section_control">Control</string>
     <string name="modifier_control_nav_mode_title">Control in Nav Mode</string>

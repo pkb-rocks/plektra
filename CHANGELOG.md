@@ -8,6 +8,7 @@
 - Prepared geometry, content placement, LED paths and touch regions replace repeated pixel searches.
 - Effective system-theme selection and previews, dynamic snippet visibility, safer accent-aware autocorrection and 250px Titan 2 Elite flick defaults.
 - Optional keyboard-bar visibility on the Niagara home screen.
+- Minimal Phone MP01: the microphone key can be rebound to act as Shift, Ctrl, Alt or SYM.
 
 
 ## New Features Pastiera 0.2

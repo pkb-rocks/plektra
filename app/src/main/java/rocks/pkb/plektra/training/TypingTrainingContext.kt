@@ -85,6 +85,7 @@ data class TypingTrainingContext(
             "clicks_meta_button_mode",
             "clicks_alt_button_mode",
             "clicks_microphone_button_mode",
+            "mp01_mic_button_mode",
             // Feedback while typing
             "tap_haptic_use_system",
             "tap_haptic_duration_ms",

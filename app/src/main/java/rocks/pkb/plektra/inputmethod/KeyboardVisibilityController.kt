@@ -67,11 +67,14 @@ class KeyboardVisibilityController(
         RenderedSurface.FULL_INPUT_VIEW
     }
 
-    fun onCreateInputView(): View =
-        candidatesBarController.getInputView(symLayoutController.emojiMapTextForLayout()).also {
+    fun onCreateInputView(): View {
+        // Android can create the full input view without going through present().
+        if (!usesCandidatesView()) setCandidatesSurfaceActive(false)
+        return candidatesBarController.getInputView(symLayoutController.emojiMapTextForLayout()).also {
             detachFromParent(it)
             refreshStatusBar()
         }
+    }
 
     fun onCreateCandidatesView(): View {
         setCandidatesSurfaceActive(usesCandidatesView())
@@ -356,6 +359,8 @@ class KeyboardVisibilityController(
     }
 
     fun syncStatusBarPresentationModeFromSettings() {
+        // Select the backend before the first render builds either view tree.
+        if (!usesCandidatesView()) setCandidatesSurfaceActive(false)
         val minimal = SettingsManager.getStatusBarPresentationMode(context) == SettingsManager.StatusBarPresentationMode.SLIM
         candidatesBarController.setSlimModeActive(minimal)
         SettingsManager.setSlimModeActive(context, minimal)

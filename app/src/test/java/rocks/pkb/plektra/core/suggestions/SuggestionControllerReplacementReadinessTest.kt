@@ -122,6 +122,73 @@ class SuggestionControllerReplacementReadinessTest {
     }
 
     @Test
+    fun cursorAndSuggestionReadsUseOnePrefixPerUpdate() {
+        val controller = newController(
+            ControlledDictionaryRepository(ready = true, loadFails = false),
+            experimentalSuggestionsEnabled = true,
+            suggestionsEnabled = true
+        )
+        val reads = mutableListOf<Int>()
+        val input = object : ReplacementEditor(context, "keyboard ") {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
+                reads.add(n)
+                return super.getTextBeforeCursor(n, flags)
+            }
+        }
+        controller.onSuggestionCommitted(input)
+        assertEquals(listOf(128), reads)
+        reads.clear()
+        controller.onCursorMoved(input)
+        shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS)
+        assertEquals(listOf(128), reads)
+        assertEquals("keyboard ", input.text)
+    }
+
+    @Test
+    fun cursorReadsRetryWithShortContextWhenLongReadsAreUnavailable() {
+        val controller = newController(
+            ControlledDictionaryRepository(ready = true, loadFails = false),
+            experimentalSuggestionsEnabled = true,
+            suggestionsEnabled = true
+        )
+        val reads = mutableListOf<Int>()
+        val input = object : ReplacementEditor(context, "keyboard ") {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
+                reads.add(n)
+                return if (n > 64) null else super.getTextBeforeCursor(n, flags)
+            }
+        }
+        controller.onSuggestionCommitted(input)
+        assertEquals(listOf(128, 64), reads)
+        reads.clear()
+        controller.onCursorMoved(input)
+        shadowOf(Looper.getMainLooper()).idleFor(150, TimeUnit.MILLISECONDS)
+        assertEquals(listOf(128, 1), reads)
+        assertEquals("keyboard ", input.text)
+    }
+
+    @Test
+    fun spaceUsesOnePreCommitWordReadAndStillVerifiesTheInsertion() {
+        val controller = newController(
+            ControlledDictionaryRepository(ready = false, loadFails = false),
+            experimentalSuggestionsEnabled = false,
+            suggestionsEnabled = false
+        )
+        val before = mutableListOf<Int>()
+        val after = mutableListOf<Int>()
+        val input = object : ReplacementEditor(context, "keyboard") {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
+                if (text == "keyboard") before.add(n) else after.add(n)
+                return super.getTextBeforeCursor(n, flags)
+            }
+        }
+        assertTrue(controller.onBoundaryKey(KeyEvent.KEYCODE_SPACE, null, input).committed)
+        assertEquals("keyboard ", input.text)
+        assertEquals(listOf(128), before)
+        assertTrue(2 in after)
+    }
+
+    @Test
     fun builtInReplacementDoesNotWaitForDictionaryWhenSuggestionsAreDisabled() {
         val repository = ControlledDictionaryRepository(ready = false, loadFails = false)
         val controller = newController(

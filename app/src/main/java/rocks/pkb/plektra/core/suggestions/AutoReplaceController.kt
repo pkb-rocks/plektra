@@ -273,10 +273,13 @@ class AutoReplaceController(
         event: KeyEvent?,
         tracker: CurrentWordTracker,
         inputConnection: InputConnection?,
-        boundaryCharOverride: Char? = null
+        boundaryCharOverride: Char? = null,
+        beforeCursor: String? = null
     ): ReplaceResult {
+        // The uncorrected boundary paths have not edited the text since this read.
+        val beforeBoundary = beforeCursor?.takeLast(32) ?: inputConnection?.getTextBeforeCursor(32, 0)?.toString()
         fun ensureTrailingSpace(connection: InputConnection): Boolean {
-            val before = connection.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+            val before = beforeBoundary ?: connection.getTextBeforeCursor(2, 0)?.toString().orEmpty()
             if (before.endsWith(" ")) {
                 return false
             }
@@ -345,8 +348,7 @@ class AutoReplaceController(
         }
 
         // If there's a non-word symbol between the last word and cursor (e.g., emoji), skip.
-        val textBefore = inputConnection.getTextBeforeCursor(32, 0)?.toString().orEmpty()
-        if (hasTrailingHardBoundary(textBefore)) {
+        if (hasTrailingHardBoundary(beforeBoundary.orEmpty())) {
             val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
             DebugCaptureStore.recordAutoCorrectionAttempt(
                 before = tracker.currentWord,
@@ -424,10 +426,30 @@ class AutoReplaceController(
             return ReplaceResult(false, boundaryCommitted)
         }
 
-        primaryDictionaryCaseVariant(lookupWord, word, settings.personalizationEnabled)?.let { caseReplacement ->
-            if (!rejectedWords.contains(wordLower)) {
-                return commitReplacement(caseReplacement, "PRIMARY_CASE", 0, SuggestionKind.CURRENT_WORD.name)
-            }
+        fun keepWord(reason: String): ReplaceResult {
+            DebugCaptureStore.recordAutoCorrectionAttempt(
+                before = word,
+                trigger = trigger,
+                outcome = DebugCaptureStore.AutoCorrectionOutcome.SKIPPED,
+                reason = reason
+            )
+            return ReplaceResult(false, commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings))
+        }
+
+        if (wordLower in rejectedWords) return keepWord("rejected_by_user")
+
+        val primaryEntries = if (repository.isReady && lookupWord.isNotBlank()) {
+            repository.topByNormalized(
+                WordNormalization.normalizeForDictionary(lookupWord, Locale.ROOT),
+                limit = 8,
+                usePersonalization = settings.personalizationEnabled
+            )
+        } else emptyList()
+        val hasExactPrimaryCase = primaryEntries.any { it.word == lookupWord }
+        if (!hasExactPrimaryCase && word == lookupWord && word.any { it.isLetter() } && word.none { it.isUpperCase() }) {
+            primaryEntries.firstOrNull {
+                it.word.equals(word, ignoreCase = true) && it.word.any { ch -> ch.isUpperCase() }
+            }?.let { return commitReplacement(it.word, "PRIMARY_CASE", 0, SuggestionKind.CURRENT_WORD.name) }
         }
 
         val spellingUnknown = accentPromotionAllowed(word, settings.personalizationEnabled)
@@ -443,6 +465,12 @@ class AutoReplaceController(
         } else null
         val promoteAccent = frenchAccent != null || (settings.accentMatching && spellingUnknown &&
             (word == lookupWord || accentPromotionAllowed(lookupWord, settings.personalizationEnabled)))
+        // A known elision protects the entire spelling. Other known words can
+        // still need a primary case correction or an accent from another locale.
+        if (apostropheSplit != null && !spellingUnknown) return keepWord("known_word")
+        val isKnownWord = knownWordProvider?.invoke(lookupWord) ?: repository.isKnownWord(lookupWord)
+        if (isKnownWord && hasExactPrimaryCase && !promoteAccent) return keepWord("known_word")
+
         val orthographicEntry = frenchAccent ?: if (promoteAccent) {
             orthographicVariant(repository, lookupWord, settings.personalizationEnabled)
         } else null
@@ -479,16 +507,7 @@ class AutoReplaceController(
         val minWordLength = if (isOrthographicVariant) 2 else 3 // Allow short orthographic fixes (e.g., "ja" -> "já")
         val maxLengthRatio = 1.25 // Keep as a fallback guard for longer typo candidates.
         
-        // Check if word has been rejected by user
-        val isRejected = rejectedWords.contains(wordLower)
-        
-        // An elision may only exist as a whole entry. A nearby dictionary root must
-        // never override that spelling, including in an active secondary language.
-        val knownElision = apostropheSplit != null && !spellingUnknown
-        val isKnownWord = knownElision ||
-            (knownWordProvider?.invoke(lookupWord) ?: repository.isKnownWord(lookupWord))
         val isExactKnownWord = repository.getExactWordFrequency(lookupWord, settings.personalizationEnabled) > 0
-        val hasExactPrimaryCase = primaryDictionaryHasExactCase(lookupWord, settings.personalizationEnabled)
 
         // 1. Evaluate legacy candidate safety FIRST so an unsafe legacy candidate cannot block a safe compound repair.
         val isSafeLegacyCandidate = isSafeAutoReplaceCandidate(
@@ -498,10 +517,9 @@ class AutoReplaceController(
             settings = settings,
             isOrthographicVariant = isOrthographicVariant
         )
-        val legacyShouldReplace = top != null && !knownElision
+        val legacyShouldReplace = top != null
             && (!isOrthographicVariant || promoteAccent)
             && (!isKnownWord || (isCaseVariant && !hasExactPrimaryCase) || (isOrthographicVariant && (!isExactKnownWord || frenchAccent != null)))
-            && !isRejected
             && isSafeLegacyCandidate
             && lookupWord.length >= minWordLength
             && (top.candidate.length <= (word.length * maxLengthRatio).toInt() ||
@@ -519,8 +537,7 @@ class AutoReplaceController(
             // Protect an existing correction independently of permission to propose a repair.
             (checkExistingReplacement || (!legacyShouldReplace && settings.compoundAutocorrectEnabled)) &&
             wordAnalyzer != null &&
-            !isKnownWord &&
-            !isRejected
+            !isKnownWord
         ) {
             cachedCompoundAnalysisProvider(lookupWord) ?: run {
                 val (sessionId, boundedContext) = contextSnapshotProvider()
@@ -600,7 +617,6 @@ class AutoReplaceController(
 
         val skipReason = when {
             top == null -> "no_suggestion"
-            isRejected -> "rejected_by_user"
             isKnownWord && !isCaseVariant && !(isOrthographicVariant && !isExactKnownWord) -> "known_word"
             top.distance > settings.maxAutoReplaceDistance -> "distance_too_high"
             top.kind != SuggestionKind.CURRENT_WORD -> "not_current_word"
@@ -657,41 +673,6 @@ class AutoReplaceController(
     
     fun clearRejectedWords() {
         rejectedWords.clear()
-    }
-
-    private fun primaryDictionaryCaseVariant(
-        lookupWord: String,
-        originalWord: String,
-        usePersonalization: Boolean
-    ): String? {
-        if (!repository.isReady || lookupWord != originalWord) return null
-        if (originalWord.none { it.isLetter() } || originalWord.any { it.isUpperCase() }) return null
-
-        val normalized = WordNormalization.normalizeForDictionary(originalWord, Locale.ROOT)
-        val entries = repository.topByNormalized(
-            normalized,
-            limit = 8,
-            usePersonalization = usePersonalization
-        )
-        if (entries.any { it.word == originalWord }) return null
-
-        return entries
-            .firstOrNull { entry ->
-                entry.word != originalWord &&
-                    entry.word.equals(originalWord, ignoreCase = true) &&
-                    entry.word.any { it.isUpperCase() }
-            }
-            ?.word
-    }
-
-    private fun primaryDictionaryHasExactCase(word: String, usePersonalization: Boolean): Boolean {
-        if (!repository.isReady || word.isBlank()) return false
-        val normalized = WordNormalization.normalizeForDictionary(word, Locale.ROOT)
-        return repository.topByNormalized(
-            normalized,
-            limit = 8,
-            usePersonalization = usePersonalization
-        ).any { it.word == word }
     }
 
     private fun applyCasing(candidate: String, original: String): String {

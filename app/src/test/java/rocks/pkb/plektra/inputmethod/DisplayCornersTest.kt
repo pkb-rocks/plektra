@@ -82,6 +82,32 @@ class DisplayCornersTest {
     }
 
     @Test
+    fun aKeyboardRenderReadsItsPanelOnlyOnceAndKeepsOtherDisplaysIndependent() {
+        var queries = 0
+        val builtIn = object : android.content.ContextWrapper(context) {
+            override fun getDisplay(): Display {
+                queries++
+                return context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)!!
+            }
+        }
+        val externalId = ShadowDisplayManager.addDisplay("w600dp-h400dp")
+        val external = context.createDisplayContext(
+            context.getSystemService(DisplayManager::class.java).getDisplay(externalId)
+        )
+        TestDisplayCorners.setBottomRadius(externalId, 40)
+        DeviceSpecific.withKeyboardSnapshot(builtIn) {
+            repeat(5) { assertFalse(SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(builtIn)) }
+            assertTrue(SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(external))
+            assertEquals(1, queries)
+        }
+        TestDisplayCorners.setBottomRadius(Display.DEFAULT_DISPLAY, 60)
+        DeviceSpecific.withKeyboardSnapshot(builtIn) {
+            assertTrue(SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(builtIn))
+            assertEquals(2, queries)
+        }
+    }
+
+    @Test
     fun aDisplayThatBecomesRoundedIsFollowedWithinTheSameProcess() {
         assertFalse("first configuration is rectangular", SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context))
         TestDisplayCorners.setBottomRadius(Display.DEFAULT_DISPLAY, 60)

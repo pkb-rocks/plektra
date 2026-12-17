@@ -36,6 +36,25 @@ class KeyboardBarConfigurationTest {
         altOneShot = false, symPage = 0
     )
 
+    @Test fun closingAnAlreadyCollapsedSymbolSurfaceDoesNotRequestAnotherLayout() {
+        val controller = StatusBarController(context, StatusBarController.Mode.INPUT_VIEW)
+        val surface = android.widget.FrameLayout(context)
+        val params = android.widget.LinearLayout.LayoutParams(100, 200, 1f)
+        surface.layoutParams = params
+        val reset = StatusBarController::class.java.getDeclaredMethod(
+            "resetSymSurfaceToLedOnly", android.widget.FrameLayout::class.java
+        ).apply { isAccessible = true }
+        reset.invoke(controller, surface)
+        assertEquals(android.view.ViewGroup.LayoutParams.MATCH_PARENT, params.width)
+        assertEquals(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, params.height)
+        assertEquals(0f, params.weight)
+        surface.measure(0, 0)
+        surface.layout(0, 0, 100, 20)
+        assertFalse(surface.isLayoutRequested)
+        reset.invoke(controller, surface)
+        assertFalse(surface.isLayoutRequested)
+    }
+
     @Test fun softwareRailStaysOffAfterEditingOtherIndicatorsAndAfterReset() {
         val bottom = SettingsManager.MODIFIER_INDICATOR_BOTTOM_STRIP
         val menu = SettingsManager.MODIFIER_INDICATOR_MENU_BAR
@@ -843,6 +862,47 @@ class KeyboardBarConfigurationTest {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         assertTrue(view.measuredHeight >= 100)
     }
+    @Test fun changingDynamicLabelsReusesButtonsWithCurrentActionsAndEditor() {
+        SettingsManager.setStatusBarVariationsEnabled(context, true)
+        SettingsManager.setStaticVariationBarModeEnabled(context, false)
+        val bar = rocks.pkb.plektra.inputmethod.ui.VariationBarView(context, context.assets,
+            buttonRegistry = rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonRegistry())
+        val view = bar.ensureView()
+        val editor = RecordingConnection()
+        val first = listOf("à", "á")
+        val second = listOf("è", "é")
+        withStoredVariations(mapOf("a" to first, "e" to second)) {
+            bar.showVariations(snapshot().copy(variations = first), editor.connection)
+            val original = slotViews(view, first)
+            bar.showVariations(snapshot(), editor.connection)
+            assertFalse(original.first().hasOnClickListeners())
+            bar.showVariations(snapshot().copy(variations = second), editor.connection)
+            val rebound = slotViews(view, second)
+            assertEquals(second, rebound.map { it.text.toString() })
+            assertSame(original[0], rebound[0])
+            assertSame(original[1], rebound[1])
+            editor.assertVariation(rebound[1], 'e', "é")
+
+            val another = RecordingConnection()
+            bar.showVariations(snapshot().copy(variations = second), another.connection)
+            val next = slotViews(view, second)
+            assertNotSame(rebound.first(), next.first())
+            another.assertVariation(next.first(), 'e', "è")
+            val word = snapshot().copy(suggestions = listOf("è"), addWordCandidate = "è")
+            val added = mutableListOf<String>()
+            bar.onAddUserWord = { added += it }
+            bar.showVariations(word, another.connection)
+            val add = slotViews(view, listOf("è")).single()
+            assertTrue(add.isLongClickable)
+            assertTrue(add.performClick())
+            assertEquals(listOf("è"), added)
+            bar.showVariations(word.copy(addWordCandidate = null), another.connection)
+            val plain = slotViews(view, listOf("è")).single()
+            assertFalse(plain.isLongClickable)
+            another.assertVariation(plain, 'e', "è")
+        }
+    }
+
     @Test fun variationsTakeOverEmptyMenuEdgesAndReleaseThemWhenAMenuButtonReturns() {
         SettingsManager.setTitan2EliteRoundedCornerInsetsEnabled(context, true)
         SettingsManager.setStatusBarSlotsLeft(context, listOf(SettingsManager.STATUS_BAR_BUTTON_NONE))

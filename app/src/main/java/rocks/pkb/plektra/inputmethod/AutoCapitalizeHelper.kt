@@ -19,11 +19,6 @@ object AutoCapitalizeHelper {
         val autoCapAfterPeriod: Boolean
     )
 
-    data class CursorContext(
-        val before: CharSequence,
-        val after: CharSequence
-    )
-
     private fun resolveAutoCapSettings(
         context: android.content.Context,
         inputConnection: InputConnection
@@ -42,15 +37,32 @@ object AutoCapitalizeHelper {
 
     /**
      * Reads the cursor context, ignoring any selected text (treated as removed/replaced).
-     * Prefers ExtractedText; falls back to surrounding text APIs. [pendingText] is text the
+     * Uses a small window when it contains the whole decision context. [pendingText] is text the
      * current key is about to insert at the cursor, such as a Space the app has not received yet.
      */
-    private fun readContext(inputConnection: InputConnection, pendingText: CharSequence = ""): CursorContext? =
-        readCommittedContext(inputConnection)?.let { context ->
-            if (pendingText.isEmpty()) context else context.copy(before = TextUtils.concat(context.before, pendingText))
+    private fun readContext(
+        inputConnection: InputConnection,
+        pendingText: CharSequence = "",
+        collapsedCursor: Int = -1,
+        beforeCursor: String? = null
+    ): CharSequence? =
+        (beforeCursor ?: readCommittedContext(inputConnection, collapsedCursor))?.let { context ->
+            if (pendingText.isEmpty()) context else TextUtils.concat(context, pendingText)
         }
 
-    private fun readCommittedContext(inputConnection: InputConnection): CursorContext? {
+    internal fun hasSentenceContext(before: CharSequence): Boolean =
+        before.length >= 64 && withoutOpeningPunctuation(before).indexOfLast { !it.isWhitespace() } > 0
+
+    private fun readCommittedContext(inputConnection: InputConnection, collapsedCursor: Int): CharSequence? {
+        if (collapsedCursor >= 0) {
+            val before = inputConnection.getTextBeforeCursor(64, 0)
+            if (before?.length == collapsedCursor) return before
+            // A clipped run of spaces or opening quotes can hide the sentence
+            // boundary. A period also needs its predecessor to rule out "..".
+            if (before != null && hasSentenceContext(before)) {
+                return before
+            }
+        }
         val extracted = inputConnection.getExtractedText(ExtractedTextRequest(), 0)
         if (extracted != null && extracted.text != null) {
             val text = extracted.text
@@ -60,30 +72,19 @@ object AutoCapitalizeHelper {
             // is not the field's start, so the text before the cursor is asked for instead
             val partStartsAtCursor = extracted.startOffset > 0 && selStart == 0
             if (selStart >= 0 && selEnd >= selStart && selEnd <= text.length && !partStartsAtCursor) {
-                val before = text.subSequence(0, selStart)
-                val after = text.subSequence(selEnd, text.length)
-                return CursorContext(before, after)
+                return text.subSequence(0, selStart)
             }
         }
 
         val before = inputConnection.getTextBeforeCursor(200, 0) ?: return null
-        val after = inputConnection.getTextAfterCursor(200, 0) ?: ""
         val selected = inputConnection.getSelectedText(0) ?: ""
 
-        val beforeEffective = when {
+        return when {
             selected.isEmpty() -> before
             before.length >= selected.length && before.endsWith(selected) ->
                 before.dropLast(selected.length)
             else -> before
         }
-        val afterEffective = when {
-            selected.isEmpty() -> after
-            after.length >= selected.length && after.startsWith(selected) ->
-                after.drop(selected.length)
-            else -> after
-        }
-
-        return CursorContext(beforeEffective, afterEffective)
     }
 
     /**
@@ -154,13 +155,9 @@ object AutoCapitalizeHelper {
         return isSentencePunctuation
     }
 
-    /**
-     * Pure decision: should smart auto-cap request Shift given before/after?
-     */
     private fun shouldAutoCap(
         settings: AutoCapSettings,
-        rawBefore: CharSequence,
-        after: CharSequence
+        rawBefore: CharSequence
     ): Boolean {
         val before = withoutOpeningPunctuation(rawBefore)
         val isCursorAtStart = before.isEmpty()
@@ -205,7 +202,9 @@ object AutoCapitalizeHelper {
         disableShift: () -> Boolean = { false },
         onUpdateStatusBar: () -> Unit,
         inputContextState: InputContextState? = null,
-        pendingText: CharSequence = ""
+        pendingText: CharSequence = "",
+        collapsedCursor: Int = -1,
+        beforeCursor: String? = null
     ) {
         if (inputContextState?.isAppRawMode == true) {
             clearSmartShift(disableShift, onUpdateStatusBar)
@@ -252,9 +251,9 @@ object AutoCapitalizeHelper {
                     // (which will also check shouldDisableAutoCapitalize and user settings)
                 } else {
                     // User has at least one setting enabled, proceed with CAP_SENTENCES logic
-                    val cursorContext = readContext(ic, pendingText)
+                    val cursorContext = readContext(ic, pendingText, collapsedCursor, beforeCursor)
                     if (cursorContext != null) {
-                        val before = withoutOpeningPunctuation(cursorContext.before)
+                        val before = withoutOpeningPunctuation(cursorContext)
                         val isCursorAtStart = before.isEmpty()
                         val isAfterNewline = before.lastOrNull() == '\n'
                         val isAfterSentenceEnd = hasSentenceEndingPunctuation(before, requireWhitespaceAfter = true)
@@ -299,12 +298,12 @@ object AutoCapitalizeHelper {
             return
         }
 
-        val cursorContext = readContext(ic, pendingText) ?: run {
+        val cursorContext = readContext(ic, pendingText, collapsedCursor, beforeCursor) ?: run {
             clearSmartShift(disableShift, onUpdateStatusBar)
             return
         }
 
-        val shouldCapitalize = shouldAutoCap(settings, cursorContext.before, cursorContext.after)
+        val shouldCapitalize = shouldAutoCap(settings, cursorContext)
         if (shouldCapitalize) {
             if (enableShift()) {
                 smartShiftRequested = true
@@ -326,7 +325,7 @@ object AutoCapitalizeHelper {
             return false
         }
         val cursorContext = readContext(inputConnection) ?: return false
-        return shouldAutoCap(settings, cursorContext.before, cursorContext.after)
+        return shouldAutoCap(settings, cursorContext)
     }
 
     // Thin wrappers kept for call sites; all delegate to maybeEnableSmartShift.
@@ -368,7 +367,8 @@ object AutoCapitalizeHelper {
             enableShift = enableShift,
             disableShift = disableShift,
             onUpdateStatusBar = onUpdateStatusBar,
-            inputContextState = inputContextState
+            inputContextState = inputContextState,
+            collapsedCursor = if (newSelStart == newSelEnd) newSelStart else -1
         )
     }
 
@@ -399,7 +399,8 @@ object AutoCapitalizeHelper {
         onEnableShift: () -> Boolean,
         disableShift: () -> Boolean,
         onUpdateStatusBar: () -> Unit,
-        pendingText: CharSequence = ""
+        pendingText: CharSequence = "",
+        beforeCursor: String? = null
     ) {
         maybeEnableSmartShift(
             context = context,
@@ -408,7 +409,8 @@ object AutoCapitalizeHelper {
             enableShift = onEnableShift,
             disableShift = disableShift,
             onUpdateStatusBar = onUpdateStatusBar,
-            pendingText = pendingText
+            pendingText = pendingText,
+            beforeCursor = beforeCursor
         )
     }
 
@@ -440,7 +442,7 @@ object AutoCapitalizeHelper {
         if (inputConnection == null) return false
         
         val cursorContext = readContext(inputConnection) ?: return false
-        val before = cursorContext.before
+        val before = cursorContext
         
         // At start of field
         if (before.isEmpty()) return true
@@ -458,7 +460,7 @@ object AutoCapitalizeHelper {
         if (inputConnection == null) return false
         
         val cursorContext = readContext(inputConnection) ?: return false
-        val before = withoutOpeningPunctuation(cursorContext.before)
+        val before = withoutOpeningPunctuation(cursorContext)
         
         // At start of field
         if (before.isEmpty()) return true
@@ -514,7 +516,7 @@ object AutoCapitalizeHelper {
                 if (inputConnection != null) {
                     val cursorContext = readContext(inputConnection)
                     if (cursorContext != null) {
-                        val before = withoutOpeningPunctuation(cursorContext.before)
+                        val before = withoutOpeningPunctuation(cursorContext)
                         val isCursorAtStart = before.isEmpty()
                         val isAfterNewline = before.lastOrNull() == '\n'
                         val isAfterSentenceEnd = hasSentenceEndingPunctuation(before, requireWhitespaceAfter = true)
@@ -550,7 +552,8 @@ object AutoCapitalizeHelper {
         context: android.content.Context,
         state: InputContextState,
         inputConnection: InputConnection?,
-        keyCode: Int
+        keyCode: Int,
+        beforeCursor: String? = null
     ): Boolean {
         if (!state.isEditable || state.isAppRawMode || inputConnection == null) return false
         
@@ -578,8 +581,10 @@ object AutoCapitalizeHelper {
             }
             
             // The Space reaches the app after this check; count it so Shift is armed before the next key.
-            val cursorContext = readContext(inputConnection, pendingText = if (isSpace) " " else "") ?: return false
-            val before = cursorContext.before
+            val cursorContext = readContext(
+                inputConnection, pendingText = if (isSpace) " " else "", beforeCursor = beforeCursor
+            ) ?: return false
+            val before = cursorContext
             // Use hasSentenceEndingPunctuation to properly check for ". " or "! " or "? "
             return hasSentenceEndingPunctuation(before, requireWhitespaceAfter = true)
         }

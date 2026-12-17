@@ -28,6 +28,39 @@ class SoftwareKeyboardAutoDetectorTest {
     }
 
     @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun aRenderUsesOneKeyboardStateAndTheNextRenderSeesAChangeEvenAfterAnException() {
+        DeviceSpecific.setBuildFingerprintForTests("samsung", "samsung", "SM-F956B", "q6q", "q6q")
+        val context = RuntimeEnvironment.getApplication()
+        val keyboard = ShadowConnectedInputDevices.externalKeyboard(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to keyboard)
+        SoftwareKeyboardAutoDetector.updateSystemInputViewDecision(true)
+        try {
+            val stopped = IllegalStateException()
+            val failure = runCatching {
+                DeviceSpecific.withKeyboardSnapshot(context) {
+                    assertEquals(SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE,
+                        SoftwareKeyboardAutoDetector.resolve(context))
+                    ShadowConnectedInputDevices.disabledIds = setOf(17)
+                    DeviceSpecific.withKeyboardSnapshot(context) {
+                        assertEquals(true, ImeCaptionBarDefaults.hideByDefault(fullSoftwareKeyboardMode = false))
+                    }
+                    throw stopped
+                }
+            }
+            assertEquals(stopped, failure.exceptionOrNull())
+            DeviceSpecific.withKeyboardSnapshot(context) {
+                assertEquals(SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL,
+                    SoftwareKeyboardAutoDetector.resolve(context))
+            }
+            ShadowConnectedInputDevices.disabledIds = emptySet()
+            assertEquals(true, DeviceSpecific.hasConnectedHardwareKeyboard())
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
     fun autoResolvesToHardware_forDetectedPhysicalKeyboardDevices() {
         DeviceSpecific.setBuildFingerprintForTests(
             brand = "unihertz",

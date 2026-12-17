@@ -1,8 +1,11 @@
 package rocks.pkb.plektra.inputmethod
 
+import android.content.Context
 import android.os.Build
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import rocks.pkb.plektra.DeviceIdentitySnapshot
 
 object DeviceSpecific {
@@ -394,10 +397,7 @@ object DeviceSpecific {
         event: KeyEvent?,
         physicalProfileOverride: String? = null
     ): ResolvedInputProfile {
-        val identity = event
-            ?.takeIf { it.deviceId >= 0 }
-            ?.let { InputDevice.getDevice(it.deviceId) }
-            ?.let(::keyboardInputIdentity)
+        val identity = inputDevice(event)?.let(::keyboardInputIdentity)
         return resolveInputProfile(identity, physicalProfileOverride)
     }
 
@@ -412,12 +412,18 @@ object DeviceSpecific {
     // query per keystroke while keeping compact phone keyboards on their existing profiles.
     private val standardKeyboards = java.util.WeakHashMap<InputDevice, Boolean>()
 
-    internal fun isStandardExternalKeyboard(event: KeyEvent?, override: String?): Boolean {
+    internal fun inputDevice(event: KeyEvent?): InputDevice? =
+        event?.takeIf { it.deviceId >= 0 }?.let { InputDevice.getDevice(it.deviceId) }
+
+    internal fun isStandardExternalKeyboard(
+        event: KeyEvent?,
+        override: String?,
+        device: InputDevice? = inputDevice(event)
+    ): Boolean {
         if (event == null || event.deviceId < 0 || !event.isFromSource(InputDevice.SOURCE_KEYBOARD) ||
             normalizePhysicalProfileOverride(override) != null
         ) return false
-        val device = InputDevice.getDevice(event.deviceId) ?: return false
-        return isStandardExternalKeyboard(device)
+        return device != null && isStandardExternalKeyboard(device)
     }
 
     internal fun isStandardExternalKeyboard(device: InputDevice): Boolean =
@@ -487,18 +493,53 @@ object DeviceSpecific {
         return profiles.distinctBy { it.kind to it.profileId }
     }
 
+    // Mode, caption and insets must agree within one render. Checking whether
+    // a Bluetooth keyboard is enabled crosses Binder. Never carry the result
+    // into the next render, even when a device-change notification is missing.
+    private class KeyboardSnapshot(val context: Context, source: InputDevice?) {
+        val subtype by lazy(LazyThreadSafetyMode.NONE) { readSubtype(context) }
+        val connected by lazy(LazyThreadSafetyMode.NONE) { detectConnectedHardwareKeyboard(source) }
+        val rounded by lazy(LazyThreadSafetyMode.NONE) { DisplayCorners.hasRoundedDisplay(context) }
+    }
+
+    private val renderKeyboard = ThreadLocal<KeyboardSnapshot>()
+
+    internal fun <T> withKeyboardSnapshot(context: Context, source: InputDevice? = null, render: () -> T): T {
+        if (renderKeyboard.get() != null) return render()
+        renderKeyboard.set(KeyboardSnapshot(context, source))
+        return try {
+            render()
+        } finally {
+            renderKeyboard.remove()
+        }
+    }
+
+    private fun readSubtype(context: Context): InputMethodSubtype? =
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.currentInputMethodSubtype
+
+    internal fun renderSubtype(context: Context): InputMethodSubtype? {
+        val snapshot = renderKeyboard.get()
+        return if (snapshot != null && snapshot.context === context) snapshot.subtype else readSubtype(context)
+    }
+
+    internal fun hasRoundedKeyboardDisplay(context: Context): Boolean =
+        renderKeyboard.get()?.takeIf { it.context === context }?.rounded ?: DisplayCorners.hasRoundedDisplay(context)
+
     /** A built-in keyboard, or an enabled alphabetic hardware keyboard that is connected. */
-    fun hasConnectedHardwareKeyboard(): Boolean {
+    fun hasConnectedHardwareKeyboard(): Boolean =
+        renderKeyboard.get()?.connected ?: detectConnectedHardwareKeyboard()
+
+    private fun detectConnectedHardwareKeyboard(source: InputDevice? = null): Boolean {
         if (hasBuiltInHardwareKeyboard()) {
             return true
         }
         return InputDevice.getDeviceIds().any { deviceId ->
-            val device = InputDevice.getDevice(deviceId) ?: return@any false
+            val device = source?.takeIf { it.id == deviceId } ?: InputDevice.getDevice(deviceId) ?: return@any false
             val identity = keyboardInputIdentity(device)
             !identity.isVirtual &&
-                device.isEnabled &&
+                identity.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC &&
                 isKeyboardLike(identity) &&
-                identity.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+                device.isEnabled // Binder call, only for actual keyboard candidates
         }
     }
 

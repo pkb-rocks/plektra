@@ -168,6 +168,26 @@ class FullSuggestionsBarRowHeightTest {
         assertActionSlot("normal again", frame, slim = false)
     }
 
+    @Test fun anOrdinaryKeyKeepsUnchangedSuggestionBindingsButDismissesActions() {
+        val bar = FullSuggestionsBar(context)
+        val frame = bar.ensureView()
+        bar.setContentEnabled(suggestions = true, menuButtons = false)
+        updateWithActions(bar)
+        val slots = FullSuggestionsBar::class.java.getDeclaredField("lastSlots").apply { isAccessible = true }
+        val initial = slots.get(bar)
+        bar.resetActionMode()
+        updateWithActions(bar)
+        assertSame("Unchanged suggestions should keep their bindings", initial, slots.get(bar))
+
+        fun alpha() = visibleViews(frame).filterIsInstance<TextView>().first { it.text.toString() == "Alpha" }
+        assertTrue(alpha().performLongClick())
+        assertActionSlot("open", frame, slim = false)
+        bar.resetActionMode()
+        updateWithActions(bar)
+        assertTrue("The normal slot must be interactive again", alpha().performLongClick())
+        assertActionSlot("reopened", frame, slim = false)
+    }
+
     private fun openActionSlot(slim: Boolean): FullSuggestionsBar {
         val bar = FullSuggestionsBar(context)
         val frame = bar.ensureView()

@@ -63,6 +63,47 @@ class AlternateCharacterManagerTest {
     }
 
     @Test
+    fun formattedCommitKeepsActualAnchorAfterLaterText() {
+        SettingsManager.setLongPressModifier(context, "shift")
+        val recorder = RecordingInputConnection()
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val editor = object : android.view.inputmethod.InputConnectionWrapper(recorder.asProxy(), false) {
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
+                super.commitText(if (text == "a") "-a" else text, newCursorPosition)
+        }
+        editor.commitText("123", 1)
+        val a = KeyEvent.KEYCODE_A
+        assertTrue(manager.handleKeyWithAltMapping(a, KeyEvent(KeyEvent.ACTION_DOWN, a), false, editor))
+        editor.commitText("b", 1)
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        assertEquals("123-Ab", recorder.text)
+    }
+
+    @Test
+    fun compositionMayAlreadyExistBeforeFirstSelectionCallback() {
+        SettingsManager.setLongPressModifier(context, "shift")
+        val recorder = RecordingInputConnection()
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val editor = recorder.asProxy()
+        editor.setComposingText("draft", 1)
+        val a = KeyEvent.KEYCODE_A
+        assertTrue(manager.handleKeyWithAltMapping(a, KeyEvent(KeyEvent.ACTION_DOWN, a), false, editor))
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        assertEquals("A", recorder.text)
+    }
+
+    @Test
+    fun keyWithoutLongPressDoesNotRequestEditorSnapshots() {
+        val recorder = RecordingInputConnection()
+        val manager = AlternateCharacterManager(context.assets, prefs, context)
+        val a = KeyEvent.KEYCODE_A
+        assertTrue(manager.handleKeyWithAltMapping(a, KeyEvent(KeyEvent.ACTION_DOWN, a), false, recorder.asProxy()))
+        shadowOf(Looper.getMainLooper()).idleFor(60, TimeUnit.MILLISECONDS)
+        assertEquals("a", recorder.text)
+        assertEquals(0, recorder.extractedReads)
+    }
+
+    @Test
     fun uyghurAltLongPress_usesLayoutPunctuation() {
         SettingsManager.setLongPressModifier(context, "alt")
         LayoutMappingRepository.loadLayout(context.assets, "uyghur", context)
@@ -1056,6 +1097,7 @@ class AlternateCharacterManagerTest {
         var extractedTextAvailable: Boolean = true,
         var textBeforeCursorAvailable: Boolean = false
     ) {
+        var extractedReads = 0
         var commitAttempts = 0
         var composingAttempts = 0
         var composingRegionResult = true
@@ -1168,6 +1210,7 @@ class AlternateCharacterManagerTest {
                         null
                     }
                     "getExtractedText" -> if (extractedTextAvailable) {
+                        extractedReads++
                         ExtractedText().apply {
                             this.text = this@RecordingInputConnection.text
                             selectionStart = this@RecordingInputConnection.selectionStart

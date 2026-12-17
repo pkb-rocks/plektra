@@ -310,9 +310,11 @@ class CandidatesBarController(
      * measured height. Collapse the child while the full input view is active and explicitly
      * restore it before returning to hardware/candidates-only mode.
      */
-    fun setCandidatesSurfaceActive(active: Boolean) {
+    fun setCandidatesSurfaceActive(active: Boolean): Boolean {
+        val changed = active != candidatesSurfaceActive
         candidatesSurfaceActive = active
         if (active) candidatesStatusBar.expandLayout() else candidatesStatusBar.collapseLayout()
+        return changed
     }
 
     fun isInputViewActuallyRendered(): Boolean =

@@ -87,6 +87,177 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     }
 
     @Test
+    fun fullInputViewDefersTheCandidatesLayoutUntilItIsRequested() {
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val candidates = getField<StatusBarController>(bars, "candidatesStatusBar")
+        assertFalse(SettingsManager.getExperimentalCandidatesViewEnabled(service))
+        service.onCreateInputView()
+        assertTrue(getField<StatusBarController>(bars, "inputStatusBar").getLayout() != null)
+        assertEquals(null, candidates.getLayout())
+
+        SettingsManager.setSoftwareKeyboardMode(service, SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE)
+        SettingsManager.setExperimentalCandidatesViewEnabled(service, true)
+        val view = checkNotNull(service.onCreateCandidatesView())
+        assertTrue(candidates.getLayout() === view)
+        assertTrue(view.height != 0 || view.layoutParams.height != 0)
+        SettingsManager.setExperimentalCandidatesViewEnabled(service, false)
+        service.onCreateInputView()
+        assertEquals(0, view.layoutParams.height)
+    }
+
+    @Test
+    fun staticVariationRowDoesNotReadTheCursorAndSwitchingBackUsesFreshText() {
+        SettingsManager.setStatusBarVariationsEnabled(service, true)
+        SettingsManager.setStaticVariationBarModeEnabled(service, false)
+        val render = service.javaClass.getDeclaredMethod("updateStatusBarText").apply { isAccessible = true }
+        val state = VariationStateController(mapOf('a' to listOf("ä"), 'o' to listOf("ö")))
+        setField(service, "variationStateController", state)
+        var cursor = "a"
+        var reads = 0
+        val editor = object : android.view.inputmethod.InputConnectionWrapper(inputConnection, false) {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
+                if (n == 1) reads++
+                return cursor
+            }
+        }
+        setField(service, "mInputConnection", editor)
+        setField(service, "mStartedInputConnection", editor)
+        render.invoke(service)
+        assertEquals(listOf("ä"), state.snapshot().variations)
+        SettingsManager.setStaticVariationBarModeEnabled(service, true)
+        cursor = "o"
+        reads = 0
+        repeat(3) { render.invoke(service) }
+        assertEquals(0, reads)
+        SettingsManager.setStaticVariationBarModeEnabled(service, false)
+        render.invoke(service)
+        assertEquals(listOf("ö"), state.snapshot().variations)
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun delayedExternalCommitRefreshesVariationsUponConfirmation() {
+        val main = shadowOf(android.os.Looper.getMainLooper())
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            useLayout("qwertz")
+            SettingsManager.setStatusBarVariationsEnabled(service, true)
+            SettingsManager.setStaticVariationBarModeEnabled(service, false)
+            main.idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val state = VariationStateController(mapOf('a' to listOf("ä"), 'o' to listOf("ö")))
+            setField(service, "variationStateController", state)
+            var cursor = "a"
+            val editor = object : android.view.inputmethod.InputConnectionWrapper(inputConnection, false) {
+                override fun getTextBeforeCursor(n: Int, flags: Int) = cursor
+            }
+            setField(service, "mInputConnection", editor)
+            setField(service, "mStartedInputConnection", editor)
+            val key = KeyEvent.KEYCODE_O
+            assertTrue(service.onKeyDown(key, externalKey(key, 'o'.code, scan = 24)))
+            assertTrue(service.onKeyUp(key, externalKey(key, 0, action = KeyEvent.ACTION_UP, scan = 24)))
+            main.idleFor(55, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals(listOf("ä"), state.snapshot().variations)
+            cursor = "o"
+            service.onUpdateSelection(1, 1, 2, 2, -1, -1)
+            main.idleFor(55, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals(listOf("ö"), state.snapshot().variations)
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun standardKeyboardResolvesTheDeviceOncePerKeyEdge() {
+        val devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        var reads = 0
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = object : Map<Int, android.view.InputDevice> by devices {
+            override fun get(key: Int): android.view.InputDevice? {
+                if (key == 17) reads++
+                return devices[key]
+            }
+        }
+        try {
+            useLayout("qwertz")
+            val key = KeyEvent.KEYCODE_Y
+            val down = externalKey(key, 'y'.code, scan = 21)
+            val up = externalKey(key, 0, action = KeyEvent.ACTION_UP, scan = 21)
+            reads = 0
+            assertTrue(service.onKeyDown(key, down))
+            val downReads = reads
+            assertTrue(service.onKeyUp(key, up))
+            assertEquals(listOf("z"), recorder.committedTexts)
+            assertEquals(listOf(1, 1), listOf(downReads, reads - downReads))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun externalPunctuationUpdatesVariationsImmediatelyAfterCommit() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            SettingsManager.setStatusBarVariationsEnabled(service, true)
+            SettingsManager.setStaticVariationBarModeEnabled(service, false)
+            useLayout("qwertz")
+            val main = shadowOf(android.os.Looper.getMainLooper())
+            main.idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            var cursorReads = 0
+            val editor = object : android.view.inputmethod.InputConnectionWrapper(inputConnection, false) {
+                override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
+                    if (n == 1 && recorder.committedTexts.isNotEmpty()) cursorReads++
+                    return super.getTextBeforeCursor(n, flags)
+                }
+            }
+            setField(service, "mInputConnection", editor)
+            setField(service, "mStartedInputConnection", editor)
+            val key = KeyEvent.KEYCODE_PERIOD
+            assertTrue(service.onKeyDown(key, externalKey(key, '.'.code, scan = 52)))
+            assertEquals(listOf("."), recorder.committedTexts)
+            assertEquals(1, cursorReads)
+            assertTrue(service.onKeyUp(key, externalKey(key, 0, action = KeyEvent.ACTION_UP, scan = 52)))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    fun keyAndSelectionRefreshShareFirstDeadlineWithoutDelayingInput() {
+        val main = shadowOf(android.os.Looper.getMainLooper())
+        main.idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        fun pending() = getField<Runnable?>(service, "pendingStatusBarUpdate")
+        fun type(key: Int, time: Long) {
+            service.onKeyDown(key, keyEvent(KeyEvent.ACTION_DOWN, key, time, time))
+            service.onKeyUp(key, keyEvent(KeyEvent.ACTION_UP, key, time, time + 1))
+        }
+
+        assertEquals("Unexpected pending work from setup", null, pending())
+        type(KeyEvent.KEYCODE_A, 1000)
+        val first = checkNotNull(pending())
+        android.os.SystemClock.sleep(30)
+        assertTrue("Callback expired before the first deadline", first === pending())
+        type(KeyEvent.KEYCODE_B, 1030)
+        assertTrue("Second key rescheduled the callback", first === pending())
+        service.onUpdateSelection(2, 2, 4, 4, -1, -1)
+        assertEquals("ab", recorder.committedTexts.joinToString("").lowercase())
+        assertTrue(first === pending())
+        val handler = getField<android.os.Handler>(service, "uiHandler")
+        assertTrue(handler.hasCallbacks(first))
+        main.idleFor(21, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(handler.hasCallbacks(first))
+        assertTrue(first !== pending())
+
+        type(KeyEvent.KEYCODE_C, 1070)
+        assertTrue(pending() != null)
+        service.onFinishInput()
+        assertEquals(null, pending())
+    }
+
+    @Test
     fun returningFromDictationPermissionCannotStartInAnotherEditor() {
         val app = RuntimeEnvironment.getApplication()
         shadowOf(app).denyPermissions(android.Manifest.permission.RECORD_AUDIO)
@@ -253,6 +424,41 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             assertEquals("abc\n", recorder.textBeforeCursor)
             setField(service, "mInputStarted", false)
             assertFalse(service.dispatchMacCommand(externalKey(KeyEvent.KEYCODE_C, 0, meta)))
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun externalTypingRefreshesTheCurrentVariationBeforeTheNextKey() {
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            useLayout("qwertz")
+            val main = shadowOf(android.os.Looper.getMainLooper())
+            main.idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            SettingsManager.setStatusBarVariationsEnabled(service, true)
+            SettingsManager.setStaticVariationBarModeEnabled(service, false)
+            val state = VariationStateController(mapOf('z' to listOf("ž"), 'a' to listOf("ä")))
+            setField(service, "variationStateController", state)
+            val editor = object : android.view.inputmethod.InputConnectionWrapper(inputConnection, false) {
+                override fun getTextBeforeCursor(n: Int, flags: Int) = recorder.committedTexts.joinToString("").takeLast(n)
+            }
+            setField(service, "mInputConnection", editor)
+            setField(service, "mStartedInputConnection", editor)
+            fun press(code: Int, scan: Int) {
+                assertTrue(service.onKeyDown(code, externalKey(code, '?'.code, device = 17, scan = scan)))
+                assertTrue(service.onKeyUp(code, externalKey(code, 0, device = 17, action = KeyEvent.ACTION_UP, scan = scan)))
+            }
+            press(KeyEvent.KEYCODE_Y, 21)
+            assertEquals(listOf("ž"), state.snapshot().variations)
+            assertEquals("z", recorder.committedTexts.joinToString(""))
+            press(KeyEvent.KEYCODE_A, 30)
+            assertEquals(listOf("ä"), state.snapshot().variations)
+            press(KeyEvent.KEYCODE_SPACE, 57)
+            assertEquals("za ", recorder.committedTexts.joinToString(""))
+            assertTrue(state.snapshot().variations.isEmpty())
         } finally {
             ShadowConnectedInputDevices.reset()
         }
@@ -2212,6 +2418,59 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         AutoCorrector::class.java.getDeclaredField("rejectedWords")
             .apply { isAccessible = true }
             .get(AutoCorrector) as Set<String>
+
+    @Test
+    fun spaceUsesTheWordContextForSentenceCapitalizationInLongFields() {
+        useLayout("qwertz")
+        editorInfo.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        setField(service, "inputContextState", InputContextState.fromEditorInfo(editorInfo))
+        var fullReads = 0
+        var wordReads = 0
+        val editor = object : android.view.inputmethod.InputConnectionWrapper(inputConnection, false) {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
+                if (n == 128) wordReads++
+                return recorder.textBeforeCursor.takeLast(n)
+            }
+            override fun getExtractedText(request: android.view.inputmethod.ExtractedTextRequest?, flags: Int): ExtractedText? {
+                fullReads++
+                return super.getExtractedText(request, flags)
+            }
+        }
+        setField(service, "mInputConnection", editor)
+        setField(service, "mStartedInputConnection", editor)
+        val title = "x".repeat(14_000) + " End."
+        recorder.textBeforeCursor = title
+        service.onUpdateSelection(0, 0, title.length, title.length, -1, -1)
+        fullReads = 0
+        wordReads = 0
+        pressKey(KeyEvent.KEYCODE_SPACE, 10_000L)
+        assertEquals("$title ", recorder.textBeforeCursor)
+        assertTrue(modifierController().shiftOneShot)
+        assertEquals(1, wordReads)
+        assertEquals(0, fullReads)
+    }
+
+    @Test
+    fun mappedLetterChecksThePendingQuoteOncePerPress() {
+        useLayout("qwertz")
+        var quoteReads = 0
+        val editor = object : android.view.inputmethod.InputConnectionWrapper(inputConnection, false) {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
+                if (n == 2) quoteReads++
+                return recorder.textBeforeCursor.takeLast(n)
+            }
+        }
+        setField(service, "mInputConnection", editor)
+        setField(service, "mStartedInputConnection", editor)
+        recorder.textBeforeCursor = "a"
+        pressKey(KeyEvent.KEYCODE_Y, 10_000L)
+        assertEquals("az", recorder.textBeforeCursor)
+        assertEquals(1, quoteReads)
+        recorder.textBeforeCursor += "\""
+        pressKey(KeyEvent.KEYCODE_Y, 10_100L)
+        assertEquals("az'z", recorder.textBeforeCursor)
+        assertEquals(2, quoteReads)
+    }
 
     @Test
     fun midWordQuoteToApostrophe_keepsTheLayoutOutputOfTheNextKey() {

@@ -32,12 +32,12 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
-import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
 import rocks.pkb.plektra.R
+import rocks.pkb.plektra.inputmethod.ImeSwitcher
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.data.layout.JsonLayoutLoader
 import rocks.pkb.plektra.data.layout.LayoutMapping
@@ -2821,6 +2821,6 @@ class AospKeyboardView @JvmOverloads constructor(
     )
 
     fun showInputMethodPicker() {
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
+        ImeSwitcher.open(context)
     }
 }

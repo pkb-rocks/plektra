@@ -1190,8 +1190,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
 
     private fun buildSoftwareKeyboardSpacebarLabel(snapshot: StatusBarController.StatusSnapshot): String {
         val language = try {
-            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.currentInputMethodSubtype?.languageCode()
+            DeviceSpecific.renderSubtype(context)?.languageCode()
                 ?.uppercase()
                 ?.takeIf { it.isNotBlank() }
         } catch (e: Exception) {
@@ -1213,8 +1212,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
 
     private fun resolveSoftwareKeyboardLayoutName(snapshot: StatusBarController.StatusSnapshot): String {
         return try {
-            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            val subtype = imm?.currentInputMethodSubtype
+            val subtype = DeviceSpecific.renderSubtype(context)
             AdditionalSubtypeUtils.resolveActiveLayout(context.assets, context, subtype)
         } catch (e: Exception) {
             snapshot.activeKeyboardLayoutName

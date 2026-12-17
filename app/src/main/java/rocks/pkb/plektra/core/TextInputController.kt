@@ -130,6 +130,7 @@ class TextInputController(
         keyCode: Int,
         inputConnection: InputConnection?,
         shouldDisableAutoCapitalize: Boolean,
+        beforeCursor: String? = null,
         onStatusBarUpdate: () -> Unit
     ) {
         // If user presses Space after punctuation and Shift is not already
@@ -150,7 +151,8 @@ class TextInputController(
                 onEnableShift = { modifierStateController.requestShiftOneShotFromAutoCap() },
                 disableShift = { modifierStateController.clearAutomaticShiftOneShot() },
                 onUpdateStatusBar = onStatusBarUpdate,
-                pendingText = " "
+                pendingText = " ",
+                beforeCursor = beforeCursor
             )
         }
     }

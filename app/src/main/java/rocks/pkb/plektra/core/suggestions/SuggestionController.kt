@@ -773,11 +773,18 @@ class SuggestionController(
             snapshot.selectionStart <= (snapshot.text?.length ?: return false)
     }
 
+    internal fun readBoundaryPrefix(inputConnection: InputConnection?): String? = try {
+        inputConnection?.getTextBeforeCursor(CURSOR_WORD_CONTEXT_CHARS, 0)?.toString()
+    } catch (_: Exception) {
+        null
+    }
+
     fun onBoundaryKey(
         keyCode: Int,
         event: KeyEvent?,
         inputConnection: InputConnection?,
-        boundaryCharOverride: Char? = null
+        boundaryCharOverride: Char? = null,
+        beforeCursor: String? = null
     ): AutoReplaceController.ReplaceResult {
         if (debugLogging) {
             Log.d(
@@ -813,17 +820,18 @@ class SuggestionController(
         // suggestions are disabled, so the editor is the source of truth at a boundary.
         // Keep this synchronous and independent of repository readiness: waiting for an
         // asynchronous dictionary load would lose the boundary that triggered the replacement.
-        if (inputConnection != null) {
-            val word = extractWordAtCursor(inputConnection, includeAfterCursor = false)
-            if (!word.isNullOrBlank()) {
-                tracker.setWord(word, notify = false)
-                Log.d("PlektraIME", "SYNC: Synced tracker to actual word='$word' before boundary")
-            }
+        // No edit occurs between word detection, learning and the replacement decision.
+        // Share one immutable prefix, retaining the smaller reads for editors that reject it.
+        val before = beforeCursor ?: readBoundaryPrefix(inputConnection)
+        val word = before?.let { wordAtCursor(it, "", 0) }
+        if (!word.isNullOrBlank()) {
+            tracker.setWord(word, notify = false)
+            Log.d("PlektraIME", "SYNC: Synced tracker to actual word='$word' before boundary")
         }
 
         // A word completed here may follow a held unknown word. With fast hardware typing no
         // cursor update got through the debounce in between, so decide the held word first.
-        confirmPendingUnknownWord(inputConnection)
+        confirmPendingUnknownWord(inputConnection, before)
 
         val wordBeforeBoundary = tracker.currentWord.takeIf { it.isNotBlank() }
         val edit = autoReplaceController.handleBoundary(
@@ -831,7 +839,8 @@ class SuggestionController(
             event,
             tracker,
             inputConnection,
-            boundaryCharOverride = boundaryChar
+            boundaryCharOverride = boundaryChar,
+            beforeCursor = before
         )
         // A mapped punctuation key has no native fallback. Keep the mark if the editor
         // lacks composing ranges, but never retry a commit the editor actually declined.
@@ -906,13 +915,16 @@ class SuggestionController(
             return
         }
 
-        val activeWord = extractWordAtCursor(inputConnection)
+        val cursor = readCursorWord(inputConnection)
+        val activeWord = cursor?.word
         if (!activeWord.isNullOrBlank()) {
             tracker.setWord(activeWord)
             return
         }
 
-        val before = runCatching { inputConnection.getTextBeforeCursor(64, 0)?.toString() }.getOrNull().orEmpty()
+        val before = cursor?.before?.takeLast(SENTENCE_CONTEXT_CHARS)
+            ?: runCatching { inputConnection.getTextBeforeCursor(SENTENCE_CONTEXT_CHARS, 0)?.toString() }
+                .getOrNull().orEmpty()
         val trailingBoundary = before.lastOrNull()
         val committedWord = committedSuggestion
             ?.trim()
@@ -930,11 +942,12 @@ class SuggestionController(
     }
 
     private fun publishInitialContext(inputConnection: InputConnection): Boolean {
-        val word = extractWordAtCursor(inputConnection)
+        val cursor = readCursorWord(inputConnection)
+        val word = cursor?.word
         if (!word.isNullOrBlank()) {
             tracker.setWord(word)
         } else if (previousCompletedWord == null) {
-            publishSentenceStartPredictionsOrStarter(inputConnection)
+            publishSentenceStartPredictionsOrStarter(inputConnection, cursor?.before)
         } else {
             return false
         }
@@ -965,7 +978,7 @@ class SuggestionController(
             cursorRunnable = null
             if (editor != editorSessionGenerationProvider() || !isEnabled() ||
                 !isStorageAvailable() || !settingsProvider().suggestionsEnabled) return@Runnable
-            val word = extractWordAtCursor(inputConnection, selectionLength = length) ?: return@Runnable
+            val word = readCursorWord(inputConnection, selectionLength = length)?.word ?: return@Runnable
             if (word.length > 48) return@Runnable
             selectionPreview = word
             if (dictionaryRepository.isReady) updateSuggestionsForWord(word)
@@ -998,22 +1011,23 @@ class SuggestionController(
                 publishEmptySuggestions()
                 return@Runnable
             }
-            val word = extractWordAtCursor(inputConnection)
+            val cursor = readCursorWord(inputConnection)
+            val word = cursor?.word
             if (!word.isNullOrBlank()) {
                 // Hardware keys commit letters without onCharacterCommitted; the cursor update
                 // is where their next word shows up.
-                confirmPendingUnknownWord(inputConnection)
+                confirmPendingUnknownWord(inputConnection, cursor.before)
                 tracker.setWord(word)
             } else {
                 tracker.reset()
                 val previous = previousCompletedWord
-                val lastChar = lastCharBeforeCursor(inputConnection)
+                val lastChar = if (cursor?.before != null) cursor.before.lastOrNull() else lastCharBeforeCursor(inputConnection)
                 if (previous != null && isSoftPredictionBoundary(lastChar)) {
                     publishNextWordPredictions(previous)
                 } else {
                     previousCompletedWord = null
                     sentenceStartPending = true
-                    publishSentenceStartPredictionsOrStarter(inputConnection)
+                    publishSentenceStartPredictionsOrStarter(inputConnection, cursor?.before)
                 }
             }
         }
@@ -1315,7 +1329,7 @@ class SuggestionController(
             return
         }
         val activeWord = tracker.currentWord.takeIf { it.isNotBlank() }
-            ?: extractWordAtCursor(inputConnection)?.takeIf { it.isNotBlank() }
+            ?: readCursorWord(inputConnection)?.word?.takeIf { it.isNotBlank() }
         if (activeWord != null) {
             if (tracker.currentWord != activeWord) {
                 tracker.setWord(activeWord, notify = false)
@@ -1374,8 +1388,8 @@ class SuggestionController(
      * Decides a held use once a word has begun before the cursor, whether a typed character
      * or a cursor update reports it. Without a word in front of the cursor nothing is decided.
      */
-    private fun confirmPendingUnknownWord(inputConnection: InputConnection?) {
-        val before = textBeforePendingUnknownWordCheck(inputConnection) ?: return
+    private fun confirmPendingUnknownWord(inputConnection: InputConnection?, prefix: String? = null) {
+        val before = textBeforePendingUnknownWordCheck(inputConnection, prefix) ?: return
         val nextWordStart = before.trimEnd(::isWordCharacter)
         if (nextWordStart.length == before.length) return
         unknownWordLearner.confirm(nextWordStart, settingsProvider().autoLearnThreshold)
@@ -1390,21 +1404,20 @@ class SuggestionController(
         val pendingWord = unknownWordLearner.pendingWord ?: return
         val before = textBeforePendingUnknownWordCheck(inputConnection) ?: return
         if (before.lastOrNull()?.let(::isWordCharacter) == true) {
-            confirmPendingUnknownWord(inputConnection)
+            confirmPendingUnknownWord(inputConnection, before)
         } else if (!UnknownWordPolicy.standsAsFinishedWord(before, pendingWord)) {
             unknownWordLearner.discard()
         }
     }
 
     /** Editor text for checking the held word; null, with the word dropped, where it cannot count. */
-    private fun textBeforePendingUnknownWordCheck(inputConnection: InputConnection?): String? {
+    private fun textBeforePendingUnknownWordCheck(inputConnection: InputConnection?, prefix: String? = null): String? {
         val pendingWord = unknownWordLearner.pendingWord ?: return null
         val before = if (inputConnection != null && unknownWordLearningAllowed()) {
             try {
-                inputConnection.getTextBeforeCursor(
-                    pendingWord.length + UNKNOWN_WORD_CONTEXT_CHARS + UnknownWordPolicy.MAX_LENGTH,
-                    0
-                )?.toString()
+                val size = pendingWord.length + UNKNOWN_WORD_CONTEXT_CHARS + UnknownWordPolicy.MAX_LENGTH
+                if (prefix != null && size <= CURSOR_WORD_CONTEXT_CHARS) prefix.takeLast(size)
+                else inputConnection.getTextBeforeCursor(size, 0)?.toString()
             } catch (_: Exception) {
                 null
             }
@@ -1527,9 +1540,12 @@ class SuggestionController(
 
     internal fun publishNextWordPredictions(previousWord: String) = requestPredictions(previousWord)
 
-    private fun publishSentenceStartPredictionsOrStarter(inputConnection: InputConnection? = null) {
+    private fun publishSentenceStartPredictionsOrStarter(
+        inputConnection: InputConnection? = null,
+        prefix: String? = null
+    ) {
         if (!settingsProvider().personalizationEnabled && inputConnection != null) {
-            neutralSentenceStart = sentenceStartAt(inputConnection) == true
+            neutralSentenceStart = sentenceStartAt(inputConnection, prefix) == true
             sentenceStartPending = neutralSentenceStart
         }
         requestPredictions(previousWord = null)
@@ -1869,8 +1885,8 @@ class SuggestionController(
     }
 
     /** True at an empty field or after a sentence end; null when the editor text is unavailable. */
-    private fun sentenceStartAt(inputConnection: InputConnection?): Boolean? {
-        val before = try {
+    private fun sentenceStartAt(inputConnection: InputConnection?, prefix: String? = null): Boolean? {
+        val before = prefix?.takeLast(SENTENCE_CONTEXT_CHARS) ?: try {
             inputConnection?.getTextBeforeCursor(SENTENCE_CONTEXT_CHARS, 0)
         } catch (_: Exception) {
             null
@@ -1903,7 +1919,7 @@ class SuggestionController(
             pendingAddUserWord = null
             return
         }
-        val currentWord = extractWordAtCursor(inputConnection)
+        val currentWord = readCursorWord(inputConnection)?.word
         if (currentWord == null) {
             cancelPendingWordSuggestions()
             pendingAddUserWord = null
@@ -1914,11 +1930,14 @@ class SuggestionController(
         pendingAddUserWord = addWordCandidateFor(currentWord)
     }
 
-    private fun extractWordAtCursor(
+    // Keep the original prefix for decisions made in the same callback only.
+    // Null means that an editor may need a shorter follow-up request.
+    private data class CursorWord(val word: String?, val before: String?)
+
+    private fun readCursorWord(
         inputConnection: InputConnection?,
-        includeAfterCursor: Boolean = true,
         selectionLength: Int = 0
-    ): String? {
+    ): CursorWord? {
         if (inputConnection == null) return null
         return try {
             val selected = if (selectionLength == 0) "" else {
@@ -1926,43 +1945,41 @@ class SuggestionController(
             }
             val left = inputConnection.getTextBeforeCursor(CURSOR_WORD_CONTEXT_CHARS, 0)?.toString()
             val before = if (selectionLength == 0) left.orEmpty() else (left ?: return null) + selected
-            val after = if (includeAfterCursor) {
-                inputConnection.getTextAfterCursor(CURSOR_WORD_CONTEXT_CHARS, 0)?.toString()
-                    ?: if (selectionLength > 0) return null else ""
-            } else {
-                ""
-            }
-            var start = before.length
-            while (start > 0) {
-                val ch = before[start - 1]
-                val prev = before.getOrNull(start - 2)
-                val next = before.getOrNull(start)
-                if (!rocks.pkb.plektra.core.Punctuation.isWordBoundary(ch, prev, next)) {
-                    start--
-                    continue
-                }
-                break
-            }
-            var end = 0
-            if (includeAfterCursor) {
-                while (end < after.length) {
-                    val ch = after[end]
-                    val prev = if (end == 0) before.lastOrNull() else after[end - 1]
-                    val next = after.getOrNull(end + 1)
-                    if (!rocks.pkb.plektra.core.Punctuation.isWordBoundary(ch, prev, next)) {
-                        end++
-                        continue
-                    }
-                    break
-                }
-            }
-            // The entire range must belong to one word, including its unselected edges.
-            if (start > before.length - selectionLength) return null
-            val word = before.substring(start) + after.substring(0, end)
-            if (word.isBlank()) null else word
+            val after = inputConnection.getTextAfterCursor(CURSOR_WORD_CONTEXT_CHARS, 0)?.toString()
+                ?: if (selectionLength > 0) return null else ""
+            CursorWord(wordAtCursor(before, after, selectionLength), left)
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun wordAtCursor(before: String, after: String, selectionLength: Int): String? {
+        var start = before.length
+        while (start > 0) {
+            val ch = before[start - 1]
+            val prev = before.getOrNull(start - 2)
+            val next = before.getOrNull(start)
+            if (!rocks.pkb.plektra.core.Punctuation.isWordBoundary(ch, prev, next)) {
+                start--
+                continue
+            }
+            break
+        }
+        var end = 0
+        while (end < after.length) {
+            val ch = after[end]
+            val prev = if (end == 0) before.lastOrNull() else after[end - 1]
+            val next = after.getOrNull(end + 1)
+            if (!rocks.pkb.plektra.core.Punctuation.isWordBoundary(ch, prev, next)) {
+                end++
+                continue
+            }
+            break
+        }
+        // The entire range must belong to one word, including its unselected edges.
+        if (start > before.length - selectionLength) return null
+        val word = before.substring(start) + after.substring(0, end)
+        return word.takeUnless { it.isBlank() }
     }
 
     /**

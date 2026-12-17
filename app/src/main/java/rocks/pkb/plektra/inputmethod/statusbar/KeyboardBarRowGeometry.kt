@@ -70,7 +70,7 @@ internal object KeyboardBarRowGeometry {
         val content: View,
         val padding: IntArray,
         var textSize: Float?,
-        var placementKey: List<Any?>? = null,
+        var placementKey: PlacementKey? = null,
         var autoSizeLayoutKey: List<Any?>? = null,
         var autoSizeMaxVerticalExtra: Int = 0,
         var autoSizeSettledTop: Int = 0,
@@ -318,8 +318,8 @@ internal object KeyboardBarRowGeometry {
         // otherwise only edge surfaces follow the contour.
         val shell = (rocks.pkb.plektra.inputmethod.bar.BarChrome.of(view) as? rocks.pkb.plektra.inputmethod.bar.BarChrome)?.geometry
         val shellPainted = shell?.keyPainter != null || shell?.shapedSurfaces?.contains(view) == true
-        val rounded = shellPainted || SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(view.context) &&
-            (surface.left || surface.right)
+        val rounded = shellPainted || ((surface.left || surface.right) &&
+            SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(view.context))
         val current = view.background as? CurvedCornerButtonDrawable
         if (rounded && current != null && current.leftEdge == surface.left && current.rightEdge == surface.right &&
             current.matchesStyle(style.radius, style.borderWidth)) {
@@ -334,6 +334,20 @@ internal object KeyboardBarRowGeometry {
         ) else style.flat
     }
 
+    private data class PlacementKey(
+        val contour: CurvedCornerButtonDrawable?, val revision: Pair<Long, Float>?,
+        val width: Int, val height: Int, val content: Any
+    )
+
+    // These are compared on every pre-draw. Keep primitive dimensions unboxed
+    // and avoid allocating individual bounds for missing compound drawables.
+    private data class TextMetrics(
+        val text: String?, val typeface: android.graphics.Typeface?, val fontPadding: Boolean,
+        val autoSize: Boolean, val size: Float?, val maxSize: Int,
+        val width: Int, val height: Int, val left: Int, val top: Int,
+        val drawablePadding: Int, val drawables: List<Pair<Int?, Int?>>?
+    )
+
     private fun placeContent(view: View, surface: Surface) {
         val content = surface.content
         val contour = view.background as? CurvedCornerButtonDrawable
@@ -341,30 +355,31 @@ internal object KeyboardBarRowGeometry {
             restoreContent(content, surface)
             return
         }
-        fun signature(member: View): List<Any?> = when (member) {
+        fun signature(member: View): Any = when (member) {
             is TextView -> {
                 val autoSized = isAutoSizeEnabled(member)
-                listOf(
+                TextMetrics(
                     member.text?.toString(),
                     member.typeface,
                     member.includeFontPadding,
                     autoSized,
                     if (autoSized) member.textSize else surface.textSize,
-                    if (autoSized) TextViewCompat.getAutoSizeMaxTextSize(member) else null,
+                    if (autoSized) TextViewCompat.getAutoSizeMaxTextSize(member) else 0,
                     member.width,
                     member.height,
                     member.left,
                     member.top,
                     member.compoundDrawablePadding,
-                    member.compoundDrawables.map { it?.intrinsicWidth to it?.intrinsicHeight }
+                    member.compoundDrawables.takeIf { icons -> icons.any { it != null } }
+                        ?.map { it?.intrinsicWidth to it?.intrinsicHeight }
                 )
             }
             is ImageView -> listOf(member.drawable?.intrinsicWidth, member.drawable?.intrinsicHeight,
                 member.width, member.height, member.left, member.top)
-            is ViewGroup -> (0 until member.childCount).flatMap { signature(member.getChildAt(it)) }
+            is ViewGroup -> List(member.childCount) { signature(member.getChildAt(it)) }
             else -> listOf(member.width, member.height)
         }
-        val key = listOf(contour, contour?.placementRevision(), view.width, view.height, signature(content))
+        val key = PlacementKey(contour, contour?.placementRevision(), view.width, view.height, signature(content))
         if (surface.placementKey == key) return
         surface.placementKey = key
         if (content is ViewGroup && contour != null) {

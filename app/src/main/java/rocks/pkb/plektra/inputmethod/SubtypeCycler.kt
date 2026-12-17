@@ -45,13 +45,139 @@ object SubtypeCycler {
                                showToast: Boolean = true): Boolean =
         cycleSubtype(context, imeServiceClass, assets, showToast, backwards = true)
 
-    private fun cycleSubtype(context: Context, imeServiceClass: Class<*>, assets: AssetManager,
-                             showToast: Boolean, backwards: Boolean): Boolean {
+    // A service owns one sequence. Android can acknowledge several successful
+    // requests after the user has already stepped past the intermediate layouts.
+    internal class Sequence(
+        private val handler: Handler,
+        private val live: () -> InputMethodSubtype?,
+        private val applySubtype: (InputMethodSubtype) -> Unit,
+    ) {
+        private companion object {
+            const val ACK_WINDOW_MS = 2_000L
+        }
+
+        private var origin: InputMethodSubtype? = null
+        private var target: InputMethodSubtype? = null
+        // Android may apply EN → DE → EN → DE one step at a time. Keep a
+        // count per language until settlement, including acknowledged steps.
+        private val requested = mutableMapOf<InputMethodSubtype, Int>()
+        private var appliedTarget = false
+        private var requestedAt = 0L
+        private var unconfirmedPicker: InputMethodSubtype? = null
+
+        // An intermediate system update can also be the user's final picker
+        // choice. If no later confirmation arrives, follow the settled system.
+        private val reconcile = Runnable {
+            val current = live()
+            val belongsToSequence = current == origin || current in requested || current == unconfirmedPicker
+            if (belongsToSequence && current != null) settle(current) else clearPending()
+        }
+
+        private fun settle(subtype: InputMethodSubtype) {
+            val alreadyApplied = appliedTarget && subtype == target
+            clearPending()
+            if (!alreadyApplied) applySubtype(subtype)
+        }
+
+        fun onPickerOpening() {
+            // The picker can intentionally revisit any previous step. Keep
+            // only the final request so cancellation still reconciles it.
+            val latest = target ?: return
+            requested.clear()
+            requested[latest] = 1
+        }
+
+        fun clearPending() {
+            handler.removeCallbacks(reconcile)
+            target = null
+            appliedTarget = false
+            unconfirmedPicker = null
+            origin = null
+            requested.clear()
+        }
+
+        // Android may coalesce callbacks. Stop relying on an unconfirmed target
+        // after a quiet interval, without delaying any individual key press.
+        private fun recent(): Boolean =
+            requestedAt != 0L && android.os.SystemClock.uptimeMillis() - requestedAt < ACK_WINDOW_MS
+
+        fun current(live: InputMethodSubtype?, enabled: List<InputMethodSubtype>): InputMethodSubtype? {
+            val latest = target ?: return live
+            // The system can switch before its callback arrives. Keep the
+            // previous steps until that callback or a settled system choice.
+            if (recent() && latest in enabled && (live == null || live == origin || live in requested)) {
+                return latest
+            }
+            clearPending()
+            return live
+        }
+
+        fun requested(
+            from: InputMethodSubtype?,
+            next: InputMethodSubtype,
+            liveBefore: InputMethodSubtype? = from
+        ) {
+            handler.removeCallbacks(reconcile)
+            // Only a live transition confirms synchronous application. A
+            // reversal can land on the still unchanged system language.
+            if (target != null && liveBefore != next && live() == next) clearPending()
+            unconfirmedPicker = null
+            if (target == null) origin = from
+            requested[next] = (requested[next] ?: 0) + 1
+            appliedTarget = false
+            target = next
+            requestedAt = android.os.SystemClock.uptimeMillis()
+            // Switching back to a live intermediate step may produce no
+            // callback at all. Still update the dictionaries after it settles.
+            handler.postAtTime(reconcile, requestedAt + ACK_WINDOW_MS)
+        }
+
+        fun onChanged(observed: InputMethodSubtype) {
+            // EN -> DE -> EN -> DE can report DE before the intervening EN.
+            // A stale callback can arrive even after the last request has expired.
+            if (requestedAt != 0L && live()?.let { it != observed } == true) {
+                // A picker callback can also precede the system update. Recheck
+                // once, without extending the deadline of an active key sequence.
+                unconfirmedPicker = observed
+                if (target == null) {
+                    handler.removeCallbacks(reconcile)
+                    handler.postDelayed(reconcile, ACK_WINDOW_MS)
+                }
+                return
+            }
+            val outstanding = requested[observed]
+            if (recent() && outstanding != null) {
+                if (outstanding > 0) requested[observed] = outstanding - 1
+                if (observed != target) return
+                // The first matching step may also be the only callback if
+                // Android coalesces requests. Apply now, protect the next tap
+                // until the remaining steps arrive or the system settles.
+                if (outstanding > 1) {
+                    if (!appliedTarget) {
+                        appliedTarget = true
+                        applySubtype(observed)
+                    }
+                    return
+                }
+            }
+            settle(observed)
+        }
+    }
+
+    internal fun cycleSubtype(
+        context: Context,
+        imeServiceClass: Class<*>,
+        assets: AssetManager,
+        showToast: Boolean,
+        backwards: Boolean,
+        sequence: Sequence? = null,
+        applyLayout: (String) -> Unit = {}
+    ): Boolean {
         return try {
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                 ?: return false
             
-            val currentSubtype = imm.currentInputMethodSubtype
+            val liveSubtype = imm.currentInputMethodSubtype
             
             // Get our IME info by searching for package and service name
             val packageName = context.packageName
@@ -85,7 +211,7 @@ object SubtypeCycler {
                 return false
             }
             
-            // Find current subtype index
+            val currentSubtype = sequence?.current(liveSubtype, enabledSubtypes) ?: liveSubtype
             val currentIndex = enabledSubtypes.indexOfFirst { subtype ->
                 subtype.localeString() == currentSubtype?.localeString() && 
                 subtype.extraValue == currentSubtype?.extraValue
@@ -105,9 +231,11 @@ object SubtypeCycler {
             val result = trySwitchSubtype(imm, imeId, nextSubtype, context)
             
             if (result) {
+                sequence?.requested(currentSubtype, nextSubtype, liveSubtype)
                 SettingsManager.setKeyboardLayout(context, nextLayout)
+                applyLayout(nextLayout)
                 if (showToast) {
-                    showUnifiedSubtypeToast(context, nextSubtype, assets)
+                    showUnifiedSubtypeToast(context, nextSubtype, assets, nextLayout)
                 }
                 Log.d(TAG, "Switched to subtype: ${nextSubtype.localeString()}")
             } else {
@@ -155,10 +283,9 @@ object SubtypeCycler {
     }
     
     /** Shows layout, primary language, and optional additional suggestion languages. */
-    private fun showUnifiedSubtypeToast(context: Context, subtype: InputMethodSubtype, assets: AssetManager) {
+    private fun showUnifiedSubtypeToast(context: Context, subtype: InputMethodSubtype, assets: AssetManager, layoutName: String) {
         Handler(Looper.getMainLooper()).post {
             try {
-                val layoutName = resolveSubtypeCycleLayout(assets, context, subtype)
                 val layoutMetadata = try {
                     LayoutFileStore.getLayoutMetadataFromAssets(assets, layoutName)
                         ?: LayoutFileStore.getLayoutMetadata(context, layoutName)
@@ -225,11 +352,12 @@ object SubtypeCycler {
         subtypes: List<InputMethodSubtype>
     ): List<InputMethodSubtype> {
         val seen = mutableSetOf<String>()
+        val isHidden = SettingsManager.hiddenSubtypeFilter(context)
         return subtypes.filter { subtype ->
             val locale = subtype.localeString()
             val layout = resolveSubtypeCycleLayout(assets, context, subtype)
             val hiddenSystemLocale =
-                SettingsManager.isSubtypeInputStyleHidden(context, locale, layout, AdditionalSubtypeUtils.isAdditionalSubtype(subtype))
+                isHidden(locale, layout, AdditionalSubtypeUtils.isAdditionalSubtype(subtype))
             !hiddenSystemLocale && seen.add("$locale:$layout")
         }
     }

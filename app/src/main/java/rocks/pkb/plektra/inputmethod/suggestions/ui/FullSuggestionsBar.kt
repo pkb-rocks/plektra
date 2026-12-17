@@ -435,6 +435,9 @@ class FullSuggestionsBar(
     }
 
     fun resetActionMode() {
+        // Ordinary key and cursor events also dismiss actions. Keep the existing
+        // bindings when there is no action slot to replace.
+        if (actionCandidate == null && actionSlots.isEmpty()) return
         actionCandidate = null
         actionSlots = emptyList()
         lastSlots = emptyList()

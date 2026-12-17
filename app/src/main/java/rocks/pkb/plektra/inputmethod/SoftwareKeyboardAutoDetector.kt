@@ -40,9 +40,7 @@ object SoftwareKeyboardAutoDetector {
         if (DeviceSpecific.hasConnectedHardwareKeyboard()) {
             return SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE
         }
-        val shouldShowVirtualKeyboard =
-            systemInputViewDecision ?: !DeviceSpecific.hasConnectedHardwareKeyboard()
-        return if (shouldShowVirtualKeyboard) {
+        return if (systemInputViewDecision != false) {
             SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
         } else {
             SettingsManager.SoftwareKeyboardMode.FORCE_HARDWARE

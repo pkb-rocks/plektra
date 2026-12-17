@@ -9,7 +9,6 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.Spanned
-import android.text.TextPaint
 import android.text.style.UnderlineSpan
 import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
@@ -33,7 +32,6 @@ import rocks.pkb.plektra.inputmethod.TextSelectionHelper
 import rocks.pkb.plektra.inputmethod.NotificationHelper
 import rocks.pkb.plektra.inputmethod.VariationButtonHandler
 import rocks.pkb.plektra.data.variation.VariationRepository
-import android.graphics.Paint
 import android.text.TextUtils
 import kotlin.math.abs
 import kotlin.math.max
@@ -123,7 +121,10 @@ class VariationBarView(
     private var emptyHintView: TextView? = null
     private var shouldShowSwipeHint: Boolean = false
     private var currentVariationsRow: LinearLayout? = null
-    private var variationButtons: MutableList<TextView> = mutableListOf()
+    private val variationButtons = mutableListOf<TextView>()
+    // Only detached, ordinary buttons from the same row. No labels or editor listeners.
+    private val spareButtons = ArrayDeque<TextView>()
+    private var lastAddCandidate: String? = null
     private var isMicrophoneActive: Boolean = false
     private var lastDisplayedVariations: List<String> = emptyList()
     private var isSymModeActive = false
@@ -406,6 +407,7 @@ class VariationBarView(
         }
         currentVariationsRow = null
         variationButtons.clear()
+        spareButtons.clear()
         buttonHost?.detachAll()
         lastSideButtonsSignature = null
         hideSwipeIndicator(immediate = true)
@@ -566,14 +568,11 @@ class VariationBarView(
             currentVariationsRow?.parent == containerView &&
             currentVariationsRow?.visibility == View.VISIBLE
 
-        if (!variationsChanged &&
-            !inputConnectionChanged &&
-            !contentModeChanged &&
-            !variationAreaVisibilityChanged &&
-            !themeChanged &&
-            lastGeometrySignature == geometrySignature &&
-            (hasExistingRow || !variationAreaVisible)
-        ) {
+        val sameRow = !inputConnectionChanged && !contentModeChanged &&
+            !variationAreaVisibilityChanged && !themeChanged &&
+            lastGeometrySignature == geometrySignature && (hasExistingRow || !variationAreaVisible)
+        val addCandidate = snapshot.addWordCandidate
+        if (sameRow && !variationsChanged && lastAddCandidate == addCandidate) {
             currentVariationsRow?.let { row ->
                 row.visibility = View.VISIBLE
                 row.alpha = 1f
@@ -588,11 +587,18 @@ class VariationBarView(
             return
         }
 
-        variationButtons.clear()
-        currentVariationsRow?.let {
-            (it.parent as? ViewGroup)?.removeView(it)
+        // A pressed label must keep its original action until release. Add-word
+        // buttons also have their own icon, long-click action and sizing.
+        val reuse = sameRow && variationAreaVisible && !isStaticContent &&
+            addCandidate == null && lastAddCandidate == null && pressedView == null &&
+            variationButtons.none { it.isPressed || it.isFocused || it.isAccessibilityFocused }
+        if (!reuse) {
+            variationButtons.clear()
+            spareButtons.clear()
+            currentVariationsRow?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            currentVariationsRow = null
         }
-        currentVariationsRow = null
+        lastAddCandidate = addCandidate
 
         val spacingBetweenButtons = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
@@ -657,7 +663,6 @@ class VariationBarView(
             fixedButtonWidth
         }
         val buttonWidth = baseButtonWidth
-        val maxButtonWidth = baseButtonWidth
         val variationButtonHeight = maxButtonHeight
         val maxVisibleVariationCount = if (reservesVariationArea && variationsAvailableWidth > 0) {
             ((variationsAvailableWidth + spacingBetweenButtons) / (buttonWidth + spacingBetweenButtons)).coerceAtLeast(0)
@@ -666,7 +671,7 @@ class VariationBarView(
         }
         val displayedVariations = rawDisplayedVariations.take(maxVisibleVariationCount)
 
-        val variationsRow = LinearLayout(context).apply {
+        val variationsRow = currentVariationsRow ?: LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             alpha = 1f
@@ -690,7 +695,14 @@ class VariationBarView(
             1
         } ?: 0
         if (variationAreaVisible) {
-            containerView.addView(variationsRow, insertionIndex, rowLayoutParams)
+            if (variationsRow.parent == null) {
+                containerView.addView(variationsRow, insertionIndex, rowLayoutParams)
+            } else {
+                val params = variationsRow.layoutParams as LinearLayout.LayoutParams
+                if (params.marginStart != variationToLeftGap || params.marginEnd != variationToRightGap) {
+                    variationsRow.layoutParams = rowLayoutParams
+                }
+            }
         }
 
         lastDisplayedVariations = rawDisplayedVariations
@@ -793,7 +805,13 @@ class VariationBarView(
             buttonHost?.updateClipboardCount(snapshot.clipboardCount)
         }
 
-        val addCandidate = snapshot.addWordCandidate
+        while (variationButtons.size > displayedVariations.size) {
+            val spare = variationButtons.removeAt(variationButtons.lastIndex)
+            variationsRow.removeView(spare)
+            spare.setOnClickListener(null)
+            spare.text = ""
+            spareButtons.addLast(spare)
+        }
         val addOnly = addCandidate != null &&
             displayedVariations.size == 1 &&
             displayedVariations.firstOrNull()?.equals(addCandidate, ignoreCase = true) == true
@@ -805,24 +823,26 @@ class VariationBarView(
             } else {
                 buttonWidth
             }
-            val button = createVariationButton(
-                variation,
-                inputConnection,
-                variationWidth,
-                variationButtonHeight,
-                maxButtonWidth,
-                isStaticContent,
-                isAddCandidate,
-                isLast,
-                spacingBetweenButtons
-            )
-            if (addOnly || isStaticContent || resizeDynamicVariationsToContent || displayedVariations.size == variationSlotsForSizing) {
-                (button.layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f }
+            val button = variationButtons.getOrNull(index) ?: spareButtons.removeLastOrNull()
+                ?: createVariationButton(variationButtonHeight, isAddCandidate)
+            val stretch = addOnly || isStaticContent || resizeDynamicVariationsToContent ||
+                displayedVariations.size == variationSlotsForSizing
+            val width = if (stretch) 0 else variationWidth
+            val weight = if (stretch) 1f else 0f
+            val gap = if (isLast) 0 else spacingBetweenButtons
+            val params = button.layoutParams as? LinearLayout.LayoutParams
+            if (params == null || params.width != width || params.weight != weight ||
+                params.height != variationButtonHeight || params.marginEnd != gap
+            ) {
+                button.layoutParams = LinearLayout.LayoutParams(width, variationButtonHeight, weight).apply {
+                    marginEnd = gap
+                }
             }
-            button.alpha = 1f
-            button.visibility = View.VISIBLE
-            variationButtons.add(button)
-            variationsRow.addView(button)
+            bindVariationButton(button, variation, inputConnection, isStaticContent, isAddCandidate)
+            if (button.parent == null) {
+                variationButtons.add(button)
+                variationsRow.addView(button)
+            }
         }
 
         KeyboardBarRowGeometry.bind(containerView,
@@ -1162,35 +1182,7 @@ class VariationBarView(
         // Don't reset longPressExecuted here, it needs to persist until ACTION_UP
     }
 
-    private fun createVariationButton(
-        variation: String,
-        inputConnection: android.view.inputmethod.InputConnection?,
-        buttonWidth: Int,
-        buttonHeight: Int,
-        maxButtonWidth: Int,
-        isStatic: Boolean,
-        isAddCandidate: Boolean,
-        isLast: Boolean,
-        spacingBetweenButtons: Int
-    ): TextView {
-        val dp4 = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            4f,
-            context.resources.displayMetrics
-        ).toInt()
-
-        // Calculate text width needed
-        val paint = Paint().apply {
-            textSize = KeyboardBarTypography.preferredMaxPx(context, 6, 16).toFloat()
-            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, context, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
-        }
-        val textWidth = paint.measureText(variation).toInt()
-        val horizontalPadding = 0 // Testing with 0 padding
-        val requiredWidth = textWidth + horizontalPadding
-        
-        // Keep status bar layout stable; long labels are clipped instead of resizing the row.
-        val calculatedWidth = buttonWidth
-        
+    private fun createVariationButton(buttonHeight: Int, isAddCandidate: Boolean): TextView {
         val stateListDrawable = themeOverride?.let {
             VariationButtonStyles.createButtonDrawable(
                 heightPx = buttonHeight,
@@ -1206,7 +1198,6 @@ class VariationBarView(
         )
 
         return TextView(context).apply {
-            text = variation
             KeyboardBarTypography.applyAutoSize(this, 6, 16)
             setTextColor(themeOverride?.textAndIcons ?: Color.WHITE)
             rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
@@ -1222,18 +1213,29 @@ class VariationBarView(
                     text = themeOverride?.textAndIcons ?: Color.WHITE
                 ))
                 setCompoundDrawablesWithIntrinsicBounds(null, null, addDrawable, null)
-                compoundDrawablePadding = dp4
+                compoundDrawablePadding = dpToPx(4f)
             }
             KeyboardBarRowGeometry.setStyle(this, KeyboardBarRowGeometry.Style(
                 themeOverride?.normalKey ?: VariationButtonStyles.NORMAL_COLOR,
                 themeOverride?.accent ?: VariationButtonStyles.PRESSED_BLUE,
                 buttonHeight * (themeOverride?.chromeCornerRadiusRatio ?: VariationButtonStyles.BUTTON_CORNER_RADIUS_RATIO),
                 themeOverride?.divider, dpToPx(1f), stateListDrawable))
-            layoutParams = LinearLayout.LayoutParams(calculatedWidth, buttonHeight).apply {
-                marginEnd = if (isLast) 0 else spacingBetweenButtons
-            }
             isClickable = true
             isFocusable = true
+        }
+    }
+
+    private fun bindVariationButton(
+        button: TextView,
+        variation: String,
+        inputConnection: android.view.inputmethod.InputConnection?,
+        isStatic: Boolean,
+        isAddCandidate: Boolean
+    ) {
+        with(button) {
+            if (text.toString() != variation) text = variation
+            alpha = 1f
+            visibility = View.VISIBLE
             val clickListener = if (isAddCandidate) {
                 View.OnClickListener {
                     onAddUserWord?.invoke(variation)

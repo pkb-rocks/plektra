@@ -1156,7 +1156,7 @@ object SettingsManager {
         return if (prefs.contains(KEY_TITAN2_ELITE_ROUNDED_CORNER_INSETS)) {
             prefs.getBoolean(KEY_TITAN2_ELITE_ROUNDED_CORNER_INSETS, false)
         } else {
-            rocks.pkb.plektra.inputmethod.DisplayCorners.hasRoundedDisplay(context)
+            DeviceSpecific.hasRoundedKeyboardDisplay(context)
         }
     }
 
@@ -5636,14 +5636,22 @@ object SettingsManager {
         return hiddenSystemInputStyleKeys(context).contains(inputStyleKey(locale, layout))
     }
 
-    fun isSubtypeInputStyleHidden(context: Context, locale: String, layout: String, additional: Boolean): Boolean {
-        if (isSystemInputStyleHidden(context, locale, layout)) return true
-        if (additional) return false
-        // Android can implicitly enable another regional base subtype for the same system language.
-        val language = normalizeSuggestionLocaleTag(locale).substringBefore('-').lowercase(java.util.Locale.ROOT)
-        return hiddenSystemInputStyleKeys(context).any { key ->
-            key.substringAfter(':') == layout.trim() &&
-                key.substringBefore(':').substringBefore('-').lowercase(java.util.Locale.ROOT) == language
+    fun isSubtypeInputStyleHidden(context: Context, locale: String, layout: String, additional: Boolean): Boolean =
+        hiddenSubtypeFilter(context)(locale, layout, additional)
+
+    /** Use one consistent list for the subtypes of this picker or shortcut press. */
+    internal fun hiddenSubtypeFilter(context: Context): (String, String, Boolean) -> Boolean {
+        val hidden = hiddenSystemInputStyleKeys(context)
+        return fun(locale: String, layout: String, additional: Boolean): Boolean {
+            if (hidden.isEmpty()) return false
+            if (inputStyleKey(locale, layout) in hidden) return true
+            if (additional) return false
+            // Android can implicitly enable another regional base subtype for the same language.
+            val language = normalizeSuggestionLocaleTag(locale).substringBefore('-').lowercase(java.util.Locale.ROOT)
+            return hidden.any { key ->
+                key.substringAfter(':') == layout.trim() &&
+                    key.substringBefore(':').substringBefore('-').lowercase(java.util.Locale.ROOT) == language
+            }
         }
     }
 

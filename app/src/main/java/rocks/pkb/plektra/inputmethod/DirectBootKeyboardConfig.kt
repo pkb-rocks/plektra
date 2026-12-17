@@ -145,7 +145,8 @@ internal class DirectBootKeyboardConfig(private val context: Context) {
         private val refreshExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "DirectBootSnapshot").apply { isDaemon = true }
         }
-        private val pendingRefresh = AtomicReference<Context?>(null)
+        private class Refresh(val context: Context)
+        private val pendingRefresh = AtomicReference<Refresh?>(null)
 
         @VisibleForTesting
         @Volatile
@@ -380,26 +381,47 @@ internal class DirectBootKeyboardConfig(private val context: Context) {
          * Rebuilds the snapshot shortly afterwards on a serial background thread; requests made in
          * the meantime are coalesced. For settings whose loss on a sudden process death is harmless.
          */
-        fun requestRefresh(context: Context) {
+        fun requestRefresh(
+            context: Context,
+            schedule: (Runnable) -> Unit = { refreshExecutor.schedule(it, REFRESH_DELAY_MS, TimeUnit.MILLISECONDS) }
+        ) {
             if (DirectBootStorage.isLocked(context)) return
-            if (pendingRefresh.getAndSet(context.applicationContext ?: context) == null) {
-                refreshExecutor.schedule(::runPendingRefresh, REFRESH_DELAY_MS, TimeUnit.MILLISECONDS)
+            val app = context.applicationContext ?: context
+            val request = Refresh(app)
+            while (true) {
+                val current = pendingRefresh.get()
+                if (current?.context === app) return
+                if (pendingRefresh.compareAndSet(current, request)) break
             }
+            // A timer superseded by refreshNow must not consume a later change.
+            schedule(Runnable {
+                if (pendingRefresh.compareAndSet(request, null)) tryRefresh(app)
+            })
         }
 
         /**
-         * Runs a pending and then a fresh rebuild before returning; true when the published
-         * snapshot matches the sources. Within a change, the change publishes on completion.
+         * A queued rebuild reads the current sources on the same serial worker. If it
+         * publishes these sources successfully, a second projection is redundant.
+         * Requests arriving during the rebuild stay pending for the next run.
          */
         fun refreshNow(context: Context): Boolean {
             if (Thread.holdsLock(SOURCE_LOCK) || DirectBootStorage.isLocked(context)) return false
             return refreshExecutor.submit<Boolean> {
-                runPendingRefresh()
-                runCatching { refresh(context) }
-                    .onFailure { Log.e(TAG, "Keeping the previous Direct Boot snapshot", it) }
-                    .getOrDefault(false)
+                val pending = pendingRefresh.getAndSet(null)?.context
+                (pending != null && tryRefresh(pending) && sameSources(pending, context)) ||
+                    tryRefresh(context)
             }.get()
         }
+
+        private fun sameSources(app: Context, context: Context): Boolean =
+            app === context || (app === context.applicationContext &&
+                app.filesDir == context.filesDir &&
+                SettingsManager.getPreferences(app) === SettingsManager.getPreferences(context))
+
+        private fun tryRefresh(context: Context): Boolean =
+            runCatching { refresh(context) }
+                .onFailure { Log.e(TAG, "Keeping the previous Direct Boot snapshot", it) }
+                .getOrDefault(false)
 
         /** Waits until every requested rebuild ran. */
         @VisibleForTesting
@@ -408,8 +430,8 @@ internal class DirectBootKeyboardConfig(private val context: Context) {
         }
 
         private fun runPendingRefresh() {
-            val context = pendingRefresh.getAndSet(null) ?: return
-            runCatching { refresh(context) }.onFailure { Log.e(TAG, "Keeping the previous Direct Boot snapshot", it) }
+            val context = pendingRefresh.getAndSet(null)?.context ?: return
+            tryRefresh(context)
         }
 
         private fun encodeSettings(values: Map<String, *>): String = JSONObject().apply {

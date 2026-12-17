@@ -357,7 +357,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }.forEach(::cancelPressedKey)
             field = value
         }
-    private var isLanguageSwitchInProgress: Boolean = false
     // Stato per ricordare se il nav mode era attivo prima di entrare in un campo di testo
     private var navModeWasActiveBeforeEditableField: Boolean = false
     private var navModeSuspendedForQuickLauncher: Boolean = false
@@ -429,6 +428,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private var tracedKeySeq = 0L
     private var replayCauseSeq = 0L
     private val uiHandler = Handler(Looper.getMainLooper())
+    private val languageSwitches = SubtypeCycler.Sequence(
+        uiHandler,
+        live = { getSystemService(InputMethodManager::class.java).currentInputMethodSubtype },
+        applySubtype = ::applyKeyboardSubtype,
+    )
     // Modifier badge beside the text cursor, and the state of its cursor-update request
     private val caretBadgeController by lazy {
         CaretBadgeController(this) { candidatesBarController.modifierIndicatorColors() }
@@ -731,7 +735,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     private fun scheduleStatusBarTextUpdate(delayMs: Long = CURSOR_UPDATE_DELAY) {
-        pendingStatusBarUpdate?.let { uiHandler.removeCallbacks(it) }
+        // Key, selection and suggestion callbacks describe the same current editor.
+        // Keep the first deadline so sustained typing cannot starve the bar.
+        pendingStatusBarUpdate?.let {
+            if (delayMs > 0) return
+            uiHandler.removeCallbacks(it)
+        }
         val scheduledGeneration = editorSession.activeGeneration
         val runnable = Runnable {
             pendingStatusBarUpdate = null
@@ -1922,9 +1931,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             modifierStateController.consumeShiftOneShot()
         }
 
-        Handler(Looper.getMainLooper()).postDelayed({
-            updateStatusBarText()
-        }, CURSOR_UPDATE_DELAY)
+        scheduleStatusBarTextUpdate()
         return true
     }
 
@@ -1958,36 +1965,30 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         if (!enabled) return false
         externalKeyboard.clearAccents()
-        cycleLanguage(backwards)
-        updateStatusBarText()
+        cycleLanguageAndRefresh(backwards)
         return true
     }
 
-    /**
-     * Cycles through visible input method subtypes (languages) in either direction.
-     * Prevents multiple simultaneous switches to avoid dictionary loading conflicts.
-     */
-    private fun cycleLanguage(backwards: Boolean = false) {
-        if (isLanguageSwitchInProgress) {
-            Log.d(TAG, "Language switch already in progress, ignoring request")
-            return
-        }
+    internal fun onInputMethodPickerOpening() = languageSwitches.onPickerOpening()
 
-        isLanguageSwitchInProgress = true
-        try {
-            val cycle = if (backwards) SubtypeCycler::cycleToPreviousSubtype else SubtypeCycler::cycleToNextSubtype
-            val switched = cycle(this, PhysicalKeyboardInputMethodService::class.java, assets,
-                SettingsManager.isToastOnLayoutSwitchEnabled(this))
-
-            // Reset flag; keep a short delay when a switch happened to avoid rapid repeats
-            val delayMs = if (switched) 300L else 0L
-            uiHandler.postDelayed({ isLanguageSwitchInProgress = false }, delayMs)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error cycling language", e)
-            isLanguageSwitchInProgress = false
-        }
+    private fun cycleLanguageAndRefresh(backwards: Boolean = false, refreshOnFailure: Boolean = true) {
+        val before = activeKeyboardLayoutName
+        val switched = cycleLanguage(backwards)
+        // switchToLayout already rendered the new layout. Two languages can
+        // share a layout, and a failed switch can still release modifiers.
+        if (before == activeKeyboardLayoutName && (switched || refreshOnFailure)) updateStatusBarText()
     }
-    
+
+    // Held-key repeats are consumed by the key router. Every new press counts.
+    private fun cycleLanguage(backwards: Boolean = false): Boolean =
+        SubtypeCycler.cycleSubtype(
+            this, PhysicalKeyboardInputMethodService::class.java, assets,
+            SettingsManager.isToastOnLayoutSwitchEnabled(this), backwards, languageSwitches
+        ) { layout ->
+            // The preference listener may already have applied this layout.
+            if (layout != activeKeyboardLayoutName) switchToLayout(layout, showToast = false)
+        }
+
     private fun showPowerShortcutToast(message: String) {
         uiHandler.post {
             val now = System.currentTimeMillis()
@@ -2645,7 +2646,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             setRequestedInputViewShown = { shown -> requestedInputViewShown = shown },
             attachInputView = { view -> setInputView(view) },
             attachCandidatesView = { view -> setCandidatesView(view) },
-            setCandidatesSurfaceActive = candidatesBarController::setCandidatesSurfaceActive,
+            setCandidatesSurfaceActive = { active ->
+                // The newly active view may never have received this editor's state.
+                if (candidatesBarController.setCandidatesSurfaceActive(active)) invalidateRenderedStatusSnapshot()
+            },
             setCandidatesViewShown = { shown -> setCandidatesViewShown(shown) },
             synchronizeCandidatesContainerVisibility = ::synchronizeCandidatesContainerVisibility,
             postToUi = { action -> uiHandler.post(action) },
@@ -3019,13 +3023,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     private fun cycleLayoutForAltEnter() {
         modifierStateController.clearAltState(resetPressedState = true)
-        SubtypeCycler.cycleToNextSubtype(
-            context = this,
-            imeServiceClass = PhysicalKeyboardInputMethodService::class.java,
-            assets = assets,
-            showToast = SettingsManager.isToastOnLayoutSwitchEnabled(this)
-        )
-        updateStatusBarText()
+        cycleLanguageAndRefresh()
     }
 
     private fun hasExpansionModifier(event: KeyEvent?, keyCode: Int): Boolean {
@@ -3376,6 +3374,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     override fun onDestroy() {
         serviceCreated = false
+        languageSwitches.clearPending()
         disableSmoothCaretExperiment()
         if (::smoothCaretOverlayController.isInitialized) smoothCaretOverlayController.release()
         caretBadgeController.destroy()
@@ -3890,7 +3889,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     /**
      * Aggiorna la status bar delegando al controller dedicato.
      */
-    private fun updateStatusBarText() {
+    private fun updateStatusBarText() = DeviceSpecific.withKeyboardSnapshot(this) {
+        renderStatusBar()
+    }
+
+    private fun renderStatusBar() {
         val totalStart = ImePerfLogger.mark()
         var variationMs = 0L
         var suggestionsMs = 0L
@@ -3899,15 +3902,15 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val slimModeActive = candidatesBarController.isSlimModeActive()
         val effectiveSoftwareKeyboardMode = SettingsManager.resolveEffectiveSoftwareKeyboardMode(this)
         val variationStart = ImePerfLogger.mark()
-        val variationSnapshot = if (!rocks.pkb.plektra.KeyboardBarConfiguration.read(this).presentation(slimModeActive).actions) {
-            VariationStateController.Snapshot(isActive = false, lastInsertedChar = null, variations = emptyList())
-        } else {
-            variationStateController.refreshFromCursor(
-                currentInputConnection,
-                inputContextState.shouldDisableVariations,
-                hasActiveSelection = editorSession.hasActiveSelection
-            )
-        }
+        val bar = rocks.pkb.plektra.KeyboardBarConfiguration.read(this)
+        // A static row never presents cursor-dependent choices, even in the shared bar.
+        val dynamicVariations = bar.presentation(slimModeActive).actions &&
+            !inputContextState.shouldDisableVariations && !SettingsManager.isStaticVariationBarModeEnabled(this)
+        val variationSnapshot = variationStateController.refreshFromCursor(
+            if (dynamicVariations) currentInputConnection else null,
+            shouldDisableVariations = !dynamicVariations,
+            hasActiveSelection = editorSession.hasActiveSelection
+        )
         variationMs = ImePerfLogger.elapsedMs(variationStart)
         val clipboardCount = clipboardHistoryManager?.getHistorySize() ?: 0
         
@@ -3922,8 +3925,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         } else {
             suggestionController.pendingAddWord()
         }
-        val suggestionsEnabled = SettingsManager.isExperimentalSuggestionsEnabled(this) && rocks.pkb.plektra.KeyboardBarConfiguration.read(this)
-            .presentation(SettingsManager.getSlimModeActive(this)).suggestions
+        val suggestionsEnabled = SettingsManager.isExperimentalSuggestionsEnabled(this) &&
+            bar.presentation(SettingsManager.getSlimModeActive(this)).suggestions
         val suggestionsStart = ImePerfLogger.mark()
         val baseSuggestions = when {
             state.shouldDisableSuggestions -> emptyList()
@@ -3934,12 +3937,15 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             else -> emptyList()
         }
         suggestionsMs = ImePerfLogger.elapsedMs(suggestionsStart)
-        val softwareSymPreviewProjection = SoftwareKeyboardPreviewHelper.buildSoftwareSymPreviewProjection(
-            context = this,
-            modifierSnapshot = modifierSnapshot,
-            symLayoutController = symLayoutController,
-            activeKeyboardLayoutName = activeKeyboardLayoutName
-        )
+        val softwareSymPreviewProjection =
+            if (effectiveSoftwareKeyboardMode == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL) {
+                SoftwareKeyboardPreviewHelper.buildSoftwareSymPreviewProjection(
+                    context = this,
+                    modifierSnapshot = modifierSnapshot,
+                    symLayoutController = symLayoutController,
+                    activeKeyboardLayoutName = activeKeyboardLayoutName
+                )
+            } else null
         val snapshot = StatusBarController.StatusSnapshot(
             capsLockEnabled = modifierSnapshot.capsLockEnabled,
             shiftPhysicallyPressed = modifierSnapshot.shiftPhysicallyPressed,
@@ -3969,8 +3975,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             shiftLayerLatched = shiftLayerLatched,
             altModifierLayerLatched = altModifierLayerLatched,
             activeKeyboardLayoutName = activeKeyboardLayoutName,
-            softwareSymPreviewLabels = softwareSymPreviewProjection.contentByKeyCode,
-            softwareSymPreviewTextLabels = softwareSymPreviewProjection.contentByBaseText,
+            softwareSymPreviewLabels = softwareSymPreviewProjection?.contentByKeyCode.orEmpty(),
+            softwareSymPreviewTextLabels = softwareSymPreviewProjection?.contentByBaseText.orEmpty(),
             softwareCtrlPreviewLabels = SoftwareKeyboardPreviewHelper.buildSoftwareCtrlPreviewLabels(
                 context = this,
                 modifierSnapshot = modifierSnapshot,
@@ -4333,6 +4339,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         accidentalKeyPressFilter.reset()
         isInputViewActive = false
         if (::suggestionController.isInitialized) suggestionController.onInputFinished()
+        // Clearing suggestions can itself request a refresh for the finished editor.
+        cancelPendingSelectionDrivenUiWork()
         if (::candidatesBarController.isInitialized) {
             candidatesBarController.resetSuggestionActionMode()
         }
@@ -4477,6 +4485,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
      */
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: android.view.inputmethod.InputMethodSubtype) {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        languageSwitches.onChanged(newSubtype)
+    }
+
+    private fun applyKeyboardSubtype(newSubtype: android.view.inputmethod.InputMethodSubtype) {
         externalKeyboard.clearAccents()
         imeSubtypeRegistry.handleCurrentInputMethodSubtypeChanged(
             newSubtype = newSubtype,
@@ -4486,7 +4498,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             currentInputConnection = { currentInputConnection },
             onUpdateSuggestionLocale = { locale -> suggestionController.updateLocale(locale) },
             onReadInitialSuggestionContext = { ic -> suggestionController.readInitialContext(ic) },
-            onSwitchLayout = { layoutToUse -> switchToLayout(layoutToUse, showToast = false) }
+            onSwitchLayout = { layoutToUse ->
+                if (layoutToUse != activeKeyboardLayoutName) switchToLayout(layoutToUse, showToast = false)
+            }
         )
         if (::suggestionController.isInitialized) updateNeuralModels()
     }
@@ -4626,12 +4640,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
             // Drop add-word candidate if cursor leaves its word
             suggestionController.clearPendingAddWordIfCursorOutside(currentInputConnection)
-            
-            // Always update status bar (it handles variations/suggestions internally based on flags).
-            // Telegram can emit a selection update for every hardware key. Coalescing keeps
-            // expensive InputConnection reads from stacking up behind fast typing.
-            scheduleStatusBarTextUpdate()
         }
+        // A remote editor may confirm the edit after the scheduled strip read.
+        // Skip duplicate suggestion work, but refresh the actual cursor character.
+        if (cursorPositionChanged && collapsedSelection) scheduleStatusBarTextUpdate()
         if (cursorPositionChanged && ::textExpansionController.isInitialized) {
             if (collapsedSelection) textExpansionController.scheduleRefresh()
             else textExpansionController.clear()
@@ -4663,20 +4675,17 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     private fun remapClicksPowerEvent(
         remapped: DeviceSpecific.RemappedHardwareEvent,
-        event: KeyEvent?
+        event: KeyEvent?,
+        device: InputDevice? = DeviceSpecific.inputDevice(event)
     ): ClicksPowerButtonEventMapper.Result {
-        val isClicksPowerKeyboard = !dispatchingClicksAccessibilityKeyEvent &&
-            (event
-                ?.takeIf { it.deviceId >= 0 }
-                ?.let { inputEvent ->
-                    inputEvent.deviceId in connectedClicksInputDeviceIds ||
-                        InputDevice.getDevice(inputEvent.deviceId)
-                            ?.let(DeviceSpecific::isClicksPowerKeyboard) == true
-                } == true)
+        if (dispatchingClicksAccessibilityKeyEvent || event == null || event.deviceId < 0 ||
+            (event.deviceId !in connectedClicksInputDeviceIds &&
+                device?.let(DeviceSpecific::isClicksPowerKeyboard) != true)
+        ) return ClicksPowerButtonEventMapper.Result(remapped.keyCode, remapped.event)
         return clicksPowerButtonEventMapper.map(
             keyCode = remapped.keyCode,
             event = remapped.event,
-            isClicksPowerKeyboard = isClicksPowerKeyboard,
+            isClicksPowerKeyboard = true,
             clicksButtonMode = SettingsManager.getClicksButtonMode(this),
             metaButtonMode = SettingsManager.getClicksMetaButtonMode(this),
             altButtonMode = SettingsManager.getClicksAltButtonMode(this),
@@ -4878,28 +4887,27 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     )
 
     /** Resolves the active [HardwareAdapter] for a physical key event via [HardwareAdapterRegistry]. */
-    private fun resolveHardwareAdapter(event: KeyEvent?): HardwareAdapter {
+    private fun resolveHardwareAdapter(event: KeyEvent?, device: InputDevice?): HardwareAdapter {
         if (event == null || dispatchingSoftwareKeyboardKey || dispatchingClicksAccessibilityKeyEvent) {
             return hardwareAdapterRegistry.adapterFor(HardwareDeviceProfile.GENERIC)
         }
         if (event.deviceId < 0 || event.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0) {
             return hardwareAdapterRegistry.adapterFor(HardwareDeviceProfile.GENERIC)
         }
-        val device = InputDevice.getDevice(event.deviceId)
-            ?: return hardwareAdapterRegistry.adapterFor(HardwareDeviceProfile.GENERIC)
-        if (device.isVirtual) {
+        if (device == null || device.isVirtual) {
             return hardwareAdapterRegistry.adapterFor(HardwareDeviceProfile.GENERIC)
         }
         val profile = hardwareAdapterRegistry.profileForId(
-            DeviceSpecific.resolveInputProfile(event, physicalKeyboardProfileOverride).profileId
+            DeviceSpecific.resolveInputProfile(device, physicalKeyboardProfileOverride).profileId
         )
         return hardwareAdapterRegistry.adapterFor(profile)
     }
 
-    private fun accidentalKeyInput(keyCode: Int, event: KeyEvent?): AccidentalKeyInput {
-        val device = event
-            ?.takeIf { it.deviceId >= 0 }
-            ?.let { InputDevice.getDevice(it.deviceId) }
+    private fun accidentalKeyInput(
+        keyCode: Int,
+        event: KeyEvent?,
+        device: InputDevice? = DeviceSpecific.inputDevice(event)
+    ): AccidentalKeyInput {
         val isPhysicalKeyboard = device != null &&
             !device.isVirtual &&
             device.sources and InputDevice.SOURCE_KEYBOARD == InputDevice.SOURCE_KEYBOARD
@@ -4935,7 +4943,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             SettingsManager.ClicksPowerButtonMode.TAB -> false
             SettingsManager.ClicksPowerButtonMode.NATIVE,
             null -> resolved.isModifier ||
-                (event != null && resolveHardwareAdapter(event).isLayerModifierKey(keyCode, event.scanCode))
+                (event != null && resolveHardwareAdapter(event, device).isLayerModifierKey(keyCode, event.scanCode))
         }
         return AccidentalKeyInput(
             resolution = resolved.copy(isModifier = isConfiguredModifier),
@@ -5047,9 +5055,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val externalKeyboard = ExternalKeyboardInput()
 
     // Keep layouts with their own composition rules (e.g. Telex) on the original IME path.
-    private fun usesStandardKeyboardAdapter(event: KeyEvent?): Boolean =
+    private fun usesStandardKeyboardAdapter(
+        event: KeyEvent?,
+        device: InputDevice? = DeviceSpecific.inputDevice(event)
+    ): Boolean =
         StandardKeyboardLayout.forLayout(activeKeyboardLayoutName) != null &&
-            DeviceSpecific.isStandardExternalKeyboard(event, physicalKeyboardProfileOverride)
+            DeviceSpecific.isStandardExternalKeyboard(event, physicalKeyboardProfileOverride, device)
 
     override fun onKeyLongPress(keyCode_: Int, event_: KeyEvent?): Boolean {
         if (usesStandardKeyboardAdapter(event_)) {
@@ -5126,7 +5137,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onKeyDown(keyCode_: Int, event_: KeyEvent?): Boolean {
-        val standardKeyboard = usesStandardKeyboardAdapter(event_)
+        val inputDevice = DeviceSpecific.inputDevice(event_)
+        val standardKeyboard = usesStandardKeyboardAdapter(event_, inputDevice)
         val profileEvent = if (standardKeyboard) DeviceSpecific.RemappedHardwareEvent(keyCode_, event_)
             else DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
         if (!replayingProtectedNumberKey) {
@@ -5141,7 +5153,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val perfStart = ImePerfLogger.mark()
         try {
         if (!replayingProtectedNumberKey) {
-            val accidentalInput = accidentalKeyInput(keyCode_, event_)
+            val accidentalInput = accidentalKeyInput(keyCode_, event_, inputDevice)
             accidentalKeyPressFilter.shouldConsumeKeyDown(
                 keyCode = keyCode_,
                 event = event_,
@@ -5159,7 +5171,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 return true
             }
         }
-        val remapped = remapClicksPowerEvent(profileEvent, event_)
+        val remapped = remapClicksPowerEvent(profileEvent, event_, inputDevice)
         traceRemap("down", keyCode_, event_, remapped)
         if (remapped.consume) {
             remapped.directAction?.let { ClicksButtonDirectActionExecutor.execute(this, it) }
@@ -5176,7 +5188,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             } else if (enter in consumedEnterKeys || enter in nativeEnterKeys) return true
         }
         clicksPowerShiftTapFilter.shouldConsumeKeyDown(
-            isClicksPowerKeyboard = DeviceSpecific.resolveInputProfile(
+            isClicksPowerKeyboard = !standardKeyboard && DeviceSpecific.resolveInputProfile(
                 event,
                 physicalKeyboardProfileOverride
             ).profileId == "clicks_power",
@@ -5229,9 +5241,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Held after its edit action ran, even once Sym, Alt or the setting changed.
         if (event_?.repeatCount == 0) consumedSymEditKeys.remove(keyCode_)
         else if (keyCode_ in consumedSymEditKeys) return true
+        val spaceChord = !standardKeyboard && keyCode == KeyEvent.KEYCODE_SPACE
         val languageCtrl = event?.isCtrlPressed == true || ctrlPressed || ctrlPhysicallyPressed ||
-            ctrlLatchActive || ctrlOneShot || ctrlLatchFromNavMode
-        val languageAlt = event?.isAltPressed == true || altPressed || altPhysicallyPressed || altLatchActive || altOneShot
+            ctrlLatchActive || ctrlOneShot || ctrlLatchFromNavMode ||
+            (spaceChord && modifierStillHeld(KeyEvent.KEYCODE_CTRL_LEFT))
+        val languageAlt = event?.isAltPressed == true || altPressed || altPhysicallyPressed || altLatchActive || altOneShot ||
+            (spaceChord && modifierStillHeld(KeyEvent.KEYCODE_ALT_LEFT))
         val reverseAltSpace = !standardKeyboard && keyCode == KeyEvent.KEYCODE_SPACE && languageAlt && !languageCtrl &&
             event?.isSymPressed != true && !symPhysicallyPressed &&
             SettingsManager.isAltSpacePreviousLanguageEnabled(this)
@@ -5244,8 +5259,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             modifierStateController.clearAltState(resetPressedState = true)
             navModeController.cancelNotification()
             navModeController.refreshNavModeState()
-            cycleLanguage(backwards = true)
-            updateStatusBarText()
+            cycleLanguageAndRefresh(backwards = true)
             return true
         }
         if (hasEditableField && !isInputViewActive) {
@@ -5378,7 +5392,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             if (keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) DeferredPunctuationSpaceTracker.clear()
             val consumed = externalKeyboard.press(event, activeKeyboardLayoutName) { text ->
                 if (inputContextState.isAppRawMode) commitTextThroughEditorSession(text, initialInputConnection)
-                else handleResolvedTextInput(text, initialInputConnection)
+                else DeviceSpecific.withKeyboardSnapshot(this, inputDevice) {
+                    handleResolvedTextInput(text, initialInputConnection)
+                }
             }
             if (consumed) return true
             if (!externalKeyboard.usesEditorAction(event)) return super.onKeyDown(keyCode, event)
@@ -5665,15 +5681,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             modifierStateController.clearAltState(resetPressedState = true)
             modifierStateController.clearShiftState(resetPressedState = true)
 
-            val showToast = SettingsManager.isToastOnLayoutSwitchEnabled(this)
-            SubtypeCycler.cycleToNextSubtype(
-                context = this,
-                imeServiceClass = PhysicalKeyboardInputMethodService::class.java,
-                assets = assets,
-                showToast = showToast
-            )
-
-            updateStatusBarText()
+            cycleLanguageAndRefresh()
             return true
         }
 
@@ -5697,7 +5705,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             hasEditableField &&
             keyCode == KeyEvent.KEYCODE_SPACE &&
             SettingsManager.isCtrlSpaceLayoutSwitchEnabled(this) &&
-            (event?.isCtrlPressed == true || ctrlPressed || ctrlLatchActive || ctrlOneShot) &&
+            languageCtrl &&
             !languageAlt && event?.isMetaPressed != true && event?.isSymPressed != true && !symPhysicallyPressed
         ) {
             consumedLanguageSwitchKeys.add(languageKey)
@@ -5737,15 +5745,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 shouldUpdateStatusBar = true
             }
 
-            // Cycle to next subtype
-            val showToast = SettingsManager.isToastOnLayoutSwitchEnabled(this)
-            if (SubtypeCycler.cycleToNextSubtype(this, PhysicalKeyboardInputMethodService::class.java, assets, showToast = showToast)) {
-                shouldUpdateStatusBar = true
-            }
-
-            if (shouldUpdateStatusBar) {
-                updateStatusBarText()
-            }
+            cycleLanguageAndRefresh(refreshOnFailure = shouldUpdateStatusBar)
             return true
         }
 
@@ -5923,14 +5923,18 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 clearAltOnSpaceEnabled = clearAltOnSpaceEnabled,
                 shiftOneShot = shiftOneShot,
                 capsLockEnabled = capsLockEnabled,
-                cursorUpdateDelayMs = CURSOR_UPDATE_DELAY,
                 altMappingsOverride = if (dispatchingSoftwareKeyboardKey) {
                     AltModifierMappingResolver.resolve(assets, this)
                 } else {
                     null
                 },
                 shouldDisableSmartFeatures = shouldDisableSmartFeatures,
-                isPasswordField = inputContextState.isPasswordField
+                isPasswordField = inputContextState.isPasswordField,
+                punctuationCheckedFor = when {
+                    altActiveNow || ctrlActiveNow || state.shouldDisableSmartFeatures -> null
+                    keyCode == KeyEvent.KEYCODE_SPACE -> " "
+                    else -> layoutTextForKey
+                }
             ),
             controllers = InputEventRouter.EditableFieldKeyDownControllers(
                 modifierStateController = modifierStateController,
@@ -5940,6 +5944,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 textInputController = textInputController
             ),
             callbacks = InputEventRouter.EditableFieldKeyDownHandlingCallbacks(
+                scheduleCursorRefresh = { scheduleStatusBarTextUpdate() },
                 updateStatusBar = { updateStatusBarText() },
                 refreshStatusBar = { refreshStatusBar() },
                 disableShiftOneShot = {
@@ -6047,7 +6052,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onKeyUp(keyCode_: Int, event_: KeyEvent?): Boolean {
-        val standardKeyboard = usesStandardKeyboardAdapter(event_)
+        val inputDevice = DeviceSpecific.inputDevice(event_)
+        val standardKeyboard = usesStandardKeyboardAdapter(event_, inputDevice)
         val profileEvent = if (standardKeyboard) DeviceSpecific.RemappedHardwareEvent(keyCode_, event_)
             else DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
         if (!replayingProtectedNumberKey) {
@@ -6077,7 +6083,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
         if (consumedLanguageSwitchKeys.remove(LanguageSwitchKey(event_?.deviceId ?: -1, keyCode_))) return true
-        val remapped = remapClicksPowerEvent(profileEvent, event_)
+        val remapped = remapClicksPowerEvent(profileEvent, event_, inputDevice)
         traceRemap("up", keyCode_, event_, remapped)
         if (remapped.consume) {
             remapped.directAction?.let { ClicksButtonDirectActionExecutor.execute(this, it) }

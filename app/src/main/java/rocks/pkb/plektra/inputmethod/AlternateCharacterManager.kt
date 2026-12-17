@@ -199,7 +199,7 @@ class AlternateCharacterManager(
         }
     }
 
-    fun hasAltMapping(keyCode: Int): Boolean = getAltModifierMappings().containsKey(keyCode)
+    fun hasAltMapping(keyCode: Int): Boolean = LayoutMappingRepository.getMapping(keyCode)?.alt != null || altModifierMappings.containsKey(keyCode)
 
     fun hasSymLongPressMapping(keyCode: Int, shiftPressed: Boolean): Boolean {
         val page = context?.let(SettingsManager::resolveLongPressSymPage) ?: 1
@@ -392,8 +392,12 @@ class AlternateCharacterManager(
                 composingEditor = inputConnection
             } else {
                 if (!inputConnection.commitText(normalChar, 1)) return true
-                captureInsertedTextAnchor(inputConnection, normalChar)?.let { anchor ->
-                    insertedTextAnchors[keyCode] = anchor
+                if (shouldScheduleLongPress) {
+                    // Formatters and composing spans can move the inserted character.
+                    // Anchor the actual result even when Android has not reported selection yet.
+                    captureInsertedTextAnchor(inputConnection, normalChar)?.let { anchor ->
+                        insertedTextAnchors[keyCode] = anchor
+                    }
                 }
             }
             insertedNormalChars[keyCode] = normalChar
@@ -553,7 +557,7 @@ class AlternateCharacterManager(
         }?.isNotEmpty() == true
         "sym", "sym_symbols", "sym_emoji" -> hasSymLongPressMapping(keyCode = keyCode, shiftPressed = wasShifted)
         "shift" -> layoutAllowsShiftLongPress(keyCode, layout) && typedText.isNotEmpty()
-        else -> LayoutMappingRepository.applyAltMappings(altModifierMappings, layout).containsKey(keyCode)
+        else -> layout[keyCode]?.alt != null || altModifierMappings.containsKey(keyCode)
     }
 
     /**
@@ -621,7 +625,7 @@ class AlternateCharacterManager(
             }
 
             // Long press with Alt: use existing Alt mapping (default).
-            else -> LayoutMappingRepository.applyAltMappings(altModifierMappings, layout)[keyCode]
+            else -> layout[keyCode]?.alt ?: altModifierMappings[keyCode]
         }
         return text?.takeIf { it.isNotEmpty() }
     }

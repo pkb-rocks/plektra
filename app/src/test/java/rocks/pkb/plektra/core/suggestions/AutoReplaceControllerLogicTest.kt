@@ -838,6 +838,39 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
+    fun exactKnownSpellingDoesNotRankCandidatesWhileTyposStillDo() {
+        val dictionary = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("water", 800)
+            addTestEntry("waterfall", 300)
+        }
+        var lookups = 0
+        val repository = object : DictionaryRepository by dictionary {
+            override fun lookupByPrefixMerged(
+                prefix: String, maxSize: Int, usePersonalization: Boolean
+            ): List<DictionaryEntry> {
+                lookups++
+                return dictionary.lookupByPrefixMerged(prefix, maxSize, usePersonalization)
+            }
+        }
+        val controller = AutoReplaceController(
+            repository, SuggestionEngine(repository),
+            settingsProvider = { SuggestionSettings(autoReplaceOnSpaceEnter = true) }
+        )
+        val tracker = CurrentWordTracker(onWordChanged = {}, onWordReset = {})
+        fun typeSpace(word: String): String {
+            val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), word)
+            tracker.setWord(word)
+            controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, editor)
+            return editor.text
+        }
+        assertEquals("water ", typeSpace("water"))
+        assertEquals(0, lookups)
+        typeSpace("watr")
+        assertTrue(lookups > 0)
+    }
+
+    @Test
     fun softwareSpaceBoundaryReportsCommittedWhenNoReplacementHappens() {
         val context = RuntimeEnvironment.getApplication()
         val repository = FakeDictionaryRepository().apply {

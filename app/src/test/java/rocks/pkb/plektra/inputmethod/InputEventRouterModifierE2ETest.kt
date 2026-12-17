@@ -1273,8 +1273,7 @@ class InputEventRouterModifierE2ETest {
             altOneShot = modifierStateController.altOneShot,
             clearAltOnSpaceEnabled = clearAltOnSpaceEnabled,
             shiftOneShot = modifierStateController.shiftOneShot,
-            capsLockEnabled = modifierStateController.capsLockEnabled,
-            cursorUpdateDelayMs = 0L
+            capsLockEnabled = modifierStateController.capsLockEnabled
         )
     }
 
@@ -1333,6 +1332,7 @@ class InputEventRouterModifierE2ETest {
 
         fun asRouterCallbacks(): InputEventRouter.EditableFieldKeyDownHandlingCallbacks {
             return InputEventRouter.EditableFieldKeyDownHandlingCallbacks(
+                scheduleCursorRefresh = { updateStatusBarCalls++ },
                 updateStatusBar = { updateStatusBarCalls++ },
                 refreshStatusBar = { refreshStatusBarCalls++ },
                 disableShiftOneShot = { modifierStateController.shiftOneShot = false },

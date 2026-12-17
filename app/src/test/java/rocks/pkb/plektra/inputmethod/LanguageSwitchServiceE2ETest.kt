@@ -40,14 +40,22 @@ class LanguageSwitchServiceE2ETest {
             var enabled = emptyList<InputMethodSubtype>()
             val switches = mutableListOf<InputMethodSubtype>()
             val explicitlyEnabled = mutableListOf<List<Int>>()
+            val reads = mutableListOf<InputMethodSubtype?>()
+            var autoApplySubtype = true
+            var failSwitch = false
         }
+        @Implementation protected override fun getCurrentInputMethodSubtype(): InputMethodSubtype? =
+            super.getCurrentInputMethodSubtype().also { reads.add(it) }
         @Implementation protected fun getEnabledInputMethodSubtypeList(info: InputMethodInfo, implicit: Boolean): List<InputMethodSubtype> = enabled
         @Implementation protected fun setExplicitlyEnabledInputMethodSubtypes(id: String, hashes: IntArray) {
             explicitlyEnabled += hashes.toList()
         }
         @Implementation protected fun setInputMethodAndSubtype(token: IBinder, id: String, subtype: InputMethodSubtype) {
+            if (failSwitch) throw SecurityException("simulated subtype switch failure")
             switches += subtype
-            setCurrentInputMethodSubtype(subtype)
+            if (autoApplySubtype) {
+                setCurrentInputMethodSubtype(subtype)
+            }
         }
     }
     private lateinit var context: Context
@@ -85,9 +93,67 @@ class LanguageSwitchServiceE2ETest {
         LanguageImeShadow.enabled = listOf(english, german, italian)
         LanguageImeShadow.switches.clear()
         LanguageImeShadow.explicitlyEnabled.clear()
+        LanguageImeShadow.autoApplySubtype = true
+        LanguageImeShadow.failSwitch = false
         shadow.setCurrentInputMethodSubtype(english)
     }
-    @After fun tearDown() { service.onDestroy(); DeviceSpecific.clearTestOverrides() }
+    @Test fun oneHiddenStyleReadPerCycleListAndNextRequestSeesChanges() {
+        var reads = 0
+        val origin = SettingsManager.getPreferences(context)
+        val counting = object : android.content.SharedPreferences by origin {
+            override fun getString(key: String?, defValue: String?): String? {
+                if (key == "hidden_system_input_styles") reads++
+                return origin.getString(key, defValue)
+            }
+        }
+        val host = object : android.content.ContextWrapper(context) {
+            override fun getSharedPreferences(name: String?, mode: Int) = counting
+        }
+        val extra = subtype("en_CA", "qwerty", additional = true)
+        val choices = listOf(english, german, italian, extra, german)
+        SettingsManager.hideSystemInputStyle(context, "en_GB", "qwerty")
+        assertEquals(listOf(german, italian, extra), SubtypeCycler.getCycleableSubtypes(host, context.assets, choices))
+        assertEquals(1, reads)
+        SettingsManager.showSystemInputStyle(context, "en_GB", "qwerty")
+        assertEquals(listOf(english, german, italian, extra), SubtypeCycler.getCycleableSubtypes(host, context.assets, choices))
+        assertEquals(2, reads)
+    }
+
+    @Test fun layoutChangeAndShortcutShareOneCursorRefresh() {
+        service.onCreateInputView()
+        service.onCreateCandidatesView()
+        notifySubtypeChanged(english)
+        var reads = 0
+        `when`(connection.getTextBeforeCursor(1, 0)).thenAnswer { reads++; "a" }
+        val layouts = listOf("qwertz", "qwerty", "qwerty")
+        layouts.forEachIndexed { index, layout ->
+            reads = 0
+            tapCtrlSpace(2_000L + index * 50L)
+            assertEquals(layout, getActiveLayoutName())
+            assertEquals("Cursor reads on switch to $layout", 1, reads)
+        }
+    }
+
+    @Test fun oneSubtypeReadPerSynchronousRender() {
+        service.onCreateInputView()
+        service.onCreateCandidatesView()
+        val render = service.javaClass.getDeclaredMethod("updateStatusBarText").apply { isAccessible = true }
+        render.invoke(service)
+        for (next in listOf(english, german, english)) {
+            shadowOf(imm).setCurrentInputMethodSubtype(next)
+            LanguageImeShadow.reads.clear()
+            field("lastRenderedStatusSnapshot", null)
+            render.invoke(service)
+            assertEquals(listOf(next), LanguageImeShadow.reads)
+        }
+    }
+    @After fun tearDown() {
+        LanguageImeShadow.reads.clear()
+        LanguageImeShadow.autoApplySubtype = true
+        LanguageImeShadow.failSwitch = false
+        service.onDestroy()
+        DeviceSpecific.clearTestOverrides()
+    }
     private fun subtype(locale: String, layout: String, additional: Boolean = false) = InputMethodSubtype.InputMethodSubtypeBuilder()
         .setSubtypeLocale(locale).setSubtypeMode("keyboard")
         .setSubtypeExtraValue("KeyboardLayoutSet=$layout" + if (additional) ",isAdditionalSubtype" else "").build()
@@ -101,7 +167,8 @@ class LanguageSwitchServiceE2ETest {
     }
     private fun modifiers(): ModifierStateController = service.javaClass.getDeclaredField("modifierStateController")
         .apply { isAccessible = true }.get(service) as ModifierStateController
-    private fun event(action: Int, key: Int, meta: Int = 0, repeat: Int = 0) = KeyEvent(1000L, 1100L, action, key, repeat, meta)
+    private fun event(action: Int, key: Int, meta: Int = 0, repeat: Int = 0, deviceId: Int = 1, downTime: Long = 1000L, eventTime: Long = 1100L) =
+        KeyEvent(downTime, eventTime, action, key, repeat, meta, deviceId, key)
     private fun altSpace(meta: Int = KeyEvent.META_ALT_ON) {
         assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, meta)))
         assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, meta)))
@@ -343,5 +410,378 @@ class LanguageSwitchServiceE2ETest {
         controller.onLanguageSwitchRequested!!.invoke()
         assertEquals(italian, imm.currentInputMethodSubtype)
         assertFalse(modifiers().ctrlOneShot)
+    }
+
+    @Test
+    @Config(shadows = [LanguageImeShadow::class, ShadowConnectedInputDevices::class])
+    fun rapidCtrlSpaceOnExternalKeyboardCountsEachPressExactlyOnce() = withStandardKeyboard {
+        val space = KeyEvent.KEYCODE_SPACE
+        LanguageImeShadow.enabled = listOf(english, german)
+        repeat(2) {
+            assertTrue(service.onKeyDown(space, externalKey(space, 32, KeyEvent.META_CTRL_ON, scan = 57)))
+            assertTrue(service.onKeyUp(space, externalKey(space, 0, action = KeyEvent.ACTION_UP, scan = 57)))
+            shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
+        }
+        assertEquals(listOf(german, english), LanguageImeShadow.switches)
+        verify(connection, never()).commitText(any(CharSequence::class.java), anyInt())
+    }
+
+    @Test fun rapidReverseAndForwardSwitchesAcrossFiveSubtypesWithoutCooldownDropNoClicks() {
+        val french = subtype("fr_FR", "azerty", additional = true)
+        val spanish = subtype("es_ES", "qwerty", additional = true)
+        LanguageImeShadow.enabled = listOf(english, german, italian, french, spanish)
+        shadowOf(imm).setCurrentInputMethodSubtype(english)
+
+        // Five rapid reverse switches (50 ms apart, no 350 ms wait) must each switch once.
+        var t = 2000L
+        repeat(5) {
+            tapSpace(t, KeyEvent.META_ALT_ON)
+            shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
+            t += 50L
+        }
+        assertEquals(listOf(spanish, french, italian, german, english), LanguageImeShadow.switches)
+
+        // Five rapid forward switches (50 ms apart) must each switch once.
+        LanguageImeShadow.switches.clear()
+        repeat(5) {
+            tapSpace(t, KeyEvent.META_CTRL_ON)
+            shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
+            t += 50L
+        }
+        assertEquals(listOf(german, italian, french, spanish, english), LanguageImeShadow.switches)
+        verify(connection, never()).commitText(any(CharSequence::class.java), anyInt())
+    }
+
+    @Test fun heldAltSupportsMultipleSpaceTapsWithoutMetaAltOnAndCleansUpOnRelease() {
+        val french = subtype("fr_FR", "azerty", additional = true)
+        val spanish = subtype("es_ES", "qwerty", additional = true)
+        LanguageImeShadow.enabled = listOf(english, german, italian, french, spanish)
+        shadowOf(imm).setCurrentInputMethodSubtype(english)
+
+        // Hold Alt physically once, then tap Space 3 times even without META_ALT_ON on subsequent taps.
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ALT_LEFT, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_LEFT, downTime = 3000L, eventTime = 3000L)))
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, meta = 0, downTime = 3030L, eventTime = 3030L)))
+        // Repeat while held must not switch again.
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, meta = 0, repeat = 1, downTime = 3030L, eventTime = 3050L)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, meta = 0, downTime = 3030L, eventTime = 3060L)))
+
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, meta = 0, downTime = 3100L, eventTime = 3100L)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, meta = 0, downTime = 3100L, eventTime = 3120L)))
+
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, meta = 0, downTime = 3160L, eventTime = 3160L)))
+        // Release Alt before releasing Space (other release order).
+        service.onKeyUp(KeyEvent.KEYCODE_ALT_LEFT, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_LEFT, downTime = 3000L, eventTime = 3180L))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, meta = 0, downTime = 3160L, eventTime = 3200L)))
+
+        assertEquals(listOf(spanish, french, italian), LanguageImeShadow.switches)
+        assertFalse(modifiers().altPressed)
+        assertFalse(modifiers().altPhysicallyPressed)
+        assertFalse(modifiers().altOneShot)
+        assertFalse(modifiers().altLatchActive)
+        verify(connection, never()).commitText(any(CharSequence::class.java), anyInt())
+    }
+
+    @Test fun delayedSubtypeVisibilityAndStaleCallbacksDoNotDuplicateOrRevertSwitches() {
+        val french = subtype("fr_FR", "azerty", additional = true)
+        val spanish = subtype("es_ES", "qwerty", additional = true)
+        LanguageImeShadow.enabled = listOf(english, german, italian, french, spanish)
+        LanguageImeShadow.autoApplySubtype = false
+        shadowOf(imm).setCurrentInputMethodSubtype(english)
+
+        // Trigger 3 rapid forward switches before Android updates currentInputMethodSubtype.
+        repeat(3) { i ->
+            val t = 4000L + i * 40L
+            tapSpace(t, KeyEvent.META_CTRL_ON)
+        }
+        assertEquals(listOf(german, italian, french), LanguageImeShadow.switches)
+        assertEquals("azerty", SettingsManager.getKeyboardLayout(context))
+
+        // Stale intermediate callback for German arrives late -> must NOT revert layout from azerty to qwertz.
+        shadowOf(imm).setCurrentInputMethodSubtype(german)
+        notifySubtypeChanged(german)
+        assertEquals("azerty", SettingsManager.getKeyboardLayout(context))
+        assertEquals("azerty", getActiveLayoutName())
+
+        // Final expected callback for French arrives -> clears pending state and keeps azerty.
+        shadowOf(imm).setCurrentInputMethodSubtype(french)
+        notifySubtypeChanged(french)
+        assertEquals("azerty", getActiveLayoutName())
+
+        // External switch (e.g. from IME picker) to German must be honored normally.
+        shadowOf(imm).setCurrentInputMethodSubtype(german)
+        notifySubtypeChanged(german)
+        assertEquals("qwertz", getActiveLayoutName())
+    }
+
+    private fun tapCtrlSpace(time: Long) = tapSpace(time, KeyEvent.META_CTRL_ON)
+
+    private fun tapSpace(time: Long, meta: Int) {
+        val space = KeyEvent.KEYCODE_SPACE
+        assertTrue(service.onKeyDown(space, event(KeyEvent.ACTION_DOWN, space, meta,
+            downTime = time, eventTime = time)))
+        assertTrue(service.onKeyUp(space, event(KeyEvent.ACTION_UP, space, meta,
+            downTime = time, eventTime = time + 10)))
+    }
+
+    @Test fun revisitingTheSameTargetDoesNotLetIntermediateCallbacksRollBackTheLayout() {
+        LanguageImeShadow.enabled = listOf(english, german)
+        repeat(3) { tapCtrlSpace(4000L + it * 40L) }
+        assertEquals(listOf(german, english, german), LanguageImeShadow.switches)
+        for (callback in LanguageImeShadow.switches.toList()) {
+            notifySubtypeChanged(callback)
+            assertEquals("qwertz", getActiveLayoutName())
+            assertEquals("qwertz", SettingsManager.getKeyboardLayout(context))
+        }
+    }
+
+    @Test fun delayedSystemStepsThroughRepeatedTargetsWithoutEatingTheNextTap() {
+        LanguageImeShadow.enabled = listOf(english, german)
+        LanguageImeShadow.autoApplySubtype = false
+        repeat(3) { tapCtrlSpace(4000L + it * 40L) }
+        assertEquals(listOf(german, english, german), LanguageImeShadow.switches)
+
+        // The system is still applying the first two requests. Its live value
+        // changes along with each callback, unlike a delayed callback alone.
+        for (step in listOf(german, english)) {
+            shadowOf(imm).setCurrentInputMethodSubtype(step)
+            notifySubtypeChanged(step)
+            assertEquals("qwertz", getActiveLayoutName())
+        }
+        tapCtrlSpace(4120L)
+        assertEquals(listOf(german, english, german, english), LanguageImeShadow.switches)
+        for (step in listOf(german, english)) {
+            shadowOf(imm).setCurrentInputMethodSubtype(step)
+            notifySubtypeChanged(step)
+            assertEquals("qwerty", getActiveLayoutName())
+        }
+    }
+
+    @Test fun coalescedRepeatedTargetAppliesItsDictionaryOnceWithoutWaitingForTimeout() {
+        val applied = mutableListOf<InputMethodSubtype>()
+        var live = english
+        val sequence = SubtypeCycler.Sequence(android.os.Handler(Looper.getMainLooper()), { live }, { applied += it })
+        sequence.requested(english, german, live)
+        sequence.requested(german, english, live)
+        sequence.requested(english, german, live)
+        live = german
+        sequence.onChanged(german)
+        assertEquals(listOf(german), applied)
+        shadowOf(Looper.getMainLooper()).idleFor(2001, TimeUnit.MILLISECONDS)
+        assertEquals(listOf(german), applied)
+    }
+
+    @Test fun pickerAfterCoalescedCycleTakesPrecedenceOverRemainingSteps() {
+        LanguageImeShadow.enabled = listOf(english, german)
+        LanguageImeShadow.autoApplySubtype = false
+        repeat(3) { tapCtrlSpace(4000L + it * 40L) }
+        shadowOf(imm).setCurrentInputMethodSubtype(german)
+        notifySubtypeChanged(german)
+        assertEquals("qwertz", getActiveLayoutName())
+        ImeSwitcher.openForTests = {
+            shadowOf(imm).setCurrentInputMethodSubtype(english)
+            notifySubtypeChanged(english)
+        }
+        try {
+            ImeSwitcher.open(android.content.ContextWrapper(service))
+        } finally {
+            ImeSwitcher.openForTests = null
+        }
+        assertEquals("qwerty", getActiveLayoutName())
+        tapCtrlSpace(4130L)
+        assertEquals(listOf(german, english, german, german), LanguageImeShadow.switches)
+    }
+
+    @Test fun cancellingPickerStillReconcilesARequestWithoutACallback() {
+        val applied = mutableListOf<InputMethodSubtype>()
+        var live = english
+        val sequence = SubtypeCycler.Sequence(android.os.Handler(Looper.getMainLooper()), { live }, { applied += it })
+        sequence.requested(english, german)
+        sequence.onPickerOpening()
+        live = german
+        shadowOf(Looper.getMainLooper()).idleFor(2001, TimeUnit.MILLISECONDS)
+        assertEquals(listOf(german), applied)
+    }
+
+    @Test fun pickerCanReturnToStartingLanguageBeforePendingSwitchIsConfirmed() {
+        tapCtrlSpace(4000L)
+        assertEquals("qwertz", getActiveLayoutName())
+        shadowOf(imm).setCurrentInputMethodSubtype(english)
+        notifySubtypeChanged(english)
+        assertEquals("qwerty", getActiveLayoutName())
+        notifySubtypeChanged(german)
+        assertEquals("qwerty", getActiveLayoutName())
+        tapCtrlSpace(4080L)
+        assertEquals(listOf(german, german), LanguageImeShadow.switches)
+    }
+
+    @Test fun pickerCanReturnToTheOriginAfterAFullCycle() {
+        LanguageImeShadow.enabled = listOf(english, german)
+        repeat(3) { tapCtrlSpace(4000L + it * 40L) }
+        assertEquals("qwertz", getActiveLayoutName())
+        shadowOf(imm).setCurrentInputMethodSubtype(english)
+        notifySubtypeChanged(english)
+        assertEquals("qwerty", getActiveLayoutName())
+    }
+
+    @Test fun pickerCanSelectAnAlreadyConfirmedStepBeforeTheFinalCallback() {
+        tapCtrlSpace(4000L)
+        tapCtrlSpace(4050L)
+        assertEquals(italian, imm.currentInputMethodSubtype)
+        shadowOf(imm).setCurrentInputMethodSubtype(german)
+        notifySubtypeChanged(german)
+        assertEquals("qwertz", getActiveLayoutName())
+    }
+
+    @Test fun lateAcknowledgementOfThePreviousLiveLanguagePreservesTheNextRequest() {
+        val applied = mutableListOf<InputMethodSubtype>()
+        var live = english
+        val sequence = SubtypeCycler.Sequence(android.os.Handler(Looper.getMainLooper()), { live }, { applied += it })
+        val enabled = listOf(english, german, italian)
+        sequence.requested(english, german)
+        live = german
+        assertEquals(german, sequence.current(live, enabled))
+        sequence.requested(german, italian)
+        sequence.onChanged(german)
+        assertEquals(italian, sequence.current(live, enabled))
+        assertTrue(applied.isEmpty())
+        live = italian
+        sequence.onChanged(italian)
+        assertEquals(listOf(italian), applied)
+    }
+
+    @Test fun reversingOntoAnIntermediateLiveLanguageStillAppliesItsDictionary() {
+        val applied = mutableListOf<InputMethodSubtype>()
+        var live = english
+        val sequence = SubtypeCycler.Sequence(android.os.Handler(Looper.getMainLooper()), { live }, { applied += it })
+        sequence.requested(english, german)
+        sequence.requested(german, italian)
+        live = german
+        sequence.onChanged(german)
+        assertTrue(applied.isEmpty())
+        sequence.requested(italian, german)
+        shadowOf(Looper.getMainLooper()).idleFor(2001, TimeUnit.MILLISECONDS)
+        assertEquals(listOf(german), applied)
+    }
+
+    @Test fun unresolvedIntermediateCallbackEventuallyFollowsThePickerWithoutAnotherKey() {
+        LanguageImeShadow.autoApplySubtype = false
+        tapCtrlSpace(4000L)
+        tapCtrlSpace(4050L)
+        shadowOf(imm).setCurrentInputMethodSubtype(german)
+        notifySubtypeChanged(german)
+        assertEquals("qwerty", getActiveLayoutName())
+        val manualLayout = SettingsManager.getKeyboardLayout(context)
+        shadowOf(Looper.getMainLooper()).idleFor(2001, TimeUnit.MILLISECONDS)
+        assertEquals("qwertz", getActiveLayoutName())
+        assertEquals("y", rocks.pkb.plektra.data.layout.LayoutMappingRepository
+            .getCharacterStringWithModifiers(KeyEvent.KEYCODE_Z, false, false, false))
+        // System picker changes the active subtype, not the manual layout preference.
+        assertEquals(manualLayout, SettingsManager.getKeyboardLayout(context))
+    }
+
+    @Test fun pickerCallbackBeforeSystemUpdateEventuallyAppliesTheNewLanguage() {
+        val applied = mutableListOf<InputMethodSubtype>()
+        var live = english
+        val sequence = SubtypeCycler.Sequence(android.os.Handler(Looper.getMainLooper()), { live }, { applied += it })
+        sequence.requested(english, german)
+        live = german
+        sequence.onChanged(german)
+        shadowOf(Looper.getMainLooper()).idleFor(2001, TimeUnit.MILLISECONDS)
+        sequence.onChanged(italian)
+        assertEquals(listOf(german), applied)
+        live = italian
+        shadowOf(Looper.getMainLooper()).idleFor(2001, TimeUnit.MILLISECONDS)
+        assertEquals(listOf(german, italian), applied)
+    }
+
+    @Test fun lateCallbackCannotRollBackTheConfirmedLayoutAfterTimeout() {
+        tapCtrlSpace(4000L)
+        tapCtrlSpace(4050L)
+        shadowOf(Looper.getMainLooper()).idleFor(2001, TimeUnit.MILLISECONDS)
+        assertEquals(italian, imm.currentInputMethodSubtype)
+        notifySubtypeChanged(german)
+        assertEquals("qwerty", getActiveLayoutName())
+    }
+
+    private fun getActiveLayoutName(): String = service.javaClass.getDeclaredField("activeKeyboardLayoutName")
+        .apply { isAccessible = true }.get(service) as String
+
+    private fun notifySubtypeChanged(subtype: InputMethodSubtype) {
+        service.javaClass.getDeclaredMethod("onCurrentInputMethodSubtypeChanged", InputMethodSubtype::class.java)
+            .apply { isAccessible = true }.invoke(service, subtype)
+    }
+
+    @Test fun subtypeSwitchLoadsLayoutOnceAndImmediatelyTypesTargetLayoutLetter() {
+        LanguageImeShadow.enabled = listOf(english, german, italian)
+        shadowOf(imm).setCurrentInputMethodSubtype(english)
+        notifySubtypeChanged(english)
+        val revBefore = rocks.pkb.plektra.data.layout.LayoutMappingRepository.layoutRevision
+
+        // Switch EN (qwerty) -> DE (qwertz): preference listener + subtype callback must load qwertz only once.
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        notifySubtypeChanged(german)
+        assertEquals("qwertz", getActiveLayoutName())
+        assertEquals(revBefore + 1L, rocks.pkb.plektra.data.layout.LayoutMappingRepository.layoutRevision)
+        assertEquals("y", rocks.pkb.plektra.data.layout.LayoutMappingRepository.getCharacterStringWithModifiers(KeyEvent.KEYCODE_Z, false, false, false))
+
+        // Switch DE (qwertz) -> IT (qwerty) -> EN (qwerty): EN shares qwerty, so no redundant layout reload on IT->EN.
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        notifySubtypeChanged(italian)
+        val revOnItalian = rocks.pkb.plektra.data.layout.LayoutMappingRepository.layoutRevision
+        assertEquals(revBefore + 2L, revOnItalian)
+        assertEquals("z", rocks.pkb.plektra.data.layout.LayoutMappingRepository.getCharacterStringWithModifiers(KeyEvent.KEYCODE_Z, false, false, false))
+
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        notifySubtypeChanged(english)
+        assertEquals(revOnItalian, rocks.pkb.plektra.data.layout.LayoutMappingRepository.layoutRevision)
+    }
+
+    @Test fun failedSubtypeSwitchDoesNotAdvancePendingStateOrCorruptNextSwitch() {
+        LanguageImeShadow.enabled = listOf(english, german, italian)
+        LanguageImeShadow.autoApplySubtype = false
+        shadowOf(imm).setCurrentInputMethodSubtype(english)
+
+        LanguageImeShadow.failSwitch = true
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        assertTrue(LanguageImeShadow.switches.isEmpty())
+
+        LanguageImeShadow.failSwitch = false
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        assertTrue(service.onKeyUp(KeyEvent.KEYCODE_SPACE, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, KeyEvent.META_CTRL_ON)))
+        assertEquals(listOf(german), LanguageImeShadow.switches)
+    }
+
+    @Test fun staleCallbackAfterSynchronousImmUpdateDoesNotRevertFinalLayout() {
+        val french = subtype("fr_FR", "azerty", additional = true)
+        val spanish = subtype("es_ES", "qwerty", additional = true)
+        LanguageImeShadow.enabled = listOf(english, german, italian, french, spanish)
+        LanguageImeShadow.autoApplySubtype = true
+        shadowOf(imm).setCurrentInputMethodSubtype(english)
+        notifySubtypeChanged(english)
+
+        // Five rapid reverse switches where IMM updates currentInputMethodSubtype synchronously,
+        // ending back on English (qwerty), before Android delivers delayed callbacks for earlier steps.
+        assertTrue(service.onKeyDown(KeyEvent.KEYCODE_ALT_LEFT, event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_LEFT, downTime = 5000L, eventTime = 5000L)))
+        repeat(5) { i ->
+            val t = 5020L + i * 30L
+            tapSpace(t, meta = 0)
+        }
+        service.onKeyUp(KeyEvent.KEYCODE_ALT_LEFT, event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_LEFT, downTime = 5000L, eventTime = 5200L))
+        assertEquals(english, imm.currentInputMethodSubtype)
+        assertEquals("qwerty", getActiveLayoutName())
+
+        // Delayed callback for switch #2 (French/azerty) arrives while live subtype is already English/qwerty.
+        notifySubtypeChanged(french)
+        assertEquals("qwerty", getActiveLayoutName())
+        assertEquals("z", rocks.pkb.plektra.data.layout.LayoutMappingRepository.getCharacterStringWithModifiers(KeyEvent.KEYCODE_Z, false, false, false))
+        assertEquals("q", rocks.pkb.plektra.data.layout.LayoutMappingRepository.getCharacterStringWithModifiers(KeyEvent.KEYCODE_Q, false, false, false))
+
+        // Final callback for English arrives and clears pending state cleanly.
+        notifySubtypeChanged(english)
+        assertEquals("qwerty", getActiveLayoutName())
     }
 }

@@ -14,8 +14,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import rocks.pkb.plektra.inputmethod.DeviceSpecific
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import rocks.pkb.plektra.R
@@ -132,8 +132,7 @@ class LanguageButtonFactory : StatusBarButtonFactory {
         }
 
         try {
-            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            val currentSubtype = imm.currentInputMethodSubtype
+            val currentSubtype = DeviceSpecific.renderSubtype(context)
             val languageCode = if (currentSubtype != null) {
                 currentSubtype.languageCode()?.uppercase() ?: "??"
             } else {

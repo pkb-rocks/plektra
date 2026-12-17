@@ -364,6 +364,39 @@ class DirectBootKeyboardConfigTest {
     }
 
     @Test
+    fun layoutSwitchPublishesThePendingSettingsWithOneProjection() {
+        val captures = Collections.synchronizedList(mutableListOf<String>())
+        DirectBootKeyboardConfig.faultInjector = { if (it == "capture") captures += Thread.currentThread().name }
+        lateinit var timer: Runnable
+        DirectBootKeyboardConfig.requestRefresh(context) { timer = it }
+        SettingsManager.getPreferences(context).edit().putLong("long_press_threshold", 391L).commit()
+        SettingsManager.setKeyboardLayout(context, "azerty")
+
+        val snapshot = DirectBootKeyboardConfig(context).read()
+        assertEquals("azerty", snapshot["keyboard_layout"])
+        assertEquals(391L, snapshot["long_press_threshold"])
+
+        lateinit var next: Runnable
+        DirectBootKeyboardConfig.requestRefresh(context) { next = it }
+        timer.run()
+        assertEquals(listOf("DirectBootSnapshot"), captures)
+        next.run()
+        assertEquals(2, captures.size)
+    }
+
+    @Test
+    fun failedPendingProjectionStillRetriesBeforeReturningFromLayoutSwitch() {
+        var captures = 0
+        DirectBootKeyboardConfig.faultInjector = {
+            if (it == "capture" && ++captures == 1) throw IOException("first capture failed")
+        }
+        DirectBootKeyboardConfig.requestRefresh(context) { /* held until refreshNow drains it */ }
+        SettingsManager.setKeyboardLayout(context, "azerty")
+        assertEquals("azerty", DirectBootKeyboardConfig(context).read()["keyboard_layout"])
+        assertEquals(2, captures)
+    }
+
+    @Test
     fun changesRefreshTheSnapshotOnASerialBackgroundThread() {
         val threads = Collections.synchronizedList(mutableListOf<String>())
         DirectBootKeyboardConfig.faultInjector = { if (it == "publish") threads += Thread.currentThread().name }

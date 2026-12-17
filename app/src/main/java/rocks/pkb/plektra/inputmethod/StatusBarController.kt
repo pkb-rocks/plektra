@@ -15,7 +15,6 @@ import android.view.RoundedCorner
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputConnection
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -597,8 +596,7 @@ class StatusBarController(
     }
 
     private fun activeInputStyle(): Pair<String?, String?> {
-        val subtype = (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-            ?.currentInputMethodSubtype
+        val subtype = DeviceSpecific.renderSubtype(context)
         val locale = subtype?.localeString()
         val layout = if (assets != null) {
             AdditionalSubtypeUtils.resolveInputStyleLayout(assets, context, subtype)
@@ -997,6 +995,9 @@ class StatusBarController(
         resetAppliedThemeCache()
         val layout = statusBarLayout ?: return
         hideHamburgerMenu()
+        if (layout.visibility == View.GONE && layout.layoutParams?.height == 0 &&
+            layout.layoutParams?.width == ViewGroup.LayoutParams.MATCH_PARENT
+        ) return
         layout.visibility = View.GONE
         layout.layoutParams = (layout.layoutParams ?: ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -2471,11 +2472,13 @@ class StatusBarController(
     }
 
     private fun resetSymSurfaceToLedOnly(surface: FrameLayout) {
-        surface.layoutParams = (surface.layoutParams as? LinearLayout.LayoutParams
-            ?: LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )).apply {
+        val current = surface.layoutParams as? LinearLayout.LayoutParams
+        if (current != null && current.width == ViewGroup.LayoutParams.MATCH_PARENT &&
+            current.height == ViewGroup.LayoutParams.WRAP_CONTENT && current.weight == 0f
+        ) return
+        surface.layoutParams = (current ?: LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
             height = ViewGroup.LayoutParams.WRAP_CONTENT
             weight = 0f

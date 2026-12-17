@@ -212,6 +212,7 @@
       "rocks.pkb.plektra.core.suggestions.Phase2OnnxAndMultiWordTest",
       "rocks.pkb.plektra.core.suggestions.StatelessWordScorerTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerAutoLearnTest",
+      "rocks.pkb.plektra.core.suggestions.SuggestionControllerDictionaryReleaseTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerNextWordTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionControllerReplacementReadinessTest",
       "rocks.pkb.plektra.core.suggestions.SuggestionDictionaryReloadTest",

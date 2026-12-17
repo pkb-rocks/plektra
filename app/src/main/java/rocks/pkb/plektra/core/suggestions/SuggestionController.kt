@@ -19,6 +19,7 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -54,7 +55,9 @@ class SuggestionController(
     unknownWordStatsOverride: UnknownWordStatsRepository? = null,
     private val contextLmReranker: ContextLanguageModelReranker = NoOpContextLanguageModelReranker,
     val priorityArbiter: AnalysisPriorityArbiter = AnalysisPriorityArbiter.SHARED,
-    private val editorSessionGenerationProvider: () -> Long = { 0L }
+    private val editorSessionGenerationProvider: () -> Long = { 0L },
+    // Whether any feature needs the dictionaries in memory; see [updateDictionaryDemand].
+    private val dictionariesNeeded: () -> Boolean = { true }
 ) {
 
     private val appContext = context.applicationContext
@@ -275,6 +278,13 @@ class SuggestionController(
     // Dedicated IO scope so dictionary preload never blocks the main thread.
     private val loadScope = CoroutineScope(Dispatchers.IO)
     private val suggestionScope = CoroutineScope(Dispatchers.Default)
+    // Parent of every dictionary load, so that a release cancels primary and extra loads together.
+    private var dictionaryLoads = SupervisorJob(loadScope.coroutineContext.job)
+    private var dictionaryGeneration = 0
+    // The answer of [dictionariesNeeded] as of the last [updateDictionaryDemand]. Read on every
+    // key while nothing is loaded, where resolving subtypes and input devices would be too slow.
+    private var dictionariesWanted = dictionariesNeeded()
+    private var releaseRunnable: Runnable? = null
     private var currentLoadJob: Job? = null
     private val suggestionJob = AtomicReference<Job?>(null)
     private val cursorHandler = Handler(Looper.getMainLooper())
@@ -1274,9 +1284,12 @@ class SuggestionController(
      */
     fun refreshUserDictionary() {
         if (!isEnabled()) return
-        loadScope.launch {
+        val repository = dictionaryRepository
+        // Refreshing an unloaded repository would load it; a later load reads the user words anyway.
+        if (!dictionariesWanted && !repository.isReady && !repository.isLoadStarted) return
+        loadScope.launch(dictionaryLoads) {
             try {
-                dictionaryRepository.refreshUserEntries()
+                repository.refreshUserEntries()
             } catch (_: CancellationException) {
                 // Cancelled due to rapid switches; safe to ignore.
             } catch (e: Exception) {
@@ -1308,6 +1321,7 @@ class SuggestionController(
      * Stored dictionary and n-gram data are preserved untouched.
      */
     fun onSettingsChanged(inputConnection: InputConnection? = null) {
+        updateDictionaryDemand()
         cancelPendingWordSuggestions()
         val settings = settingsProvider()
         if (!isEnabled() || !settings.suggestionsEnabled) {
@@ -1826,16 +1840,19 @@ class SuggestionController(
     }
 
     private fun scheduleRepositoryLoad(repository: DictionaryRepository, refreshAfterLoad: Boolean) {
-        if (!isStorageAvailable()) return
+        if (!isStorageAvailable() || !dictionariesWanted) return
         if (refreshAfterLoad) {
             pendingExtraRefreshAfterLoad = true
         }
         if (!repository.isReady && !repository.isLoadStarted) {
-            loadScope.launch {
+            val generation = dictionaryGeneration
+            loadScope.launch(dictionaryLoads) {
                 try {
                     repository.loadIfNeeded()
                     if (repository.isReady) {
                         cursorHandler.post {
+                            // Released meanwhile: this repository is detached.
+                            if (generation != dictionaryGeneration) return@post
                             // A subtype switch can promote the same cached dictionary mid-load.
                             if (repository === dictionaryRepository) {
                                 refreshSuggestionsAfterDictionaryReady(repository)
@@ -1983,6 +2000,39 @@ class SuggestionController(
     }
 
     /**
+     * Re-evaluates whether any feature needs the dictionaries. Call on the main thread when a
+     * setting or state behind [dictionariesNeeded] may have changed. Dictionaries nothing needs
+     * are released after [DICTIONARY_RELEASE_DELAY_MS] and load again once they are needed.
+     */
+    fun updateDictionaryDemand() {
+        if (destroyed.get()) return
+        dictionariesWanted = dictionariesNeeded()
+        if (dictionariesWanted) {
+            releaseRunnable?.let(cursorHandler::removeCallbacks)
+            releaseRunnable = null
+            preloadDictionary()
+        } else if (releaseRunnable == null) {
+            releaseRunnable = Runnable(::releaseDictionaries).also {
+                cursorHandler.postDelayed(it, DICTIONARY_RELEASE_DELAY_MS)
+            }
+        }
+    }
+
+    private fun releaseDictionaries() {
+        releaseRunnable = null
+        if (dictionariesWanted) return
+        val loading = dictionaryLoads.children.any { it.isActive }
+        if (!loading && dictionaryRepositoryCache.values.none { it.isReady || it.isLoadStarted }) return
+        dictionaryGeneration++
+        dictionaryLoads.cancel()
+        dictionaryLoads = SupervisorJob(loadScope.coroutineContext.job)
+        pendingInitialContextConnection = null
+        // Replace rather than empty the repositories and engines: lookups already running
+        // finish on the detached objects. Nothing loads here while no feature needs them.
+        updateLocale(currentLocale, forceReload = true)
+    }
+
+    /**
      * Preloads the dictionary in background.
      * Should be called during initialization to have dictionary ready when user focuses a field.
      */
@@ -1998,7 +2048,7 @@ class SuggestionController(
     }
 
     private fun schedulePrimaryDictionaryLoad(refreshAfterLoad: Boolean) {
-        if (!isStorageAvailable()) return
+        if (!isStorageAvailable() || !dictionariesWanted) return
         val repository = dictionaryRepository
         if (refreshAfterLoad) {
             pendingPrimaryRefreshAfterLoad = true
@@ -2011,7 +2061,7 @@ class SuggestionController(
         }
         if (repository.isLoadStarted) return
 
-        currentLoadJob = loadScope.launch {
+        currentLoadJob = loadScope.launch(dictionaryLoads) {
             try {
                 repository.loadIfNeeded()
                 val shouldRefresh = pendingPrimaryRefreshAfterLoad
@@ -2048,6 +2098,7 @@ class SuggestionController(
 
     companion object {
         private const val CURSOR_WORD_CONTEXT_CHARS = 128
+        internal const val DICTIONARY_RELEASE_DELAY_MS = 5_000L
         private const val PRIMARY_SUGGESTION_BOOST = 0.35
         private const val SENTENCE_CONTEXT_CHARS = 64
         /** Room for punctuation, spaces and the preceding character around a held word. */

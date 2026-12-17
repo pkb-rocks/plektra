@@ -664,6 +664,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         delayMs: Long = KEYBOARD_SURFACE_TRANSITION_DELAY_MS
     ) {
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
+        // On-screen key correction needs the dictionaries only while that keyboard is in use.
+        updateSuggestionDictionaryDemand()
         val transition = Runnable {
             pendingKeyboardSurfaceTransition = null
             if (::textExpansionController.isInitialized) textExpansionController.clear()
@@ -1076,6 +1078,19 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             candidatesBarController.setMicrophoneButtonActive(false)
             candidatesBarController.showSpeechRecognitionHint(false)
         }
+    }
+
+    private fun suggestionDictionariesNeeded(): Boolean = rocks.pkb.plektra.core.suggestions.dictionariesNeeded(
+        context = this,
+        softwareKeyboardInUse = {
+            SettingsManager.resolveEffectiveSoftwareKeyboardMode(this) == SettingsManager.SoftwareKeyboardMode.FORCE_VIRTUAL
+        },
+        locale = imeSubtypeRegistry.getLocaleFromSubtype(),
+        extraLocales = imeSubtypeRegistry.getAdditionalSuggestionLocalesForActiveInputStyle()
+    )
+
+    private fun updateSuggestionDictionaryDemand() {
+        if (::suggestionController.isInitialized) suggestionController.updateDictionaryDemand()
     }
 
     private fun getSuggestionSettings(): SuggestionSettings {
@@ -1889,6 +1904,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
         // Update suggestion engine's keyboard layout for proximity-based ranking
         suggestionController?.updateKeyboardLayout(layoutName)
+        // The additional suggestion languages follow the layout.
+        suggestionController?.updateDictionaryDemand()
     }
 
     private fun cycleLayoutFromShortcut() {
@@ -2171,15 +2188,16 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             activeSuggestionLocalesProvider = { imeSubtypeRegistry.getAdditionalSuggestionLocalesForActiveInputStyle() },
             isStorageAvailable = { !directBootLocked },
             contextLmReranker = neuralReranker,
-            editorSessionGenerationProvider = { editorSession.activeGeneration }
+            editorSessionGenerationProvider = { editorSession.activeGeneration },
+            dictionariesNeeded = { suggestionDictionariesNeeded() }
         )
         inputEventRouter.suggestionController = suggestionController
         rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.charContext =
             rocks.pkb.plektra.inputmethod.aospkeyboard.CharContext { prefix -> suggestionController.nextCharWeights(prefix) }
         if (!lockedAtCreate) rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(this)
         
-        // Preload dictionary in background so it's ready when user focuses a field
-        if (!lockedAtCreate) suggestionController.preloadDictionary()
+        // Preload the dictionaries a feature needs so they are ready when the user focuses a field
+        if (!lockedAtCreate) suggestionController.updateDictionaryDemand()
 
         // Initialize clipboard history manager first (needed by candidatesBarController)
         clipboardHistoryManager = ClipboardHistoryManager(this)
@@ -2701,6 +2719,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             AutoCorrector.loadCorrections(assets, this)
             // Register additional subtypes (custom input styles); the system keeps them before unlock.
             imeSubtypeRegistry.registerAdditionalSubtypes()
+            // Replacement rules of another language can need dictionaries on their own.
+            updateSuggestionDictionaryDemand()
         }
         
         // Trackpad gestures detector (instantiated early to avoid late-init issues in listener)
@@ -2715,6 +2735,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // Register listener for SharedPreferences changes
         prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
             Log.d(NativeTrackpadController.TRACKPAD_DEBUG_TAG, "SharedPrefs changed: key=$key")
+            if (key == "auto_replace_on_space_enter" || key == "software_keyboard_key_correction_enabled" ||
+                key == "auto_correct_enabled" || key == "auto_correct_enabled_languages" ||
+                key?.startsWith("auto_correct_custom_") == true
+            ) {
+                // Posted so that reloaded replacement rules are already in place.
+                uiHandler.post { updateSuggestionDictionaryDemand() }
+            }
             if (key == "sym_mappings_custom") {
                 Log.d(TAG, "SYM mappings page 1 changed, reloading...")
                 // Reload SYM mappings for page 1
@@ -2919,6 +2946,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 key?.startsWith("keyboard_bar_") == true) {
                 Handler(Looper.getMainLooper()).post {
                     updateNeuralModels()
+                    // Showing or hiding suggestions in a profile changes whether dictionaries are needed.
+                    if ((key == "suggestions_enabled" || key?.startsWith("keyboard_bar_") == true) &&
+                        ::suggestionController.isInitialized
+                    ) {
+                        suggestionController.onSettingsChanged(currentInputConnection)
+                    }
                     invalidateRenderedStatusSnapshot()
                     updateStatusBarText()
                     keyboardVisibilityController.onKeyboardBarConfigurationChanged()
@@ -3484,6 +3517,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         keyboardVisibilityController.syncStatusBarPresentationModeFromSettings()
         imeSubtypeRegistry.registerAdditionalSubtypes()
         suggestionController.updateLocale(imeSubtypeRegistry.getLocaleFromSubtype(), forceReload = true)
+        // The settings read before unlock kept every dictionary feature off.
+        suggestionController.updateDictionaryDemand()
         updateNeuralModels()
         startClipboardHistory()
         candidatesBarController.updateClipboardCount(clipboardHistoryManager.getHistorySize())
@@ -4502,7 +4537,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 if (layoutToUse != activeKeyboardLayoutName) switchToLayout(layoutToUse, showToast = false)
             }
         )
-        if (::suggestionController.isInitialized) updateNeuralModels()
+        if (::suggestionController.isInitialized) {
+            updateNeuralModels()
+            // A subtype brings its own writing and suggestion languages.
+            suggestionController.updateDictionaryDemand()
+        }
     }
     
     override fun onWindowHidden() {

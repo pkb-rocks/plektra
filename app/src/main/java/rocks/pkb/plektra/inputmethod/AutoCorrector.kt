@@ -475,6 +475,44 @@ object AutoCorrector {
         return true
     }
 
+    /** [explicitLanguages] are the rule sets the user selected, null without such a selection. */
+    private fun bundledRuleLanguages(
+        context: Context?,
+        explicitLanguages: Set<String>?,
+        activeLanguages: Set<String>
+    ): Set<String> = buildSet {
+        if (explicitLanguages != null) {
+            for (lang in explicitLanguages) {
+                if (corrections.containsKey(lang)) add(lang)
+            }
+        } else if (activeLanguages.isNotEmpty()) {
+            for (lang in activeLanguages) {
+                if (corrections.containsKey(lang)) add(lang)
+            }
+            if (corrections.containsKey("x-plektra")) add("x-plektra")
+        } else if (context != null) {
+            for (lang in rocks.pkb.plektra.SettingsManager.getAutoCorrectEnabledLanguages(context)) {
+                val normalized = lang.lowercase()
+                if (corrections.containsKey(normalized)) add(normalized)
+            }
+            if (corrections.containsKey("x-plektra")) add("x-plektra")
+        }
+    }
+
+    /**
+     * Whether a bundled rule can apply while another language is active. Such a rule is withheld
+     * for words of the other language ([shouldApplyBundledReplacement]), which takes a dictionary.
+     */
+    fun bundledRulesNeedDictionaries(context: Context, activeLanguages: Set<String>): Boolean {
+        val active = activeLanguages.filter { it.isNotBlank() }.mapTo(HashSet()) { it.lowercase() }
+        val explicit = if (rocks.pkb.plektra.SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) {
+            rocks.pkb.plektra.SettingsManager.getAutoCorrectEnabledLanguages(context).mapTo(HashSet()) { it.lowercase() }
+        } else null
+        return bundledRuleLanguages(context, explicit, active).any { rule ->
+            rule in STANDARD_LANGUAGE_LOCALES && active.any { it != rule }
+        }
+    }
+
     /**
      * Processes text before cursor and applies corrections if needed.
      * Supports both single words and patterns with spaces (e.g. "cos e" → "cos'è").
@@ -530,24 +568,9 @@ object AutoCorrector {
         // Without an explicit list, bundled defaults follow the active input and suggestion
         // languages (+ x-plektra). When the user explicitly selected rule sets, those sets
         // apply in every input language (while still respecting the exact known-word guard).
-        val bundledLanguagesToSearch: Set<String> = buildSet {
-            if (hasExplicitEnabledLanguages) {
-                for (lang in enabledLanguages) {
-                    if (corrections.containsKey(lang)) add(lang)
-                }
-            } else if (resolvedActiveLanguages.isNotEmpty()) {
-                for (lang in resolvedActiveLanguages) {
-                    if (corrections.containsKey(lang)) add(lang)
-                }
-                if (corrections.containsKey("x-plektra")) add("x-plektra")
-            } else if (context != null) {
-                for (lang in rocks.pkb.plektra.SettingsManager.getAutoCorrectEnabledLanguages(context)) {
-                    val normalized = lang.lowercase()
-                    if (corrections.containsKey(normalized)) add(normalized)
-                }
-                if (corrections.containsKey("x-plektra")) add("x-plektra")
-            }
-        }
+        val bundledLanguagesToSearch = bundledRuleLanguages(
+            context, enabledLanguages.takeIf { hasExplicitEnabledLanguages }, resolvedActiveLanguages
+        )
 
         // User-defined custom replacements stay effective across enabled languages (or all
         // loaded languages when no explicit restriction is saved).

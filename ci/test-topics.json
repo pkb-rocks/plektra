@@ -84,6 +84,7 @@
     ],
     "ui-settings": [
       "rocks.pkb.plektra.AccessibilitySettingsLauncherTest",
+      "rocks.pkb.plektra.AppOrientationPolicyTest",
       "rocks.pkb.plektra.AutoLearnWordsSettingLinkTest",
       "rocks.pkb.plektra.CompactKeyHeightMigrationTest",
       "rocks.pkb.plektra.ConsentFlowTest",

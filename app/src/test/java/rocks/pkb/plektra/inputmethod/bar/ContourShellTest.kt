@@ -425,7 +425,7 @@ class ContourShellTest {
         lines.forEach { (segment, line) -> assertEquals("${segment.state}/${segment.left}: room only on the right", !segment.left, line != null) }
 
         // Drawn: with the left side blocked, each right guide keeps its own modifier's colour.
-        shell.updateLeds(snapshot(emptyList(), caps = true, symPage = 2))
+        shell.updateLeds(snapshot(emptyList(), altLatch = true, symPage = 2))
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
         for ((segment, line) in lines) if (line != null) assertEquals("${segment.state}: its own colour",
             if (segment.state == ModifierLedState.SYM) smoke.ledLocked else smoke.ledInactive, shell.guideColor(segment))

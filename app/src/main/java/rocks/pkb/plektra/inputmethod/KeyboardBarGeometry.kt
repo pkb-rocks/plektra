@@ -18,16 +18,13 @@ import rocks.pkb.plektra.inputmethod.ui.LedStatusView
 import rocks.pkb.plektra.SettingsManager
 import kotlin.math.PI
 import kotlin.math.hypot
+import rocks.pkb.plektra.inputmethod.ui.LightGuidePainter
 
 /** Shared display boundary and the surfaces and rails owned by the outer row slots. */
 internal class KeyboardBarGeometry(private val context: Context) {
-    data class OuterSurface(
-        val bounds: RectF,
-        val radius: Float,
-        val borderHalfWidth: Float = 0f,
-        // A reused suggestion slot may lose its action without a change of bounds.
-        val actionView: android.view.View? = null
-    )
+    /** [suggestion]: the row's outer element is a suggestion tile, not a key. */
+    data class OuterSurface(val bounds: RectF, val radius: Float, val borderHalfWidth: Float = 0f,
+                            val suggestion: Boolean = false, val actionView: android.view.View? = null)
     private var dirty = true
     private var preferencesDirty = true
     private var preparedWidth = Float.NaN
@@ -41,6 +38,9 @@ internal class KeyboardBarGeometry(private val context: Context) {
     var ledRowTop: Float? = null
         set(value) { if (field != value) { field = value; dirty = true } }
     var ledRowRadius = 0f
+        set(value) { if (field != value) { field = value; dirty = true } }
+    /** Where the content above the bottom row ends (0: the chrome's top); the band below it is free above the keys. */
+    var ledContentAbove = 0f
         set(value) { if (field != value) { field = value; dirty = true } }
     var leftSurface: OuterSurface? = null
         set(value) { if (field != value) { field = value; dirty = true } }
@@ -56,6 +56,46 @@ internal class KeyboardBarGeometry(private val context: Context) {
         set(value) { if (field != value) { field = value; dirty = true } }
     var followDisplayContour = true
         set(value) { if (field != value) { field = value; dirty = true } }
+    /**
+     * Whether the theme paints the guides with a groove (`LightGuidePainter`), wider than their stroke.
+     * The chrome hands it over from the applied theme before every measure (`ImeChromeLayout.ledGlow`).
+     */
+    var ledGlow = true
+        set(value) { if (field != value) { field = value; dirty = true } }
+    /**
+     * Supplies key surfaces instead of this class, for a bar shell that owns its geometry (see
+     * `inputmethod/bar/ContourShell.kt`). Ink placement and caching stay here.
+     */
+    var keyShapes: KeyShapeProvider? = null
+        set(value) { if (field !== value) { field = value; dirty = true } }
+    private var keyShapeRevision = 0L
+
+    fun interface KeyShapeProvider {
+        /** The key surface in chrome coordinates, or null to keep the default surface. */
+        fun keyShape(width: Float, height: Float, bounds: RectF, radius: Float, left: Boolean, right: Boolean,
+                     strokeInset: Float): Path?
+    }
+
+    /** Paints key surfaces instead of the flat default fill, for a shell with its own key look. */
+    var keyPainter: KeySurfacePainter? = null
+
+    /**
+     * Surfaces that take their shape from [keyShapes] although the shell does not paint them, such
+     * as the keys a contour corner reaches on a SYM page.
+     */
+    var shapedSurfaces: Set<android.view.View> = emptySet()
+
+    fun interface KeySurfacePainter {
+        /**
+         * Draws the key surface [path] (in the drawable's coordinates) whose chrome bounds are
+         * [global]; returns false to keep the default fill and border.
+         */
+        fun paint(canvas: android.graphics.Canvas, path: Path, global: RectF, normal: Int, pressedColor: Int,
+                  pressed: Boolean, alpha: Int): Boolean
+    }
+
+    /** The [keyShapes] provider's geometry changed; surfaces are rebuilt on the next request. */
+    fun invalidateKeyShapes() { keyShapeRevision++; dirty = true }
     var revision = 0L
         private set
     var surfaceBuildCount = 0
@@ -130,11 +170,11 @@ internal class KeyboardBarGeometry(private val context: Context) {
         if (preferencesDirty) { refreshSettings(); preferencesDirty = false }
         preparedWidth = width; preparedHeight = height; dirty = false
         fun slot(value: OuterSurface?): List<Any>? = value?.let {
-            listOf(it.bounds.left, it.bounds.top, it.bounds.right, it.bounds.bottom, it.radius, it.borderHalfWidth)
+            listOf(it.bounds.left, it.bounds.top, it.bounds.right, it.bounds.bottom, it.radius, it.borderHalfWidth, it.suggestion)
         }
-        val key = listOf(width, height, radii, ledsVisible, hardwareTopRounding, ledRowTop, ledRowRadius,
+        val key = listOf(width, height, radii, ledsVisible, hardwareTopRounding, ledRowTop, ledRowRadius, ledContentAbove,
             slot(leftSurface), slot(rightSurface), ledRadii, ledLayout, ledContentHeight, ledTopPadding,
-            followDisplayContour, calibrationSnapshot, topMultiplier)
+            followDisplayContour, ledGlow, calibrationSnapshot, topMultiplier, keyShapeRevision)
         if (key == stateKey) return
         stateKey = key
         revision++
@@ -152,7 +192,8 @@ internal class KeyboardBarGeometry(private val context: Context) {
         prepare(width, height)
         val key = listOf<Any>(bounds.left, bounds.top, bounds.right, bounds.bottom, radius, left, right, strokeInset)
         surfaces[key]?.let { return it }
-        val path = buildSurfacePath(width, height, bounds, radius, left, right, strokeInset)
+        val path = keyShapes?.keyShape(width, height, bounds, radius, left, right, strokeInset)
+            ?: buildSurfacePath(width, height, bounds, radius, left, right, strokeInset)
         val region = Region().apply { setPath(path, Region(kotlin.math.floor(bounds.left).toInt(),
             kotlin.math.floor(bounds.top).toInt(), kotlin.math.ceil(bounds.right).toInt(), kotlin.math.ceil(bounds.bottom).toInt())) }
         val bands = ArrayList<Rect>()
@@ -301,6 +342,16 @@ internal class KeyboardBarGeometry(private val context: Context) {
         }
     }
 
+    /**
+     * The highest y the halo of a lit rail reaches (`LightGuidePainter.reach` past its upper end);
+     * null when the theme's guides do not glow or no rail is drawn.
+     */
+    fun ledGlowTop(width: Float, height: Float): Float? = if (!ledGlow) null else ledLayout.segments.mapNotNull { segment ->
+        val rail = ledSectionPath(width, height, segment)
+        if (rail.isEmpty) null
+        else RectF().also { rail.computeBounds(it, true) }.top - LightGuidePainter.reach(ledStrokeWidth(segment))
+    }.minOrNull()
+
     fun ledExclusionPath(width: Float, height: Float, extraClearance: Float = 0f): Path {
         prepare(width, height)
         if (extraClearance != 0f) return buildLedExclusionPath(width, height, extraClearance)
@@ -371,7 +422,7 @@ internal class KeyboardBarGeometry(private val context: Context) {
     data class Transition(val start: PointF, val firstHandle: PointF, val secondHandle: PointF, val join: PointF)
 
     fun ledStrokeWidth(segment: ModifierLedSegment): Float =
-        if (followDisplayContour && ledLayout == ModifierLedLayouts.TITAN_2_ELITE)
+        if (followDisplayContour && ledLayout.contourRails)
             LedStatusView.CONTOUR_LED_STROKE_DP * context.resources.displayMetrics.density
         else segment.height * ledContentHeight
 
@@ -385,8 +436,12 @@ internal class KeyboardBarGeometry(private val context: Context) {
             (rails.size - 1).coerceAtLeast(0) * LedStatusView.CONTOUR_LED_GAP_DP * density
     }
 
+    /** Painted width of a rail: the groove of glowing themes, otherwise its stroke. */
+    private fun ledBodyWidth(segment: ModifierLedSegment): Float =
+        ledStrokeWidth(segment) * if (ledGlow && ledLayout.contourRails) LightGuidePainter.GROOVE_SCALE else 1f
+
     private fun buttonLedClearancePx(): Float =
-        if (ledLayout == ModifierLedLayouts.TITAN_2_ELITE)
+        if (ledLayout.contourRails)
             LedStatusView.CONTOUR_BUTTON_GAP_DP * context.resources.displayMetrics.density
         else 1f
 
@@ -396,7 +451,7 @@ internal class KeyboardBarGeometry(private val context: Context) {
         val corners = ledRadii ?: radii ?: (0 to 0)
         val top = ledRowTop ?: height - maxOf(corners.first, corners.second) * calibration.size + calibration.shiftYPx
         val segments = ledLayout.segments.filter { (it.x < 0.5f) == left }
-        val edge = if (ledLayout == ModifierLedLayouts.TITAN_2_ELITE) {
+        val edge = if (ledLayout.contourRails) {
             // Standalone rails end at the display curve instead of extending into a logical key slot.
             val extent = (if (left) corners.first else corners.second) * calibration.size
             (if (left) extent else width - extent) + calibration.shiftXPx
@@ -430,8 +485,11 @@ internal class KeyboardBarGeometry(private val context: Context) {
         val preceding = rails.take(index).sumOf { (ledStrokeWidth(it) + gap).toDouble() }.toFloat()
         val offset = surface.borderHalfWidth + buttonLedClearancePx() + stroke / 2f + preceding
         val points = offsetContour(innerContour(width, height, left), -offset, left)
-        val trimmed = trimRail(points, surface.bounds.top + stroke / 2f,
-            if (left) surface.bounds.right - stroke / 2f else surface.bounds.left + stroke / 2f, left)
+        // What a rail paints, round cap and groove included, stays within the key's extent: it ends
+        // in line with the key's inner edge and does not rise above the key's top.
+        val body = ledBodyWidth(segment)
+        val trimmed = trimRail(points, surface.bounds.top + body / 2f,
+            if (left) surface.bounds.right - body / 2f else surface.bounds.left + body / 2f, left)
         return pointsPath(trimmed)
     }
 

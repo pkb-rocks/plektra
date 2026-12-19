@@ -1002,6 +1002,14 @@ Nav Mode использует физическое положение клави
     <string name="keyboard_backlight_outcome_record_failed">Не удалось обновить сохранённое время.</string>
     <string name="keyboard_backlight_outcome_write_failed">Устройство не приняло изменение.</string>
     <string name="keyboard_backlight_outcome_uncertain">Не удалось подтвердить изменение, и оно ещё может вступить в силу. Прежнее время сохранено. Перезапустите телефон перед следующим изменением.</string>
+    <string name="keyboard_bar_style_title">Стиль панели</string>
+    <string name="keyboard_bar_style_description">«Дуга» показывает индикаторы модификаторов дугами в углах экрана. «Контур» проводит световоды вокруг крайних клавиш.</string>
+    <string name="keyboard_bar_style_arc">Дуга</string>
+    <string name="keyboard_bar_style_contour">Контур</string>
+    <string name="contour_spacing_title">Отступ световодов</string>
+    <string name="contour_spacing_description">Расстояние световодов от края экрана и от клавиш.</string>
+    <string name="contour_spacing_compact">Компактный</string>
+    <string name="contour_spacing_roomy">Свободный</string>
 
     <!-- Typing training -->
     <string name="typing_training_title">Тренировка набора</string>
@@ -1099,6 +1107,8 @@ Nav Mode использует физическое положение клави
     <string name="update_reminder_every_3_days">Каждые 3 дня до установки</string>
     <string name="update_reminder_weekly">Еженедельно до установки</string>
     <string name="update_reminder_off">Выключены</string>
+    <string name="contour_plain_with_navigation_bar_title">Поднять контур над панелью навигации</string>
+    <string name="contour_plain_with_navigation_bar_description">Сохраняет контурную панель и её скругление и поднимает её над местом, которое Android резервирует для панели навигации под клавиатурой.</string>
     <string name="sym_pages_content_title">Страницы эмодзи и символов</string>
     <string name="sym_emoji_appearance_title">Внешний вид эмодзи</string>
     <string name="app_appearance_smoke_palette_title">Графит</string>

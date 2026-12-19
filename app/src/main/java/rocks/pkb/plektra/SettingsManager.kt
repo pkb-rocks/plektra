@@ -233,6 +233,12 @@ object SettingsManager {
     const val KEY_TITAN2_ELITE_TOP_CORNER_MULTIPLIER = "titan2_elite_top_corner_multiplier"
     const val KEY_TITAN2_ELITE_ROUNDED_CORNER_INSETS = "titan2_elite_rounded_corner_insets"
     const val KEY_TITAN2_ELITE_FILL_BOTTOM_CORNERS = "titan2_elite_fill_bottom_corners"
+    /** Lift the contour bar onto a navigation strip Android reserves below the keyboard. */
+    const val KEY_CONTOUR_PLAIN_WITH_NAVIGATION_BAR = "contour_plain_with_navigation_bar"
+    /** The keyboard bar's style: "arc" (default) or "contour". */
+    const val KEY_KEYBOARD_BAR_SHELL = "keyboard_bar_shell"
+    /** Light guide spacing of the contour bar: "compact" (default) or "roomy". */
+    const val KEY_CONTOUR_LIGHT_GUIDE_SPACING = "contour_light_guide_spacing"
     private const val KEY_ACCESSIBILITY_LIVE_ANNOUNCEMENTS_ENABLED = "accessibility_live_announcements_enabled" // Whether status bar accessibility live announcements are enabled
     private const val KEY_ACCESSIBILITY_READ_SECOND_ROW_ENABLED = "accessibility_read_second_row_enabled" // Whether TalkBack should read quick settings/variations row
     private const val KEY_ACCESSIBILITY_SUGGESTIONS_ANNOUNCEMENT_DELAY_MS = "accessibility_suggestions_announcement_delay_ms" // Delay before suggestions become accessible again while typing
@@ -1154,8 +1160,30 @@ object SettingsManager {
         }
     }
 
+    /** The keyboard bar's style; see `inputmethod/bar/ContourShell.kt`. */
+    fun getKeyboardBarShell(context: Context): String =
+        if (getPreferences(context).getString(KEY_KEYBOARD_BAR_SHELL, null) == "contour") "contour" else "arc"
+
+    fun setKeyboardBarShell(context: Context, shell: String) {
+        getPreferences(context).edit().putString(KEY_KEYBOARD_BAR_SHELL, shell).apply()
+    }
+
+    fun getContourLightGuideSpacing(context: Context): String =
+        if (getPreferences(context).getString(KEY_CONTOUR_LIGHT_GUIDE_SPACING, null) == "roomy") "roomy" else "compact"
+
+    fun setContourLightGuideSpacing(context: Context, spacing: String) {
+        getPreferences(context).edit().putString(KEY_CONTOUR_LIGHT_GUIDE_SPACING, spacing).apply()
+    }
+
     fun getTitan2EliteFillBottomCorners(context: Context): Boolean =
         getPreferences(context).getBoolean(KEY_TITAN2_ELITE_FILL_BOTTOM_CORNERS, true)
+
+    fun getContourPlainWithNavigationBar(context: Context): Boolean =
+        getPreferences(context).getBoolean(KEY_CONTOUR_PLAIN_WITH_NAVIGATION_BAR, true)
+
+    fun setContourPlainWithNavigationBar(context: Context, enabled: Boolean) {
+        getPreferences(context).edit().putBoolean(KEY_CONTOUR_PLAIN_WITH_NAVIGATION_BAR, enabled).apply()
+    }
 
     fun setTitan2EliteFillBottomCorners(context: Context, enabled: Boolean) {
         getPreferences(context).edit()

@@ -31,9 +31,15 @@ internal data class ModifierLedSegment(
     }
 }
 
+/**
+ * @property contourRails draws the segments as rails along the rounded display corners instead of
+ * as a straight strip. Segments on one side that share [ModifierLedSegment.y] form one rail, split
+ * evenly along its length from the outer edge inward.
+ */
 internal data class ModifierLedLayout(
     val id: String,
-    val segments: List<ModifierLedSegment>
+    val segments: List<ModifierLedSegment>,
+    val contourRails: Boolean = false
 ) {
     init {
         require(segments.isNotEmpty()) { "An LED layout needs at least one segment" }
@@ -67,7 +73,8 @@ internal object ModifierLedLayouts {
             ModifierLedSegment(ModifierLedState.SHIFT, x = 0.000f, y = 0.620f, width = 0.164f, height = 0.38f),
             ModifierLedSegment(ModifierLedState.CTRL, x = 0.672f, y = 0.620f, width = 0.164f, height = 0.38f),
             ModifierLedSegment(ModifierLedState.SHIFT, x = 0.840f, y = 0.620f, width = 0.160f, height = 0.38f)
-        )
+        ),
+        contourRails = true
     )
 
     fun resolve(

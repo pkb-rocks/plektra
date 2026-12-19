@@ -294,6 +294,8 @@ class StatusBarController(
         private const val TAG = "StatusBarController"
         // Covers the lowest row of the slim bar, the expanded bar and the software keyboard.
         private const val HIT_BOUNDS_BAND_DP = 56f
+        // A gesture handle strip is about 24dp; a one-pixel reserve does not count as a strip.
+        private const val NAVIGATION_STRIP_THRESHOLD_DP = 2f
         private val DEFAULT_BACKGROUND = Color.parseColor("#000000")
         private const val HARDWARE_SYM_KEY_HEIGHT_DP = 56f
     }
@@ -423,6 +425,7 @@ class StatusBarController(
     private var lastInsetsLogSignature: String? = null
     private var lastHitBoundsLogSignature: String? = null
     private var lastMandatoryGesturesBottom: Int = 0
+    private var lastNavigationBarBottom: Int = 0
     /**
      * Full software keyboard mode as the bottom reserve sees it. It stays set while a surface
      * such as the clipboard covers the keys, so the reserve does not jump with the surface.
@@ -708,6 +711,10 @@ class StatusBarController(
         rocks.pkb.plektra.ThemeTextureBackground.set(emojiKeyboardContainer, activeColors.background, activeColors.textures["background"])
         variationBarView?.themeOverride = activeColors
         ledStatusView.themeOverride = activeColors
+        (statusBarLayout as? ImeChromeLayout)?.let { chrome ->
+            chrome.contourShell.theme = activeColors
+            chrome.ledGlow = activeColors.ledGlow
+        }
         fullSuggestionsBar?.themeOverride = activeColors
         hamburgerMenuView?.themeOverride = activeColors
         clipboardHistoryView?.themeOverride = activeColors
@@ -810,6 +817,45 @@ class StatusBarController(
 
     fun refreshWindowInsets() {
         statusBarLayout?.let { ViewCompat.requestApplyInsets(it) }
+    }
+
+    /** Re-applies the contour bar decision to the current view tree, for a changed setting. */
+    fun refreshContourShell() = applyContourShell()
+
+    /** The last rendered state the contour bar decision depends on. */
+    private data class ContourStatus(
+        val snapshot: StatusSnapshot,
+        val showLeds: Boolean,
+        val legacyContourIndicators: Boolean,
+        /** Whether the contour can draw this state at all. */
+        val allowed: Boolean,
+        val mode: rocks.pkb.plektra.inputmethod.bar.ContourShell.Mode = rocks.pkb.plektra.inputmethod.bar.ContourShell.Mode.BAR
+    )
+    private var contourStatus: ContourStatus? = null
+
+    /**
+     * Engages the contour bar where its geometry applies and keeps the established chrome
+     * elsewhere. Runs after each render and when its settings change, on the same view tree.
+     */
+    private fun applyContourShell() {
+        val chrome = statusBarLayout as? ImeChromeLayout ?: return
+        val status = contourStatus ?: return
+        val shell = chrome.contourShell
+        val engaged = status.allowed && shell.cornerRadii != null &&
+            SettingsManager.getKeyboardBarShell(context) == rocks.pkb.plektra.inputmethod.bar.ContourShell.SHELL_CONTOUR &&
+            SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
+        shell.mode = status.mode
+        shell.spacing = rocks.pkb.plektra.inputmethod.bar.ContourShell.Spacing.fromStorage(
+            SettingsManager.getContourLightGuideSpacing(context))
+        shell.engaged = engaged
+        shell.ledsVisible = status.showLeds && status.mode != rocks.pkb.plektra.inputmethod.bar.ContourShell.Mode.KEYS_ONLY
+        // The contour bar draws its own light guides; the LED strip and its rails rest meanwhile.
+        val legacyIndicators = status.legacyContourIndicators && !engaged
+        chrome.contourIntegratedIndicators = legacyIndicators
+        ledStatusView.getView()?.visibility = if (status.showLeds && !engaged) View.VISIBLE else View.GONE
+        if (status.showLeds) {
+            if (engaged) shell.updateLeds(status.snapshot) else ledStatusView.update(status.snapshot)
+        }
     }
 
     /** An input device changed; a known-panel detection may depend on it. */
@@ -1020,6 +1066,7 @@ class StatusBarController(
                         !insets.isVisible(WindowInsetsCompat.Type.captionBar())
                     // Stable insets keep the hidden caption height; the visible zone does not.
                     lastMandatoryGesturesBottom = insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom
+                    lastNavigationBarBottom = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom
                     val bottomInset = ImeBottomInsetPolicy.resolve(
                         navigation = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom,
                         gestures = navAndGestures.bottom,
@@ -1029,11 +1076,20 @@ class StatusBarController(
                         compactCaptionArea = compactCaptionArea,
                         compactClearance = ImeCaptionBarDefaults.compactClearance(fullSoftwareKeyboardModeForInsets)
                     )
+                    // The optional contour shell paints in the full window. Regular rows
+                    // already use contentBottom, so they must not subtract these insets again.
+                    val visibleCaption = Build.VERSION.SDK_INT >= 34 && insets.isVisible(WindowInsetsCompat.Type.captionBar())
+                    val liftForNavigation = lastNavigationBarBottom > dpToPx(NAVIGATION_STRIP_THRESHOLD_DP) &&
+                        SettingsManager.getContourPlainWithNavigationBar(context)
+                    (view as? ImeChromeLayout)?.contourShell?.bottomInsetPx =
+                        if (visibleCaption || liftForNavigation) bottomInset.toFloat() else 0f
                     val appliedBottomPadding = baseBottomPadding + bottomInset
                     (view as? ImeChromeLayout)?.bottomCornerRadiiPx =
                         displayCornerRadii.takeIf { useTitan2EliteRoundedCornerInsets }
                     (view as? ImeChromeLayout)?.fillDisplayCorners =
                         SettingsManager.getTitan2EliteFillBottomCorners(context)
+                    (view as? ImeChromeLayout)?.contourShell?.cornerRadii =
+                        displayCornerRadii.takeIf { useTitan2EliteRoundedCornerInsets }
                     ledStatusView.followDisplayContour = useTitan2EliteRoundedCornerInsets
                     ledStatusView.bottomCornerRadiiPx = displayCornerRadii
                     (view as? ImeChromeLayout)?.let { chrome ->
@@ -1046,6 +1102,7 @@ class StatusBarController(
                         right = baseRightPadding,
                         bottom = appliedBottomPadding
                     )
+                    applyContourShell()
                     logImeOverlayInsetsIfEnabled(
                         navBottom = navAndGestures.bottom,
                         imeBottom = 0,
@@ -1164,6 +1221,21 @@ class StatusBarController(
                 compactStatusRow = fullSuggestionsBar?.ensureView()
                 ledStatusView.barGeometry = geometry
                 onLedGeometryChanged = { ledStatusView.invalidateGeometry() }
+            }
+            (statusBarLayout as? ImeChromeLayout)?.contourShell?.apply {
+                // Either row can end the chrome: actions-first and the Slim shared row put the
+                // suggestions last. Each row grows below its own keys through its hook.
+                rows = listOfNotNull(
+                    (fullSuggestionsBar?.ensureView() as? ViewGroup)?.let { row ->
+                        rocks.pkb.plektra.inputmethod.bar.ContourShell.Row(row) { inset -> fullSuggestionsBar?.setContourBottomInset(inset) }
+                    },
+                    (variationsWrapper as? ViewGroup)?.let { row ->
+                        rocks.pkb.plektra.inputmethod.bar.ContourShell.Row(row) { inset -> variationBarView?.setContourBottomInset(inset) }
+                    }
+                )
+                suggestionRow = fullSuggestionsBar?.ensureView() as? ViewGroup
+                suggestionTiles = fullSuggestionsBar?.suggestionTilesView()
+                onLedLongPress = { handleMinimalUiToggleFromMenu() }
             }
             applyChromeZOrder()
             applyAccessibilitySecondRowReadPreference()
@@ -1936,10 +2008,24 @@ class StatusBarController(
         val contourIntegratedIndicators =
             showLedStrip &&
                 !ledStatusView.compactOnly &&
-                activeLedLayout == ModifierLedLayouts.TITAN_2_ELITE &&
+                activeLedLayout.contourRails &&
                 SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)
         (statusBarLayout as? ImeChromeLayout)?.contourIntegratedIndicators =
             contourIntegratedIndicators
+        // The contour mode for this state: the software keyboard's own keys only (its overlay pages
+        // keep the established chrome), the LED-only strip, SYM, emoji and clipboard pages with all
+        // guides in the corners, or the bar.
+        val softwareKeysOnly = isFullSoftwareKeyboardMode && !isSoftwareKeyboardOverlayPage && !snapshot.clipboardOverlay
+        val contourMode = when {
+            isFullSoftwareKeyboardMode -> rocks.pkb.plektra.inputmethod.bar.ContourShell.Mode.KEYS_ONLY
+            ledOnly -> rocks.pkb.plektra.inputmethod.bar.ContourShell.Mode.LEDS_ONLY
+            hasTransientSurface -> rocks.pkb.plektra.inputmethod.bar.ContourShell.Mode.CORNERS
+            else -> rocks.pkb.plektra.inputmethod.bar.ContourShell.Mode.BAR
+        }
+        contourStatus = ContourStatus(snapshot, showLedStrip, contourIntegratedIndicators,
+            allowed = if (isFullSoftwareKeyboardMode) softwareKeysOnly else !ledStatusView.compactOnly || ledOnly,
+            mode = contourMode)
+        applyContourShell()
         val shouldShowSoftwareKeyboard =
             isFullSoftwareKeyboardMode &&
                 !snapshot.clipboardOverlay

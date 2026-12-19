@@ -1001,6 +1001,14 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="keyboard_backlight_outcome_record_failed">Le délai enregistré n’a pas pu être mis à jour.</string>
     <string name="keyboard_backlight_outcome_write_failed">L’appareil n’a pas accepté la modification.</string>
     <string name="keyboard_backlight_outcome_uncertain">La modification n’a pas pu être confirmée et peut encore prendre effet. Le délai précédent reste enregistré. Redémarrez le téléphone avant une autre modification.</string>
+    <string name="keyboard_bar_style_title">Style de la barre</string>
+    <string name="keyboard_bar_style_description">Arc affiche les indicateurs de modificateurs sous forme d’arcs dans les coins de l’écran. Contour fait passer des guides lumineux autour des touches extérieures.</string>
+    <string name="keyboard_bar_style_arc">Arc</string>
+    <string name="keyboard_bar_style_contour">Contour</string>
+    <string name="contour_spacing_title">Espacement des guides lumineux</string>
+    <string name="contour_spacing_description">Distance des guides lumineux au bord de l’écran et aux touches.</string>
+    <string name="contour_spacing_compact">Compact</string>
+    <string name="contour_spacing_roomy">Aéré</string>
 
     <!-- Typing training -->
     <string name="typing_training_title">Entraînement à la frappe</string>
@@ -1097,6 +1105,8 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="update_reminder_every_3_days">Tous les 3 jours jusqu’à l’installation</string>
     <string name="update_reminder_weekly">Chaque semaine jusqu’à l’installation</string>
     <string name="update_reminder_off">Désactivés</string>
+    <string name="contour_plain_with_navigation_bar_title">Remonter le contour au-dessus de la barre de navigation</string>
+    <string name="contour_plain_with_navigation_bar_description">Conserve la barre de contour et sa courbure et la remonte au-dessus de l’espace qu’Android réserve à la barre de navigation sous le clavier.</string>
     <string name="sym_pages_content_title">Pages des émojis et des symboles</string>
     <string name="sym_emoji_appearance_title">Apparence des émojis</string>
     <string name="app_appearance_smoke_palette_title">Graphite</string>

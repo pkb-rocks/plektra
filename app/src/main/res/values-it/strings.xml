@@ -1179,6 +1179,14 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="keyboard_backlight_outcome_record_failed">Impossibile aggiornare il tempo salvato.</string>
     <string name="keyboard_backlight_outcome_write_failed">Il dispositivo non ha accettato la modifica.</string>
     <string name="keyboard_backlight_outcome_uncertain">Impossibile confermare la modifica, che potrebbe ancora avere effetto. Il tempo precedente resta salvato. Riavvia il telefono prima di un’altra modifica.</string>
+    <string name="keyboard_bar_style_title">Stile della barra</string>
+    <string name="keyboard_bar_style_description">Arco mostra gli indicatori dei modificatori come archi negli angoli dello schermo. Contorno fa passare guide luminose attorno ai tasti esterni.</string>
+    <string name="keyboard_bar_style_arc">Arco</string>
+    <string name="keyboard_bar_style_contour">Contorno</string>
+    <string name="contour_spacing_title">Spaziatura delle guide luminose</string>
+    <string name="contour_spacing_description">Distanza delle guide luminose dal bordo dello schermo e dai tasti.</string>
+    <string name="contour_spacing_compact">Compatta</string>
+    <string name="contour_spacing_roomy">Ampia</string>
 
     <!-- Typing training -->
     <string name="typing_training_title">Allenamento di digitazione</string>
@@ -1275,6 +1283,8 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="update_reminder_every_3_days">Ogni 3 giorni finché non è installata</string>
     <string name="update_reminder_weekly">Ogni settimana finché non è installata</string>
     <string name="update_reminder_off">Disattivati</string>
+    <string name="contour_plain_with_navigation_bar_title">Solleva il contorno sopra la barra di navigazione</string>
+    <string name="contour_plain_with_navigation_bar_description">Mantiene la barra a contorno e la sua curvatura e la sposta sopra lo spazio che Android riserva alla barra di navigazione sotto la tastiera.</string>
     <string name="sym_pages_content_title">Pagine di emoji e simboli</string>
     <string name="sym_emoji_appearance_title">Aspetto delle emoji</string>
     <string name="app_appearance_smoke_palette_title">Grafite</string>

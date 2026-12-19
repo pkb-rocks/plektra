@@ -284,7 +284,10 @@
       "rocks.pkb.plektra.inputmethod.SymEditShortcutsServiceTest",
       "rocks.pkb.plektra.inputmethod.TextReplacementActiveLanguageServiceTest",
       "rocks.pkb.plektra.inputmethod.TypingTrainingTraceGateTest",
+      "rocks.pkb.plektra.inputmethod.bar.ContourGeometryTest",
+      "rocks.pkb.plektra.inputmethod.bar.ContourShellTest",
       "rocks.pkb.plektra.inputmethod.statusbar.StatusBarButtonHostTest",
+      "rocks.pkb.plektra.inputmethod.ui.ModifierLedLayoutTest",
       "rocks.pkb.plektra.ui.surface.ImePresentationReducerTest"
     ]
   },

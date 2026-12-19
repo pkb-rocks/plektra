@@ -173,8 +173,22 @@ class FullSuggestionsBar(
     private val targetHeightPx: Int
         get() = dpToPx(rowHeightDp(lastMinimalUiActive == true, themeOverride?.suggestionsHeightScale ?: 1f))
 
+    /**
+     * Space a contour bar needs below the tiles when this row ends the chrome (see
+     * `inputmethod/bar/ContourShell.kt`). Tiles and Slim buttons keep their height; the row grows.
+     */
+    private var contourBottomInset = 0
+    private val frameHeightPx: Int get() = targetHeightPx + contourBottomInset
+
     /** The container of the suggestion tiles alone, without the Slim buttons beside it. */
     fun suggestionTilesView(): ViewGroup? = container
+
+    fun setContourBottomInset(px: Int) {
+        if (contourBottomInset == px) return
+        contourBottomInset = px
+        frameContainer?.let { it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, px) }
+        applyHeight()
+    }
 
     /**
      * Sets the assets and IME service class needed for subtype cycling.
@@ -268,7 +282,7 @@ class FullSuggestionsBar(
             }
             // Ensure the outer layout (when attached to parent LinearLayout) keeps the target height
             frameContainer?.layoutParams = (frameContainer?.layoutParams as? LinearLayout.LayoutParams)
-                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, targetHeightPx)
+                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, frameHeightPx)
         }
         return frameContainer!!
     }
@@ -276,14 +290,15 @@ class FullSuggestionsBar(
     private fun applyHeight() {
         val height = targetHeightPx
         frameContainer?.let { frame ->
+            val frameHeight = frameHeightPx
             val params = (frame.layoutParams as? LinearLayout.LayoutParams)
-                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)
-            if (params.height != height || params.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, frameHeight)
+            if (params.height != frameHeight || params.width != ViewGroup.LayoutParams.MATCH_PARENT) {
                 params.width = ViewGroup.LayoutParams.MATCH_PARENT
-                params.height = height
+                params.height = frameHeight
                 frame.layoutParams = params
             }
-            frame.minimumHeight = height
+            frame.minimumHeight = frameHeight
         }
         container?.let { bar ->
             val params = (bar.layoutParams as? FrameLayout.LayoutParams)
@@ -809,7 +824,7 @@ class FullSuggestionsBar(
         KeyboardBarRowGeometry.setStyle(view, KeyboardBarRowGeometry.Style(
             themeOverride?.suggestion ?: DEFAULT_SUGGESTION_COLOR, themeOverride?.accent ?: PRESSED_BLUE,
             targetHeightPx * (themeOverride?.chromeCornerRadiusRatio ?: 0f),
-            themeOverride?.divider, dpToPx(1f), buildSuggestionBackground()))
+            themeOverride?.divider, dpToPx(1f), buildSuggestionBackground(), suggestion = true))
     }
 
     private fun renderSlots(
@@ -835,16 +850,16 @@ class FullSuggestionsBar(
         // Force bar and frame to the target height to avoid fallback to wrap_content.
         applyContainerInsetsForMinimalButtons()
         (frameContainer?.layoutParams as? ViewGroup.LayoutParams)?.let { lp ->
-            if (lp.height != targetHeightPx) {
-                lp.height = targetHeightPx
+            if (lp.height != frameHeightPx) {
+                lp.height = frameHeightPx
                 frameContainer?.layoutParams = lp
             }
         }
         if (bar.minimumHeight != targetHeightPx) {
             bar.minimumHeight = targetHeightPx
         }
-        if (frameContainer?.minimumHeight != targetHeightPx) {
-            frameContainer?.minimumHeight = targetHeightPx
+        if (frameContainer?.minimumHeight != frameHeightPx) {
+            frameContainer?.minimumHeight = frameHeightPx
         }
 
         val heightScale = (themeOverride?.suggestionsHeightScale ?: 1f).coerceIn(0.65f, 1.6f)

@@ -104,9 +104,8 @@ class LedStatusView(
         barGeometry.ledLayout = layout
         barGeometry.ledContentHeight = ledHeight.toFloat()
         barGeometry.ledTopPadding = topPadding.toFloat()
-        // Only the two-row Elite profile wraps around adjacent keys. Regular profiles
-        // keep four independent positions below the row, even on a rounded display.
-        barGeometry.followDisplayContour = followDisplayContour && (compactOnly || layout == ModifierLedLayouts.TITAN_2_ELITE)
+        // The contour belongs to the panel geometry, independent of the modifier assignments.
+        barGeometry.followDisplayContour = followDisplayContour && (compactOnly || layout.contourRails)
         val frame = geometryFrame()
         barGeometry.prepare(frame.width, frame.height)
         val key = listOf(barGeometry, barGeometry.revision, frame)
@@ -207,12 +206,15 @@ class LedStatusView(
                     super.draw(canvas)
                     return
                 }
-                paint.strokeWidth = barGeometry.ledStrokeWidth(segment)
+                val stroke = barGeometry.ledStrokeWidth(segment)
+                paint.strokeWidth = stroke
                 val frame = geometryFrame()
                 val section = barGeometry.ledSectionPath(frame.width, frame.height, segment)
                 val save = canvas.save()
                 canvas.translate(-frame.x, -frame.y)
-                canvas.drawPath(section, paint)
+                val theme = themeOverride
+                if (theme?.ledGlow == true) lightGuide.draw(canvas, section, stroke, color, theme)
+                else canvas.drawPath(section, paint)
                 canvas.restoreToCount(save)
             }
         }.apply {
@@ -221,6 +223,8 @@ class LedStatusView(
             cornerRadius = this@LedStatusView.cornerRadius
         }
     }
+
+    private val lightGuide = LightGuidePainter()
 
     private fun updateLeds(state: ModifierLedState, isLocked: Boolean, isActive: Boolean = false) {
         val theme = themeOverride
@@ -329,7 +333,7 @@ class LedStatusView(
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val measuredWidth = resolveSize(suggestedMinimumWidth, widthMeasureSpec)
             val calibration = T2eCornerCalibration.read(context)
-            val curveHeight = if (barGeometry.followDisplayContour) cornerRadiiPx?.let {
+            val curveHeight = if (followDisplayContour) cornerRadiiPx?.let {
                 kotlin.math.ceil(maxOf(it.first, it.second) * calibration.size).toInt()
             } ?: 0 else 0
             val calibrationClearance = if (cornerRadiiPx != null)

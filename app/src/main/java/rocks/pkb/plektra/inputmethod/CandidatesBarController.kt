@@ -420,6 +420,11 @@ class CandidatesBarController(
         candidatesStatusBar.refreshWindowInsets()
     }
     
+    fun refreshContourShell() {
+        inputStatusBar.refreshContourShell()
+        candidatesStatusBar.refreshContourShell()
+    }
+
     fun invalidateStaticVariations() {
         inputStatusBar.invalidateStaticVariations()
         candidatesStatusBar.invalidateStaticVariations()

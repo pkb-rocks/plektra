@@ -1000,6 +1000,14 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="keyboard_backlight_outcome_record_failed">Պահպանված ժամանակը հնարավոր չեղավ թարմացնել։</string>
     <string name="keyboard_backlight_outcome_write_failed">Սարքը չընդունեց փոփոխությունը։</string>
     <string name="keyboard_backlight_outcome_uncertain">Փոփոխությունը հնարավոր չեղավ հաստատել, և այն դեռ կարող է ուժի մեջ մտնել։ Նախորդ ժամանակը պահպանված է։ Հաջորդ փոփոխությունից առաջ վերագործարկեք հեռախոսը։</string>
+    <string name="keyboard_bar_style_title">Վահանակի ոճ</string>
+    <string name="keyboard_bar_style_description">«Աղեղ»-ը մոդիֆիկատորների ցուցիչները ցույց է տալիս որպես աղեղներ էկրանի անկյուններում։ «Եզրագիծ»-ը լուսային ուղեցույցներ է անցկացնում արտաքին ստեղների շուրջ։</string>
+    <string name="keyboard_bar_style_arc">Աղեղ</string>
+    <string name="keyboard_bar_style_contour">Եզրագիծ</string>
+    <string name="contour_spacing_title">Լուսային ուղեցույցների հեռավորությունը</string>
+    <string name="contour_spacing_description">Լուսային ուղեցույցների հեռավորությունը էկրանի եզրից և ստեղներից։</string>
+    <string name="contour_spacing_compact">Կոմպակտ</string>
+    <string name="contour_spacing_roomy">Ընդարձակ</string>
 
     <!-- Typing training -->
     <string name="typing_training_title">Մուտքագրման մարզում</string>
@@ -1095,6 +1103,8 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="update_reminder_every_3_days">3 օրը մեկ՝ մինչև տեղադրումը</string>
     <string name="update_reminder_weekly">Շաբաթը մեկ՝ մինչև տեղադրումը</string>
     <string name="update_reminder_off">Անջատված</string>
+    <string name="contour_plain_with_navigation_bar_title">Եզրագիծը բարձրացնել նավարկման գոտուց վեր</string>
+    <string name="contour_plain_with_navigation_bar_description">Պահում է եզրագծային գոտին և դրա կորությունը և այն բարձրացնում է նավարկման գոտու համար Android-ի պահած տեղից վեր։</string>
     <string name="sym_pages_content_title">Էմոջիների և նշանների էջեր</string>
     <string name="sym_emoji_appearance_title">Էմոջիների տեսք</string>
     <string name="app_appearance_smoke_palette_title">Գրաֆիտ</string>

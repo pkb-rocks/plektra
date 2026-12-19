@@ -2,9 +2,11 @@ package rocks.pkb.plektra.inputmethod.statusbar.button
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.RotateDrawable
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.ImageView
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.inputmethod.statusbar.ButtonCreationResult
@@ -53,7 +55,17 @@ class MinimalUiButtonFactory : StatusBarButtonFactory {
             StatusBarButtonStyles.createButtonDrawable(heightPx)
         }
         button.background = background
-        button.rotation = if (state.isActive) 180f else 0f
+        // Only the icon turns over; turning the view would turn its surface as well.
+        button.rotation = 0f
+        val icon = if (state.isActive) RotateDrawable().apply {
+            drawable = ContextCompat.getDrawable(button.context, R.drawable.ic_minimal_ui_24)
+            fromDegrees = 180f
+            toDegrees = 180f
+        } else ContextCompat.getDrawable(button.context, R.drawable.ic_minimal_ui_24)
+        if (stateHolder.iconActive != state.isActive) {
+            stateHolder.iconActive = state.isActive
+            button.setImageDrawable(icon)
+        }
         setStateDescriptionIfChanged(
             button,
             button.context.getString(
@@ -71,6 +83,7 @@ class MinimalUiButtonFactory : StatusBarButtonFactory {
 
     private data class MinimalUiStateHolder(
         val baseHeightPx: Int,
-        var isActive: Boolean = false
+        var isActive: Boolean = false,
+        var iconActive: Boolean = false
     )
 }

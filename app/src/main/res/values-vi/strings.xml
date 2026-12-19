@@ -999,6 +999,14 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="keyboard_backlight_outcome_record_failed">Không thể cập nhật thời gian đã lưu.</string>
     <string name="keyboard_backlight_outcome_write_failed">Thiết bị không chấp nhận thay đổi.</string>
     <string name="keyboard_backlight_outcome_uncertain">Không thể xác nhận thay đổi và nó vẫn có thể có hiệu lực. Thời gian trước đó vẫn được lưu. Hãy khởi động lại điện thoại trước khi thay đổi tiếp.</string>
+    <string name="keyboard_bar_style_title">Kiểu thanh</string>
+    <string name="keyboard_bar_style_description">Vòng cung hiển thị chỉ báo phím bổ trợ thành các cung ở góc màn hình. Viền chạy dải đèn quanh các phím ngoài.</string>
+    <string name="keyboard_bar_style_arc">Vòng cung</string>
+    <string name="keyboard_bar_style_contour">Viền</string>
+    <string name="contour_spacing_title">Khoảng cách dải đèn</string>
+    <string name="contour_spacing_description">Khoảng cách của dải đèn tới mép màn hình và tới các phím.</string>
+    <string name="contour_spacing_compact">Gọn</string>
+    <string name="contour_spacing_roomy">Rộng</string>
 
     <!-- Typing training -->
     <string name="typing_training_title">Luyện gõ phím</string>
@@ -1093,6 +1101,8 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="update_reminder_every_3_days">3 ngày một lần cho đến khi cài đặt</string>
     <string name="update_reminder_weekly">Hằng tuần cho đến khi cài đặt</string>
     <string name="update_reminder_off">Tắt</string>
+    <string name="contour_plain_with_navigation_bar_title">Nâng viền lên trên thanh điều hướng</string>
+    <string name="contour_plain_with_navigation_bar_description">Giữ nguyên thanh viền và độ cong, chỉ dời nó lên trên phần Android dành cho thanh điều hướng bên dưới bàn phím.</string>
     <string name="sym_pages_content_title">Trang biểu tượng cảm xúc và ký hiệu</string>
     <string name="sym_emoji_appearance_title">Giao diện biểu tượng cảm xúc</string>
     <string name="app_appearance_smoke_palette_title">Than chì</string>

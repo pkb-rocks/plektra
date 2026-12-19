@@ -13,6 +13,7 @@ Plektra focuses on efficient text input on Android devices with physical keyboar
 
 - Configurable keyboard bar with suggestions, variation keys and menu buttons
 - **Normal and Slim profiles** with independently configured visible content and menu buttons
+- **Two keyboard bar styles** (Keyboard bar → Keyboard bar style, with rounded display corners on): Arc shows the modifier indicators as arcs in the display corners, Contour runs light guides around the outer keys
 - Optional bold word suggestions on physical and software keyboards
 - Modifier indicators in the bottom strip, Android status bar and beside suggestions
 - Touch SYM and emoji pages

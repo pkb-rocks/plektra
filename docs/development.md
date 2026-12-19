@@ -28,7 +28,7 @@ When Android refuses the update with `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (insta
 
 The Kotlin namespace is `rocks.pkb.plektra`. The four app identities and their update behaviour are defined in `app/build.gradle.kts`.
 
-Screens and keyboard controls follow the [design guidelines](design-guidelines.md), which also list the data-driven defaults a device build extends.
+Screens and keyboard controls follow the [design guidelines](design-guidelines.md), which also list the data-driven defaults a device build extends. The keyboard bar's two styles and the rules for their light guides are in [keyboard bar styles](keyboard-bar-shell.md).
 
 ## Uyghur layout
 

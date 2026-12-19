@@ -26,15 +26,26 @@ internal object KeyboardBarRowGeometry {
         val width: Float, val height: Float, val x: Float, val y: Float)
 
     fun canvasFrame(view: View, standalone: rocks.pkb.plektra.inputmethod.KeyboardBarGeometry): CanvasFrame {
-        var ancestor = view.parent
-        while (ancestor != null && ancestor !is rocks.pkb.plektra.inputmethod.ImeChromeLayout) ancestor = ancestor.parent
-        val chrome = ancestor as? rocks.pkb.plektra.inputmethod.ImeChromeLayout
-        val location = IntArray(2).also(view::getLocationInWindow)
-        val origin = IntArray(2).also { chrome?.getLocationInWindow(it) }
-        return CanvasFrame(chrome?.geometry ?: standalone, chrome?.width?.toFloat() ?: view.width.toFloat(),
-            chrome?.contentBottom?.toFloat() ?: view.height.toFloat(),
-            if (chrome != null) (location[0] - origin[0]).toFloat() else 0f,
-            if (chrome != null) (location[1] - origin[1]).toFloat() else 0f)
+        val chrome = rocks.pkb.plektra.inputmethod.bar.BarChrome.of(view)
+        val (x, y) = originInChrome(view, chrome)
+        val bar = chrome as? rocks.pkb.plektra.inputmethod.bar.BarChrome
+        return CanvasFrame(bar?.geometry ?: standalone, chrome?.width?.toFloat() ?: view.width.toFloat(),
+            bar?.contentBottom?.toFloat() ?: view.height.toFloat(), x, y)
+    }
+
+    /**
+     * Where [view]'s own coordinates start in [chrome]: its parent's place in the window, which
+     * includes the ancestors' transforms, plus the view's layout position. The view's own
+     * transform is left out, because a view draws its background and content before it applies:
+     * a rotated or scaled button keeps its surface. Zero without a chrome.
+     */
+    fun originInChrome(view: View, chrome: View?): Pair<Float, Float> {
+        if (chrome == null) return 0f to 0f
+        val parent = view.parent as? View
+        val location = IntArray(2).also { parent?.getLocationInWindow(it) }
+        val origin = IntArray(2).also(chrome::getLocationInWindow)
+        return (location[0] + view.left - (parent?.scrollX ?: 0) - origin[0]).toFloat() to
+            (location[1] + view.top - (parent?.scrollY ?: 0) - origin[1]).toFloat()
     }
 
     fun canvasSurface(view: View, bounds: RectF, radius: Float, left: Boolean, right: Boolean): CanvasSurface =
@@ -48,8 +59,9 @@ internal object KeyboardBarRowGeometry {
             frame.geometry.ownsLedSurface(global, left, right))
     }
 
+    /** [suggestion]: a suggestion tile, not a key; as the corner's element it keeps a corner arc. */
     data class Style(val normal: Int, val pressed: Int, val radius: Float,
-        val border: Int?, val borderWidth: Int, val flat: Drawable)
+        val border: Int?, val borderWidth: Int, val flat: Drawable, val suggestion: Boolean = false)
     private data class Surface(
         var style: Style,
         var left: Boolean = false,
@@ -75,7 +87,10 @@ internal object KeyboardBarRowGeometry {
         val current = parent.getTag(R.id.keyboard_bar_row_geometry) as? TrailingSurface
         if (current?.view !== control) parent.setTag(R.id.keyboard_bar_row_geometry, TrailingSurface(control))
     }
-    private data class CanvasRow(val top: Float, val bottom: Float, val radius: Float, val left: RectF, val right: RectF)
+    data class CanvasRow(val top: Float, val bottom: Float, val radius: Float, val left: RectF, val right: RectF)
+
+    /** The bottom key row a canvas keyboard such as the software keyboard bound on [view], if any. */
+    fun canvasRow(view: View): CanvasRow? = view.getTag(R.id.keyboard_bar_canvas_geometry) as? CanvasRow
 
     fun bindCanvasRow(view: View, top: Float, bottom: Float, radius: Float,
                       left: RectF = RectF(0f, top, view.width / 10f, bottom),
@@ -249,9 +264,8 @@ internal object KeyboardBarRowGeometry {
                 val surfaces = row?.surfaces.orEmpty().filter { it.visibility == View.VISIBLE && it.width > 0 }.mapNotNull {
                     val style = (it.getTag(R.id.keyboard_bar_surface_geometry) as? Surface)?.style ?: return@mapNotNull null
                     val rect = Rect(0, 0, it.width, it.height).also { rect -> chrome.offsetDescendantRectToMyCoords(it, rect) }
-                    rocks.pkb.plektra.inputmethod.KeyboardBarGeometry.OuterSurface(
-                        RectF(rect), style.radius, style.borderWidth / 2f, actionView = it as? android.widget.TextView
-                    )
+                    rocks.pkb.plektra.inputmethod.KeyboardBarGeometry.OuterSurface(RectF(rect), style.radius, style.borderWidth / 2f,
+                        style.suggestion, it)
                 }.sortedBy { it.bounds.left }
                 val candidate = if (canvasRow != null) VisibleRow(bounds.top + canvasRow.top.toInt(),
                     bounds.top + canvasRow.bottom.toInt(), canvasRow.radius,
@@ -300,7 +314,11 @@ internal object KeyboardBarRowGeometry {
 
     private fun drawSurface(view: View, surface: Surface, force: Boolean = true) {
         val style = surface.style
-        val rounded = SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(view.context) &&
+        // A shell with its own key look paints every surface, and a shell may shape single surfaces;
+        // otherwise only edge surfaces follow the contour.
+        val shell = (rocks.pkb.plektra.inputmethod.bar.BarChrome.of(view) as? rocks.pkb.plektra.inputmethod.bar.BarChrome)?.geometry
+        val shellPainted = shell?.keyPainter != null || shell?.shapedSurfaces?.contains(view) == true
+        val rounded = shellPainted || SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(view.context) &&
             (surface.left || surface.right)
         val current = view.background as? CurvedCornerButtonDrawable
         if (rounded && current != null && current.leftEdge == surface.left && current.rightEdge == surface.right &&

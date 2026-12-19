@@ -1844,6 +1844,14 @@ QWERTZ σε φυσικό QWERTY
     <string name="keyboard_backlight_outcome_record_failed">Δεν ήταν δυνατή η ενημέρωση του αποθηκευμένου χρόνου.</string>
     <string name="keyboard_backlight_outcome_write_failed">Η συσκευή δεν δέχτηκε την αλλαγή.</string>
     <string name="keyboard_backlight_outcome_uncertain">Δεν ήταν δυνατή η επιβεβαίωση της αλλαγής, η οποία μπορεί ακόμη να εφαρμοστεί. Ο προηγούμενος χρόνος παραμένει αποθηκευμένος. Επανεκκινήστε το τηλέφωνο πριν από άλλη αλλαγή.</string>
+    <string name="keyboard_bar_style_title">Στυλ γραμμής</string>
+    <string name="keyboard_bar_style_description">Το Τόξο δείχνει τις ενδείξεις τροποποιητών ως τόξα στις γωνίες της οθόνης. Το Περίγραμμα περνά φωτεινούς οδηγούς γύρω από τα εξωτερικά πλήκτρα.</string>
+    <string name="keyboard_bar_style_arc">Τόξο</string>
+    <string name="keyboard_bar_style_contour">Περίγραμμα</string>
+    <string name="contour_spacing_title">Απόσταση φωτεινών οδηγών</string>
+    <string name="contour_spacing_description">Απόσταση των φωτεινών οδηγών από την άκρη της οθόνης και από τα πλήκτρα.</string>
+    <string name="contour_spacing_compact">Συμπαγής</string>
+    <string name="contour_spacing_roomy">Ευρύχωρη</string>
 
     <!-- Typing training -->
     <string name="typing_training_title">Εξάσκηση πληκτρολόγησης</string>
@@ -1939,6 +1947,8 @@ QWERTZ σε φυσικό QWERTY
     <string name="update_reminder_every_3_days">Κάθε 3 ημέρες μέχρι την εγκατάσταση</string>
     <string name="update_reminder_weekly">Εβδομαδιαία μέχρι την εγκατάσταση</string>
     <string name="update_reminder_off">Ανενεργές</string>
+    <string name="contour_plain_with_navigation_bar_title">Ανύψωση περιγράμματος πάνω από τη γραμμή πλοήγησης</string>
+    <string name="contour_plain_with_navigation_bar_description">Διατηρεί τη γραμμή περιγράμματος και την καμπυλότητά της και τη μετακινεί πάνω από τον χώρο που κρατά το Android για τη γραμμή πλοήγησης.</string>
     <string name="app_appearance_smoke_palette_title">Γραφίτης</string>
     <string name="app_appearance_smoke_palette_description">Κεφαλίδα γραφίτη και πορτοκαλί τόνοι, ταιριαστά με το θέμα πληκτρολογίου Γραφίτης.</string>
     <string name="app_appearance_dynamic_color_smoke_hint">Απενεργοποιήστε το Γραφίτης για να χρησιμοποιήσετε τα χρώματα της ταπετσαρίας.</string>

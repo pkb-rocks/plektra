@@ -310,9 +310,21 @@ class VariationBarView(
             context.resources.displayMetrics
         ).toInt()
 
+    /**
+     * Space a bar shell needs between the keys and the row's bottom edge (see
+     * `inputmethod/bar/ContourShell.kt`). The keys keep their height; the row grows instead.
+     */
+    fun setContourBottomInset(px: Int) {
+        if (contourBottomInset == px) return
+        contourBottomInset = px
+        applyHeight()
+    }
+    private var contourBottomInset = 0
+
     private fun applyHeight() {
-        val height = targetHeightPx()
         val verticalPadding = verticalPaddingPx()
+        val bottomPadding = maxOf(verticalPadding, contourBottomInset)
+        val height = targetHeightPx() + bottomPadding - verticalPadding
         var geometryChanged = false
         container?.let { view ->
             val params = (view.layoutParams as? FrameLayout.LayoutParams)
@@ -323,8 +335,8 @@ class VariationBarView(
                 view.layoutParams = params
                 geometryChanged = true
             }
-            if (view.paddingTop != verticalPadding || view.paddingBottom != verticalPadding) {
-                view.setPadding(view.paddingLeft, verticalPadding, view.paddingRight, verticalPadding)
+            if (view.paddingTop != verticalPadding || view.paddingBottom != bottomPadding) {
+                view.setPadding(view.paddingLeft, verticalPadding, view.paddingRight, bottomPadding)
                 geometryChanged = true
             }
         }

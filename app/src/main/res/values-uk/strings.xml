@@ -1002,6 +1002,14 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="keyboard_backlight_outcome_record_failed">Не вдалося оновити збережений час.</string>
     <string name="keyboard_backlight_outcome_write_failed">Пристрій не прийняв зміну.</string>
     <string name="keyboard_backlight_outcome_uncertain">Не вдалося підтвердити зміну, і вона ще може набути чинності. Попередній час збережено. Перезапустіть телефон перед наступною зміною.</string>
+    <string name="keyboard_bar_style_title">Стиль панелі</string>
+    <string name="keyboard_bar_style_description">«Дуга» показує індикатори модифікаторів дугами в кутах екрана. «Контур» проводить світловоди навколо крайніх клавіш.</string>
+    <string name="keyboard_bar_style_arc">Дуга</string>
+    <string name="keyboard_bar_style_contour">Контур</string>
+    <string name="contour_spacing_title">Відступ світловодів</string>
+    <string name="contour_spacing_description">Відстань світловодів від краю екрана та від клавіш.</string>
+    <string name="contour_spacing_compact">Компактний</string>
+    <string name="contour_spacing_roomy">Вільний</string>
 
     <!-- Typing training -->
     <string name="typing_training_title">Тренування набору</string>
@@ -1099,6 +1107,8 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="update_reminder_every_3_days">Кожні 3 дні до встановлення</string>
     <string name="update_reminder_weekly">Щотижня до встановлення</string>
     <string name="update_reminder_off">Вимкнено</string>
+    <string name="contour_plain_with_navigation_bar_title">Підняти контур над панеллю навігації</string>
+    <string name="contour_plain_with_navigation_bar_description">Зберігає контурну панель і її заокруглення та піднімає її над місцем, яке Android резервує для панелі навігації під клавіатурою.</string>
     <string name="sym_pages_content_title">Сторінки емодзі та символів</string>
     <string name="sym_emoji_appearance_title">Вигляд емодзі</string>
     <string name="app_appearance_smoke_palette_title">Графіт</string>

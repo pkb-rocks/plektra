@@ -41,6 +41,9 @@ fun DisplayGeometryScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
     var titan2EliteFillBottomCorners by remember {
         mutableStateOf(SettingsManager.getTitan2EliteFillBottomCorners(context))
     }
+    var contourPlainWithNavigationBar by remember {
+        mutableStateOf(SettingsManager.getContourPlainWithNavigationBar(context))
+    }
     var topCornerMultiplier by remember {
         mutableStateOf(SettingsManager.getTitan2EliteTopCornerMultiplier(context))
     }
@@ -73,6 +76,16 @@ fun DisplayGeometryScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
                 onCheckedChange = { enabled ->
                     titan2EliteFillBottomCorners = enabled
                     SettingsManager.setTitan2EliteFillBottomCorners(context, enabled)
+                }
+            )
+            SettingsToggleRow(
+                title = stringResource(R.string.contour_plain_with_navigation_bar_title),
+                description = stringResource(R.string.contour_plain_with_navigation_bar_description),
+                checked = contourPlainWithNavigationBar,
+                linkId = "status_bar.contour_plain_with_navigation_bar",
+                onCheckedChange = { enabled ->
+                    contourPlainWithNavigationBar = enabled
+                    SettingsManager.setContourPlainWithNavigationBar(context, enabled)
                 }
             )
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {

@@ -1753,6 +1753,8 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="titan2_elite_rounded_corners_description">Round the bottom corners of the keyboard bar to match the rounded display corners.</string>
     <string name="titan2_elite_fill_bottom_corners_title">Fill lower display corners</string>
     <string name="titan2_elite_fill_bottom_corners_description">Keep the outer buttons rounded while extending the theme background to the physical display edge.</string>
+    <string name="contour_plain_with_navigation_bar_title">Lift the contour above the navigation bar</string>
+    <string name="contour_plain_with_navigation_bar_description">Keeps the contour bar and its curvature and moves it up onto the room Android reserves for the navigation bar below the keyboard.</string>
     <string name="status_bar_slot_left">Left Slot</string>
     <string name="status_bar_slot_right_1">Right Slot 1</string>
     <string name="status_bar_slot_right_2">Right Slot 2</string>
@@ -2161,6 +2163,14 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="keyboard_backlight_outcome_record_failed">The saved timeout could not be updated.</string>
     <string name="keyboard_backlight_outcome_write_failed">The device did not accept the change.</string>
     <string name="keyboard_backlight_outcome_uncertain">The change could not be confirmed and may still take effect. The previous timeout remains saved. Restart the phone before trying another change.</string>
+    <string name="keyboard_bar_style_title">Keyboard bar style</string>
+    <string name="keyboard_bar_style_description">Arc shows the modifier indicators as arcs in the display corners. Contour runs light guides around the outer keys.</string>
+    <string name="keyboard_bar_style_arc">Arc</string>
+    <string name="keyboard_bar_style_contour">Contour</string>
+    <string name="contour_spacing_title">Light guide spacing</string>
+    <string name="contour_spacing_description">Distance of the light guides from the display edge and from the keys.</string>
+    <string name="contour_spacing_compact">Compact</string>
+    <string name="contour_spacing_roomy">Roomy</string>
     <string name="app_appearance_layout_style_title">Layout style</string>
     <string name="app_appearance_layout_style_description">Switch between compact divider lines and soft Material surfaces.</string>
     <string name="app_appearance_layout_style_compact_dividers">Compact with dividers</string>

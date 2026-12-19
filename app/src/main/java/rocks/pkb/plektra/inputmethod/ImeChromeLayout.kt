@@ -25,10 +25,11 @@ import kotlinx.coroutines.launch
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.inputmethod.ui.LedStatusView
 
-internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
-    val geometry = KeyboardBarGeometry(context)
-    /** Bottom edge shared by the keys, LED rails and their hit regions, above the system controls. */
-    val contentBottom: Int get() = (height - paddingBottom).coerceAtLeast(0)
+internal class ImeChromeLayout(context: Context) : LinearLayout(context), rocks.pkb.plektra.inputmethod.bar.BarChrome {
+    override val geometry = KeyboardBarGeometry(context)
+    override val contentBottom: Int get() = (height - paddingBottom).coerceAtLeast(0)
+    /** The contour bar mode of this chrome; see `inputmethod/bar/ContourShell.kt`. */
+    val contourShell = rocks.pkb.plektra.inputmethod.bar.ContourShell(this, geometry)
     var ledOnlyReservedHeightPx: Int? = null
         set(value) {
             if (field == value) return
@@ -49,6 +50,7 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
     private var animatedHeight: Int? = null
     private var heightAnimator: ValueAnimator? = null
     private val calibrationPreviewListener: () -> Unit = {
+        // The contour bar reads the calibration (preview included) when it rebuilds after layout.
         geometry.refreshSettings(forceCalibration = true)
         applyBottomCornerClip()
         requestLayout()
@@ -267,6 +269,7 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         }
         updateLedConstraintTop()
         rocks.pkb.plektra.inputmethod.statusbar.KeyboardBarRowGeometry.updateRows(this)
+        contourShell.afterLayout()
         val row = nestedRow as? ViewGroup
         if (row == null) return
         val originalContentHeight = row.height
@@ -282,7 +285,12 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
             // Fill the space up to the row's original top instead of translating
             // a short row downward and exposing an empty band above it.
             fun extendContent(view: View) {
-                val oldTop = if (view === row || contourIntegratedIndicators) view.top else 0
+                // A full-height child starts at its parent's content top. Its own top can lag behind:
+                // a centred child, such as a Slim button group, is re-centred in the already
+                // extended row on the next pass and would otherwise keep that lower top, so the
+                // shared row's buttons ended lower than its suggestion tiles.
+                val oldTop = if (view === row) view.top
+                    else (view.parent as View).paddingTop + ((view.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0)
                 val oldLeft = view.left
                 val oldWidth = view.width
                 val oldHeight = view.height
@@ -334,6 +342,12 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         geometry.ledRowRadius = row?.radius ?: 0f
         geometry.leftSurface = row?.left
         geometry.rightSurface = row?.right
+        // Where the content above the bottom row ends: the free band up to there lies above its keys.
+        geometry.ledContentAbove = top?.let { rowTop ->
+            (0 until childCount).map(::getChildAt).filter {
+                it !== indicatorView && it.visibility == View.VISIBLE && it.height > 0 && it.bottom <= rowTop
+            }.maxOfOrNull { it.bottom }?.toFloat()
+        } ?: 0f
         val chromeBottom = contentBottom
         geometry.prepare(width.toFloat(), chromeBottom.toFloat())
         if (!contourIntegratedIndicators || indicator == null) {
@@ -347,7 +361,12 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         val arcTop = kotlin.math.floor(chromeBottom -
             maxOf(bottomCornerRadiiPx?.first ?: 0, bottomCornerRadiiPx?.second ?: 0) * calibration.size +
             calibration.shiftYPx).toInt()
-        val targetTop = minOf(top ?: arcTop, arcTop)
+        // The halo of a lit rail fades out past the rail's upper end. The strip gives it that room in
+        // the free band above the row; the content above the row ends it, like a key in front of a light.
+        // The strip clips its rails to its top padding, which therefore lies above the halo as well.
+        val glowTop = geometry.ledGlowTop(width.toFloat(), chromeBottom.toFloat())
+            ?.let { kotlin.math.floor(maxOf(it, geometry.ledContentAbove) - geometry.ledTopPadding).toInt() }
+        val targetTop = minOf(top ?: arcTop, arcTop, glowTop ?: arcTop).coerceAtLeast(0)
         val targetHeight = chromeBottom - targetTop
         if (targetHeight > 0 && (indicator.height != targetHeight || bounds.top != targetTop ||
                 bounds.bottom != chromeBottom || indicator.width != width)) {
@@ -405,8 +424,14 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         gravity = android.view.Gravity.BOTTOM
     }
 
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (contourShell.engaged) contourShell.drawOver(canvas)
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         screenAwakeController.onTouchAction(event.actionMasked)
+        if (contourShell.engaged) contourShell.dispatchTouch(event)?.let { return it }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val chromeWidth = width.toFloat()
             val chromeHeight = contentBottom.toFloat()
@@ -495,12 +520,24 @@ internal class ImeChromeLayout(context: Context) : LinearLayout(context) {
         super.onDetachedFromWindow()
     }
 
+    /**
+     * Whether the applied theme's guides glow. It decides the guides' painted width, so a change lays
+     * the chrome out again; every measure hands it to the geometry and the contour shell, so painted
+     * width and colours come from the same theme.
+     */
+    var ledGlow = true
+        set(value) { if (field != value) { field = value; requestLayout() } }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         updateNestedStatusRow()
+        geometry.ledGlow = ledGlow
+        contourShell.ledGlow = ledGlow
+        val contourReach = contourShell.beforeMeasure()
         val surface = surfaceView
         if (!softwareKeyboardModeActive || surface == null || surface.visibility == View.GONE) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            val target = measuredHeight
+            // Gravity is BOTTOM here, so the extra height opens above the first row.
+            val target = measuredHeight + contourReach
             setMeasuredDimension(measuredWidth, animatedModeHeight(target))
             return
         }

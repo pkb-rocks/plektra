@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.foundation.clickable
@@ -288,6 +289,7 @@ internal fun KeyboardBarSettingsScreen(
                 stringResource(R.string.keyboard_bar_system_controls_description), SettingLinkIds.KEYBOARD_BAR_SYSTEM_CONTROLS) {
                 ImeCaptionBarSettings.open(context)
             }
+            KeyboardBarContourRows()
             SettingsSectionDivider(stringResource(R.string.keyboard_bar_visibility_section))
             KeyboardBarCheckRow(stringResource(R.string.hardware_only_mode_title), hardwareOnly,
                 SettingLinkIds.KEYBOARD_BAR_HARDWARE_ONLY, stringResource(R.string.hardware_only_mode_description)) { enabled ->
@@ -486,4 +488,46 @@ private fun KeyboardBarArrangementField(value: KeyboardBarArrangement, enabled: 
 internal fun KeyboardBarNavigationRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String,
     summary: String? = null, linkId: String, onClick: () -> Unit) {
     SettingsNavigationRow(title = title, description = summary, icon = icon, linkId = linkId, onClick = onClick)
+}
+
+/**
+ * The keyboard bar's style and the Contour style's light guides, shown where the rounded display
+ * insets are on (Display geometry keeps only that calibration). Standard rows, so both layout
+ * styles match.
+ */
+@Composable
+private fun KeyboardBarContourRows() {
+    val context = LocalContext.current
+    if (!SettingsManager.getTitan2EliteRoundedCornerInsetsEnabled(context)) return
+    var barStyle by remember { mutableStateOf(SettingsManager.getKeyboardBarShell(context)) }
+    var guideSpacing by remember { mutableStateOf(SettingsManager.getContourLightGuideSpacing(context)) }
+    val styleLabels = mapOf(
+        rocks.pkb.plektra.inputmethod.bar.ContourShell.SHELL_ARC to stringResource(R.string.keyboard_bar_style_arc),
+        rocks.pkb.plektra.inputmethod.bar.ContourShell.SHELL_CONTOUR to stringResource(R.string.keyboard_bar_style_contour)
+    )
+    SettingsChoiceRow(
+        title = stringResource(R.string.keyboard_bar_style_title),
+        description = stringResource(R.string.keyboard_bar_style_description),
+        icon = Icons.Filled.RoundedCorner,
+        selected = barStyle,
+        options = styleLabels.keys.toList(),
+        label = { styleLabels.getValue(it) },
+        onSelected = { barStyle = it; SettingsManager.setKeyboardBarShell(context, it) },
+        linkId = "status_bar.contour_bar"
+    )
+    if (barStyle != rocks.pkb.plektra.inputmethod.bar.ContourShell.SHELL_CONTOUR) return
+    val spacingLabels = mapOf(
+        "compact" to stringResource(R.string.contour_spacing_compact),
+        "roomy" to stringResource(R.string.contour_spacing_roomy)
+    )
+    SettingsChoiceRow(
+        title = stringResource(R.string.contour_spacing_title),
+        description = stringResource(R.string.contour_spacing_description),
+        selected = guideSpacing,
+        options = spacingLabels.keys.toList(),
+        label = { spacingLabels.getValue(it) },
+        onSelected = { guideSpacing = it; SettingsManager.setContourLightGuideSpacing(context, it) },
+        dependent = true,
+        linkId = "status_bar.contour_spacing"
+    )
 }

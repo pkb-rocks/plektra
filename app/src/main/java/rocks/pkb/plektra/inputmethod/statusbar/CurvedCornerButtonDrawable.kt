@@ -16,7 +16,7 @@ internal class CurvedCornerButtonDrawable(
     private val view: View,
     private var normalColor: Int,
     private var pressedColor: Int,
-    private val cornerRadius: Float,
+    val cornerRadius: Float,
     private var borderColor: Int?,
     private val borderWidth: Int,
     val leftEdge: Boolean,
@@ -47,8 +47,12 @@ internal class CurvedCornerButtonDrawable(
     override fun onStateChange(state: IntArray): Boolean { invalidateSelf(); return true }
 
     private fun prepareSurface() {
-        val (frameGeometry, width, height, x, y) = KeyboardBarRowGeometry.canvasFrame(view, standaloneGeometry)
-        geometry = frameGeometry
+        val frame = KeyboardBarRowGeometry.canvasFrame(view, standaloneGeometry)
+        geometry = frame.geometry
+        val width = frame.width
+        val height = frame.height
+        val x = frame.x
+        val y = frame.y
         geometry.prepare(width, height)
         val key = listOf<Any>(geometry, geometry.revision, x, y, view.width, view.height)
         if (key == frameKey) return
@@ -124,8 +128,11 @@ internal class CurvedCornerButtonDrawable(
 
     override fun draw(canvas: Canvas) {
         prepareSurface()
+        val pressed = state.contains(android.R.attr.state_pressed)
+        if (geometry.keyPainter?.paint(canvas, buttonPath, surface!!.bounds, normalColor, pressedColor, pressed,
+                drawableAlpha) == true) return
         paint.style = Paint.Style.FILL
-        paint.color = if (state.contains(android.R.attr.state_pressed)) pressedColor else normalColor
+        paint.color = if (pressed) pressedColor else normalColor
         paint.alpha = android.graphics.Color.alpha(paint.color) * drawableAlpha / 255
         canvas.drawPath(buttonPath, paint)
         if (borderColor != null && borderWidth > 0) {

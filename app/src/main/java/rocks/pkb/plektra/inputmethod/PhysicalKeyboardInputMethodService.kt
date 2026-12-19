@@ -2811,6 +2811,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 // Handled by NativeTrackpadController
             } else if (key == "slim_mode_override") {
                 keyboardVisibilityController.syncStatusBarPresentationModeFromSettings()
+            } else if (key == SettingsManager.KEY_KEYBOARD_BAR_SHELL || key == SettingsManager.KEY_CONTOUR_LIGHT_GUIDE_SPACING) {
+                // Switches the open keyboard's chrome in place; no view is recreated.
+                if (::candidatesBarController.isInitialized) candidatesBarController.refreshContourShell()
             } else if (key == SettingsManager.KEY_TITAN2_ELITE_ROUNDED_CORNER_INSETS ||
                 key == SettingsManager.KEY_TITAN2_ELITE_FILL_BOTTOM_CORNERS ||
                 key == rocks.pkb.plektra.T2eCornerCalibration.KEY ||

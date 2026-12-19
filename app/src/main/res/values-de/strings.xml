@@ -1179,6 +1179,8 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="titan2_elite_rounded_corners_description">Hält die Bedienelemente von Slim und der erweiterten Tastaturleiste innerhalb der gerundeten Displayecken.</string>
     <string name="titan2_elite_fill_bottom_corners_title">Untere Displayecken füllen</string>
     <string name="titan2_elite_fill_bottom_corners_description">Behält die Rundung der äußeren Buttons bei und erweitert den Theme-Hintergrund bis an den physischen Displayrand.</string>
+    <string name="contour_plain_with_navigation_bar_title">Kontur über die Navigationsleiste anheben</string>
+    <string name="contour_plain_with_navigation_bar_description">Behält die Konturleiste samt Rundung bei und verschiebt sie nach oben, solange Android unter der Tastatur Platz für die Navigationsleiste reserviert.</string>
     <string name="status_bar_slot_left">Linker Slot</string>
     <string name="status_bar_slot_right_1">Rechter Slot 1</string>
     <string name="status_bar_slot_right_2">Rechter Slot 2</string>
@@ -2049,6 +2051,14 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="app_appearance_summary_e_ink">E-Ink</string>
     <string name="kw_app_appearance_e_ink_mode">E-Ink, EInk, ePaper, E-Paper, BOOX, Onyx, Animationen, Übergänge, Ripple, Neuzeichnen, Ghosting, Display</string>
     <string name="settings_search_close">Suche schließen</string>
+    <string name="keyboard_bar_style_title">Stil der Tastaturleiste</string>
+    <string name="keyboard_bar_style_description">Bogen zeigt die Modifier-Anzeigen als Bögen in den Displayecken. Kontur führt Lichtleiter um die Außentasten.</string>
+    <string name="keyboard_bar_style_arc">Bogen</string>
+    <string name="keyboard_bar_style_contour">Kontur</string>
+    <string name="contour_spacing_title">Abstand der Lichtleiter</string>
+    <string name="contour_spacing_description">Abstand der Lichtleiter zur Displaykante und zu den Tasten.</string>
+    <string name="contour_spacing_compact">Kompakt</string>
+    <string name="contour_spacing_roomy">Großzügig</string>
 
     <!-- Typing training -->
     <string name="typing_training_title">Tipptraining</string>

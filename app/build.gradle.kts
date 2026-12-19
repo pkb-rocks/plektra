@@ -508,6 +508,13 @@ android {
         }
     }
 
+    packaging {
+        resources {
+            // BouncyCastle (bcpkix/bcutil/bcprov) and jspecify ship duplicate OSGI metadata.
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            excludes += "META-INF/versions/**/OSGI-INF/**"
+        }
+    }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
@@ -609,7 +616,8 @@ listOf("stable", "stableNoAccessibility", "nightly", "nightlyNoAccessibility", "
                 bundled("Noto Color Emoji font", "vendored:noto-emoji:v2026-09-24-unicode18_0", "https://github.com/googlefonts/noto-emoji", "OFL-1.1"),
                 bundled("Flux Keyboard kaomoji collection", "vendored:flux-keyboard-kaomoji:2.0.0", "https://github.com/Flux-Sniffer-Mods/Flux-Keyboard", "GPL-3.0-or-later"),
                 bundled("LatinIME word lists (DE, EN, IT)", "vendored:aosp-latinime-wordlists:127336e9f29d69607eab55982324b210279ae8c5", "https://android.googlesource.com/platform/packages/inputmethods/LatinIME", "Apache-2.0"),
-                bundled("FrequencyWords German rank data", "vendored:frequencywords:de-2018", "https://github.com/hermitdave/FrequencyWords", "CC-BY-SA-4.0")
+                bundled("FrequencyWords German rank data", "vendored:frequencywords:de-2018", "https://github.com/hermitdave/FrequencyWords", "CC-BY-SA-4.0"),
+                bundled("Shizuku wireless-ADB sources and libadb.so", "vendored:shizuku-wireless-adb", "https://github.com/RikkaApps/Shizuku", "Apache-2.0")
             ) + if (nightlyFlavor && hasBundledNightlyLm) {
                 listOf(
                     bundled("Plektra Base Neural Language Model (R05a DE+EN 27M INT8)", "plektra:lm:r05a-de-en-27m-int8", "https://github.com/pkb-rocks/plektra", "GPL-3.0-only"),
@@ -711,6 +719,13 @@ dependencies {
     // Shizuku for ADB shell access
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Embedded wireless-ADB broker (vendored moe.shizuku.manager.adb). BouncyCastle only builds test
+    // certificates now: the ADB key and its certificate come from AndroidKeyStore.
+    testImplementation("org.bouncycastle:bcpkix-jdk18on:1.80")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.9.2")
     testImplementation(libs.junit)
     // Desktop JVM ONNX Runtime for host unit tests & real Kotlin ONNX benchmarks
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.23.0")

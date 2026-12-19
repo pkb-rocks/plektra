@@ -210,7 +210,7 @@ Build a Nightly debug APK with JDK 17 and the Android SDK for compile SDK 36:
 ```sh
 git clone https://github.com/pkb-rocks/plektra.git
 cd plektra
-scripts/build-nightly-debug.sh 26.10
+scripts/build-nightly-debug.sh
 ```
 
 To build and install on a connected device, add `--install --device <serial>`. Project structure and checks are in [Development](docs/development.md); maintainers use [Releasing](docs/releasing.md).
@@ -218,10 +218,10 @@ To build and install on a connected device, add `--install --device <serial>`. P
 For debug builds, copy `.env.example` to `.env`, run `chmod 600 .env`, and enter the speech API keys you use. Both `.env` and backups in `.local-work/device-backups/` are gitignored and contain private data. Build, back up the installed debug app, and install the update with:
 
 ```sh
-scripts/build-nightly-debug.sh 26.10 --install --backup --device <serial> --env .env
+scripts/build-nightly-debug.sh --install --backup --device <serial> --env .env
 ```
 
-For an explicit uninstall and reinstall, replace `--backup` with `--reinstall`. This includes a backup of the APK and app data, then restores app data, runtime permissions and keyboard selection. Android Keystore keys do not survive uninstalling: supply replacement keys in `.env` for every speech provider stored in the backup. Missing replacement keys prevent uninstallation. Use this path when replacing a debug build signed with a different key.
+For an explicit uninstall and reinstall, replace `--backup` with `--reinstall`. This includes a backup of the APK and app data, then restores app data, runtime permissions and keyboard selection. Android Keystore keys do not survive uninstalling: supply replacement keys in `.env` for every speech provider stored in the backup. Missing replacement keys prevent uninstallation. Use this path when Android refuses the update because the installed build was signed with a different key (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) or has a higher version code (`INSTALL_FAILED_VERSION_DOWNGRADE`).
 
 To import keys without reinstalling, or back up and restore a debuggable app separately:
 

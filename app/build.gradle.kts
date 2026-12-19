@@ -7,6 +7,9 @@ plugins {
 
 import java.io.File
 import java.util.Properties
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.gradle.api.GradleException
@@ -642,6 +645,25 @@ listOf("stable", "stableNoAccessibility", "nightly", "nightlyNoAccessibility", "
                 writeText(JsonOutput.prettyPrint(JsonOutput.toJson(bom)) + "\n")
             }
         }
+    }
+}
+
+// Debug builds without explicit version properties take their version from the UTC build time, as
+// scripts/nightly-version.sh does: CalVer YY.MM and, for Nightly packages, the epoch seconds as version code
+// with a -nightly.DD.HHmmssZ suffix. They therefore install over older Nightlies and name the current month.
+val debugBuildTime: ZonedDateTime = ZonedDateTime.now(ZoneOffset.UTC).withNano(0)
+val explicitDebugVersion = providers.gradleProperty("PLEKTRA_VERSION_NAME").isPresent ||
+    providers.gradleProperty("PLEKTRA_NIGHTLY_VERSION_CODE").isPresent
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    if (explicitDebugVersion) return@onVariants
+    val flavor = variant.flavorName.orEmpty()
+    val nightly = flavor.startsWith("nightly") || flavor == "playNightly"
+    val baseVersion = debugBuildTime.format(DateTimeFormatter.ofPattern("yy.MM"))
+    val nightlySuffix = providers.gradleProperty("PLEKTRA_NIGHTLY_VERSION_SUFFIX").orNull
+        ?: ("-nightly." + debugBuildTime.format(DateTimeFormatter.ofPattern("dd.HHmmss")) + "Z")
+    variant.outputs.forEach { output ->
+        output.versionName.set(if (nightly) baseVersion + nightlySuffix else baseVersion)
+        if (nightly) output.versionCode.set(debugBuildTime.toEpochSecond().toInt())
     }
 }
 

@@ -3,30 +3,31 @@ set -euo pipefail
 
 usage() {
   cat <<USAGE
-Usage: $0 <base-version> [--install] [--device <adb-serial>] [--backup | --reinstall] [--env <file>]
+Usage: $0 [<base-version>] [--install] [--device <adb-serial>] [--backup | --reinstall] [--env <file>]
+
+Without <base-version> the CalVer month YY.MM is taken from the current UTC date.
 
 Examples:
+  $0
+  $0 --install --device <adb-serial>
   $0 26.09
-  $0 26.09 --install
   $0 26.10 --install --backup
   $0 26.10 --install --reinstall --env .env
   $0 26.09 --install --device 192.168.178.190:46293
 USAGE
 }
 
-BASE_VERSION="${1:-}"
+BASE_VERSION=
 INSTALL=false
 BACKUP_INSTALL=false
 REINSTALL=false
 ENV_FILE=
 DEVICE_SERIAL="${ADB_SERIAL:-}"
 
-if [ -z "$BASE_VERSION" ] || [[ "$BASE_VERSION" == --* ]]; then
-  echo "Missing required <base-version>" >&2
-  usage
-  exit 1
+if [ $# -gt 0 ] && [[ "$1" != --* ]]; then
+  BASE_VERSION="$1"
+  shift
 fi
-shift
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -75,7 +76,8 @@ if [[ "$BACKUP_INSTALL" == true && "$INSTALL" != true ]]; then
 fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION_INFO="$($ROOT_DIR/scripts/nightly-version.sh "$BASE_VERSION")"
+VERSION_INFO="$($ROOT_DIR/scripts/nightly-version.sh $BASE_VERSION)"
+BASE_VERSION="$(printf '%s\n' "$VERSION_INFO" | awk -F= '/^base_version=/{print $2}')"
 TIMESTAMP="$(printf '%s\n' "$VERSION_INFO" | awk -F= '/^timestamp=/{print $2}')"
 NIGHTLY_SUFFIX="$(printf '%s\n' "$VERSION_INFO" | awk -F= '/^nightly_suffix=/{print $2}')"
 VERSION_CODE="$(printf '%s\n' "$VERSION_INFO" | awk -F= '/^version_code=/{print $2}')"

@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Usage: nightly-version.sh [YY.MM]; without an argument the CalVer month comes from the timestamp.
 BASE_VERSION="${1:-}"
-if [ -z "$BASE_VERSION" ]; then
-  echo "Usage: $0 <YY.MM>" >&2
-  exit 1
-fi
-
-if [[ ! "$BASE_VERSION" =~ ^[0-9]{2}\.(0[1-9]|1[0-2])$ ]]; then
-  echo "Base version must use CalVer YY.MM, for example 26.09." >&2
-  exit 1
-fi
 
 TS="${PLEKTRA_NIGHTLY_TIMESTAMP:-$(date -u +'%Y%m%d.%H%M%S')}"
 if [[ ! "$TS" =~ ^[0-9]{8}\.[0-9]{6}$ ]]; then
   echo "PLEKTRA_NIGHTLY_TIMESTAMP must use UTC YYYYMMDD.HHmmss." >&2
+  exit 1
+fi
+BASE_VERSION="${BASE_VERSION:-${TS:2:2}.${TS:4:2}}"
+
+if [[ ! "$BASE_VERSION" =~ ^[0-9]{2}\.(0[1-9]|1[0-2])$ ]]; then
+  echo "Base version must use CalVer YY.MM, for example 26.09." >&2
   exit 1
 fi
 if [ "${TS:2:2}.${TS:4:2}" != "$BASE_VERSION" ]; then
@@ -39,6 +37,7 @@ to_epoch_seconds() {
 VERSION_CODE="$(to_epoch_seconds "$TS")"
 
 printf 'timestamp=%s\n' "$TS"
+printf 'base_version=%s\n' "$BASE_VERSION"
 printf 'nightly_suffix=%s\n' "$NIGHTLY_SUFFIX"
 printf 'full_version=%s\n' "$FULL_VERSION"
 printf 'tag_name=%s\n' "$TAG_NAME"

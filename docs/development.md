@@ -16,11 +16,15 @@ Follow the [permissions and consent guide](consent.md) for every feature that re
 ./gradlew :app:assemblePlayStableDebug :app:assemblePlayNightlyDebug
 ```
 
-Build and install a Nightly debug APK with the project wrapper:
+Build a Nightly debug APK and install it on a connected device with the project wrapper. This is the install path for every device:
 
 ```sh
-./scripts/build-nightly-debug.sh 26.09 --install
+scripts/build-nightly-debug.sh --install --backup --device <serial>
 ```
+
+The wrapper backs up the installed app, replaces the APK and selects Plektra as keyboard again; app data stay in place. The version comes from the UTC build time (CalVer `YY.MM`, epoch seconds as version code), so a fresh build installs over every older Nightly. Plain `./gradlew` debug builds derive their version the same way.
+
+When Android refuses the update with `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (installed app signed with another key) or `INSTALL_FAILED_VERSION_DOWNGRADE`, replace `--backup` with `--reinstall`. Running `adb uninstall` yourself deletes the app data without a backup. Speech keys, backup and restore are described in the [README](../README.md#build-and-contribute).
 
 The Kotlin namespace is `rocks.pkb.plektra`. The four app identities and their update behaviour are defined in `app/build.gradle.kts`.
 

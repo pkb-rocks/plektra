@@ -398,10 +398,27 @@ class DebugDeviceTest(unittest.TestCase):
 
     def test_invalid_apk_never_backs_up_or_uninstalls(self):
         device = debug.Device('synthetic-device', 'rocks.pkb.plektra.nightly')
-        with patch.object(debug.subprocess, 'check_output', return_value='wrong.package'), patch.object(device, 'backup') as backup:
+        with patch.object(debug, 'find_apkanalyzer', return_value=Path('apkanalyzer')), \
+                patch.object(debug.subprocess, 'check_output', return_value='wrong.package'), patch.object(device, 'backup') as backup:
             with self.assertRaises(ValueError):
                 device.install(Path('test.apk'), Path('backup'), {}, reinstall=True)
             backup.assert_not_called()
+
+    def test_apkanalyzer_is_found_via_env_file_and_linux_default_sdk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home, sdk = Path(directory) / 'home', Path(directory) / 'sdk'
+            for root in (sdk, home / 'Android/Sdk'):
+                tool = root / 'cmdline-tools/latest/bin/apkanalyzer'
+                tool.parent.mkdir(parents=True)
+                tool.write_text('')
+                tool.chmod(0o755)
+            with patch.dict(debug.os.environ, {}, clear=True), patch.object(debug.Path, 'home', return_value=home), \
+                    patch.object(debug.shutil, 'which', return_value=None):
+                self.assertEqual(sdk / 'cmdline-tools/latest/bin/apkanalyzer', debug.find_apkanalyzer({'ANDROID_HOME': str(sdk)}))
+                self.assertEqual(home / 'Android/Sdk/cmdline-tools/latest/bin/apkanalyzer', debug.find_apkanalyzer({}))
+                (home / 'Android/Sdk/cmdline-tools/latest/bin/apkanalyzer').unlink()
+                with self.assertRaisesRegex(FileNotFoundError, 'ANDROID_HOME'):
+                    debug.find_apkanalyzer({})
 
 
 if __name__ == '__main__':

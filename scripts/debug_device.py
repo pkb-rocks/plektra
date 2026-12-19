@@ -27,6 +27,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -376,8 +377,7 @@ class Device:
         return False
 
     def install(self, apk, backup, values, reinstall=False):
-        sdk = Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or Path.home() / 'Library/Android/sdk')
-        analyzer = sdk / 'cmdline-tools/latest/bin/apkanalyzer'
+        analyzer = find_apkanalyzer(values)
         def manifest(field):
             return subprocess.check_output([str(analyzer), 'manifest', field, str(apk)], stderr=subprocess.DEVNULL, text=True).strip()
         if manifest('application-id') != self.package or manifest('debuggable') != 'true':
@@ -403,6 +403,23 @@ class Device:
                 self.shell('ime', 'enable', metadata['ime'])
                 self.shell('ime', 'set', metadata['ime'])
         print('Debug APK installed. Backup retained at ' + str(backup))
+
+
+def find_apkanalyzer(values):
+    """Locate apkanalyzer via the environment, the env file, the default SDK paths of macOS and Linux, or PATH."""
+    roots = [os.environ.get('ANDROID_SDK_ROOT'), os.environ.get('ANDROID_HOME'),
+             values.get('ANDROID_SDK_ROOT'), values.get('ANDROID_HOME'),
+             Path.home() / 'Library/Android/sdk', Path.home() / 'Android/Sdk']
+    candidates = [Path(os.path.expanduser(os.path.expandvars(str(root)))) / 'cmdline-tools/latest/bin/apkanalyzer'
+                  for root in roots if root]
+    for candidate in candidates:
+        if os.access(candidate, os.X_OK):
+            return candidate
+    on_path = shutil.which('apkanalyzer')
+    if on_path:
+        return Path(on_path)
+    raise FileNotFoundError('apkanalyzer not found; install the Android SDK command-line tools or set ANDROID_HOME. '
+                            'Checked: ' + ', '.join(str(candidate) for candidate in candidates) + ' and PATH')
 
 
 def arguments(description):

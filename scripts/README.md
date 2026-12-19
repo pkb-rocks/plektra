@@ -55,6 +55,6 @@ Neither workflow signs, creates tags or publishes a release.
 ## Nightly debug builds
 
 ```sh
-scripts/build-nightly-debug.sh "$version"
-scripts/build-nightly-debug.sh "$version" --install --device "$serial"
+scripts/build-nightly-debug.sh
+scripts/build-nightly-debug.sh --install --backup --device "$serial"
 ```

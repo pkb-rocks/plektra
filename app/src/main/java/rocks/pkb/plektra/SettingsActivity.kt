@@ -11,6 +11,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import rocks.pkb.plektra.ui.theme.PlektraTheme
 
 data class SettingLinkRequest(
@@ -52,6 +55,14 @@ class SettingsActivity : LocalizedComponentActivity() {
         }
         if (linked == null) intent.putSettingsPage(intent.settingsPage())
         enableEdgeToEdge()
+        // Hidden before the window is first drawn: otherwise the page opens below the status bar
+        // and then jumps up once the bar slides away (app appearance › Full-screen settings).
+        if (SettingsManager.getAppAppearancePreferences(this).settingsFullscreen) {
+            WindowCompat.getInsetsController(window, window.decorView).run {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.statusBars())
+            }
+        }
         settingLinkRequest.value = if (savedInstanceState == null) {
             resolveSettingLinkId(intent)?.let(::newSettingLinkRequest)
         } else {

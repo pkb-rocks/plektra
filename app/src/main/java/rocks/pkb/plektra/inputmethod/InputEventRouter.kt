@@ -645,15 +645,21 @@ class InputEventRouter(
         } else {
             callbacks.getCharacterFromLayout(keyCode, event, effectiveShiftForLongPress)
         }
-        val hasLongPressSupport = when (longPressMode) {
-            "shift" -> !longPressSuppressed && AlternateCharacterManager.eventAllowsShiftLongPress(event)
-            "variations" -> !longPressSuppressed && charForLongPress != null && controllers.variationStateController.hasVariationsFor(charForLongPress)
-            "sym", "sym_symbols", "sym_emoji" -> !longPressSuppressed && controllers.alternateCharacterManager.hasSymLongPressMapping(
+        fun supportsLongPress(mode: String): Boolean = when (mode) {
+            "shift" -> AlternateCharacterManager.eventAllowsShiftLongPress(event)
+            "variations" -> charForLongPress != null && controllers.variationStateController.hasVariationsFor(charForLongPress)
+            "sym", "sym_symbols", "sym_emoji" -> controllers.alternateCharacterManager.hasSymLongPressMapping(
                 keyCode = keyCode,
-                shiftPressed = effectiveShiftForLongPress
+                shiftPressed = effectiveShiftForLongPress,
+                mode = mode
             )
-            else -> !longPressSuppressed && controllers.alternateCharacterManager.hasAltMapping(keyCode)
+            else -> controllers.alternateCharacterManager.hasAltMapping(keyCode)
         }
+        val longPressCycleNext = SettingsManager.getLongPressCycleNext(context)
+        val hasLongPressSupport = !longPressSuppressed && (
+            supportsLongPress(longPressMode) ||
+                (longPressCycleNext != null && supportsLongPress(longPressCycleNext))
+            )
 
         val smartReplacementText = when {
             keyCode == KeyEvent.KEYCODE_SPACE -> " "

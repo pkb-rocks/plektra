@@ -277,6 +277,7 @@
       "rocks.pkb.plektra.inputmethod.InputEventRouterModifierE2ETest",
       "rocks.pkb.plektra.inputmethod.LanguageSwitchServiceE2ETest",
       "rocks.pkb.plektra.inputmethod.MacKeyboardShortcutsTest",
+      "rocks.pkb.plektra.inputmethod.LongPressCycleDeferredSpaceServiceTest",
       "rocks.pkb.plektra.inputmethod.PhysicalKeyboardInputMethodServiceDeviceBehaviorTest",
       "rocks.pkb.plektra.inputmethod.QuickLauncherNavModeServiceTest",
       "rocks.pkb.plektra.inputmethod.SearchBarWaitTest",

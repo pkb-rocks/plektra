@@ -830,7 +830,7 @@ class AlternateCharacterManager(
         if (other != "variations" && other != "sym" && other != "sym_symbols" && other != "sym_emoji") {
             return null
         }
-        val toggled = resolveShiftLongPressText(keyCode, original)?.takeIf { it.isNotEmpty() } ?: return null
+        val toggled = resolveShiftLongPressText(keyCode, original, LayoutMappingRepository.getLayout())?.takeIf { it.isNotEmpty() } ?: return null
         return resolveLongPressCandidate(other, keyCode, toggled, wasShifted = toggled[0].isUpperCase())
     }
 
@@ -962,7 +962,7 @@ class AlternateCharacterManager(
                 }
             }
             // Toggles case, so an auto-capitalized T steps to t rather than repeating T.
-            "shift" -> resolveShiftLongPressText(keyCode, insertedChar)
+            "shift" -> resolveShiftLongPressText(keyCode, insertedChar, LayoutMappingRepository.getLayout())
             else -> getAltModifierMappings()[keyCode]
         }
     }

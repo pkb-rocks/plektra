@@ -1963,4 +1963,7 @@ QWERTZ σε φυσικό QWERTY
     <string name="tutorial_t2e_description">Δύο ρυθμίσεις προσαρμόζουν το Plektra στη στρογγυλεμένη οθόνη.</string>
     <string name="tutorial_t2e_open_settings">Άνοιγμα ρυθμίσεων γωνιών</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
+    <string name="hardware_keyboard_typing_timing_title">Χρονισμός πλήκτρων</string>
+    <string name="multi_tap_timeout_title">Χρονικό όριο πολλαπλού πατήματος</string>
+    <string name="multi_tap_timeout_description">Χρονικό παράθυρο σε χιλιοστά του δευτερολέπτου για εναλλαγή χαρακτήρων πολλαπλού πατήματος σε φυσικό πλήκτρο</string>
 </resources>

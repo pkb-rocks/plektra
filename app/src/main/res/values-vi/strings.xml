@@ -1125,4 +1125,7 @@ Mỗi phím có thể cấu hình là Keycode, Action, Native Ctrl hoặc None. 
     <string name="tutorial_t2e_description">Hai cài đặt giúp Plektra khớp với màn hình bo góc.</string>
     <string name="tutorial_t2e_open_settings">Mở cài đặt góc</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
+    <string name="hardware_keyboard_typing_timing_title">Thời gian phím</string>
+    <string name="multi_tap_timeout_title">Thời gian chờ nhấn nhiều lần</string>
+    <string name="multi_tap_timeout_description">Khoảng thời gian tính bằng mili giây để nhấn lặp lại phím vật lý chuyển đổi ký tự</string>
 </resources>

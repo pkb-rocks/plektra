@@ -1131,4 +1131,7 @@ Nav Mode использует физическое положение клави
     <string name="tutorial_t2e_description">Две настройки адаптируют Plektra к скруглённому экрану.</string>
     <string name="tutorial_t2e_open_settings">Открыть настройки углов</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
+    <string name="hardware_keyboard_typing_timing_title">Тайминги клавиш</string>
+    <string name="multi_tap_timeout_title">Задержка мультитапа</string>
+    <string name="multi_tap_timeout_description">Временное окно в миллисекундах для перебора символов повторными нажатиями физической клавиши</string>
 </resources>

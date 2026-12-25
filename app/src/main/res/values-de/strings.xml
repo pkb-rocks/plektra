@@ -2161,4 +2161,7 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="app_appearance_urbanist_font_title">Schriftart Urbanist</string>
     <string name="app_appearance_urbanist_font_description">Geometrische Schrift für App- und Tastaturtexte, etwas breiter gesetzt. Aus: Systemschrift.</string>
     <string name="kw_app_appearance_urbanist_font">Schrift, Schriftart, Urbanist, Text, Buchstaben</string>
+    <string name="hardware_keyboard_typing_timing_title">Tasten-Timing</string>
+    <string name="multi_tap_timeout_title">Multi-Tap-Zeitlimit</string>
+    <string name="multi_tap_timeout_description">Zeitfenster in Millisekunden, in dem wiederholtes Drücken einer physischen Taste Multi-Tap-Zeichen durchschaltet</string>
 </resources>

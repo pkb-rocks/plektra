@@ -1131,4 +1131,7 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="tutorial_t2e_description">Dwa ustawienia dopasowują Plektra do zaokrąglonego ekranu.</string>
     <string name="tutorial_t2e_open_settings">Otwórz ustawienia rogów</string>
     <string name="tutorial_t2e_title">Titan 2 Elite</string>
+    <string name="hardware_keyboard_typing_timing_title">Czasy klawiszy</string>
+    <string name="multi_tap_timeout_title">Limit czasu wielokrotnego naciśnięcia</string>
+    <string name="multi_tap_timeout_description">Okno czasowe w milisekundach na przełączanie znaków wielokrotnym naciśnięciem klawisza fizycznego</string>
 </resources>

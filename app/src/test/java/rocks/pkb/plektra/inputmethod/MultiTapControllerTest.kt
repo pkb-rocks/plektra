@@ -16,9 +16,11 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.RuntimeEnvironment
+import rocks.pkb.plektra.SettingLinkRegistry
+import rocks.pkb.plektra.SettingsManager
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -138,6 +140,92 @@ class MultiTapControllerTest {
     }
 
     private fun tap() = controller.handleTap(KeyEvent.KEYCODE_A, multiTapMapping, false, inputConnection)
+
+    @Test
+    fun `default multitap timeout is 400 ms and custom value persists with clamping`() {
+        val context = RuntimeEnvironment.getApplication()
+        assertEquals(MultiTapController.TIMEOUT_MS, SettingsManager.getMultiTapTimeoutMs(context))
+        assertEquals(400L, SettingsManager.getMultiTapTimeoutMs(context))
+
+        SettingsManager.setMultiTapTimeoutMs(context, 240L)
+        assertEquals(240L, SettingsManager.getMultiTapTimeoutMs(context))
+
+        SettingsManager.setMultiTapTimeoutMs(context, 10L)
+        assertEquals(SettingsManager.getMinMultiTapTimeoutMs(), SettingsManager.getMultiTapTimeoutMs(context))
+
+        SettingsManager.setMultiTapTimeoutMs(context, 5000L)
+        assertEquals(SettingsManager.getMaxMultiTapTimeoutMs(), SettingsManager.getMultiTapTimeoutMs(context))
+    }
+
+    @Test
+    fun `configured shorter timeout cycles inside window and starts new char outside`() {
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setMultiTapTimeoutMs(context, 240L)
+
+        var nowMs = 10_000L
+        val dynamicController = MultiTapController(
+            handler = Handler(Looper.getMainLooper()),
+            timeoutMsProvider = { SettingsManager.getMultiTapTimeoutMs(context) },
+            clockMs = { nowMs }
+        )
+
+        val first = dynamicController.handleTap(KeyEvent.KEYCODE_A, multiTapMapping, false, inputConnection)
+        assertEquals("a", first.committedText)
+        assertFalse(first.replacedInWindow)
+
+        // 200 ms later (inside 240 ms window): replaces and cycles to "ä"
+        nowMs += 200L
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        val second = dynamicController.handleTap(KeyEvent.KEYCODE_A, multiTapMapping, false, inputConnection)
+        assertEquals("ä", second.committedText)
+        assertTrue(second.replacedInWindow)
+
+        // 260 ms later (outside 240 ms window, though inside legacy 400 ms): starts a new "a"
+        nowMs += 260L
+        shadowOf(Looper.getMainLooper()).idleFor(260, TimeUnit.MILLISECONDS)
+        val third = dynamicController.handleTap(KeyEvent.KEYCODE_A, multiTapMapping, false, inputConnection)
+        assertEquals("a", third.committedText)
+        assertFalse(third.replacedInWindow)
+        assertEquals(0, recorder.deleteSurroundingTextCalls)
+        assertEquals("äa", recorder.field.text.toString())
+        assertEquals(listOf(0 to 1), recorder.regions)
+        assertEquals(listOf("a", "ä", "a"), recorder.committedTexts)
+    }
+
+    @Test
+    fun `changing timeout setting live updates subsequent multi-tap windows`() {
+        val context = RuntimeEnvironment.getApplication()
+        SettingsManager.setMultiTapTimeoutMs(context, 600L)
+
+        var nowMs = 20_000L
+        val dynamicController = MultiTapController(
+            handler = Handler(Looper.getMainLooper()),
+            timeoutMsProvider = { SettingsManager.getMultiTapTimeoutMs(context) },
+            clockMs = { nowMs }
+        )
+
+        dynamicController.handleTap(KeyEvent.KEYCODE_A, multiTapMapping, false, inputConnection)
+
+        // 500 ms later (outside default 400 ms, inside configured 600 ms): cycles to "ä"
+        nowMs += 500L
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        val cycled = dynamicController.handleTap(KeyEvent.KEYCODE_A, multiTapMapping, false, inputConnection)
+        assertEquals("ä", cycled.committedText)
+        assertTrue(cycled.replacedInWindow)
+
+        // 650 ms later (outside 600 ms): starts a new character
+        nowMs += 650L
+        shadowOf(Looper.getMainLooper()).idleFor(650, TimeUnit.MILLISECONDS)
+        val fresh = dynamicController.handleTap(KeyEvent.KEYCODE_A, multiTapMapping, false, inputConnection)
+        assertEquals("a", fresh.committedText)
+        assertFalse(fresh.replacedInWindow)
+    }
+
+    @Test
+    fun `multi-tap timeout setting link is registered`() {
+        val entry = SettingLinkRegistry.byId("hardware.multi_tap_timeout")
+        assertTrue(entry != null)
+    }
 
     @Test
     @Config(sdk = [29, 33])

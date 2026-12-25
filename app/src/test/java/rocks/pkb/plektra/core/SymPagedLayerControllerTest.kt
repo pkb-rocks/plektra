@@ -120,4 +120,33 @@ class SymPagedLayerControllerTest {
         assertEquals(listOf(first.base, first.variants[0]), commits)
         assertEquals(first.base, controller.currentSymMappings()!![KeyEvent.KEYCODE_W])
     }
+
+    @Test
+    fun recentsAreNotRecordedWhenPersonalizationDisabledOrGateBlocks() {
+        // #217 personalization OFF blocks symbols and kaomoji recents via the default gate
+        SettingsManager.setSuggestionsPersonalizationEnabled(context, false)
+        controller.openSymbolsPage()
+        down(KeyEvent.KEYCODE_P)
+        down(KeyEvent.KEYCODE_E) // "#"
+        down(KeyEvent.KEYCODE_P, shift = true)
+        down(KeyEvent.KEYCODE_W) // first kaomoji
+        assertEquals(2, commits.size)
+        assertTrue(SymbolSearch.recents.get(context).isEmpty())
+        assertTrue(Kaomoji.recents.get(context).isEmpty())
+
+        // Explicit gate returning false (e.g. incognito or password field) blocks even with personalization ON
+        SettingsManager.setSuggestionsPersonalizationEnabled(context, true)
+        controller.canRecordRecents = { false }
+        controller.closeSymPage()
+        controller.openSymbolsPage()
+        down(KeyEvent.KEYCODE_P)
+        down(KeyEvent.KEYCODE_E) // "#"
+        assertEquals(3, commits.size)
+        assertTrue(SymbolSearch.recents.get(context).isEmpty())
+
+        // Re-enabling the gate records normally
+        controller.canRecordRecents = { true }
+        down(KeyEvent.KEYCODE_E) // "#"
+        assertEquals("#", SymbolSearch.recents.get(context).first())
+    }
 }

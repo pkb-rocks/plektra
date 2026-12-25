@@ -103,6 +103,40 @@ class EmojiPickerOnScreenSearchTest {
     }
 
     @Test
+    fun pickerDoesNotRecordRecentsWhenPersonalizationDisabledOrFieldForbidsLearning() {
+        val context = RuntimeEnvironment.getApplication()
+        RecentEmojiManager.clearRecentEmojis(context)
+        SettingsManager.setSuggestionsPersonalizationEnabled(context, true)
+        try {
+            val view = EmojiPickerView(context, onCloseRequested = null)
+            val ic = RecordingInputConnection()
+            view.setInputConnection(ic)
+
+            var allowRecents = false
+            view.shouldRecordRecents = { allowRecents }
+
+            invokeOnEmojiSelected(view, "\uD83D\uDE3A", "smileys")
+            // Flip immediately after selection: synchronous main-thread capture must still prevent recording.
+            allowRecents = true
+            Thread.sleep(300)
+            assertEquals(listOf("\uD83D\uDE3A"), ic.committedTexts)
+            assertTrue(RecentEmojiManager.getRecentEmojis(context).isEmpty())
+
+            // Default predicate respects #217 personalization OFF.
+            val defaultView = EmojiPickerView(context, onCloseRequested = null)
+            defaultView.setInputConnection(ic)
+            SettingsManager.setSuggestionsPersonalizationEnabled(context, false)
+            invokeOnEmojiSelected(defaultView, "\uD83D\uDE38", "smileys")
+            Thread.sleep(300)
+            assertEquals(listOf("\uD83D\uDE3A", "\uD83D\uDE38"), ic.committedTexts)
+            assertTrue(RecentEmojiManager.getRecentEmojis(context).isEmpty())
+        } finally {
+            SettingsManager.setSuggestionsPersonalizationEnabled(context, true)
+            RecentEmojiManager.clearRecentEmojis(context)
+        }
+    }
+
+    @Test
     fun onScreenTextInputRoutesIntoSearchFieldWhileCaptureActive() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
         view.setPrivateField("isSearchPanelVisible", true)

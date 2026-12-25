@@ -54,6 +54,14 @@ class SymLayoutController(
     /** The edit key on the variants of a mapped emoji: the input method opens that key's customization. */
     var onKeyCustomizationRequested: ((page: Int, keyCode: Int) -> Unit)? = null
 
+    /**
+     * Whether typed emoji, symbols and kaomoji may be recorded in recents.
+     * False when personalization is disabled or the active editor disables personalized learning.
+     */
+    var canRecordRecents: () -> Boolean = {
+        SettingsManager.getSuggestionsPersonalizationEnabled(context)
+    }
+
     private enum class SymPage {
         DEVICE,
         EMOJI,
@@ -257,6 +265,7 @@ class SymLayoutController(
     }
 
     private fun recordTyped(kind: SymPagedLayer.Kind, text: String) {
+        if (!canRecordRecents()) return
         when (kind) {
             SymPagedLayer.Kind.EMOJI -> RecentEmojiManager.addRecentEmoji(context, text)
             SymPagedLayer.Kind.SYMBOLS -> SymbolSearch.recents.add(context, text)

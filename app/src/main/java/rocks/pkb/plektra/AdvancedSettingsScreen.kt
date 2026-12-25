@@ -105,10 +105,16 @@ fun AdvancedSettingsScreen(
     var pendingDeviceChangeRestore by remember {
         mutableStateOf<Pair<Uri, RestoreManager.DeviceChange>?>(null)
     }
-    val currentDestination = remember { when (settingsChild(context, "advanced")) {
-        "TrackpadGestures" -> AdvancedDestination.TrackpadGestures
-        else -> AdvancedDestination.Main
-    } }
+    // Decided before rememberSettingsChild below writes the extra for a link-opened page.
+    val openedAsChild = remember { settingsChild(context, ADVANCED_CHILD_SECTION) != null }
+    val currentDestination = remember {
+        val name = advancedDestinationNameFor(settingsChild(context, ADVANCED_CHILD_SECTION), settingsLinkId(context))
+        // Children copy the intent without its setting-link data, so a destination that
+        // came from the link is written back as the child extra they will inherit.
+        rememberSettingsChild(context, ADVANCED_CHILD_SECTION, name)
+        AdvancedDestination.fromName(name)
+    }
+    val highlightedSettingId = LocalSettingHighlightId.current
     // Listen to SharedPreferences changes to update UI when values are restored
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -145,11 +151,11 @@ fun AdvancedSettingsScreen(
     }
 
     fun navigateTo(destination: AdvancedDestination) {
-        openSettingsChild(context, "advanced", when (destination) { AdvancedDestination.Main -> "Main"; AdvancedDestination.TrackpadGestures -> "TrackpadGestures" })
+        openSettingsChild(context, ADVANCED_CHILD_SECTION, destination.name)
     }
     // A child page is its own Activity; the page root leaves through its caller, which may be a pane.
     fun navigateBack() {
-        if (settingsChild(context, "advanced") != null) context.settingsActivity().finish() else onBack()
+        if (openedAsChild) context.settingsActivity().finish() else onBack()
     }
 
 
@@ -581,12 +587,18 @@ fun AdvancedSettingsScreen(
 
 }
 
-private sealed class AdvancedDestination {
-    object Main : AdvancedDestination()
-    object TrackpadGestures : AdvancedDestination()
+/** Pages of the Advanced screen; [name] is the `settings.child.advanced` extra value. */
+private sealed class AdvancedDestination(val name: String) {
+    object Main : AdvancedDestination(ADVANCED_DESTINATION_MAIN)
+    object TrackpadGestures : AdvancedDestination(ADVANCED_DESTINATION_TRACKPAD_GESTURES)
+
+    companion object {
+        fun fromName(name: String): AdvancedDestination = when (name) {
+            ADVANCED_DESTINATION_TRACKPAD_GESTURES -> TrackpadGestures
+            else -> Main
+        }
+    }
 }
-
-
 
 @Composable
 private fun ClipboardRetentionSetting(

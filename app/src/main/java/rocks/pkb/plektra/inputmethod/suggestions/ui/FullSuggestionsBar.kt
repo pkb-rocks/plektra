@@ -908,12 +908,14 @@ class FullSuggestionsBar(
         // The label must match what tapping inserts. The click path applies
         // CasingHelper.applyCasing(suggestion, currentWord, forceLeadingCapital),
         // so the label uses the same casing (the typed word's case + auto-cap).
-        val forceLeadingCapital = AutoCapitalizeHelper.shouldAutoCapitalizeAtCursor(
+        // Editor reads cost an IPC per keystroke: skip them when there is nothing to label.
+        val hasLabels = slots.any { it != null }
+        val forceLeadingCapital = hasLabels && AutoCapitalizeHelper.shouldAutoCapitalizeAtCursor(
             context = context,
             inputConnection = inputConnection,
             shouldDisableAutoCapitalize = shouldDisableSuggestions
         ) && SettingsManager.getAutoCapitalizeFirstLetter(context)
-        val currentWord = currentWordBeforeCursor(inputConnection)
+        val currentWord = if (hasLabels) currentWordBeforeCursor(inputConnection) else ""
         val canReuseButtons = actionCandidate == null && bar.childCount == slotOrder.size &&
             (0 until bar.childCount).all { bar.getChildAt(it) is TextView }
         if (!canReuseButtons) {

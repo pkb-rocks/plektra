@@ -1786,8 +1786,10 @@ class StatusBarController(
         symMappings: Map<Int, String>,
         onKeyClick: (Int, String) -> Unit,
         page: Int = 1,
-        navigationKeys: Map<Int, String> = emptyMap()
-    ): View = symAndSoftRenderer.createCustomizableEmojiKeyboard(symMappings, onKeyClick, page, navigationKeys)
+        navigationKeys: Map<Int, String> = emptyMap(),
+        // A key held and dragged onto another: the two swap what they type (from, to)
+        onSwap: ((Int, Int) -> Unit)? = null
+    ): View = symAndSoftRenderer.createCustomizableEmojiKeyboard(symMappings, onKeyClick, page, navigationKeys, onSwap)
 
     fun update(snapshot: StatusSnapshot, emojiMapText: String = "", inputConnection: android.view.inputmethod.InputConnection? = null, symMappings: Map<Int, String>? = null) {
         lastStatusSnapshot = snapshot

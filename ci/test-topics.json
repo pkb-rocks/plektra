@@ -98,6 +98,7 @@
       "rocks.pkb.plektra.KeyboardThemeImportTest",
       "rocks.pkb.plektra.KeyboardThemeSwatchesTest",
       "rocks.pkb.plektra.KeyboardThemeTextureTest",
+      "rocks.pkb.plektra.LayerKeySwapTest",
       "rocks.pkb.plektra.MainContentImeInsetsTest",
       "rocks.pkb.plektra.MainKeyboardEventFlowTest",
       "rocks.pkb.plektra.ModernKeyboardThemeFamiliesTest",

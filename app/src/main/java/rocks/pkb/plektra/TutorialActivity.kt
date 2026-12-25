@@ -1770,7 +1770,7 @@ internal fun applyDevsChoiceSettings(context: Context) {
     SettingsManager.setSoftwareKeyboardMode(context, SettingsManager.SoftwareKeyboardMode.AUTO)
     SettingsManager.setLongPressModifier(context, "variations")
     SettingsManager.setLongPressThreshold(context, 200L)
-    SettingsManager.setTrackpadGesturesEnabled(context, true)
+    TrackpadFeatureExclusivity.setEnabled(context, TrackpadFeature.TRACKPAD_GESTURES, true)
     val existingEnabled = if (SettingsManager.hasExplicitAutoCorrectEnabledLanguages(context)) {
         SettingsManager.getAutoCorrectEnabledLanguages(context)
             .map { it.trim().lowercase(java.util.Locale.ROOT) }

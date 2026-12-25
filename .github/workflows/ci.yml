@@ -24,11 +24,12 @@ jobs:
       shards: ${{ steps.paths.outputs.shards }}
       lm_catalog_hash: ${{ steps.lm.outputs.hash }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Check test catalog and CI guards
         run: |
+          python3 scripts/ci-workflows.py check
           python3 scripts/ci-tests.py check
           python3 -m unittest discover -s scripts/tests
       - name: Select checks
@@ -59,17 +60,17 @@ jobs:
       # AgeEncryptorTest fails instead of skipping when the reference age CLI is missing.
       PLEKTRA_REQUIRE_AGE_CLI: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - uses: ./.github/actions/setup-age
         if: ${{ matrix.shard.needs_age }}
       - name: Cache public v3 LM bundles
         if: ${{ matrix.shard.v3_models }}
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/plektra/lm-bundles
           key: plektra-lm-bundles-${{ needs.preflight.outputs.lm_catalog_hash }}
@@ -79,15 +80,19 @@ jobs:
           bundles=$(python3 scripts/ci-lm-bundles.py)
           echo "PLEKTRA_LM_BUNDLES_DIR=$bundles" >> "$GITHUB_ENV"
       - name: Run shard unit tests
+        env:
+          SHARD_TOPICS: ${{ matrix.shard.topics }}
+          SHARD_NAME: ${{ matrix.shard.name }}
+          SHARD_V3_MODELS: ${{ matrix.shard.v3_models }}
         run: |
-          args=(--topics "${{ matrix.shard.topics }}" --report-name "${{ matrix.shard.name }}" --gradle-arg=--build-cache)
-          if [ "${{ matrix.shard.v3_models }}" = "true" ]; then
+          args=(--topics "$SHARD_TOPICS" --report-name "$SHARD_NAME" --gradle-arg=--build-cache)
+          if [ "$SHARD_V3_MODELS" = "true" ]; then
             args+=(--require-v3-models)
           fi
           python3 scripts/ci-tests.py run "${args[@]}"
       - name: Upload test reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-test-reports-${{ matrix.shard.name }}
           path: |
@@ -98,12 +103,12 @@ jobs:
     if: needs.preflight.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Check generated variant contracts
         run: python3 scripts/ci-variants.py
       - name: Check F-Droid generated contracts
@@ -116,7 +121,7 @@ jobs:
         run: python3 scripts/check-lint.py app/build/reports/lint-results-stableDebug.xml
       - name: Upload lint reports
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-lint-reports
           path: |
@@ -128,12 +133,12 @@ jobs:
     if: needs.preflight.outputs.android == 'true' && needs.preflight.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Build representative minified release
         run: ./gradlew :app:assembleStableRelease -PPLEKTRA_UNSIGNED_RELEASE_BUILD=true --build-cache --console=plain --max-workers=2
       - name: Check native ELF and APK alignment

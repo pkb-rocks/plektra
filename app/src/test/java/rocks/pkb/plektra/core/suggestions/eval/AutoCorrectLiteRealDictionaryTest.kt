@@ -155,6 +155,43 @@ class AutoCorrectLiteRealDictionaryTest {
     private class FakeInputConnection(context: Context, initialText: String) :
         BaseInputConnection(View(context), true) {
         private val buffer = StringBuilder(initialText)
+        private var composingStart = -1
+        private var composingEnd = -1
+
+        override fun getSurroundingText(
+            beforeLength: Int,
+            afterLength: Int,
+            flags: Int
+        ): android.view.inputmethod.SurroundingText {
+            val end = buffer.length
+            val start = (end - beforeLength).coerceAtLeast(0)
+            return android.view.inputmethod.SurroundingText(
+                buffer.substring(start, end), end - start, end - start, start
+            )
+        }
+
+        override fun getExtractedText(
+            request: android.view.inputmethod.ExtractedTextRequest?,
+            flags: Int
+        ): android.view.inputmethod.ExtractedText = android.view.inputmethod.ExtractedText().apply {
+            text = buffer.toString()
+            startOffset = 0
+            selectionStart = buffer.length
+            selectionEnd = buffer.length
+        }
+
+        override fun setComposingRegion(start: Int, end: Int): Boolean {
+            if (start < 0 || end < start || end > buffer.length) return false
+            composingStart = start
+            composingEnd = end
+            return true
+        }
+
+        override fun finishComposingText(): Boolean {
+            composingStart = -1
+            composingEnd = -1
+            return true
+        }
         val text: String get() = buffer.toString()
         override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = buffer.takeLast(n)
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
@@ -162,7 +199,15 @@ class AutoCorrectLiteRealDictionaryTest {
             return true
         }
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-            buffer.append(text); return true
+            val committed = text ?: ""
+            if (composingStart >= 0) {
+                buffer.replace(composingStart, composingEnd, committed.toString())
+                composingStart = -1
+                composingEnd = -1
+            } else {
+                buffer.append(committed)
+            }
+            return true
         }
         override fun beginBatchEdit(): Boolean = true
         override fun endBatchEdit(): Boolean = true

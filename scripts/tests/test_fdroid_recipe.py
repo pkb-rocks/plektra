@@ -95,7 +95,12 @@ class FdroidRecipeTest(unittest.TestCase):
                 props = text.split("    gradleprops:\n")[1].split("\n\n")[0]
                 self.assertNotIn("VERSION_", props)
                 self.assertIn("PLEKTRA_GIT_DIRTY=false", props)
-                self.assertRegex(text, r"AllowedAPKSigningKeys: [0-9a-f]{64}\n")
+                self.assertEqual(text.count("AllowedAPKSigningKeys:"), 1)
+                keys = text.split("AllowedAPKSigningKeys:\n")[1].split("\n\n")[0]
+                public = (recipe.ROOT / f"docs/{channel}-signing-key-attestation.md").read_text()
+                rows = recipe.re.findall(r"^([ABC]) +\w+ +([0-9a-f]{64})$", public, recipe.re.M)
+                self.assertEqual([label for label, _ in rows], list("ABC"))
+                self.assertEqual(keys.splitlines(), ["  - " + key for _, key in rows])
                 binary = text.split("Binaries: ")[1].splitlines()[0].replace("%v", version)
                 self.assertEqual(f"https://github.com/pkb-rocks/plektra/releases/download/{tag}/Plektra-{version}-fdroid.apk",
                                  binary)
@@ -105,3 +110,16 @@ class FdroidRecipeTest(unittest.TestCase):
                 self.assertEqual(recipe.re.search(name_rx, tag)[1], version)
                 with self.assertRaisesRegex(ValueError, "does not match"):
                     recipe.automated_recipe("", channel, version, int(code) + 1, SHA)
+
+    def test_invalid_key_sets_and_ambiguous_template(self):
+        stable = recipe.SIGNING_KEYS["stable"]
+        nightly = recipe.SIGNING_KEYS["nightly"]
+        self.assertTrue(set(stable).isdisjoint(nightly))
+        for keys in (stable[:2], stable[::-1], nightly, (stable[0], stable[1], stable[1])):
+            with patch.dict(recipe.SIGNING_KEYS, stable=keys), self.assertRaises(ValueError):
+                recipe.signing_keys("stable")
+        with patch.object(recipe.subprocess, "check_output",
+                          return_value="PLEKTRA_VERSION_NAME=27.01\nPLEKTRA_VERSION_CODE=27010000\n"):
+            with self.assertRaisesRegex(ValueError, "policy"):
+                recipe.automated_recipe("AllowedAPKSigningKeys: other\nAutoUpdateMode: None\nUpdateCheckMode: None",
+                                        "stable", "27.01", 27010000, SHA)

@@ -2,7 +2,7 @@
 
 ## Automatic updates and reproducible builds
 
-Once per channel, submit a recipe for a public tag that contains [gradle/release.properties](../gradle/release.properties) and has a public signed `Plektra-<version>-fdroid.apk` release asset. Use the same hardware-backed signing certificate as the direct channel. The YubiKey stays with the maintainer. F-Droid builds the tagged source independently, checks the signed reference against its build and pins the expected certificate via `AllowedAPKSigningKeys`. See [F-Droid reproducible builds](https://f-droid.org/en/docs/Reproducible_Builds/).
+Once per channel, submit a recipe for a public tag that contains [gradle/release.properties](../gradle/release.properties) and has a public signed `Plektra-<version>-fdroid.apk` release asset. Use the same hardware-backed signing certificate as the direct channel. The YubiKey stays with the maintainer. F-Droid builds the tagged source independently, checks the signed reference against its build and pins the authorized certificates via `AllowedAPKSigningKeys`. See [F-Droid reproducible builds](https://f-droid.org/en/docs/Reproducible_Builds/).
 
 For regular updates, [release.py](../scripts/release.py) records both version codes in the upstream release commit. The tag supplies the version name. Gradle reads the stamped values when building with the F-Droid flag. The bot uses `UpdateCheckMode: Tags` and `UpdateCheckData` to read the matching code. With `AutoUpdateMode: Version`, it copies the last build recipe and updates the version, code and revision. The recipe contains no version-specific Gradle overrides. Changes to build instructions, signing keys or asset names still require metadata review.
 
@@ -31,7 +31,7 @@ python3 scripts/fdroid-recipe.py nightly "$NIGHTLY_TAG" "$NIGHTLY_SHA" > "$out/r
 python3 -B -m unittest scripts.tests.test_fdroid_recipe
 ```
 
-Check the certificate fingerprint and the exact binary URL after substituting `%v`. Confirm that the download works anonymously. The bot needs a durable public release asset. A private draft or temporary Actions artifact cannot serve that purpose. Run `rewritemeta` in the target checkout to apply its YAML formatting.
+Check all three SHA-256 certificate fingerprints in A, B, C order against the public signing lineage for that package. Stable and Nightly have disjoint lists. A remains the only active signer accepted by the local release verifier. Listing B and C prepares F-Droid for future rotation. The historical recipes without `Binaries` stay unchanged. Check the active certificate and the exact binary URL after substituting `%v`. Confirm that the download works anonymously. The bot needs a durable public release asset. A private draft or temporary Actions artifact cannot serve that purpose. Run `rewritemeta` in the target checkout to apply its YAML formatting.
 
 ## Build and verification
 

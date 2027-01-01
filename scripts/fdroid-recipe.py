@@ -62,6 +62,30 @@ def release_properties(releases):
             f"PLEKTRA_NIGHTLY_VERSION_CODE={nightly_code}\n")
 
 
+# SHA-256 of DER certificates in the verified v1 lineage order. Changes require review.
+SIGNING_KEYS = {
+    "stable": (
+        "b28ac03130088bb27a356e1dd704b35f2701268474a386c348d07ed92f3ef71a",
+        "0af4f6b9f964886eef11400926a388904388b1f6608d88eeba90d539f74d9099",
+        "c9207e47369e421ae69d0e64ba1ba3e67e9a739d94e444a4ba83c1085cc09a56",
+    ),
+    "nightly": (
+        "9866536b5a6da5152b0ba30b12b3cffae54990c5200647f352f40edb0f04f51e",
+        "fe1d6f5c377843ef8875d598169c71afdb2913193681428d1446b261db678213",
+        "6b0b93663a562cd575b2696d5905a80d4ab68420b28d06980fa703d6e572ede1",
+    ),
+}
+
+
+def signing_keys(channel):
+    verifier = (ROOT / f"scripts/verify-plektra-{channel}-rotation-apk.sh").read_text()
+    active, = re.findall(rf"^{channel}_a_sha256=([0-9a-f]{{64}})$", verifier, re.M)
+    keys = SIGNING_KEYS[channel]
+    if len(set(keys)) != 3 or len(keys) != 3 or keys[0] != active:
+        raise ValueError(f"Unexpected {channel} signing keys or active signer")
+    return "AllowedAPKSigningKeys:\n" + "".join(f"  - {key}\n" for key in keys)
+
+
 def automated_recipe(source, channel, version, code, commit):
     # The bot copies gradleprops verbatim. Version values must come from the tagged file.
     tagged = subprocess.check_output(["git", "show", f"{commit}:{VERSION_FILE}"], cwd=ROOT, text=True)
@@ -73,8 +97,8 @@ def automated_recipe(source, channel, version, code, commit):
         name += props.get("PLEKTRA_NIGHTLY_VERSION_SUFFIX", "")
     if name != version or props.get(key) != str(code):
         raise ValueError(f"{VERSION_FILE} at {commit} does not match the tag")
-    verifier = (ROOT / f"scripts/verify-plektra-{channel}-rotation-apk.sh").read_text()
-    fingerprint, = re.findall(rf"^{channel}_a_sha256=([0-9a-f]{{64}})$", verifier, re.M)
+    if "AllowedAPKSigningKeys:" in source or source.count("AutoUpdateMode: None\nUpdateCheckMode: None") != 1:
+        raise ValueError("Unexpected signing or update policy in reference recipe")
     prefix = "nightly/v" if nightly else "v"
     binary = f"https://github.com/pkb-rocks/plektra/releases/download/{prefix}%v/Plektra-%v-fdroid.apk"
     source = source.replace(f"Repo: {UPSTREAM}\n", f"Repo: {UPSTREAM}\nBinaries: {binary}\n")
@@ -82,7 +106,7 @@ def automated_recipe(source, channel, version, code, commit):
     source = source.replace("      - PLEKTRA_UNSIGNED_RELEASE_BUILD=true\n",
                             "      - PLEKTRA_UNSIGNED_RELEASE_BUILD=true\n      - PLEKTRA_GIT_DIRTY=false\n")
     return source.replace("AutoUpdateMode: None\nUpdateCheckMode: None",
-                          f"AllowedAPKSigningKeys: {fingerprint}\n\n"
+                          f"{signing_keys(channel)}\n"
                           f"AutoUpdateMode: Version\nUpdateCheckMode: Tags {TAG_PATTERNS[channel]}\n"
                           f"UpdateCheckData: {VERSION_FILE}|{key}=([0-9]+)||^{prefix}(.+)$")
 

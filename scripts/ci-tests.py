@@ -20,6 +20,12 @@ VARIANTS = ('StableDebug', 'StableRelease', 'NightlyDebug', 'NightlyRelease',
             'PlayStableDebug', 'PlayNightlyDebug',
             'StableNoAccessibilityDebug', 'NightlyNoAccessibilityDebug')
 
+# Slow real-dictionary tests are opt-in. Run them directly with
+# -Pplektra.eval.realDictionary=true.
+REAL_DICTIONARY_TESTS = {
+    'rocks.pkb.plektra.core.suggestions.eval.AutoCorrectLiteRealDictionaryTest',
+    'rocks.pkb.plektra.core.suggestions.eval.AutocorrectEvalRealDictionaryTest',
+}
 AGE_TEST = ('rocks.pkb.plektra.training.AgeEncryptorTest',
             'referenceAgeCliDecryptsEmptySingleAndMultiChunkPayloads')
 V3_MODEL_TESTS = (
@@ -232,6 +238,10 @@ def main():
         filtered = False
 
     expected = [name for name in names if args.variant.endswith('Debug') or found['unit'][name] != 'testDebug']
+    excluded_optional = set()
+    if '-Pplektra.eval.realDictionary=true' not in args.gradle_arg:
+        excluded_optional = set(expected) & REAL_DICTIONARY_TESTS
+        expected = [name for name in expected if name not in excluded_optional]
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_+.-]*', label):
         parser.error('Invalid report name')
     if filtered and not expected and not args.require_v3_models:
@@ -254,7 +264,7 @@ def main():
     if result_dir.exists():
         shutil.rmtree(result_dir)
     command = [str(ROOT / 'gradlew'), f':app:{task}', '--console=plain', '--max-workers=2']
-    if filtered:
+    if filtered or excluded_optional:
         for name in expected:
             command.extend(('--tests', name))
     if args.fdroid:

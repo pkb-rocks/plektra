@@ -29,7 +29,7 @@ class ClipboardHistory internal constructor(
     enum class LoadState { LOADING, READY, ERROR }
 
     /** Change whose transaction failed; reported through [addFailureListener]. */
-    enum class Operation { SAVE, PIN, DELETE, CLEAR, CLEANUP }
+    enum class Operation { SAVE, EDIT, PIN, DELETE, CLEAR, CLEANUP }
 
     /**
      * Complete, immutable view of the history.
@@ -43,6 +43,11 @@ class ClipboardHistory internal constructor(
         val entries: List<ClipboardHistoryEntry>,
         val nextExpiry: Long
     )
+
+    // IME service recreation can occur between expiry and unlock. Keep only the identity
+    // of a pending clear on the process history, accessed on the publisher thread.
+    internal class DeferredClear(val timestamp: Long, val fingerprint: ByteArray)
+    internal var deferredClear: DeferredClear? = null
 
     // Worker-owned state.
     private var loadState = LoadState.LOADING
@@ -67,6 +72,17 @@ class ClipboardHistory internal constructor(
 
     private val listeners = CopyOnWriteArraySet<(Snapshot) -> Unit>()
     private val failureListeners = CopyOnWriteArraySet<(Operation) -> Unit>()
+    private val removalListeners = CopyOnWriteArraySet<(List<ClipboardHistoryEntry>) -> Unit>()
+
+    internal fun addRemovalListener(listener: (List<ClipboardHistoryEntry>) -> Unit) { removalListeners += listener }
+
+    internal fun removeRemovalListener(listener: (List<ClipboardHistoryEntry>) -> Unit) { removalListeners -= listener }
+
+    /** Expiry and committed deletions only. A replacement, edit or flag change is never a removal. */
+    private fun notifyRemoved(removed: List<ClipboardHistoryEntry>) {
+        if (removed.isEmpty() || removalListeners.isEmpty()) return
+        publisher.execute { removalListeners.forEach { it(removed) } }
+    }
 
     fun addListener(listener: (Snapshot) -> Unit) { listeners += listener }
 
@@ -94,8 +110,16 @@ class ClipboardHistory internal constructor(
         this.retention = retention
         try {
             val now = clock()
-            dao.transaction { dao.deleteExpired(retention.normalCutoff(now), retention.sensitiveCutoff(now)) }
-            entries = dao.loadAll().filterNot { retention.isExpired(it, now) }.sorted()
+            val (expired, active) = dao.transaction {
+                dao.deleteExpiredNormal(retention.normalCutoff(now))
+                // Sensitive rows need the decoded text both for code detection and to match
+                // a system copy that expired while the keyboard process was not running.
+                val rows = dao.loadAll().partition { retention.isExpired(it, now) }
+                rows.first.forEach { dao.delete(it.id) }
+                rows
+            }
+            entries = active.sorted()
+            notifyRemoved(expired)
             loadState = LoadState.READY
         } catch (e: Exception) {
             entries = emptyList()
@@ -106,29 +130,45 @@ class ClipboardHistory internal constructor(
     }
 
     /** Adds a copied text, or refreshes the entry with the same text without weakening its protection. */
-    internal fun addClip(text: String, timestamp: Long, sensitive: Boolean, retention: ClipboardRetention) =
+    internal fun addClip(
+        text: String, timestamp: Long, sensitive: Boolean, retention: ClipboardRetention,
+        onSensitiveStored: (() -> Unit)? = null
+    ) {
+        // Cleanup may be ahead of this copy in the queue, or run inside applyChange.
+        // Preserve protection from both the published and the worker's pre-purge view.
+        val protectedAtCopy = sensitive || snapshot.entries.any { it.isSensitive && it.text == text }
         worker.execute {
             if (!isReady()) return@execute
-            if (sensitive) protectStored(text)
+            val protected = protectedAtCopy || withProtection(entries).any { it.isSensitive && it.text == text }
+            if (protected) protectStored(text)
+            val incoming = ClipboardHistoryEntry(0, timestamp, false, text, protected)
             applyChange(Operation.SAVE, retention) { current, now ->
-                if (sensitive && timestamp <= retention.sensitiveCutoff(now)) return@applyChange current
+                if (incoming.isSensitive && retention.isExpired(incoming, now)) {
+                    notifyRemoved(listOf(incoming))
+                    return@applyChange current
+                }
                 val existing = current.firstOrNull { it.text == text }
+                if (existing != null && timestamp < existing.timeStamp) return@applyChange current
                 if (existing != null) {
-                    // Copying the same secret without metadata must not downgrade its protection.
-                    val isSensitive = existing.isSensitive || sensitive
                     val updated = existing.copy(
                         timeStamp = timestamp,
-                        isSensitive = isSensitive,
-                        isPinned = existing.isPinned && !isSensitive
+                        isSensitive = protected,
+                        isPinned = existing.isPinned && !protected
                     )
                     dao.updateFlags(updated)
                     current.map { if (it.id == updated.id) updated else it }
                 } else {
-                    val id = dao.insert(timestamp, false, text, sensitive)
-                    current + ClipboardHistoryEntry(id, timestamp, false, text, sensitive)
+                    val id = dao.insert(timestamp, false, text, protected)
+                    current + incoming.copy(id = id)
                 }
             }
+            if (protected && onSensitiveStored != null &&
+                (retention.isExpired(incoming, clock()) || entries.any {
+                    it.isSensitive && it.timeStamp == timestamp && it.text == text
+                })
+            ) onSensitiveStored()
         }
+    }
 
     /**
      * Marks a stored, so far normal entry with [text] as sensitive before anything is written,
@@ -141,29 +181,43 @@ class ClipboardHistory internal constructor(
         unsavedProtection[existing.id] = existing.copy(isSensitive = true, isPinned = false)
     }
 
-    internal fun togglePinned(id: Long, retention: ClipboardRetention) =
+    // SQLite can reuse a deleted row id before a pending UI action reaches this worker.
+    internal fun edit(entry: ClipboardHistoryEntry, text: String, retention: ClipboardRetention) =
+        mutate(Operation.EDIT, retention) { current, now ->
+            if (entry.isSensitive || text.isEmpty() || entry !in current || entry.text == text) return@mutate current
+            // Copies deduplicate by exact text. Never create a second, possibly unprotected
+            // version of another entry or silently overwrite it (including its pin).
+            if (current.any { it.text == text }) {
+                publisher.execute { failureListeners.forEach { it(Operation.EDIT) } }
+                return@mutate current
+            }
+            val updated = entry.copy(text = text, timeStamp = now)
+            dao.updateText(updated)
+            current.map { if (it == entry) updated else it }
+        }
+
+    internal fun togglePinned(entry: ClipboardHistoryEntry, retention: ClipboardRetention) =
         mutate(Operation.PIN, retention) { current, now ->
-            val entry = current.firstOrNull { it.id == id }
-            if (entry == null || entry.isSensitive) return@mutate current
+            if (entry.isSensitive || entry !in current) return@mutate current
             val updated = entry.copy(isPinned = !entry.isPinned, timeStamp = now)
             dao.updateFlags(updated)
-            current.map { if (it.id == id) updated else it }
+            current.map { if (it == entry) updated else it }
         }
 
-    /** Deletes by stable id; a pinned entry only with [force]. */
-    internal fun delete(id: Long, force: Boolean, retention: ClipboardRetention) =
+    internal fun delete(entry: ClipboardHistoryEntry, force: Boolean, retention: ClipboardRetention) =
         mutate(Operation.DELETE, retention) { current, _ ->
-            val entry = current.firstOrNull { it.id == id }
-            if (entry == null || (entry.isPinned && !force)) return@mutate current
-            dao.delete(id)
-            current.filterNot { it.id == id }
+            if ((entry.isPinned && !force) || entry !in current) return@mutate current
+            dao.delete(entry.id)
+            current - entry
         }
 
-    internal fun clearNonPinned(retention: ClipboardRetention) =
+    internal fun clearNonPinned(displayed: List<ClipboardHistoryEntry>, retention: ClipboardRetention) =
         mutate(Operation.CLEAR, retention) { current, _ ->
-            if (current.none { !it.isPinned }) return@mutate current
-            dao.deleteNonPinned()
-            current.filter { it.isPinned }
+            // Keep a copy that arrived after the user requested the clear.
+            val targets = displayed.associateBy { it.id }
+            val (removed, retained) = current.partition { !it.isPinned && targets[it.id] == it }
+            removed.forEach { dao.delete(it.id) }
+            retained
         }
 
     /**
@@ -203,16 +257,16 @@ class ClipboardHistory internal constructor(
     ) {
         val previousRetention = this.retention
         val previous = withProtection(entries)
+        val now = clock()
+        val (expired, active) = previous.partition { retention.isExpired(it, now) }
+        // Expiry applies even when SQLite cleanup has to be retried.
+        notifyRemoved(expired.filter { it.isSensitive })
         val updated = try {
             dao.transaction {
                 // Stored first, so expiry below deletes protected rows by their sensitive flags.
                 unsavedProtection.values.forEach(dao::updateFlags)
-                val now = clock()
-                val expired = previous.filter { retention.isExpired(it, now) }
-                if (expired.isNotEmpty()) {
-                    dao.deleteExpired(retention.normalCutoff(now), retention.sensitiveCutoff(now))
-                }
-                change(previous - expired.toSet(), now)
+                expired.forEach { dao.delete(it.id) }
+                change(active, now)
             }
         } catch (e: Exception) {
             logFailure("Clipboard ${operation.name.lowercase()} failed", e)
@@ -223,6 +277,11 @@ class ClipboardHistory internal constructor(
             publish()
             publisher.execute { failureListeners.forEach { it(operation) } }
             return
+        }
+        if (operation == Operation.DELETE || operation == Operation.CLEAR) {
+            val retained = updated.mapTo(hashSetOf()) { it.id }
+            val removed = active.filterNot { it.id in retained }
+            notifyRemoved(if (operation == Operation.CLEAR) removed else removed.filter { it.isSensitive })
         }
         val recovered = failedWrites > 0
         unsavedProtection.clear()

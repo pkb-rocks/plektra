@@ -103,9 +103,10 @@ class AutoLearnUnknownWordServiceE2ETest {
     @Test
     fun fastTypingWithoutPausesBetweenKeysStillCounts() {
         // No pause reaches the cursor debounce, so the next boundary has to confirm each use.
-        typeKeys("$WORD $WORD $WORD ist ", msPerKey = 0)
+        // Use an exact English boundary word. With replacement enabled, German "ist" becomes "its" in English.
+        typeKeys("$WORD $WORD $WORD as ", msPerKey = 0)
 
-        assertTrue(editor.text, editor.text.lowercase().endsWith("$WORD $WORD $WORD ist "))
+        assertTrue(editor.text, editor.text.lowercase().endsWith("$WORD $WORD $WORD as "))
         assertTrue(learned())
     }
 

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Języki pisania</string>
+    <string name="writing_setup_more_languages">Więcej</string>
+    <string name="writing_setup_dialog_title">Wybierz języki pisania</string>
+    <string name="writing_setup_done">Gotowe</string>
+    <string name="writing_setup_loading">Sprawdzanie pakietów…</string>
+    <string name="writing_setup_status_active">Aktywny na urządzeniu</string>
+    <string name="writing_setup_status_dictionaries">Aktywne słowniki lokalne</string>
+    <string name="writing_setup_pack_benefit">Korekta i podpowiedzi offline lokalnie na urządzeniu.</string>
+    <string name="writing_setup_includes_dicts">Zawiera brakujące słowniki.</string>
+    <string name="writing_setup_ready_local">Zapisany już na urządzeniu.</string>
+    <string name="writing_setup_partial_coverage_local">%1$s korzysta ze słowników lokalnych.</string>
+    <string name="writing_setup_partial_coverage_missing">Brak pakietu dla %1$s. Sprawdź dostępne słowniki w zarządzaniu.</string>
+    <string name="writing_setup_download_and_enable">Pobierz i włącz (%1$s)</string>
+    <string name="writing_setup_update_pack">Zaktualizuj (%1$s)</string>
+    <string name="writing_setup_activate_local">Włącz</string>
+    <string name="writing_setup_retry">Spróbuj ponownie</string>
+    <string name="writing_setup_use_dictionaries">Użyj słowników lokalnych</string>
+    <string name="writing_setup_continue_without_model">Kontynuuj bez modelu</string>
+    <string name="writing_setup_dictionaries_selected_all">Pakiet możesz pobrać później w dowolnym momencie.</string>
+    <string name="writing_setup_local_dicts_partial">Słowniki lokalne: %1$s. Niezainstalowane: %2$s (sprawdź dostępność w zarządzaniu).</string>
+    <string name="writing_setup_local_dicts_none">Nie zainstalowano słownika lokalnego. Sprawdź dostępne pakiety lub słowniki w zarządzaniu.</string>
+    <string name="writing_setup_unavailable_with_local">Brak modelu dla tego wyboru. Słowniki lokalne są gotowe.</string>
+    <string name="writing_setup_unavailable_no_local">Brak modelu dla tego wyboru.</string>
+    <string name="writing_setup_downloading_generic">Pobieranie pakietu…</string>
+    <string name="writing_setup_download_progress">%1$s z %2$s</string>
+    <string name="writing_setup_verifying">Sprawdzanie pakietu…</string>
+    <string name="writing_setup_continue_while_downloading">Możesz dalej korzystać z samouczka.</string>
+    <string name="writing_setup_cancel">Anuluj</string>
+    <string name="writing_setup_error_network">Pobieranie nie powiodło się. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="writing_setup_error_integrity">Weryfikacja pakietu nie powiodła się. Spróbuj ponownie.</string>
+    <string name="writing_setup_error_storage">Nie udało się zapisać pakietu. Sprawdź wolne miejsce i spróbuj ponownie.</string>
+    <string name="writing_setup_manage_all">Zarządzaj pakietami</string>
+</resources>

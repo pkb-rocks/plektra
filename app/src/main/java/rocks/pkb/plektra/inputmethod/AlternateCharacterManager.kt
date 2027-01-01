@@ -34,6 +34,7 @@ class AlternateCharacterManager(
 ) {
     // Callback invoked when an Alt character is inserted after a long press
     var onAltCharInserted: ((Char) -> Unit)? = null
+    var onTextInserted: ((Int) -> Unit)? = null
     // Callback invoked when a normal character is confirmed (short press in Alt mode)
     var onNormalCharCommitted: ((String) -> Unit)? = null
     // Callback invoked before mapped punctuation is committed.
@@ -400,6 +401,7 @@ class AlternateCharacterManager(
                     }
                 }
             }
+            onTextInserted?.invoke(normalChar.length)
             insertedNormalChars[keyCode] = normalChar
             keyPressWasShifted[keyCode] = shifted
         }

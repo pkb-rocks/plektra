@@ -7,7 +7,7 @@
     <string name="external_keyboard_section_layout">Layout</string>
     <string name="external_keyboard_layout_title">Active layout</string>
     <string name="external_keyboard_layout_mac_active">German Mac QWERTZ active with Option and Shift+Option symbols.</string>
-    <string name="external_keyboard_layout_open_hint">Open Input Languages to choose “QWERTZ | Deutsch (Mac)” for Option symbols.</string>
+    <string name="external_keyboard_layout_open_hint">Open Input Languages to choose “QWERTZ Deutsch (Mac)” for Option symbols.</string>
 
     <string name="external_keyboard_section_shortcuts">Shortcuts</string>
     <string name="mac_shortcuts_title">Mac shortcuts</string>
@@ -43,17 +43,17 @@
     <string name="mac_test_summary">Check whether your keyboard sends Mac or Windows modifier keys.</string>
     <string name="mac_test_layout_label">Plektra layout</string>
     <string name="mac_test_layout_mac_hint">Active for Option symbols such as ⌥L → @ and ⌥W → ∑.</string>
-    <string name="mac_test_layout_other_hint">Configured under Input Languages. Choose “QWERTZ | Deutsch (Mac)” for ⌥L → @.</string>
+    <string name="mac_test_layout_other_hint">Configured under Input Languages. Choose “QWERTZ Deutsch (Mac)” for ⌥L → @.</string>
     <string name="mac_test_hardware_label">Measured hardware mapping</string>
     <string name="mac_test_unknown">Waiting for key combination</string>
     <string name="mac_test_waiting_connected">Connected: %1$s. Press the test keys below.</string>
     <string name="mac_test_waiting_disconnected">Connect an external keyboard and press the test keys below.</string>
     <string name="mac_test_mac">Mac mapping detected</string>
     <string name="mac_test_mac_detail">Modifier keys match macOS (Option and Command).</string>
-    <string name="mac_test_mac_detail_device">%1$s · Modifier keys match macOS (Option and Command).</string>
+    <string name="mac_test_mac_detail_device">%1$s: Modifier keys match macOS (Option and Command).</string>
     <string name="mac_test_pc">Windows / PC mapping detected</string>
     <string name="mac_test_pc_detail">Modifier keys match Windows / PC (Alt and Start/Meta are swapped relative to Mac).</string>
-    <string name="mac_test_pc_detail_device">%1$s · Modifier keys match Windows / PC (Alt and Start/Meta are swapped relative to Mac).</string>
+    <string name="mac_test_pc_detail_device">%1$s: Modifier keys match Windows / PC (Alt and Start/Meta are swapped relative to Mac).</string>
 
     <string name="mac_test_section_keys">Key to test</string>
     <string name="mac_test_prompt">Hold the key directly left of the space bar (cmd/alt) and tap Shift.</string>
@@ -70,10 +70,10 @@
     <string name="mac_test_switch_pc_label">Windows / PC mode</string>
     <string name="mac_test_switch_pc_keys">Fn + P</string>
     <string name="mac_test_switch_after">Test again after switching to confirm the updated hardware mapping.</string>
-    <string name="mac_test_open_layouts_summary">Change the Plektra layout (e.g. “QWERTZ | Deutsch (Mac)”).</string>
+    <string name="mac_test_open_layouts_summary">Change the Plektra layout (e.g. “QWERTZ Deutsch (Mac)”).</string>
 
-    <string name="hardware_filter_label">Plektra · Clicks &amp; Meta/Command</string>
-    <string name="hardware_filter_label_nightly">Plektra Nightly · Clicks &amp; Meta/Command</string>
+    <string name="hardware_filter_label">Plektra: Clicks &amp; Meta/Command</string>
+    <string name="hardware_filter_label_nightly">Plektra Nightly: Clicks &amp; Meta/Command</string>
     <string name="hardware_filter_description">Plektra receives physical keyboard events across apps. Choose editing, QuickLauncher and Clicks separately under External keyboards and Special buttons.</string>
 
     <string name="kw_keyboards_devices_external">Bluetooth USB standard external keyboard Mac Logitech MX Keys Mini QWERTZ</string>

@@ -85,7 +85,9 @@ object KeyMappingLoader {
     /** Key names and target keycodes that [loadCtrlKeyMappings] accepts. */
     internal fun isCtrlKeyName(name: String): Boolean = name in keyCodeMap
 
-    internal fun isCtrlTargetKeycode(name: String): Boolean = name in specialKeyCodeMap
+    internal fun ctrlTargetKeycode(name: String): Int? = specialKeyCodeMap[name]
+
+    internal fun isCtrlTargetKeycode(name: String): Boolean = ctrlTargetKeycode(name) != null
 
     internal fun loadStringMappings(assets: AssetManager, filePath: String): Map<Int, String> {
         val jsonString = assets.open(filePath).bufferedReader().use { it.readText() }
@@ -276,8 +278,7 @@ object KeyMappingLoader {
                         }
                         "keycode" -> {
                             val keycodeName = mappingObject.getString("keycode")
-                            val mappedKeyCode = specialKeyCodeMap[keycodeName]
-                            if (mappedKeyCode != null) {
+                            if (isCtrlTargetKeycode(keycodeName)) {
                                 ctrlKeyMap[keyCode] = CtrlMapping("keycode", keycodeName)
                             }
                         }

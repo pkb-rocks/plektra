@@ -1,5 +1,6 @@
 package rocks.pkb.plektra.inputmethod
 
+import rocks.pkb.plektra.core.performMappedContextAction
 import android.content.Context
 import android.media.AudioManager
 import android.os.SystemClock
@@ -118,7 +119,7 @@ class InputEventRouter(
         if (session != null && editorAction != null && isPrimaryEditorConnection?.invoke(ic) == true) {
             return session.performAction(editorAction) == EditExecutionResult.Executed
         }
-        return ic.performContextMenuAction(actionId)
+        return ic.performMappedContextAction(actionId)
     }
 
     private fun commitTextWithTracking(ic: InputConnection?, text: CharSequence, trackWord: Boolean = true) {

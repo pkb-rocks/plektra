@@ -396,10 +396,10 @@ object AutoCorrector {
     internal fun resolveActiveAdditionalSuggestionLocales(
         context: Context,
         subtypeLocale: String,
-        suggestionsEnabled: Boolean = rocks.pkb.plektra.SettingsManager.isExperimentalSuggestionsEnabled(context)
+        suggestionsEnabled: Boolean = rocks.pkb.plektra.SettingsManager.isExperimentalSuggestionsEnabled(context),
+        layout: String = rocks.pkb.plektra.SettingsManager.getKeyboardLayout(context)
     ): List<java.util.Locale> {
         if (!suggestionsEnabled || subtypeLocale.isBlank()) return emptyList()
-        val layout = rocks.pkb.plektra.SettingsManager.getKeyboardLayout(context)
         return rocks.pkb.plektra.SettingsManager
             .getAdditionalSuggestionLocalesForInputStyle(context, subtypeLocale, layout)
             .filterNot { tag -> tag.equals("x-plektra", ignoreCase = true) }

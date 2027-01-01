@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Ngôn ngữ nhập</string>
+    <string name="writing_setup_more_languages">Thêm</string>
+    <string name="writing_setup_dialog_title">Chọn ngôn ngữ nhập</string>
+    <string name="writing_setup_done">Xong</string>
+    <string name="writing_setup_loading">Đang kiểm tra gói…</string>
+    <string name="writing_setup_status_active">Đang hoạt động trên thiết bị</string>
+    <string name="writing_setup_status_dictionaries">Từ điển cục bộ đang hoạt động</string>
+    <string name="writing_setup_pack_benefit">Sửa lỗi và dự đoán ngoại tuyến ngay trên thiết bị.</string>
+    <string name="writing_setup_includes_dicts">Bao gồm các từ điển còn thiếu.</string>
+    <string name="writing_setup_ready_local">Đã lưu sẵn trên thiết bị.</string>
+    <string name="writing_setup_partial_coverage_local">%1$s dùng từ điển cục bộ.</string>
+    <string name="writing_setup_partial_coverage_missing">Chưa có gói cho %1$s. Kiểm tra từ điển khả dụng trong phần quản lý.</string>
+    <string name="writing_setup_download_and_enable">Tải và bật (%1$s)</string>
+    <string name="writing_setup_update_pack">Cập nhật (%1$s)</string>
+    <string name="writing_setup_activate_local">Bật</string>
+    <string name="writing_setup_retry">Thử lại</string>
+    <string name="writing_setup_use_dictionaries">Dùng từ điển cục bộ</string>
+    <string name="writing_setup_continue_without_model">Tiếp tục không dùng mô hình</string>
+    <string name="writing_setup_dictionaries_selected_all">Bạn có thể tải gói bất cứ lúc nào sau này.</string>
+    <string name="writing_setup_local_dicts_partial">Từ điển cục bộ: %1$s. Chưa cài: %2$s (kiểm tra tính khả dụng trong phần quản lý).</string>
+    <string name="writing_setup_local_dicts_none">Chưa cài từ điển cục bộ. Kiểm tra gói hoặc từ điển khả dụng trong phần quản lý.</string>
+    <string name="writing_setup_unavailable_with_local">Chưa có mô hình ngôn ngữ cho lựa chọn này. Từ điển cục bộ đã sẵn sàng.</string>
+    <string name="writing_setup_unavailable_no_local">Chưa có mô hình ngôn ngữ cho lựa chọn này.</string>
+    <string name="writing_setup_downloading_generic">Đang tải gói…</string>
+    <string name="writing_setup_download_progress">%1$s / %2$s</string>
+    <string name="writing_setup_verifying">Đang kiểm tra gói…</string>
+    <string name="writing_setup_continue_while_downloading">Bạn có thể tiếp tục xem hướng dẫn.</string>
+    <string name="writing_setup_cancel">Hủy</string>
+    <string name="writing_setup_error_network">Tải xuống thất bại. Kiểm tra kết nối và thử lại.</string>
+    <string name="writing_setup_error_integrity">Xác minh gói thất bại. Vui lòng thử lại.</string>
+    <string name="writing_setup_error_storage">Không thể lưu gói. Kiểm tra dung lượng trống và thử lại.</string>
+    <string name="writing_setup_manage_all">Quản lý gói</string>
+</resources>

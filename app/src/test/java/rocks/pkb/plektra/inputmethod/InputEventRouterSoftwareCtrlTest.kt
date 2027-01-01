@@ -73,6 +73,32 @@ class InputEventRouterSoftwareCtrlTest {
         verify(connection, never()).sendKeyEvent(any(KeyEvent::class.java))
     }
 
+    @Test fun collapsedCopyConsumesTheLatchAndPreservesPasteInEmptyAndFilledFields() {
+        for (text in listOf("", "Q ")) {
+            val snapshot = android.view.inputmethod.ExtractedText().apply {
+                this.text = text
+                selectionStart = text.length
+                selectionEnd = text.length
+            }
+            `when`(connection.getExtractedText(any(), eq(0))).thenReturn(snapshot)
+            assertTrue(press(KeyEvent.KEYCODE_C))
+            assertTrue(press(KeyEvent.KEYCODE_V))
+        }
+        verify(connection, never()).performContextMenuAction(android.R.id.copy)
+        verify(connection, times(2)).performContextMenuAction(android.R.id.paste)
+        assertEquals(4, cleared)
+    }
+
+    @Test fun actualSelectionIncludingSpacesAndUnknownOffsetsReachEditor() {
+        `when`(connection.getSurroundingText(0, 0, 0)).thenReturn(
+            android.view.inputmethod.SurroundingText(" ", 1, 0, 0),
+            android.view.inputmethod.SurroundingText("", 0, 0, -1),
+            android.view.inputmethod.SurroundingText("", 0, 0, 4)
+        )
+        repeat(3) { assertTrue(press(KeyEvent.KEYCODE_C)) }
+        verify(connection, times(2)).performContextMenuAction(android.R.id.copy)
+    }
+
     @Test fun softwareCtrlEditingActionsUseConfiguredContextMenuActions() {
         listOf(KeyEvent.KEYCODE_A to android.R.id.selectAll, KeyEvent.KEYCODE_X to android.R.id.cut,
             KeyEvent.KEYCODE_C to android.R.id.copy, KeyEvent.KEYCODE_V to android.R.id.paste,

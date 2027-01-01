@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sensitive clipboard settings -->
+    <string name="clipboard_fully_mask_sensitive_title">Całkowicie maskuj poufne wpisy</string>
+    <string name="clipboard_fully_mask_sensitive_description">Ukrywa wszystkie znaki poufnych wpisów, w tym kodów OTP.</string>
+    <string name="clipboard_delete_code_after_paste_title">Usuwaj możliwe kody po wklejeniu</string>
+    <string name="clipboard_delete_code_after_paste_description">Usuwa poufne kody 4- do 8-cyfrowe po potwierdzonym wklejeniu wraz z pasującą kopią systemową.</string>
+    <string name="clipboard_privacy_system_sync_note">Gdy poufny wpis wygaśnie lub zostanie usunięty, Plektra czyści także schowek Androida, jeśli treść i czas skopiowania nadal się zgadzają. Przy zablokowanym dostępie lub innej aktywnej kopii pozostaje bez zmian. Ponieważ Android nie sprawdza i nie czyści atomowo, jednoczesna nowa kopia może się nałożyć.</string>
+    <string name="kw_clipboard_fully_mask_sensitive">schowek poufne maskowanie ukryj podgląd hasło pin otp prywatność</string>
+    <string name="kw_clipboard_delete_code_after_paste">schowek poufne kod 2fa otp pin usuń wklej automatycznie</string>
+
+    <!-- Sensitive clipboard entry labels -->
+    <string name="clipboard_privacy_sensitive_label">Poufne</string>
+    <string name="clipboard_privacy_otp_label">OTP</string>
+    <string name="clipboard_privacy_possible_code_label">PIN lub kod</string>
+    <string name="clipboard_privacy_retention_remaining">W historii: %1$s</string>
+    <string name="clipboard_privacy_retention_until_deleted">W historii do usunięcia</string>
+    <string name="clipboard_privacy_retention_expiring">Usuwanie z historii…</string>
+    <string name="clipboard_privacy_duration_seconds_short">%1$d s</string>
+    <string name="clipboard_privacy_duration_minutes_short">%1$d min</string>
+    <string name="clipboard_privacy_duration_hours_short">%1$d godz.</string>
+    <string name="clipboard_privacy_duration_hours_minutes_short">%1$d godz. %2$d min</string>
+
+    <!-- Normal entry detail and edit overlay -->
+    <string name="clipboard_entry_detail_title">Wpis w schowku</string>
+    <string name="clipboard_entry_edit_title">Edytuj wpis</string>
+    <string name="clipboard_entry_edit_action">Edytuj</string>
+    <string name="clipboard_entry_edit_save">Zapisz</string>
+    <string name="clipboard_entry_edit_cancel">Anuluj</string>
+    <string name="clipboard_entry_edit_hint">Tekst</string>
+    <string name="clipboard_entry_pinned_badge">Przypięto</string>
+    <string name="clipboard_entry_edit_failed">Nie udało się zaktualizować wpisu.</string>
+
+    <!-- TalkBack & accessibility labels -->
+    <string name="clipboard_privacy_sensitive_a11y">Poufny wpis</string>
+    <string name="clipboard_privacy_otp_a11y">Kod jednorazowy</string>
+    <string name="clipboard_privacy_possible_code_a11y">Możliwy kod lub PIN</string>
+    <string name="clipboard_privacy_a11y_fully_masked">Całkowicie zamaskowane</string>
+    <string name="clipboard_privacy_a11y_masked">Zamaskowane</string>
+    <string name="clipboard_privacy_a11y_masked_bounds">Zamaskowane, od %1$s do %2$s</string>
+    <string name="clipboard_privacy_a11y_visible_value">Wartość: %1$s</string>
+    <string name="clipboard_privacy_a11y_revealed_value">Odkryte: %1$s</string>
+    <string name="clipboard_privacy_a11y_copied_at">Skopiowano o %1$s</string>
+    <string name="clipboard_privacy_a11y_retention_remaining">Pozostało %1$s w historii schowka</string>
+    <string name="clipboard_privacy_pinned_a11y">Przypięto: %1$s</string>
+    <string name="clipboard_privacy_action_paste">Wklej</string>
+    <string name="clipboard_privacy_action_details">Szczegóły i opcje</string>
+    <string name="clipboard_privacy_action_reveal">Odkryj tymczasowo</string>
+    <string name="clipboard_privacy_action_hide">Ukryj</string>
+    <string name="clipboard_privacy_reveal_button_desc">Przytrzymaj, aby odkryć</string>
+    <string name="clipboard_privacy_hide_button_desc">Ukryj</string>
+    <string name="clipboard_privacy_delete_button_desc">Usuń</string>
+    <string name="clipboard_privacy_a11y_revealed_announcement">Wyświetlono tymczasowo</string>
+    <string name="clipboard_privacy_a11y_hidden_announcement">Ukryto</string>
+
+    <plurals name="clipboard_privacy_a11y_seconds">
+        <item quantity="one">%1$d sekunda</item>
+        <item quantity="few">%1$d sekundy</item>
+        <item quantity="many">%1$d sekund</item>
+        <item quantity="other">%1$d sekundy</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_minutes">
+        <item quantity="one">%1$d minuta</item>
+        <item quantity="few">%1$d minuty</item>
+        <item quantity="many">%1$d minut</item>
+        <item quantity="other">%1$d minuty</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_hours">
+        <item quantity="one">%1$d godzina</item>
+        <item quantity="few">%1$d godziny</item>
+        <item quantity="many">%1$d godzin</item>
+        <item quantity="other">%1$d godziny</item>
+    </plurals>
+    <string name="clipboard_privacy_a11y_hours_minutes">%1$s i %2$s</string>
+</resources>

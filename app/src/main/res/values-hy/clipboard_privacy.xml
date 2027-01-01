@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sensitive clipboard settings -->
+    <string name="clipboard_fully_mask_sensitive_title">Ամբողջությամբ քողարկել զգայուն գրառումները</string>
+    <string name="clipboard_fully_mask_sensitive_description">Թաքցնում է զգայուն գրառումների բոլոր նիշերը, ներառյալ OTP կոդերը։</string>
+    <string name="clipboard_delete_code_after_paste_title">Ջնջել հնարավոր կոդերը տեղադրելուց հետո</string>
+    <string name="clipboard_delete_code_after_paste_description">Ջնջում է 4-ից 8 նիշանոց զգայուն կոդերը հաստատված տեղադրումից հետո և մաքրում համընկնող համակարգային պատճենը։</string>
+    <string name="clipboard_privacy_system_sync_note">Երբ զգայուն գրառումը ժամկետանց է դառնում կամ ջնջվում է, Plektra-ն մաքրում է նաև Android-ի սեղմատախտակը, եթե բովանդակությունն ու պատճենման ժամանակը համընկնում են։ Արգելափակված մուտքի կամ այլ ակտիվ պատճենի դեպքում այն չի փոխվում։ Քանի որ Android-ը չունի ատոմային ստուգում և մաքրում, նույն պահին արված պատճենը կարող է համընկնել։</string>
+    <string name="kw_clipboard_fully_mask_sensitive">սեղմատախտակ զգայուն քողարկել թաքցնել գաղտնաբառ pin otp գաղտնիություն clipboard</string>
+    <string name="kw_clipboard_delete_code_after_paste">սեղմատախտակ զգայուն կոդ 2fa otp pin ջնջել տեղադրել clipboard</string>
+
+    <!-- Sensitive clipboard entry labels -->
+    <string name="clipboard_privacy_sensitive_label">Զգայուն</string>
+    <string name="clipboard_privacy_otp_label">OTP</string>
+    <string name="clipboard_privacy_possible_code_label">PIN կամ կոդ</string>
+    <string name="clipboard_privacy_retention_remaining">Պատմությունում՝ %1$s</string>
+    <string name="clipboard_privacy_retention_until_deleted">Պատմությունում մինչև ջնջելը</string>
+    <string name="clipboard_privacy_retention_expiring">Ջնջվում է պատմությունից…</string>
+    <string name="clipboard_privacy_duration_seconds_short">%1$d վ</string>
+    <string name="clipboard_privacy_duration_minutes_short">%1$d ր</string>
+    <string name="clipboard_privacy_duration_hours_short">%1$d ժ</string>
+    <string name="clipboard_privacy_duration_hours_minutes_short">%1$d ժ %2$d ր</string>
+
+    <!-- Normal entry detail and edit overlay -->
+    <string name="clipboard_entry_detail_title">Սեղմատախտակի գրառում</string>
+    <string name="clipboard_entry_edit_title">Խմբագրել գրառումը</string>
+    <string name="clipboard_entry_edit_action">Խմբագրել</string>
+    <string name="clipboard_entry_edit_save">Պահպանել</string>
+    <string name="clipboard_entry_edit_cancel">Չեղարկել</string>
+    <string name="clipboard_entry_edit_hint">Տեքստ</string>
+    <string name="clipboard_entry_pinned_badge">Ամրացված</string>
+    <string name="clipboard_entry_edit_failed">Չհաջողվեց թարմացնել գրառումը։</string>
+
+    <!-- TalkBack & accessibility labels -->
+    <string name="clipboard_privacy_sensitive_a11y">Զգայուն գրառում</string>
+    <string name="clipboard_privacy_otp_a11y">Մեկանգամյա կոդ</string>
+    <string name="clipboard_privacy_possible_code_a11y">Հնարավոր կոդ կամ PIN</string>
+    <string name="clipboard_privacy_a11y_fully_masked">Ամբողջությամբ քողարկված</string>
+    <string name="clipboard_privacy_a11y_masked">Քողարկված</string>
+    <string name="clipboard_privacy_a11y_masked_bounds">Քողարկված՝ %1$s-ից %2$s</string>
+    <string name="clipboard_privacy_a11y_visible_value">Արժեք՝ %1$s</string>
+    <string name="clipboard_privacy_a11y_revealed_value">Ցուցադրված՝ %1$s</string>
+    <string name="clipboard_privacy_a11y_copied_at">Պատճենվել է %1$s-ին</string>
+    <string name="clipboard_privacy_a11y_retention_remaining">Սեղմատախտակի պատմությունում մնացել է %1$s</string>
+    <string name="clipboard_privacy_pinned_a11y">Ամրացված՝ %1$s</string>
+    <string name="clipboard_privacy_action_paste">Տեղադրել</string>
+    <string name="clipboard_privacy_action_details">Մանրամասներ և ընտրանքներ</string>
+    <string name="clipboard_privacy_action_reveal">Ժամանակավորապես ցույց տալ</string>
+    <string name="clipboard_privacy_action_hide">Թաքցնել</string>
+    <string name="clipboard_privacy_reveal_button_desc">Սեղմած պահեք՝ տեսնելու համար</string>
+    <string name="clipboard_privacy_hide_button_desc">Թաքցնել</string>
+    <string name="clipboard_privacy_delete_button_desc">Ջնջել</string>
+    <string name="clipboard_privacy_a11y_revealed_announcement">Ժամանակավորապես ցուցադրված է</string>
+    <string name="clipboard_privacy_a11y_hidden_announcement">Թաքցված է</string>
+
+    <plurals name="clipboard_privacy_a11y_seconds">
+        <item quantity="one">%1$d վայրկյան</item>
+        <item quantity="other">%1$d վայրկյան</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_minutes">
+        <item quantity="one">%1$d րոպե</item>
+        <item quantity="other">%1$d րոպե</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_hours">
+        <item quantity="one">%1$d ժամ</item>
+        <item quantity="other">%1$d ժամ</item>
+    </plurals>
+    <string name="clipboard_privacy_a11y_hours_minutes">%1$s և %2$s</string>
+</resources>

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sensitive clipboard settings -->
+    <string name="clipboard_fully_mask_sensitive_title">Полностью скрывать конфиденциальные записи</string>
+    <string name="clipboard_fully_mask_sensitive_description">Скрывает все символы конфиденциальных записей, включая OTP-коды.</string>
+    <string name="clipboard_delete_code_after_paste_title">Удалять возможные коды после вставки</string>
+    <string name="clipboard_delete_code_after_paste_description">Удаляет конфиденциальные коды из 4–8 цифр после подтверждённой вставки вместе с совпадающей системной копией.</string>
+    <string name="clipboard_privacy_system_sync_note">При истечении срока или удалении конфиденциальной записи Plektra также очищает буфер Android, если содержимое и время копирования совпадают. При ограниченном доступе или другой активной копии буфер не затрагивается. Поскольку в Android нет атомарной проверки и очистки, одновременное копирование может совпасть.</string>
+    <string name="kw_clipboard_fully_mask_sensitive">буфер обмена конфиденциальные скрыть маска пароль пин otp приватность</string>
+    <string name="kw_clipboard_delete_code_after_paste">буфер обмена конфиденциальные код 2fa otp пин удалить вставка</string>
+
+    <!-- Sensitive clipboard entry labels -->
+    <string name="clipboard_privacy_sensitive_label">Конфиденциально</string>
+    <string name="clipboard_privacy_otp_label">OTP</string>
+    <string name="clipboard_privacy_possible_code_label">PIN или код</string>
+    <string name="clipboard_privacy_retention_remaining">В истории: %1$s</string>
+    <string name="clipboard_privacy_retention_until_deleted">В истории до удаления</string>
+    <string name="clipboard_privacy_retention_expiring">Удаление из истории…</string>
+    <string name="clipboard_privacy_duration_seconds_short">%1$d с</string>
+    <string name="clipboard_privacy_duration_minutes_short">%1$d мин</string>
+    <string name="clipboard_privacy_duration_hours_short">%1$d ч</string>
+    <string name="clipboard_privacy_duration_hours_minutes_short">%1$d ч %2$d мин</string>
+
+    <!-- Normal entry detail and edit overlay -->
+    <string name="clipboard_entry_detail_title">Запись буфера обмена</string>
+    <string name="clipboard_entry_edit_title">Изменить запись</string>
+    <string name="clipboard_entry_edit_action">Изменить</string>
+    <string name="clipboard_entry_edit_save">Сохранить</string>
+    <string name="clipboard_entry_edit_cancel">Отмена</string>
+    <string name="clipboard_entry_edit_hint">Текст</string>
+    <string name="clipboard_entry_pinned_badge">Закреплено</string>
+    <string name="clipboard_entry_edit_failed">Не удалось обновить запись.</string>
+
+    <!-- TalkBack & accessibility labels -->
+    <string name="clipboard_privacy_sensitive_a11y">Конфиденциальная запись</string>
+    <string name="clipboard_privacy_otp_a11y">Одноразовый код</string>
+    <string name="clipboard_privacy_possible_code_a11y">Возможный код или PIN</string>
+    <string name="clipboard_privacy_a11y_fully_masked">Полностью скрыто</string>
+    <string name="clipboard_privacy_a11y_masked">Скрыто</string>
+    <string name="clipboard_privacy_a11y_masked_bounds">Скрыто, от %1$s до %2$s</string>
+    <string name="clipboard_privacy_a11y_visible_value">Значение: %1$s</string>
+    <string name="clipboard_privacy_a11y_revealed_value">Показано: %1$s</string>
+    <string name="clipboard_privacy_a11y_copied_at">Скопировано в %1$s</string>
+    <string name="clipboard_privacy_a11y_retention_remaining">Осталось %1$s в истории буфера обмена</string>
+    <string name="clipboard_privacy_pinned_a11y">Закреплено: %1$s</string>
+    <string name="clipboard_privacy_action_paste">Вставить</string>
+    <string name="clipboard_privacy_action_details">Подробности и действия</string>
+    <string name="clipboard_privacy_action_reveal">Показать временно</string>
+    <string name="clipboard_privacy_action_hide">Скрыть</string>
+    <string name="clipboard_privacy_reveal_button_desc">Удерживайте для показа</string>
+    <string name="clipboard_privacy_hide_button_desc">Скрыть</string>
+    <string name="clipboard_privacy_delete_button_desc">Удалить</string>
+    <string name="clipboard_privacy_a11y_revealed_announcement">Временно показано</string>
+    <string name="clipboard_privacy_a11y_hidden_announcement">Скрыто</string>
+
+    <plurals name="clipboard_privacy_a11y_seconds">
+        <item quantity="one">%1$d секунда</item>
+        <item quantity="few">%1$d секунды</item>
+        <item quantity="many">%1$d секунд</item>
+        <item quantity="other">%1$d секунды</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_minutes">
+        <item quantity="one">%1$d минута</item>
+        <item quantity="few">%1$d минуты</item>
+        <item quantity="many">%1$d минут</item>
+        <item quantity="other">%1$d минуты</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_hours">
+        <item quantity="one">%1$d час</item>
+        <item quantity="few">%1$d часа</item>
+        <item quantity="many">%1$d часов</item>
+        <item quantity="other">%1$d часа</item>
+    </plurals>
+    <string name="clipboard_privacy_a11y_hours_minutes">%1$s и %2$s</string>
+</resources>

@@ -277,10 +277,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     
     // Flag to track whether we are in a valid input context
     private var isInputViewActive = false
-    private var emojiSearchExternalSelectionStart: Int? = null
-    private var emojiSearchExternalSelectionEnd: Int? = null
-    private var emojiSearchCursorAnchorMonitoringRequested: Boolean = false
-    private var ignoreNextEmojiSearchCursorAnchorUpdate: Boolean = false
+    private var predictedHostCursor: Int? = null
+    private var pendingHostSelection: Pair<Int, Int>? = null
+    private var panelExternalSelectionStart: Int? = null
+    private var panelExternalSelectionEnd: Int? = null
+    private var panelCursorAnchorMonitoringRequested: Boolean = false
     // Where the picker's own emoji commits leave the caret while its search keeps the keys, oldest
     // first, until the app reports that selection.
     private val pendingEmojiSearchCommitCursors = mutableListOf<Int>()
@@ -383,9 +384,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private data class ModifierPress(val code: Int, val deviceId: Int? = null, val forwarded: Boolean = false)
     private class ModifierHold(val downTime: Long, var used: Boolean = false)
     private val modifierHolds = mutableMapOf<ModifierPress, ModifierHold>()
+    // Retain ownership through release even when Escape or Ctrl+Enter has dismissed the editor.
+    private class PanelPress(val code: Int, val generation: Long, var tap: Boolean)
+    private val panelKeys = mutableMapOf<ModifierPress, PanelPress>()
 
     private fun markHeldModifiersUsed() {
         modifierHolds.values.forEach { it.used = true }
+        panelKeys.values.forEach { it.tap = false }
     }
 
     private var shiftLayerLatched: Boolean = false
@@ -408,7 +413,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val clicksPowerButtonEventMapper = ClicksPowerButtonEventMapper()
     private val hardwareAdapterRegistry = HardwareAdapterRegistry()
     private val editorSession = EditorSession(
-        target = AndroidInputConnectionTarget { currentInputConnection },
+        target = AndroidInputConnectionTarget(::noteHostInsertion) { currentInputConnection },
         initialGeneration = 1L
     )
     private val imeCaptionBarController = ImeCaptionBarController()
@@ -1096,7 +1101,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private fun getSuggestionSettings(): SuggestionSettings {
         val suggestionsEnabled = rocks.pkb.plektra.KeyboardBarConfiguration.activePresentation(this).suggestions
         return SuggestionSettings(
-            textReplacementsEnabled = SettingsManager.getAutoCorrectEnabled(this),
+            textReplacementsEnabled = !inputContextState.shouldDisableAutoCorrect && SettingsManager.getAutoCorrectEnabled(this),
             suggestionsEnabled = suggestionsEnabled,
             personalizationEnabled = SettingsManager.getSuggestionsPersonalizationEnabled(this) &&
                 !inputContextState.shouldDisablePersonalizedLearning,
@@ -1104,7 +1109,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             showAddWordButton = SettingsManager.getSuggestionsAddWordButtonEnabled(this),
             autoLearnThreshold = SettingsManager.getSuggestionsAutoLearnThreshold(this),
             accentMatching = SettingsManager.getAccentMatchingEnabled(this),
-            autoReplaceOnSpaceEnter = SettingsManager.isAutoReplaceOnSpaceEnterActive(this),
+            autoReplaceOnSpaceEnter = !inputContextState.shouldDisableAutoCorrect &&
+                SettingsManager.isAutoReplaceOnSpaceEnterActive(this),
             maxAutoReplaceDistance = SettingsManager.getMaxAutoReplaceDistance(this),
             maxSuggestions = 3,
             useKeyboardProximity = SettingsManager.getUseKeyboardProximity(this),
@@ -2460,7 +2466,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             // selection follow the previous pick's caret.
             val caretBefore = pendingEmojiSearchCommitCursors.lastOrNull()
                 ?: minOf(editorSession.selectionStart, editorSession.selectionEnd).takeIf { it >= 0 }
-            val expected = if (candidatesBarController.isEmojiPickerSearchInputActive() && caretBefore != null) {
+            val expected = if (panelEditing() && caretBefore != null) {
                 (caretBefore + text.length).also(pendingEmojiSearchCommitCursors::add)
             } else null
             val committed = commit()
@@ -2471,16 +2477,35 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     ?.let(pendingEmojiSearchCommitCursors::removeAt)
             }
         }
-        candidatesBarController.onEmojiPickerSearchPanelToggled = { visible ->
+        candidatesBarController.panelInput.navigation = { code ->
+            ctrlKeyMap[code]?.takeIf { it.type == "keycode" || it.type == "action" }?.value
+        }
+        candidatesBarController.panelInput.onFocusChanged = { focused, sameDraft ->
+            candidatesBarController.cancelSoftwareKeyboardTouchState()
+            rocks.pkb.plektra.inputmethod.aospkeyboard.KeyCorrection.invalidateWordContext()
             pendingEmojiSearchCommitCursors.clear()
-            if (visible) {
-                // A new search compares the app's selection from its first key on, not with the
-                // selection a previous search (closed by Enter or a pick) left behind.
-                emojiSearchExternalSelectionStart = null
-                emojiSearchExternalSelectionEnd = null
+            // The app may have applied edits while the draft was paused but still owe us
+            // their selection report. Compare the host positions at both ends of that interval.
+            val start = panelExternalSelectionStart
+            val end = panelExternalSelectionEnd
+            updatePanelExternalSelectionSnapshot(if (focused || sameDraft) currentInputConnection else null)
+            val newStart = panelExternalSelectionStart
+            val newEnd = panelExternalSelectionEnd
+            pendingHostSelection = when {
+                !focused || !sameDraft -> null
+                newStart == null || newEnd == null -> predictedHostCursor?.let { it to it }
+                newStart != start || newEnd != end -> newStart to newEnd
+                else -> null
             }
-            // The picker's search panel state is not part of the rendered snapshot; force a
-            // re-render so the picker moves to its popup surface while searching.
+            predictedHostCursor = null
+            if (focused) {
+                ensurePanelCursorAnchorMonitoring(currentInputConnection)
+            } else {
+                panelCursorAnchorMonitoringRequested = false
+                syncCursorAnchorMonitoring()
+            }
+        }
+        candidatesBarController.onInputPanelToggled = {
             lastRenderedStatusSnapshot = null
             updateStatusBarText()
         }
@@ -2503,25 +2528,20 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         candidatesBarController.onSoftwareKeyboardModifierKeyUp = { keyCode ->
             handleSoftwareKeyboardModifierKeyUp(keyCode)
         }
-        candidatesBarController.onSoftwareKeyboardKeyStroke = { keyCode, _ ->
-            handleSoftwareKeyboardKeyStroke(keyCode)
+        candidatesBarController.onSoftwareKeyboardKeyStroke = { keyCode, text ->
+            if (panelEditing()) {
+                // Use the rendered key's full output, including case, rather than a synthetic hardware legend.
+                if (panelCtrlActive(null)) {
+                    panelInput?.active?.keyDown(KeyEvent(KeyEvent.ACTION_DOWN, keyCode), true)
+                    onLocalEditorKeyUsed(null, ctrlShortcut = true)
+                } else {
+                    routePanelText(text)
+                }
+                true
+            } else if (panelInput?.isOpen == true && !isCtrlModifierActive(null)) false
+            else handleSoftwareKeyboardKeyStroke(keyCode)
         }
-        candidatesBarController.onSoftwareKeyboardShiftTapped = {
-            val wasShiftOneShot = modifierStateController.shiftOneShot
-            val downResult = modifierStateController.handleShiftKeyDown(KeyEvent.KEYCODE_SHIFT_LEFT)
-            if (wasShiftOneShot && !modifierStateController.shiftOneShot) {
-                suppressAutoCapRenderingAtCursorIfNeeded()
-            }
-            val upResult = modifierStateController.handleShiftKeyUp(KeyEvent.KEYCODE_SHIFT_LEFT)
-            if (
-                downResult.shouldUpdateStatusBar ||
-                downResult.shouldRefreshStatusBar ||
-                upResult.shouldUpdateStatusBar ||
-                upResult.shouldRefreshStatusBar
-            ) {
-                updateStatusBarText()
-            }
-        }
+        candidatesBarController.onSoftwareKeyboardShiftTapped = { tapShift(KeyEvent.KEYCODE_SHIFT_LEFT) }
         candidatesBarController.onSoftwareKeyboardNonShiftInteraction = {
             modifierStateController.registerNonModifierKey()
         }
@@ -2535,7 +2555,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         candidatesBarController.onSoftwareKeyboardBoundaryTextInput = { text, inputConnection ->
             // The symbol surface commits directly if boundary handling declines the key.
-            finishHardwareTapBeforeEdit()
+            if (!panelEditing()) finishHardwareTapBeforeEdit()
             handleBoundaryTextBeforeCommit(text, inputConnection)
         }
         candidatesBarController.onMinimalUiToggleRequested = {
@@ -2595,6 +2615,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             }
         }
         // Track normal characters committed via Alt short press (no long press triggered)
+        alternateCharacterManager.onTextInserted = ::noteHostInsertion
         alternateCharacterManager.onNormalCharCommitted = { text ->
             if (::suggestionController.isInitialized) {
                 // Avoid double-tracking plain letters already handled by the main pipeline.
@@ -3074,11 +3095,27 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         multiTapController.finalizeCycle()
     }
 
+    private val panelInput: PanelInput?
+        get() = if (::candidatesBarController.isInitialized) candidatesBarController.panelInput else null
+
+    private fun panelEditing() = panelInput?.active != null
+
+    private fun routePanelText(text: String): Boolean {
+        val target = panelInput?.active ?: return false
+        val enter = text == "\n"
+        val ctrl = enter && panelCtrlActive(null)
+        val inserted = if (enter) target.keyDown(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER), ctrl)
+            else target.insert(text)
+        onLocalEditorKeyUsed(null, ctrlShortcut = ctrl, textCommitted = inserted && !ctrl)
+        return true
+    }
+
     private fun handleResolvedTextInput(
         text: String,
         inputConnection: InputConnection?,
         snapshot: StatusBarController.StatusSnapshot? = null
     ): Boolean {
+        if (routePanelText(text)) return true
         if (liveSpeechEditor != null) cancelSpeechRecognition()
         val ic = inputConnection ?: return false
         val disableSuggestions = snapshot?.shouldDisableSuggestions ?: inputContextState.shouldDisableSuggestions
@@ -3166,6 +3203,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         shouldDisableSuggestions: Boolean = inputContextState.shouldDisableSuggestions,
         shouldDisableAutoCorrect: Boolean = inputContextState.shouldDisableAutoCorrect
     ): Boolean {
+        if (routePanelText(text)) return true
         if (liveSpeechEditor != null) cancelSpeechRecognition()
         val ic = inputConnection ?: return false
         if (text.length != 1) return false
@@ -3229,6 +3267,36 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (modifierHolds.keys.any { it.code != KEYCODE_SYM }) return
         variationInteractedDuringHold = false
         modifierStateBeforeHold = null
+    }
+
+    private fun tapShift(keyCode: Int) {
+        val wasShiftOneShot = modifierStateController.shiftOneShot
+        val downResult = modifierStateController.handleShiftKeyDown(keyCode)
+        if (wasShiftOneShot && !modifierStateController.shiftOneShot) {
+            suppressAutoCapRenderingAtCursorIfNeeded()
+        }
+        val upResult = modifierStateController.handleShiftKeyUp(keyCode)
+        if (
+            downResult.shouldUpdateStatusBar ||
+            downResult.shouldRefreshStatusBar ||
+            upResult.shouldUpdateStatusBar ||
+            upResult.shouldRefreshStatusBar
+        ) {
+            updateStatusBarText()
+        }
+    }
+
+    // Held keys are resolved locally. Only an unchorded tap completed in the same editor
+    // may change the keyboard's one-shot or latched state.
+    private fun applyPanelModifierTap(code: Int, event: KeyEvent) {
+        when (code) {
+            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> if (!shiftPhysicallyPressed) tapShift(code)
+            KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> if (!ctrlPressed) {
+                modifierStateController.handleCtrlKeyDown(code, isInputViewActive, event.downTime)
+                modifierStateController.handleCtrlKeyUp(code, event.eventTime)
+                updateStatusBarText()
+            }
+        }
     }
 
     private fun handleSoftwareKeyboardModifierKeyDown(keyCode: Int): Boolean {
@@ -3406,6 +3474,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onDestroy() {
+        panelInput?.close()
         serviceCreated = false
         languageSwitches.clearPending()
         disableSmoothCaretExperiment()
@@ -3667,13 +3736,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return false
     }
 
-    @Deprecated("Deprecated Android callback; kept to clear emoji search capture when the target view is clicked.")
+    @Deprecated("Deprecated Android callback; kept to return typing to the host when it is tapped.")
     @Suppress("DEPRECATION")
     override fun onViewClicked(focusChanged: Boolean) {
         super.onViewClicked(focusChanged)
-        if (symPage == 4 && ::candidatesBarController.isInitialized) {
-            disableEmojiSearchInputCapture()
-        }
+        panelInput?.release()
     }
 
     override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo?) {
@@ -3682,29 +3749,19 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (smoothCaretEditorHidden && ::smoothCaretOverlayController.isInitialized) {
             smoothCaretOverlayController.update(cursorAnchorInfo)
         }
-        if (
-            symPage != 4 ||
-            !::candidatesBarController.isInitialized ||
-            !candidatesBarController.isEmojiPickerSearchInputActive()
-        ) {
-            return
-        }
-        if (ignoreNextEmojiSearchCursorAnchorUpdate) {
-            ignoreNextEmojiSearchCursorAnchorUpdate = false
-            return
-        }
-        // With the selection the app last reported, only the caret's place on screen changed, as when
-        // the picker opens over the smaller SYM page and the editor lays out again: typing stays in
-        // the search. A moved caret also reaches onUpdateSelection, which hands typing back there.
+        if (!panelEditing()) return
         val anchorStart = cursorAnchorInfo?.selectionStart ?: -1
         val anchorEnd = cursorAnchorInfo?.selectionEnd ?: -1
-        if (anchorStart >= 0 && (
-                (anchorStart == editorSession.selectionStart && anchorEnd == editorSession.selectionEnd) ||
-                    (anchorStart == anchorEnd && anchorStart in pendingEmojiSearchCommitCursors))
+        if (anchorStart < 0 || anchorEnd < 0) return
+        if (pendingHostSelection?.let { it.first == anchorStart && it.second == anchorEnd } == true ||
+            (editorSession.selectionStart < 0 && anchorStart == panelExternalSelectionStart &&
+                anchorEnd == panelExternalSelectionEnd) ||
+            (anchorStart == editorSession.selectionStart && anchorEnd == editorSession.selectionEnd) ||
+            (anchorStart == anchorEnd && anchorStart in pendingEmojiSearchCommitCursors)
         ) {
             return
         }
-        disableEmojiSearchInputCapture()
+        panelInput?.release()
     }
 
     private fun refreshSmoothCaretExperiment() {
@@ -3770,13 +3827,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     /**
-     * A key the emoji search took (typed into it, or a Ctrl shortcut on it) before the generic
+     * A key the emoji search or clipboard editor took before the generic
      * key handling: it counts as a key used during a held modifier, so releasing Ctrl (or Shift)
      * afterwards doesn't leave it on as if it had been tapped alone. A [ctrlShortcut] uses up a
      * one-shot Ctrl like any shortcut; a latched Ctrl stays for the next one. Committed search
      * text consumes one-shot Shift while leaving a held Shift and Caps Lock active.
      */
-    private fun onEmojiSearchKeyUsed(event: KeyEvent?, ctrlShortcut: Boolean, textCommitted: Boolean = false) {
+    private fun onLocalEditorKeyUsed(event: KeyEvent?, ctrlShortcut: Boolean, textCommitted: Boolean = false) {
         if ((event?.repeatCount ?: 0) == 0) markHeldModifiersUsed()
         modifierStateController.registerNonModifierKey()
         // A held Ctrl's one-shot is cleared on its release, now that a key was used during the hold
@@ -3787,19 +3844,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         if (textCommitted && modifierStateController.consumeShiftOneShot()) {
             updateStatusBarText()
         }
-    }
-
-    private fun disableEmojiSearchInputCapture() {
-        if (::candidatesBarController.isInitialized) {
-            candidatesBarController.disableEmojiPickerSearchInputCapture()
-        }
-        emojiSearchExternalSelectionStart = null
-        emojiSearchExternalSelectionEnd = null
-        pendingEmojiSearchCommitCursors.clear()
-        emojiSearchCursorAnchorMonitoringRequested = false
-        ignoreNextEmojiSearchCursorAnchorUpdate = false
-        // Not requestCursorUpdates(0) - the caret badge may still need updates.
-        syncCursorAnchorMonitoring()
     }
 
     // The editor selection in document positions, like onUpdateSelection and the picks' cursors;
@@ -3814,20 +3858,29 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return extracted.absoluteSelectionStart == position && extracted.absoluteSelectionEnd == position
     }
 
-    private fun updateEmojiSearchExternalSelectionSnapshot(inputConnection: InputConnection?) {
-        val extracted = inputConnection?.getExtractedText(ExtractedTextRequest(), 0)
-        emojiSearchExternalSelectionStart = extracted?.absoluteSelectionStart
-        emojiSearchExternalSelectionEnd = extracted?.absoluteSelectionEnd
+    // Some hosts never provide ExtractedText. Track only the insertion offset while the
+    // app owns the keys, and discard it as soon as the host reports its actual selection.
+    private fun noteHostInsertion(length: Int) {
+        val input = panelInput ?: return
+        if (!input.isOpen || input.active != null || length == 0) return
+        val before = predictedHostCursor ?: minOf(editorSession.selectionStart, editorSession.selectionEnd)
+        if (before >= 0) predictedHostCursor = before + length
     }
 
-    private fun shouldReturnEmojiSearchFocusToApp(inputConnection: InputConnection?): Boolean {
+    private fun updatePanelExternalSelectionSnapshot(inputConnection: InputConnection?) {
+        val extracted = inputConnection?.getExtractedText(ExtractedTextRequest(), 0)
+        panelExternalSelectionStart = extracted?.absoluteSelectionStart
+        panelExternalSelectionEnd = extracted?.absoluteSelectionEnd
+    }
+
+    private fun shouldReturnPanelFocusToApp(inputConnection: InputConnection?): Boolean {
         val extracted = inputConnection?.getExtractedText(ExtractedTextRequest(), 0) ?: return false
         val start = extracted.absoluteSelectionStart
         val end = extracted.absoluteSelectionEnd
-        val previousStart = emojiSearchExternalSelectionStart
-        val previousEnd = emojiSearchExternalSelectionEnd
-        emojiSearchExternalSelectionStart = start
-        emojiSearchExternalSelectionEnd = end
+        val previousStart = panelExternalSelectionStart
+        val previousEnd = panelExternalSelectionEnd
+        panelExternalSelectionStart = start
+        panelExternalSelectionEnd = end
         if (previousStart == null || previousEnd == null) {
             return false
         }
@@ -3840,23 +3893,22 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return previousStart != start || previousEnd != end
     }
 
-    private fun ensureEmojiSearchCursorAnchorMonitoring(inputConnection: InputConnection?) {
-        if (emojiSearchCursorAnchorMonitoringRequested) {
+    private fun ensurePanelCursorAnchorMonitoring(inputConnection: InputConnection?) {
+        if (panelCursorAnchorMonitoringRequested) {
             return
         }
         val requested = inputConnection?.requestCursorUpdates(
             InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
         ) == true
         if (requested) {
-            emojiSearchCursorAnchorMonitoringRequested = true
-            ignoreNextEmojiSearchCursorAnchorUpdate = true
+            panelCursorAnchorMonitoringRequested = true
         }
     }
 
     // Cursor-update arbitration between emoji search, Plektra's smooth caret, and the badge.
 
     private fun cursorAnchorUpdatesWanted(): Boolean =
-        emojiSearchCursorAnchorMonitoringRequested ||
+        panelCursorAnchorMonitoringRequested ||
             smoothCaretEditorHidden ||
             caretBadgeMonitoring
 
@@ -4111,6 +4163,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     
 
     override fun onUnbindInput() {
+        panelInput?.close()
         disableSmoothCaretExperiment()
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
         pendingKeyboardSurfaceTransition = null
@@ -4148,6 +4201,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        if (!restarting) panelInput?.close()
         externalKeyboard.reset()
         hardwareShortcuts.endEditor()
         ClicksAccessibilityKeyBridge.endEditor(this)
@@ -4266,7 +4320,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         initializeInputContext(restarting)
-        suggestionController.onInputFinished()
+        suggestionController.onInputFinished(endSession = !restarting)
 
         // Always reset shift one-shot when entering a field (both restarting and new field)
         // Then let auto-cap logic decide if it should be enabled
@@ -4309,7 +4363,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         isInputViewActive = inputContextState.isEditable
         traceImeVisibility("onStartInputView restarting=$restarting")
         initializeInputContext(restarting)
-        suggestionController.onInputFinished()
+        suggestionController.onInputFinished(endSession = false)
         
         // Read word at cursor immediately when entering a populated text field
         if (!inputContextState.shouldDisableSuggestions) {
@@ -4353,6 +4407,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun onFinishInput() {
+        panelInput?.close()
         externalKeyboard.reset()
         hardwareShortcuts.endEditor()
         ClicksAccessibilityKeyBridge.endEditor(this)
@@ -4381,7 +4436,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         inputContextState = InputContextState.EMPTY
         multiTapController.cancelAll()
-        disableEmojiSearchInputCapture()
+        panelInput?.release()
         val enteringQuickLauncher = QuickLauncherSession.isForeground()
         if (enteringQuickLauncher) {
             suspendNavModeForQuickLauncherIfNeeded()
@@ -4545,6 +4600,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
     
     override fun onWindowHidden() {
+        panelInput?.close()
         externalKeyboard.reset()
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
         pendingKeyboardSurfaceTransition = null
@@ -4623,13 +4679,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // selection is not a pick's.
         if (pickerCommitArrived) {
             pendingEmojiSearchCommitCursors.subList(0, pickerCommitIndex + 1).clear()
-        } else {
+        } else if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
             pendingEmojiSearchCommitCursors.clear()
         }
-        if (pickerCommitArrived && emojiSearchExternalSelectionStart != null) {
+        if (pickerCommitArrived && panelExternalSelectionStart != null) {
             // The search's next key compares the app's selection with this snapshot.
-            emojiSearchExternalSelectionStart = newSelStart
-            emojiSearchExternalSelectionEnd = newSelEnd
+            panelExternalSelectionStart = newSelStart
+            panelExternalSelectionEnd = newSelEnd
         }
         // Typing moves the cursor forward by a character or two; anything else loses the word context.
         if (selectionUpdate.shouldInvalidateWordContext) {
@@ -4652,19 +4708,15 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val forwardByOne = selectionUpdate.forwardByOne
         val shouldSkipForCommit = selectionUpdate.shouldSkipForCommit
 
-        if (
-            symPage == 4 &&
-            ::candidatesBarController.isInitialized &&
-            candidatesBarController.isEmojiPickerSearchInputActive() &&
-            !shouldSkipForCommit &&
-            !pickerCommitArrived
+        if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) predictedHostCursor = null
+        val knownHostChange = pendingHostSelection?.let { it.first == newSelStart && it.second == newSelEnd } == true
+        if (knownHostChange || pickerCommitArrived) pendingHostSelection = null
+        if (panelEditing() && !pickerCommitArrived && !knownHostChange && newSelStart >= 0 && newSelEnd >= 0 &&
+            (oldSelStart != newSelStart || oldSelEnd != newSelEnd)
         ) {
-            // This callback comes from the app editor, not from the internal emoji search EditText.
-            // Any external selection/cursor update means hardware typing should return to the app
-            // until the user explicitly focuses the emoji search field again.
-            disableEmojiSearchInputCapture()
+            panelInput?.release()
         }
-        
+
         if (cursorPositionChanged && (!collapsedSelection || oldSelStart != oldSelEnd)) {
             val editor = if (collapsedSelection || state.shouldDisableSuggestions) null else currentInputConnection
             suggestionController.onSelectionChanged(editor, newSelStart, newSelEnd, maxOf(oldSelStart, oldSelEnd))
@@ -4740,10 +4792,13 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         inputContextState.isReallyEditable && currentInputConnection != null
 
     override fun dispatchMacCommand(event: KeyEvent): Boolean {
+        if (Looper.myLooper() == Looper.getMainLooper() && panelEditing()) {
+            panelInput?.active?.connection()?.let { MacKeyboardShortcuts.handle(event, activeKeyboardLayoutName, it) }
+            return true
+        }
         if (Looper.myLooper() != Looper.getMainLooper() || !inputContextState.isEditable ||
             !inputContextState.isReallyEditable || !currentInputStarted ||
-            !usesStandardKeyboardAdapter(event) || !SettingsManager.macShortcutsEnabled(this) ||
-            (::candidatesBarController.isInitialized && candidatesBarController.isEmojiPickerSearchInputActive())
+            !usesStandardKeyboardAdapter(event) || !SettingsManager.macShortcutsEnabled(this)
         ) return false
         val editor = currentInputConnection ?: return false
         val native = currentInputEditorInfo?.packageName in SettingsManager.nativeMacApps(this)
@@ -4814,6 +4869,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     }
 
     override fun cancelClicksKeys(deviceId: Int?) {
+        panelKeys.keys.removeAll { it.forwarded && (deviceId == null || it.deviceId == deviceId) }
         clicksDelivery.cancel(deviceId) { down ->
             val code = down.keyCode
             if (code == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.remove(enterKey(down))
@@ -4834,6 +4890,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         hardwareShortcuts.removeDevice(deviceId)
         externalKeyboard.disconnect(deviceId)
         consumedLanguageSwitchKeys.removeAll { it.deviceId == deviceId }
+        panelKeys.keys.removeAll { it.deviceId == deviceId }
         consumedEnterKeys.removeAll { it.deviceId == deviceId }
         nativeEnterKeys.removeAll { it.deviceId == deviceId }
         alternateCharacterManager.cancelDevicePresses(deviceId) {}
@@ -5101,7 +5158,88 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         StandardKeyboardLayout.forLayout(activeKeyboardLayoutName) != null &&
             DeviceSpecific.isStandardExternalKeyboard(event, physicalKeyboardProfileOverride, device)
 
+    private fun panelPress(code: Int, event: KeyEvent?) =
+        ModifierPress(code, event?.deviceId, dispatchingClicksAccessibilityKeyEvent)
+
+    private fun heldInPanel(left: Int, right: Int) = panelKeys.values.any {
+        it.generation == panelInput?.generation && (it.code == left || it.code == right)
+    }
+
+    private fun panelCtrlActive(event: KeyEvent?) = isCtrlModifierActive(event) ||
+        heldInPanel(KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT)
+
+    private fun routePanelKeyDown(
+        rawCode: Int,
+        raw: KeyEvent?,
+        mapped: DeviceSpecific.RemappedHardwareEvent,
+        standardKeyboard: Boolean
+    ): Boolean {
+        val input = panelInput ?: return false
+        if (input.active == null && panelKeys.isEmpty()) return false
+        val press = panelPress(rawCode, raw)
+        if ((raw?.repeatCount ?: 0) == 0) panelKeys.remove(press)
+        else if (panelKeys[press]?.generation != input.generation) {
+            // A repeat belongs to the field that received the initial down. Leave host key-up
+            // bookkeeping intact, but never let its repeat re-enter via the external adapter.
+            return press in panelKeys || (input.active != null && raw?.isSystem != true)
+        }
+        val target = input.active ?: return false
+        val code = mapped.keyCode
+        if (code != KeyEvent.KEYCODE_BACK && code != KEYCODE_SYM && raw?.isSystem == true) return false
+        if (shouldReturnPanelFocusToApp(currentInputConnection)) {
+            input.release()
+            return press in panelKeys
+        }
+        if (raw?.repeatCount == 0 || raw == null) {
+            val modifier = KeyEvent.isModifierKey(code)
+            val soloTap = modifier && !standardKeyboard && panelKeys.values.none {
+                it.generation == input.generation && KeyEvent.isModifierKey(it.code)
+            }
+            panelKeys.values.forEach { it.tap = false }
+            panelKeys[press] = PanelPress(code, input.generation, soloTap)
+        }
+        if (code == KeyEvent.KEYCODE_BACK || code == KEYCODE_SYM) {
+            input.close()
+            lastRenderedStatusSnapshot = null
+            updateStatusBarText()
+            return true
+        }
+        if (KeyEvent.isModifierKey(code)) return true
+        val event = mapped.event ?: KeyEvent(KeyEvent.ACTION_DOWN, code)
+        val ctrl = panelCtrlActive(event) || event.isMetaPressed ||
+            heldInPanel(KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT)
+        val shift = event.isShiftPressed || shiftPhysicallyPressed ||
+            (shiftOneShot && !modifierStateController.shiftOneShotAutomatic) ||
+            heldInPanel(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT)
+        if (standardKeyboard && (event.isMetaPressed || event.isAltPressed) &&
+            SettingsManager.macShortcutsEnabled(this) &&
+            target.connection()?.let { MacKeyboardShortcuts.handle(event, activeKeyboardLayoutName, it) } == true
+        ) {
+            onLocalEditorKeyUsed(event, ctrlShortcut = ctrl)
+            return true
+        }
+        var textKey = code == KeyEvent.KEYCODE_SPACE
+        target.keyDown(event, ctrl, shift) { typed ->
+            val text = if (standardKeyboard) externalKeyboard.resolveText(typed, activeKeyboardLayoutName)
+                else getCharacterStringFromLayout(typed.keyCode, typed, shift || capsLockEnabled)
+            textKey = !text.isNullOrEmpty()
+            text
+        }
+        onLocalEditorKeyUsed(event, ctrlShortcut = ctrl, textCommitted = textKey && !ctrl)
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onKeyMultiple(keyCode: Int, count: Int, event: KeyEvent?): Boolean {
+        if (!panelEditing()) return super.onKeyMultiple(keyCode, count, event)
+        event?.characters?.let { routePanelText(it) }
+        return true
+    }
+
     override fun onKeyLongPress(keyCode_: Int, event_: KeyEvent?): Boolean {
+        if (panelPress(keyCode_, event_) in panelKeys || (panelEditing() && event_?.isSystem != true)) {
+            return true
+        }
         if (usesStandardKeyboardAdapter(event_)) {
             return super.onKeyLongPress(keyCode_, event_)
         }
@@ -5180,6 +5318,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val standardKeyboard = usesStandardKeyboardAdapter(event_, inputDevice)
         val profileEvent = if (standardKeyboard) DeviceSpecific.RemappedHardwareEvent(keyCode_, event_)
             else DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
+        // A panel edit is local to the IME. Bypass training, shortcuts, delayed taps and host editing.
+        if (routePanelKeyDown(keyCode_, event_, profileEvent, standardKeyboard)) return true
         if (!replayingProtectedNumberKey) {
             KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
         }
@@ -5312,91 +5452,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             typingSoundPlayer.play(keyCode)
         }
 
-        val emojiSearchCtrlActive = event?.isCtrlPressed == true ||
-            ctrlPressed ||
-            ctrlPhysicallyPressed ||
-            ctrlLatchActive ||
-            ctrlOneShot ||
-            ctrlLatchFromNavMode
-        val emojiSearchCandidateActive =
-            hasEditableField &&
-                symPage == 4 &&
-                keyCode != KeyEvent.KEYCODE_BACK &&
-                keyCode != KEYCODE_SYM &&
-                !isPureModifierKey(keyCode) &&
-                ::candidatesBarController.isInitialized &&
-                candidatesBarController.isEmojiPickerSearchInputActive()
-        if (emojiSearchCandidateActive) {
-            ensureEmojiSearchCursorAnchorMonitoring(initialInputConnection)
-            if (shouldReturnEmojiSearchFocusToApp(initialInputConnection)) {
-                disableEmojiSearchInputCapture()
-            }
-        }
-        // Let the picker handle text-editing shortcuts before the generic Ctrl router can
-        // touch the app editor selection.
-        var emojiSearchTextCommitted = false
-        if (
-            emojiSearchCandidateActive &&
-            candidatesBarController.isEmojiPickerSearchInputActive() &&
-            candidatesBarController.handleEmojiPickerSearchKeyDown(
-                event,
-                emojiSearchCtrlActive,
-                resolveTypedText = { typedEvent ->
-                    val text = if (standardKeyboard) externalKeyboard.resolveText(typedEvent, activeKeyboardLayoutName)
-                    else getCharacterStringFromLayout(
-                        typedEvent.keyCode,
-                        typedEvent,
-                        isShiftModifierActive(typedEvent)
-                    )
-                    text?.takeIf { it.isNotEmpty() }?.also { emojiSearchTextCommitted = true }
-                }
-            )
-        ) {
-            if (standardKeyboard && event != null && keyCode != KeyEvent.KEYCODE_ENTER) {
-                externalKeyboard.consumeKey(event)
-            }
-            // A successful pick closes the panel while Enter can still repeat.
-            if (keyCode == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.add(enterKey(event))
-            onEmojiSearchKeyUsed(
-                event,
-                ctrlShortcut = emojiSearchCtrlActive,
-                textCommitted = !emojiSearchCtrlActive &&
-                    (emojiSearchTextCommitted || keyCode == KeyEvent.KEYCODE_SPACE)
-            )
-            updateEmojiSearchExternalSelectionSnapshot(initialInputConnection)
-            ensureEmojiSearchCursorAnchorMonitoring(initialInputConnection)
-            return true
-        }
-        val emojiSearchInputConnection =
-            if (emojiSearchCandidateActive && candidatesBarController.isEmojiPickerSearchInputActive()) {
-                candidatesBarController.createEmojiPickerSearchInputConnection()
-            } else {
-                null
-            }
-        if (emojiSearchInputConnection != null && emojiSearchCtrlActive) {
-            val handled = inputEventRouter.handleCtrlModifiedKey(
-                keyCode = keyCode,
-                event = event,
-                inputConnection = emojiSearchInputConnection,
-                ctrlKeyMap = ctrlKeyMap,
-                ctrlLatchFromNavMode = ctrlLatchFromNavMode,
-                ctrlOneShot = ctrlOneShot,
-                ctrlPhysicallyPressed = ctrlPhysicallyPressed || ctrlPressed,
-                clearCtrlOneShot = { ctrlOneShot = false },
-                updateStatusBar = { updateStatusBarText() },
-                callSuper = { false },
-                toggleMinimalUi = { keyboardVisibilityController.toggleSlimMode() }
-            )
-            if (handled) {
-                // The router used up a Ctrl one-shot itself
-                onEmojiSearchKeyUsed(event, ctrlShortcut = false)
-                updateEmojiSearchExternalSelectionSnapshot(initialInputConnection)
-                ensureEmojiSearchCursorAnchorMonitoring(initialInputConnection)
-                return true
-            }
-        }
-
-        if (event != null && emojiSearchInputConnection == null &&
+        if (event != null &&
             hardwareShortcuts.dispatch(
                 event, hasEditableField, standardKeyboard,
                 optionLayout = activeKeyboardLayoutName == StandardKeyboardLayout.GERMAN_MAC
@@ -5410,8 +5466,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         // Letter shortcuts also work for layouts without a standard punctuation table.
         if (event != null && (event.isCtrlPressed || event.isMetaPressed) && !event.isAltPressed &&
-            hasEditableField && inputContextState.isReallyEditable && initialInputConnection != null &&
-            emojiSearchInputConnection == null && SettingsManager.externalLayoutShortcutsEnabled(this) &&
+            hasEditableField && inputContextState.isReallyEditable &&
+            SettingsManager.externalLayoutShortcutsEnabled(this) &&
             (standardKeyboard || DeviceSpecific.isStandardExternalKeyboard(event, physicalKeyboardProfileOverride))
         ) {
             val mapped = externalKeyboard.shortcutCode(event, activeKeyboardLayoutName)
@@ -5420,8 +5476,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             ) return true
         }
         if (standardKeyboard && event != null) {
-            if (!hasEditableField || !inputContextState.isReallyEditable ||
-                emojiSearchInputConnection != null
+            if (!hasEditableField || !inputContextState.isReallyEditable
             ) return super.onKeyDown(keyCode, event)
             prepareEditableKey(keyCode, event, hasEditableField)?.let { return it }
             if (handleExternalLanguageShortcut(event)) {
@@ -6095,6 +6150,16 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val standardKeyboard = usesStandardKeyboardAdapter(event_, inputDevice)
         val profileEvent = if (standardKeyboard) DeviceSpecific.RemappedHardwareEvent(keyCode_, event_)
             else DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
+        if (panelKeys.isNotEmpty()) {
+            panelKeys.remove(panelPress(keyCode_, event_))?.let { press ->
+                if (press.tap && press.generation == panelInput?.generation && event_ != null &&
+                    !event_.isCanceled && event_.eventTime - event_.downTime in 0L until 300L
+                ) {
+                    applyPanelModifierTap(press.code, event_)
+                }
+                return true
+            }
+        }
         if (!replayingProtectedNumberKey) {
             KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
         }
@@ -6198,27 +6263,6 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         val inputType = info?.inputType ?: EditorInfo.TYPE_NULL
         val hasEditableField = ic != null && inputType != EditorInfo.TYPE_NULL
 
-        if (
-            hasEditableField &&
-            symPage == 4 &&
-            keyCode != KeyEvent.KEYCODE_BACK &&
-            keyCode != KEYCODE_SYM &&
-            !isPureModifierKey(keyCode) &&
-            ::candidatesBarController.isInitialized &&
-            candidatesBarController.isEmojiPickerSearchInputActive() &&
-            candidatesBarController.shouldConsumeEmojiPickerSearchKeyUp(
-                event,
-                event?.isCtrlPressed == true ||
-                    ctrlPressed ||
-                    ctrlPhysicallyPressed ||
-                    ctrlLatchActive ||
-                    ctrlOneShot ||
-                    ctrlLatchFromNavMode
-            )
-        ) {
-            return true
-        }
-        
         if (keyEventTextOutput.consumeKeyUp(keyCode)) return true
         if (!hasEditableField && KeyEventInputPolicy.appliesTo(info) &&
             (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT)) {

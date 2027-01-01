@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 import org.xmlpull.v1.XmlPullParser
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.core.suggestions.AutoReplaceExceptions
 import rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage
 import rocks.pkb.plektra.core.suggestions.UnknownWordStore
 import rocks.pkb.plektra.core.suggestions.UserDictionaryStore
@@ -125,6 +126,33 @@ class UnknownWordBackupExclusionTest {
             PreferenceValueType.STRING,
             PreferenceSchemas.expectedType("plektra_prefs", "user_dictionary_entries")
         )
+    }
+
+    @Test
+    fun correctionExceptionsAreExcludedFromEveryBackupAndDeviceTransfer() = runBlocking {
+        val file = AutoReplaceExceptions.FILE
+        val path = "sharedpref" to "$file.xml"
+        assertTrue(path in rules(R.xml.backup_rules, "full-backup-content", "exclude"))
+        assertTrue(path in rules(R.xml.data_extraction_rules, "cloud-backup", "exclude"))
+        assertTrue(path in rules(R.xml.data_extraction_rules, "device-transfer", "exclude"))
+        val archive = File.createTempFile("correction_exceptions_", ".zip", context.cacheDir)
+        try {
+            val exceptions = AutoReplaceExceptions { context }
+            repeat(2) {
+                exceptions.reject("teh", "the", true)
+                exceptions.finishSession()
+            }
+            assertTrue(exceptions.blocks("teh", "the", true))
+            assertTrue(BackupManager.createBackup(context, Uri.fromFile(archive)) is BackupResult.Success)
+            val entries = readEntries(archive)
+            assertTrue(entries.keys.none { it.contains(file) })
+            val keys = context.getSharedPreferences(file, Context.MODE_PRIVATE).all.keys.filter { it.length > 10 }
+            assertTrue(keys.isNotEmpty())
+            assertTrue(entries.values.none { content -> keys.any { content.contains(it) } })
+        } finally {
+            SettingsManager.resetAutoReplaceExceptions(context)
+            archive.delete()
+        }
     }
 
     @Test

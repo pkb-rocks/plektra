@@ -2,6 +2,9 @@ package rocks.pkb.plektra.core.suggestions
 
 import android.content.Context
 import android.os.Looper
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import rocks.pkb.plektra.core.InputContextState
 import android.view.KeyEvent
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.inputmethod.AutoCorrector
@@ -110,8 +113,11 @@ class SuggestionControllerReplacementReadinessTest {
             release.countDown()
             assertTrue(loaded.await(2, TimeUnit.SECONDS))
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            // Drain the worker's publication before advancing the fallback timer.
+            // Advancing virtual time while the real worker is still running can
+            // force the empty timeout result even when the dictionary is ready.
             while (seen.isEmpty() && System.nanoTime() < until) {
-                main.idleFor(10, TimeUnit.MILLISECONDS)
+                main.idle()
                 Thread.sleep(5)
             }
             main.idleFor(100, TimeUnit.MILLISECONDS)
@@ -351,6 +357,214 @@ class SuggestionControllerReplacementReadinessTest {
 
         assertFalse(result.replaced)
         assertEquals("im ", input.text)
+    }
+
+    private fun correctionController(
+        primary: Locale = Locale.GERMAN,
+        dictionaries: Map<Locale, DictionaryRepository> = mapOf(primary to FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Problem", 220)
+        }),
+        personalized: () -> Boolean = { true },
+        showStrip: Boolean = true
+    ): SuggestionController = SuggestionController(
+        context, context.assets,
+        settingsProvider = {
+            SuggestionSettings(
+                textReplacementsEnabled = false, autoReplaceOnSpaceEnter = true,
+                personalizationEnabled = personalized(), compoundAutocorrectEnabled = true, suggestionsEnabled = showStrip
+            )
+        },
+        onSuggestionsUpdated = {},
+        currentLocale = primary,
+        activeSuggestionLocalesProvider = { dictionaries.keys.toList() },
+        dictionaryRepositoryFactory = { _, _, _, locale, _ -> dictionaries.getValue(locale) }
+    ).also { controllers += it }
+
+    private fun SuggestionController.finishWord(input: ReplacementEditor, enter: Boolean = false): Boolean {
+        val key = if (enter) KeyEvent.KEYCODE_ENTER else KeyEvent.KEYCODE_SPACE
+        val result = onBoundaryKey(key, null, input)
+        assertTrue(result.committed)
+        return result.replaced
+    }
+
+    @Test
+    fun caseCorrectionHonorsAllBundledLanguagesAndNeverCreatesAnAcronym() {
+        val dictionaries = listOf(Locale.GERMAN, Locale.ENGLISH).associateWith { locale ->
+            AndroidDictionaryRepository(context, context.assets, UserDictionaryStore(), locale).also { repo ->
+                kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { repo.loadIfNeeded() }
+                assertTrue(repo.isReady)
+            }
+        }
+        assertTrue(dictionaries.getValue(Locale.GERMAN).containsSpelling("AS"))
+        assertTrue(dictionaries.getValue(Locale.ENGLISH).containsSpelling("as"))
+        for (primary in dictionaries.keys) {
+            val both = correctionController(primary, dictionaries)
+            val only = correctionController(primary, mapOf(primary to dictionaries.getValue(primary)))
+            for (enter in listOf(false, true)) {
+                for (word in listOf("as", "As", "AS", "problem", "ist")) {
+                    val input = ReplacementEditor(context, word)
+                    assertFalse("$primary $word", both.finishWord(input, enter))
+                    assertEquals(word + if (enter) "\n" else " ", input.text)
+                }
+                val input = ReplacementEditor(context, "as")
+                assertFalse(only.finishWord(input, enter))
+                assertEquals("as" + if (enter) "\n" else " ", input.text)
+            }
+        }
+    }
+
+    @Test
+    fun loadingSecondaryDictionaryDefersPrimaryCaseCorrection() {
+        val loaded = CountDownLatch(1)
+        val secondary = object : DictionaryRepository by FakeDictionaryRepository() {
+            @Volatile override var isReady = false
+            override suspend fun loadIfNeeded() {
+                isReady = true
+                loaded.countDown()
+            }
+        }
+        val primary = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Problem", 200)
+        }
+        val controller = correctionController(
+            dictionaries = mapOf(Locale.GERMAN to primary, Locale.ENGLISH to secondary),
+            showStrip = false
+        )
+        val input = ReplacementEditor(context, "problem")
+        assertFalse(controller.finishWord(input))
+        assertEquals("problem ", input.text)
+        assertTrue(loaded.await(2, TimeUnit.SECONDS))
+        input.appendFromEditor("problem")
+        assertTrue(controller.finishWord(input))
+        assertEquals("problem Problem ", input.text)
+    }
+
+    @Test
+    fun undoSurvivesTypingAndReloadAndOnlyASecondIndependentOverridePersists() {
+        val controller = correctionController()
+        val editor = ReplacementEditor(context, "problem")
+        assertTrue(controller.finishWord(editor))
+        assertEquals("Problem ", editor.text)
+        assertTrue(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, editor))
+        assertEquals("problem", editor.text)
+        assertFalse(controller.finishWord(editor))
+        for (word in listOf("test", "problem")) {
+            for (letter in word) {
+                editor.appendFromEditor(letter.toString())
+                controller.onCharacterCommitted(letter.toString(), editor)
+            }
+            assertFalse(controller.finishWord(editor))
+        }
+        assertEquals("problem test problem ", editor.text)
+        controller.reloadDictionaries()
+        controller.onInputFinished(endSession = false)
+        assertFalse(controller.finishWord(ReplacementEditor(context, "problem")))
+
+        controller.onInputFinished()
+        val next = ReplacementEditor(context, "problem")
+        assertTrue(controller.finishWord(next, enter = true))
+        assertTrue(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, next))
+        controller.onInputFinished()
+        val restarted = correctionController()
+        assertFalse(restarted.finishWord(ReplacementEditor(context, "problem")))
+        assertTrue(correctionController(personalized = { false }).finishWord(ReplacementEditor(context, "problem")))
+        val prefs = context.getSharedPreferences(AutoReplaceExceptions.FILE, Context.MODE_PRIVATE)
+        assertFalse(prefs.all.toString().contains("problem", ignoreCase = true))
+        SettingsManager.resetAutoReplaceExceptions(context)
+        assertTrue(prefs.all.isEmpty())
+        assertTrue(restarted.finishWord(ReplacementEditor(context, "problem")))
+    }
+
+    @Test
+    fun manualRetypingMustRestoreTheOriginalAtTheSamePosition() {
+        val controller = correctionController()
+        val input = ReplacementEditor(context, "ein problem")
+        assertTrue(controller.finishWord(input))
+        input.appendFromEditor("problem")
+        assertTrue(controller.finishWord(input))
+        assertEquals("ein Problem Problem ", input.text)
+        val start = "ein Problem ".length
+        input.field.setSelection(start, input.text.length)
+        controller.onSelectionChanged(input, start, input.text.length)
+        for (letter in "problem") {
+            assertTrue(input.commitText(letter.toString(), 1))
+            controller.onCharacterCommitted(letter.toString(), input)
+        }
+        assertFalse(controller.finishWord(input))
+        assertEquals("ein Problem problem ", input.text)
+        assertFalse(controller.finishWord(ReplacementEditor(context, "problem")))
+        controller.onInputFinished()
+
+        val next = ReplacementEditor(context, "problem")
+        assertTrue(controller.finishWord(next))
+        assertTrue(next.deleteSurroundingText(next.text.length, 0))
+        next.appendFromEditor("problem")
+        assertFalse(controller.finishWord(next, enter = true))
+        controller.onInputFinished()
+        assertFalse(correctionController().finishWord(ReplacementEditor(context, "problem")))
+    }
+
+    @Test
+    fun privateOrDisabledPersonalizationAndAddressPartsNeverConfirmAnException() {
+        var personalized = false
+        val controller = correctionController(personalized = { personalized })
+        for (prefix in listOf("", "mail@", "https://", "")) {
+            personalized = prefix.isNotEmpty()
+            val input = ReplacementEditor(context, prefix + "problem")
+            val replaced = controller.finishWord(input)
+            if (prefix.isEmpty()) assertTrue(replaced)
+            if (replaced) {
+                assertTrue(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, input))
+                assertFalse(controller.finishWord(input))
+            }
+            controller.onInputFinished()
+        }
+        assertTrue(context.getSharedPreferences(AutoReplaceExceptions.FILE, Context.MODE_PRIVATE).all.isEmpty())
+        personalized = true
+        assertTrue(controller.finishWord(ReplacementEditor(context, "problem")))
+    }
+
+    @Test
+    fun restrictedFieldsSuppressReplacementAndPrivateEditorsDoNotTeachTheService() {
+        val repository = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Problem", 220)
+        }
+        val field = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+        val password = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        for (restricted in listOf(InputContextState.fromEditorInfo(password), InputContextState.fromEditorInfo(field, true))) {
+            val controller = newServiceSettingsController(repository, restricted)
+            assertFalse(controller.finishWord(ReplacementEditor(context, "problem")))
+        }
+        field.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        val privateController = newServiceSettingsController(repository, InputContextState.fromEditorInfo(field))
+        repeat(2) {
+            val input = ReplacementEditor(context, "problem")
+            assertTrue(privateController.finishWord(input))
+            assertTrue(privateController.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, input))
+            privateController.onInputFinished()
+        }
+        assertTrue(context.getSharedPreferences(AutoReplaceExceptions.FILE, Context.MODE_PRIVATE).all.isEmpty())
+        val normal = newServiceSettingsController(repository)
+        assertTrue(normal.finishWord(ReplacementEditor(context, "problem")))
+        SettingsManager.setAutoReplaceOnSpaceEnter(context, false)
+        assertFalse(normal.finishWord(ReplacementEditor(context, "problem")))
+    }
+
+    @Test
+    fun explicitZeroDistanceProtectsEvenDictionaryCaseCorrections() {
+        SettingsManager.setMaxAutoReplaceDistance(context, 0)
+        SettingsManager.setAutoReplaceOnSpaceEnter(context, true)
+        val repository = FakeDictionaryRepository().apply {
+            isReady = true
+            addTestEntry("Problem", 220)
+        }
+        val controller = newServiceSettingsController(repository)
+        val input = ReplacementEditor(context, "problem")
+        assertFalse(controller.finishWord(input))
+        assertEquals("problem ", input.text)
     }
 
     @Test
@@ -969,8 +1183,15 @@ class SuggestionControllerReplacementReadinessTest {
     }
 
     /** Uses the settings the input method service hands its suggestion controller. */
-    private fun newServiceSettingsController(repository: DictionaryRepository): SuggestionController {
+    private fun newServiceSettingsController(
+        repository: DictionaryRepository,
+        field: InputContextState = InputContextState.EMPTY
+    ): SuggestionController {
         val service = Robolectric.buildService(PhysicalKeyboardInputMethodService::class.java).get()
+        PhysicalKeyboardInputMethodService::class.java.getDeclaredField("inputContextState").apply {
+            isAccessible = true
+            set(service, field)
+        }
         val serviceSettings = PhysicalKeyboardInputMethodService::class.java
             .getDeclaredMethod("getSuggestionSettings")
             .apply { isAccessible = true }

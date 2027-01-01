@@ -110,6 +110,12 @@
     <string name="auto_correct_auto_learn_info">Օգտագործումը հաշվվում է, երբ բառն ավարտում եք բացատով կամ կետադրական նշանով, թողնում եք այնպես, ինչպես կա, և սկսում հաջորդ բառը։ Ջնջելը, ուղղելը կամ չեղարկելը չեն հաշվվում, ինչպես նաև գաղտնաբառի և անձնական դաշտերը, վեբ և էլ. փոստի հասցեները, թվանշաններով բառերը, երեք տառից կարճ բառերը և այն բառերը, որոնք բառարանն արդեն գիտի։ Օգտագործումները հաշվվում են ըստ լեզվի և մնում են այս սարքում։ Օգտագործողի բառարանից հեռացված սովորած բառը այլևս ավտոմատ չի սովորվում։ «Անջատված» ընտրելը կամ անհատականացված առաջարկներն անջատելը ջնջում է այս հաշվարկները, իսկ սովորած բառերը մնում են։</string>
     <string name="auto_correct_auto_learn_off">Անջատված</string>
     <string name="auto_correct_auto_learn_after">%1$d անգամից հետո</string>
+    <string name="auto_correct_reset_exceptions_title">Վերակայել ուղղման բացառությունները</string>
+    <string name="auto_correct_reset_exceptions_info">Երբ հետարկում եք ավտոմատ ուղղումը կամ կրկին մուտքագրում ձեր տարբերակը, Plektra-ն հիշում է այդ բացառությունը ընթացիկ մուտքագրման սեանսի համար։ Անհատականացումը միացված լինելիս առաջին մերժումից հետո տեղում պահվում է միայն աղով մատնահետք՝ որպես հաշվիչ, իսկ երկրորդ նույնական մերժումից բացառությունը գործում է մշտապես։ Առանց անհատականացման գործում է միայն սեանսի պաշտպանությունը։ Գաղտնաբառի և մասնավոր դաշտերից երբեք չի սովորում։</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">Ջնջե՞լ այս սարքում պահված ուղղման բացառությունները։ Ձեր անձնական բառարանը կմնա անփոփոխ։</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Վերակայել</string>
+    <string name="auto_correct_reset_exceptions_done">Ուղղման բացառությունները վերակայվեցին</string>
+    <string name="kw_auto_correction_reset_exceptions">վերակայել, ջնջել, ուղղման բացառություններ, ավտոուղղում, մերժված, հետարկել, անհատականացում, մատնահետք, գաղտնիություն</string>
     <string name="user_dict_auto_learned_label">Սովորած ավտոմատ</string>
     <string name="user_dict_auto_learn_link_description">Այստեղ են հայտնվում այն բառերը, որոնք հաճախ եք մուտքագրում։ Հեռացրեք բառը, որպեսզի այն կրկին չսովորվի։</string>
     <string name="kw_auto_correction_auto_learn">ավտոմատ սովորել, բառեր սովորել, անծանոթ բառեր, նոր բառեր, ավելացնել ավտոմատ, ավելացնել բառարանին, անձնական բառարան, օգտագործողի բառարան, մուտքագրված բառեր, շեմ</string>
@@ -676,6 +682,8 @@
     <string name="toast_on_layout_switch_description">Ցույց տալ toast լեզուն/դասավորությունը փոխելիս։</string>
     <string name="keyboard_profile_option_titan2elite_qwerty">Titan 2 Elite (QWERTY)</string>
     <string name="keyboard_profile_option_mp01">Minimal Phone (MP01)</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks Razr-ի համար (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks Pixel 9/9 Pro-ի համար (Clixel)</string>
     <string name="keyboard_currency_symbol_title">Արժույթի նշան</string>
     <string name="keyboard_currency_symbol_description">Նշան, որը մուտքագրվում է արժույթի հատուկ ապարատային ստեղներով։</string>
     <string name="starter_launcher_shortcuts_title">Plektra-QuickLauncher</string>
@@ -1027,10 +1035,10 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="typing_training_layout_hint_de">Գերմաներենի համար էկրանային ստեղնաշարը դրեք QWERTZ՝ Extended ISO ոճով։</string>
     <string name="typing_training_layout_hint_en">Անգլերենի համար էկրանային ստեղնաշարը դրեք QWERTY։</string>
     <string name="typing_training_layout_hint_other">Ընտրեք էկրանային ստեղնաշարի դասավորություն այս լեզվի տառերով։ Շեշտանշանները հաճախ երկար սեղմման վրա են, կամ կարող եք դրանք անտեսել վերևում։</string>
-    <string name="typing_training_layout_mismatch">Օգտագործվող ստեղնաշար՝ %1$s · %2$s։ Այն չի համապատասխանում այս լեզվի համար առաջարկվող դասավորությանը։</string>
+    <string name="typing_training_layout_mismatch">Օգտագործվող ստեղնաշար՝ %1$s (%2$s)։ Այն չի համապատասխանում այս լեզվի համար առաջարկվող դասավորությանը։</string>
     <string name="typing_training_start">Սկսել</string>
     <string name="typing_training_stop">Դադարեցնել և պահել</string>
-    <string name="typing_training_result">%1$d բառ/րոպե · ճշգրիտ բառեր՝ %2$d / %3$d</string>
+    <string name="typing_training_result">%1$d բառ/րոպե, ճշգրիտ բառեր՝ %2$d / %3$d</string>
     <string name="typing_training_sessions">Պահված սեանսներ</string>
     <string name="typing_training_no_sessions">Սեանսներ դեռ չկան։</string>
     <string name="typing_training_export">Արտահանել</string>
@@ -1088,11 +1096,11 @@ Nav Mode-ը օգտագործում է ստեղնի ֆիզիկական դիրքը
     <string name="key_correction_reset_done">Տրամաչափումը հեռացվեց։</string>
     <string name="key_correction_no_profiles">Տրամաչափում դեռ չկա։ Առանց դրա ստեղների ուղղումն օգտագործում է լռելյայն ցրվածություն և բառի համատեքստը։</string>
     <string name="key_correction_calibration_explanation">Տրամաչափումը յուրաքանչյուր ստեղնի համար չափում է, թե որքան են ձեր հպումները շեղվում դրա կենտրոնից՝ առանձին յուրաքանչյուր էկրանի չափի (ծալված կամ բացված), կողմնորոշման և դասավորության համար։ Մուտքագրման մարզման սեանսները մնում են անփոփոխ, և ցանկացած պահի կարող եք նորից տրամաչափել։ Շեղումներն օգտագործվում են միայն այն դեպքում, երբ ձեր սեփական սեանսների վերարտադրումը ցույց է տալիս, որ դրանք նվազեցնում են սխալները։</string>
-    <string name="key_correction_profile_summary">Սեանսներ՝ %1$d · հպումներ՝ %2$d · ցրվածություն %3$.1f × %4$.1f մմ</string>
+    <string name="key_correction_profile_summary">Սեանսներ՝ %1$d, հպումներ՝ %2$d, ցրվածություն %3$.1f × %4$.1f մմ</string>
     <string name="key_correction_offsets_enabled">Ստեղների շեղումները միացված են՝ դրանք նվազեցնում են սխալները ստուգման համար առանձնացված սեանսներում։</string>
     <string name="key_correction_offsets_disabled">Ստեղների շեղումներն անջատված են՝ դրանք չնվազեցրին սխալները ստուգման համար առանձնացված սեանսներում։</string>
     <string name="key_correction_offsets_unvalidated">Ստեղների շեղումներն անջատված են՝ ստուգման համար անհրաժեշտ է առնվազն երկու սեանս։</string>
-    <string name="key_correction_validation">Ստուգում (հպումներ՝ %1$d)՝ միայն ստեղնի տիրույթով %2$.1f %% · առանց շեղումների %3$.1f %% · շեղումներով %4$.1f %% սխալ</string>
+    <string name="key_correction_validation">Ստուգում (հպումներ՝ %1$d)՝ միայն ստեղնի տիրույթով %2$.1f %%, առանց շեղումների %3$.1f %%, շեղումներով %4$.1f %% սխալ</string>
     <string name="key_correction_offset_row">%1$s՝ %2$+.1f մմ հորիզոնական, %3$+.1f մմ ուղղահայաց (հպումներ՝ %4$d)</string>
 
     <!-- Update reminders -->

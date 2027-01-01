@@ -9,7 +9,7 @@
     <string name="packs_enable">Использовать установленные модели</string>
     <string name="packs_input_styles">Управление языками ввода</string>
     <string name="packs_offline">Не удалось проверить наличие обновлений. Установленные пакеты по-прежнему работают без интернета.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Скачать и использовать</string>
     <string name="pack_update">Обновить</string>
     <string name="pack_update_available">Доступно обновление</string>

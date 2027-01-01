@@ -1,0 +1,25 @@
+{
+  "version": "27.01",
+  "title": "Plektra 27.01",
+  "highlights": [
+    "New Contour keyboard bar style alongside Arc, with steadier text alignment as suggestions update.",
+    "External and Mac keyboard support with Plektra layouts, language shortcuts, layout-aware Command shortcuts and per-app handling.",
+    "Dedicated E-Ink mode with automatic Onyx BOOX detection, reduced animations and stronger ePaper theme contrast.",
+    "Redesigned two-column clipboard history with full-view editing on long press, 6- and 8-digit sensitive OTPs readable by default while 4-digit PINs stay masked (full masking selectable), and system clipboard clearing when Android permits access and content plus copy time match.",
+    "Smarter autocorrect defaults with compound words, optional neural suggestions, automatic Space and Enter correction, and session plus permanent override learning."
+  ],
+  "improvements": [
+    "Lower per-key typing overhead on physical keyboards, fewer bar relayouts and automatic release of unused suggestion dictionaries.",
+    "Faster settings search with lazy rendering and lower accessibility overhead.",
+    "Integrated language and language-model setup assistant during first-time setup with tailored package recommendations.",
+    "Full-screen Plektra screens stay in portrait on the Titan 2 Elite and hide the status bar cleanly before first draw."
+  ],
+  "bugFixes": [
+    "Pressing Ctrl+C without a selection on the on-screen keyboard no longer clears previously copied text before Ctrl+V.",
+    "Multilingual typing no longer turns valid words like \"as\" into acronyms such as \"AS\" across active dictionaries.",
+    "Expired sensitive codes are removed immediately from Plektra’s history; the Android system copy is also cleared only when Android permits access and both content and copy time clearly match, with no guarantee if Android restricts access.",
+    "Fixed an E-Ink scrolling crash and stabilized keyboard bar baselines across curved and scaled slots.",
+    "Ignored redundant taps when the active keyboard theme assignment mode is already selected."
+  ],
+  "docsUrl": "https://pkb.rocks/"
+}

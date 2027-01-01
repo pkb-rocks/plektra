@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Lingue di scrittura</string>
+    <string name="writing_setup_more_languages">Altro</string>
+    <string name="writing_setup_dialog_title">Scegli le lingue di scrittura</string>
+    <string name="writing_setup_done">Fatto</string>
+    <string name="writing_setup_loading">Verifica dei pacchetti…</string>
+    <string name="writing_setup_status_active">Attivo sul dispositivo</string>
+    <string name="writing_setup_status_dictionaries">Dizionari locali attivi</string>
+    <string name="writing_setup_pack_benefit">Correzioni e suggerimenti offline sul tuo dispositivo.</string>
+    <string name="writing_setup_includes_dicts">Include i dizionari mancanti.</string>
+    <string name="writing_setup_ready_local">Già salvato sul dispositivo.</string>
+    <string name="writing_setup_partial_coverage_local">%1$s usa dizionari locali.</string>
+    <string name="writing_setup_partial_coverage_missing">Nessun pacchetto per %1$s. Controlla i dizionari disponibili nella gestione.</string>
+    <string name="writing_setup_download_and_enable">Scarica e attiva (%1$s)</string>
+    <string name="writing_setup_update_pack">Aggiorna (%1$s)</string>
+    <string name="writing_setup_activate_local">Attiva</string>
+    <string name="writing_setup_retry">Riprova</string>
+    <string name="writing_setup_use_dictionaries">Usa i dizionari locali</string>
+    <string name="writing_setup_continue_without_model">Continua senza modello</string>
+    <string name="writing_setup_dictionaries_selected_all">Puoi scaricare un pacchetto in seguito.</string>
+    <string name="writing_setup_local_dicts_partial">Dizionari locali: %1$s. Non installati: %2$s (verifica disponibilità nella gestione).</string>
+    <string name="writing_setup_local_dicts_none">Nessun dizionario locale installato. Controlla pacchetti o dizionari disponibili nella gestione.</string>
+    <string name="writing_setup_unavailable_with_local">Nessun modello per questa selezione. I dizionari locali sono pronti.</string>
+    <string name="writing_setup_unavailable_no_local">Nessun modello per questa selezione.</string>
+    <string name="writing_setup_downloading_generic">Download del pacchetto…</string>
+    <string name="writing_setup_download_progress">%1$s di %2$s</string>
+    <string name="writing_setup_verifying">Verifica del pacchetto…</string>
+    <string name="writing_setup_continue_while_downloading">Puoi continuare il tutorial.</string>
+    <string name="writing_setup_cancel">Annulla</string>
+    <string name="writing_setup_error_network">Download non riuscito. Controlla la connessione e riprova.</string>
+    <string name="writing_setup_error_integrity">Verifica del pacchetto non riuscita. Riprova.</string>
+    <string name="writing_setup_error_storage">Impossibile salvare il pacchetto. Controlla lo spazio libero e riprova.</string>
+    <string name="writing_setup_manage_all">Gestisci tutti i pacchetti</string>
+</resources>

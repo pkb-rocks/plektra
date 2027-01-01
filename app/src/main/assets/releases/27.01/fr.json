@@ -1,0 +1,25 @@
+{
+  "version": "27.01",
+  "title": "Plektra 27.01",
+  "highlights": [
+    "Nouveau style de barre de clavier « Contour » aux côtés de « Arc », avec un alignement de texte plus stable lors de la mise à jour des suggestions.",
+    "Prise en charge des claviers externes et Mac avec les dispositions Plektra, les raccourcis de langue, les raccourcis Command adaptés à la disposition et la gestion par application.",
+    "Mode E-Ink dédié avec détection automatique des appareils Onyx BOOX, animations réduites et contraste renforcé pour le thème ePaper.",
+    "Historique du presse-papiers repensé en deux colonnes avec affichage complet et édition par appui long : les codes OTP sensibles de 6 ou 8 chiffres restent lisibles par défaut, les codes PIN de 4 chiffres restent masqués, le masquage complet reste activable, et la copie système Android n’est effacée que si l’accès est autorisé et que le contenu ainsi que l’heure de copie correspondent clairement.",
+    "Réglages par défaut améliorés pour la correction automatique avec mots composés, suggestions neuronales optionnelles, correction automatique sur Espace et Entrée, et apprentissage des corrections refusées pour la session puis de manière durable."
+  ],
+  "improvements": [
+    "Charge réduite à chaque frappe sur clavier physique, moins de recalculs de mise en page de la barre et libération automatique des dictionnaires de suggestions inutilisés.",
+    "Recherche plus rapide dans les paramètres grâce au rendu progressif et réduction du surcoût lié à l’accessibilité.",
+    "Assistant intégré de choix des langues d’écriture et des modèles linguistiques lors de la configuration initiale, avec recommandations de paquets adaptées.",
+    "Les écrans plein écran de Plektra restent en mode portrait sur le Titan 2 Elite et masquent proprement la barre d’état avant le premier affichage."
+  ],
+  "bugFixes": [
+    "Appuyer sur Ctrl+C sans sélection sur le clavier virtuel n’efface plus le texte copié précédemment avant Ctrl+V.",
+    "La saisie multilingue ne transforme plus des mots valides comme « as » en sigles comme « AS » d’un dictionnaire actif à l’autre.",
+    "Les codes sensibles expirés sont immédiatement retirés de l’historique de Plektra ; la copie du presse-papiers système Android n’est effacée en plus que si Android autorise l’accès et que le contenu et l’heure de copie correspondent clairement, sans garantie en cas de restriction d’accès.",
+    "Correction d’un plantage lors du défilement en mode E-Ink et stabilisation de la ligne de base du texte dans les emplacements courbes et redimensionnés de la barre.",
+    "Les appuis redondants sont ignorés lorsque le mode actif d’attribution du thème du clavier est déjà sélectionné."
+  ],
+  "docsUrl": "https://pkb.rocks/"
+}

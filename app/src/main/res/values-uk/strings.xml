@@ -135,6 +135,12 @@
     <string name="auto_correct_auto_learn_info">Використання зараховується, коли ви завершуєте слово пробілом або розділовим знаком, залишаєте його як є й починаєте наступне слово. Видалення, виправлення чи скасування не зараховуються, як і поля паролів і приватні поля, веб- та e-mail-адреси, слова з цифрами, слова, коротші за три літери, і слова, які словник уже знає. Використання рахуються окремо для кожної мови й залишаються на цьому пристрої. Запам\'ятоване слово, видалене зі словника користувача, більше не запам\'ятовується автоматично. Вибір «Вимк.» або вимкнення персоналізованих пропозицій видаляє ці лічильники; запам\'ятовані слова залишаються.</string>
     <string name="auto_correct_auto_learn_off">Вимк.</string>
     <string name="auto_correct_auto_learn_after">Після %1$d×</string>
+    <string name="auto_correct_reset_exceptions_title">Скинути винятки виправлень</string>
+    <string name="auto_correct_reset_exceptions_info">Коли ви скасовуєте автовиправлення або знову вводите свій варіант, Plektra запам’ятовує цей виняток на поточний сеанс введення. За ввімкненої персоналізації після першої відмови локально зберігається лише солений відбиток як лічильник; із другої такої самої відмови виняток діє постійно. Без персоналізації діє лише захист сеансу. Поля паролів і приватні поля ніколи не вивчаються.</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">Видалити збережені винятки виправлень на цьому пристрої? Ваш особистий словник залишиться без змін.</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Скинути</string>
+    <string name="auto_correct_reset_exceptions_done">Винятки виправлень скинуто</string>
+    <string name="kw_auto_correction_reset_exceptions">скинути, очистити, винятки виправлень, автовиправлення, відхилені, скасувати, персоналізація, відбиток, приватність</string>
     <string name="user_dict_auto_learned_label">Запам\'ятовано автоматично</string>
     <string name="user_dict_auto_learn_link_description">Сюди потрапляють слова, які ви часто друкуєте. Видаліть слово, щоб воно не запам\'ятовувалося знову.</string>
     <string name="kw_auto_correction_auto_learn">автоматичне запам\'ятовування, запам\'ятовувати слова, незнайомі слова, нові слова, додавати автоматично, додати до словника, особистий словник, словник користувача, надруковані слова, поріг</string>
@@ -676,6 +682,8 @@
     <string name="toast_on_layout_switch_description">Показувати toast під час перемикання мови/розкладки.</string>
     <string name="keyboard_profile_option_titan2elite_qwerty">Titan 2 Elite (QWERTY)</string>
     <string name="keyboard_profile_option_mp01">Minimal Phone (MP01)</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks для Razr (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks для Pixel 9/9 Pro (Clixel)</string>
     <string name="keyboard_currency_symbol_title">Символ валюти</string>
     <string name="keyboard_currency_symbol_description">Символ, який вставляють виділені апаратні клавіші валюти.</string>
     <string name="starter_launcher_shortcuts_title">Plektra-QuickLauncher</string>
@@ -1029,10 +1037,10 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="typing_training_layout_hint_de">Для німецької встановіть на екранній клавіатурі розкладку QWERTZ у стилі Extended ISO.</string>
     <string name="typing_training_layout_hint_en">Для англійської встановіть на екранній клавіатурі розкладку QWERTY.</string>
     <string name="typing_training_layout_hint_other">Виберіть розкладку екранної клавіатури з літерами цієї мови. Діакритика часто доступна довгим натисканням, або її можна ігнорувати вище.</string>
-    <string name="typing_training_layout_mismatch">Поточна клавіатура: %1$s · %2$s. Вона не відповідає рекомендованій розкладці для цієї мови.</string>
+    <string name="typing_training_layout_mismatch">Поточна клавіатура: %1$s (%2$s). Вона не відповідає рекомендованій розкладці для цієї мови.</string>
     <string name="typing_training_start">Почати</string>
     <string name="typing_training_stop">Зупинити й зберегти</string>
-    <string name="typing_training_result">%1$d сл./хв · точних слів: %2$d з %3$d</string>
+    <string name="typing_training_result">%1$d сл./хв, точних слів: %2$d з %3$d</string>
     <string name="typing_training_sessions">Збережені сеанси</string>
     <string name="typing_training_no_sessions">Сеансів поки немає.</string>
     <string name="typing_training_export">Експортувати</string>
@@ -1092,11 +1100,11 @@ Ctrl-ярлики застосунків із урахуванням розкл�
     <string name="key_correction_reset_done">Калібрування видалено.</string>
     <string name="key_correction_no_profiles">Калібрування ще немає. Без нього корекція клавіш використовує стандартний розкид і контекст слова.</string>
     <string name="key_correction_calibration_explanation">Калібрування вимірює для кожної клавіші, наскільки ваші дотики відхиляються від її центру, окремо для кожного розміру екрана (складеного чи розкладеного), орієнтації й розкладки. Сеанси тренування набору не змінюються, а калібрування можна повторити будь-коли. Зміщення використовуються, лише якщо відтворення ваших власних сеансів показує, що вони зменшують кількість помилок.</string>
-    <string name="key_correction_profile_summary">Сеансів: %1$d · дотиків: %2$d · розкид %3$.1f × %4$.1f мм</string>
+    <string name="key_correction_profile_summary">Сеансів: %1$d, дотиків: %2$d, розкид %3$.1f × %4$.1f мм</string>
     <string name="key_correction_offsets_enabled">Зміщення клавіш увімкнено: вони зменшують кількість помилок на сеансах, відкладених для перевірки.</string>
     <string name="key_correction_offsets_disabled">Зміщення клавіш вимкнено: вони не зменшили кількість помилок на сеансах, відкладених для перевірки.</string>
     <string name="key_correction_offsets_unvalidated">Зміщення клавіш вимкнено: для перевірки потрібно щонайменше два сеанси.</string>
-    <string name="key_correction_validation">Перевірка (дотиків: %1$d): лише за областю клавіші %2$.1f %% · без зміщень %3$.1f %% · зі зміщеннями %4$.1f %% помилок</string>
+    <string name="key_correction_validation">Перевірка (дотиків: %1$d): лише за областю клавіші %2$.1f %%, без зміщень %3$.1f %%, зі зміщеннями %4$.1f %% помилок</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f мм по горизонталі, %3$+.1f мм по вертикалі (дотиків: %4$d)</string>
 
     <!-- Update reminders -->

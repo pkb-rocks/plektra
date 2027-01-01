@@ -7,6 +7,7 @@ import rocks.pkb.plektra.core.CursorEdit
 import rocks.pkb.plektra.core.Punctuation
 import rocks.pkb.plektra.core.tryReplaceBeforeCursor
 import rocks.pkb.plektra.core.replaceBeforeCursor
+import rocks.pkb.plektra.core.replacementStart
 import android.util.Log
 import java.text.Normalizer
 import java.util.Locale
@@ -27,7 +28,9 @@ class AutoReplaceController(
     private val contextSnapshotProvider: () -> Pair<String, String> = { "ime-autoreplace" to "" },
     private val cachedCompoundAnalysisProvider: (String) -> WordAnalysisResult? = { null },
     private val frenchRepositoryProvider: () -> DictionaryRepository? = { null },
-    private val secondaryGermanRepositoryProvider: () -> DictionaryRepository? = { null }
+    private val secondaryGermanRepositoryProvider: () -> DictionaryRepository? = { null },
+    private val otherSpellingProtected: (String) -> Boolean = { false },
+    private val exceptions: AutoReplaceExceptions = AutoReplaceExceptions()
 ) {
     private fun triggerFromBoundaryChar(boundaryChar: Char?): DebugCaptureStore.AutoCorrectionTrigger {
         return when (boundaryChar) {
@@ -176,7 +179,7 @@ class AutoReplaceController(
             if (candidate.kind != SuggestionKind.CURRENT_WORD) return false
             if (!isOrthographicVariant && !isCaseVariant && candidate.distance <= 0) return false
             if (candidate.distance > settings.maxAutoReplaceDistance) return false
-            if (input.all { it.isLowerCase() } && isAcronymLike(candidate.candidate)) return false
+            if (isAcronymLike(candidate.candidate) && !isAcronymLike(input)) return false
             if (!isCaseVariant &&
                 input.firstOrNull()?.isLowerCase() == true &&
                 candidate.candidate.firstOrNull()?.isUpperCase() == true
@@ -215,15 +218,28 @@ class AutoReplaceController(
     
     // Track last replacement for undo
     private data class LastReplacement(
+        val editor: InputConnection,
         val originalWord: String,
+        val replacement: String,
         val committedText: String,
-        val start: Int
+        val start: Int,
+        val canLearn: Boolean
     )
     private var lastReplacement: LastReplacement? = null
     private var lastUndoOriginalWord: String? = null
     
-    // Track rejected words to avoid auto-correcting them again
-    private val rejectedWords = mutableSetOf<String>()
+    // An ordinary character or selection cancels immediate undo, but the user may
+    // still be editing the just-corrected word manually until the next boundary.
+    private var pendingRetype: LastReplacement? = null
+
+    private fun canLearnPair(word: String, replacement: String, before: String?, start: Int): Boolean {
+        fun plainWord(text: String): Boolean = text.length in 1..UnknownWordPolicy.MAX_LENGTH &&
+            text.first().isLetter() && text.last().isLetter() &&
+            normalizeApostrophes(text).all { it.isLetter() || it == '\'' }
+        if (!plainWord(word) || !plainWord(replacement) || before == null) return false
+        if (start > 0 && before.length <= word.length) return false
+        return UnknownWordPolicy.standsAsFinishedWord("$before ", word)
+    }
 
     private fun hasTrailingHardBoundary(textBeforeCursor: String): Boolean {
         var i = textBeforeCursor.length - 1
@@ -324,7 +340,8 @@ class AutoReplaceController(
             return false
         }
 
-        lastReplacement = null
+        val previous = pendingRetype
+        clearPendingEdits()
         val unicodeChar = event?.unicodeChar ?: 0
         val boundaryChar = boundaryCharOverride ?: when {
             unicodeChar != 0 -> unicodeChar.toChar()
@@ -373,9 +390,33 @@ class AutoReplaceController(
 
         val apostropheSplit = splitApostropheWord(word)
         val lookupWord = apostropheSplit?.root ?: word
-        val wordLower = word.lowercase()
+
+        fun keepWord(reason: String): ReplaceResult {
+            DebugCaptureStore.recordAutoCorrectionAttempt(
+                before = word,
+                trigger = trigger,
+                outcome = DebugCaptureStore.AutoCorrectionOutcome.SKIPPED,
+                reason = reason
+            )
+            return ReplaceResult(false, commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings))
+        }
+
+        // Restoring the original in place is a veto. Typing it again elsewhere,
+        // selecting a different word or merely backspacing a separator is not.
+        if (previous != null && previous.editor === inputConnection && previous.originalWord == word &&
+            replacementStart(inputConnection, word) == previous.start
+        ) {
+            exceptions.reject(
+                word, previous.replacement,
+                previous.canLearn && settings.personalizationEnabled &&
+                    canLearnPair(word, previous.replacement, beforeCursor ?: beforeBoundary, previous.start)
+            )
+        }
 
         fun commitReplacement(replacement: String, source: String, distance: Int, kind: String): ReplaceResult {
+            if (exceptions.blocks(word, replacement, settings.personalizationEnabled)) {
+                return keepWord("rejected_by_user")
+            }
             val output = Punctuation.withBoundary(
                 replacement, boundaryChar, settings.frenchPunctuationSpacing, settings.commaSpace
             )
@@ -388,10 +429,13 @@ class AutoReplaceController(
             }
 
             if (settings.personalizationEnabled) repository.markUsed(replacement)
+            val correction = LastReplacement(
+                inputConnection, word, replacement, output, start,
+                settings.personalizationEnabled && canLearnPair(word, replacement, beforeCursor ?: beforeBoundary, start)
+            )
+            pendingRetype = correction
             // Backspace immediately after punctuation should remove the punctuation as usual.
-            if (boundaryChar == null || boundaryChar.isWhitespace()) {
-                lastReplacement = LastReplacement(word, output, start)
-            }
+            if (boundaryChar == null || boundaryChar.isWhitespace()) lastReplacement = correction
             if (output.endsWith(' ')) AutoSpaceTracker.markAutoSpace() else AutoSpaceTracker.clear()
             DebugCaptureStore.recordAutoCorrectionCommit(
                 before = word,
@@ -410,12 +454,10 @@ class AutoReplaceController(
             null
         }
         exactReplacement?.let { replacement ->
-            if (!rejectedWords.contains(wordLower)) {
-                return commitReplacement(replacement, "TEXT_REPLACEMENT", 0, SuggestionKind.CURRENT_WORD.name)
-            }
+            return commitReplacement(replacement, "TEXT_REPLACEMENT", 0, SuggestionKind.CURRENT_WORD.name)
         }
 
-        if (!settings.autoReplaceOnSpaceEnter) {
+        if (!settings.autoReplaceOnSpaceEnter || settings.maxAutoReplaceDistance <= 0) {
             val boundaryCommitted = commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings)
             DebugCaptureStore.recordAutoCorrectionAttempt(
                 before = word,
@@ -426,19 +468,12 @@ class AutoReplaceController(
             return ReplaceResult(false, boundaryCommitted)
         }
 
-        fun keepWord(reason: String): ReplaceResult {
-            DebugCaptureStore.recordAutoCorrectionAttempt(
-                before = word,
-                trigger = trigger,
-                outcome = DebugCaptureStore.AutoCorrectionOutcome.SKIPPED,
-                reason = reason
-            )
-            return ReplaceResult(false, commitBoundaryAndReset(tracker, inputConnection, boundaryChar, settings))
+        // Preserve explicit text rules above. Dictionary corrections, including the
+        // primary case shortcut, must respect spelling in every active language.
+        if (!repository.isReady || repository.containsSpelling(word) || otherSpellingProtected(word)) {
+            return keepWord("protected_spelling")
         }
-
-        if (wordLower in rejectedWords) return keepWord("rejected_by_user")
-
-        val primaryEntries = if (repository.isReady && lookupWord.isNotBlank()) {
+        val primaryEntries = if (lookupWord.isNotBlank()) {
             repository.topByNormalized(
                 WordNormalization.normalizeForDictionary(lookupWord, Locale.ROOT),
                 limit = 8,
@@ -449,7 +484,10 @@ class AutoReplaceController(
         if (!hasExactPrimaryCase && word == lookupWord && word.any { it.isLetter() } && word.none { it.isUpperCase() }) {
             primaryEntries.firstOrNull {
                 it.word.equals(word, ignoreCase = true) && it.word.any { ch -> ch.isUpperCase() }
-            }?.let { return commitReplacement(it.word, "PRIMARY_CASE", 0, SuggestionKind.CURRENT_WORD.name) }
+            }?.let {
+                if (isAcronymLike(it.word)) return keepWord("acronym_candidate")
+                return commitReplacement(it.word, "PRIMARY_CASE", 0, SuggestionKind.CURRENT_WORD.name)
+            }
         }
 
         val spellingUnknown = accentPromotionAllowed(word, settings.personalizationEnabled)
@@ -598,6 +636,7 @@ class AutoReplaceController(
         val effectiveTop = if (legacyShouldReplace) top else compoundTop
         if (effectiveTop != null) {
             val replacement = applyCasing(effectiveTop.candidate, word)
+            if (isAcronymLike(replacement) && !isAcronymLike(word)) return keepWord("acronym_candidate")
             if (replacement == word) {
                 DebugCaptureStore.recordAutoCorrectionAttempt(
                     before = word,
@@ -654,14 +693,17 @@ class AutoReplaceController(
 
         val replacement = lastReplacement ?: return false
         lastReplacement = null
+        if (replacement.editor !== inputConnection) return false
         replaceBeforeCursor(
             inputConnection, replacement.committedText, replacement.originalWord, replacement.start
         ) ?: return false
         AutoSpaceTracker.clear()
 
-        // Mark word as rejected so it won't be auto-corrected again
-        rejectedWords.add(replacement.originalWord.lowercase())
-        splitApostropheWord(replacement.originalWord)?.root?.lowercase()?.let { rejectedWords.add(it) }
+        pendingRetype = null
+        exceptions.reject(
+            replacement.originalWord, replacement.replacement,
+            replacement.canLearn && settings.personalizationEnabled
+        )
         lastUndoOriginalWord = replacement.originalWord
 
         return true
@@ -671,8 +713,10 @@ class AutoReplaceController(
         lastReplacement = null
     }
     
-    fun clearRejectedWords() {
-        rejectedWords.clear()
+    internal fun clearPendingEdits() {
+        clearLastReplacement()
+        pendingRetype = null
+        lastUndoOriginalWord = null
     }
 
     private fun applyCasing(candidate: String, original: String): String {

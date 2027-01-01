@@ -249,6 +249,28 @@ export const SETTINGS_SPECS = [
     keywords: ["font", "size", "scale", "text", "bar"]
   },
   {
+    id: "bar.e_ink_mode",
+    storageKey: "e_ink_mode",
+    domain: "bar_appearance",
+    type: "string",
+    defaultValue: "auto",
+    allowedValues: ["auto", "on", "off"],
+    syncScope: "device_override",
+    backupPolicy: "include",
+    directBoot: true,
+    writeAccess: "user_and_api",
+    deepLinkId: "app_appearance.e_ink_mode",
+    title: "E-Ink mode",
+    summary: "Uses the ePaper keyboard theme by default and disables keyboard UI animations, transitions, ripples, and decorative redraws.",
+    keywords: ["e-ink", "eink", "epaper", "boox", "onyx", "animations", "refresh", "display"],
+    effectivenessRule: (stored, ctx) => {
+      if (stored === "on" || stored === "off") return { effectiveValue: stored, isEffective: true, reason: null };
+      return ctx?.isEInkDevice
+        ? { effectiveValue: "on", isEffective: true, reason: "Active automatically on a detected E-Ink device" }
+        : { effectiveValue: "off", isEffective: true, reason: "Inactive automatically because no E-Ink device was detected" };
+    }
+  },
+  {
     id: "suggestions.enabled",
     storageKey: "suggestions_enabled",
     domain: "suggestions",
@@ -349,7 +371,7 @@ export const SETTINGS_SPECS = [
     storageKey: "suggestions_compound_autocorrect_enabled",
     domain: "suggestions",
     type: "boolean",
-    defaultValue: false,
+    defaultValue: true,
     syncScope: "shared",
     backupPolicy: "include",
     directBoot: false,
@@ -374,7 +396,7 @@ export const SETTINGS_SPECS = [
     storageKey: "suggestions_neural_lm_rerank_enabled",
     domain: "suggestions",
     type: "boolean",
-    defaultValue: false,
+    defaultValue: true,
     syncScope: "device_override",
     backupPolicy: "exclude",
     directBoot: false,

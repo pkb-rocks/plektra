@@ -349,7 +349,7 @@ class SoftwareKeypadServiceIntegrationTest {
         pressHardwareKey(KeyEvent.KEYCODE_P)
         pressHardwareKey(KeyEvent.KEYCODE_A)
         assertEquals("the text layer stays, no picker opens", 1, symPage())
-        assertFalse(bar().isEmojiPickerSearchInputActive())
+        assertFalse(bar().panelInput.active != null)
         for (statusBar in listOf("inputStatusBar", "candidatesStatusBar")) {
             assertFalse("no search may wait for the picker's next opening ($statusBar)",
                 getField(getField(bar(), statusBar)!!, "emojiPickerSearchRequested") as Boolean)

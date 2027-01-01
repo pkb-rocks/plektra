@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -101,6 +102,7 @@ fun AutoCorrectionCategoryScreen(
     var useEditTypeRanking by remember {
         mutableStateOf(SettingsManager.getUseEditTypeRanking(context))
     }
+    var showResetExceptionsDialog by remember { mutableStateOf(false) }
     DisposableEffect(context) {
         val preferences = SettingsManager.getPreferences(context)
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -355,6 +357,14 @@ fun AutoCorrectionCategoryScreen(
                             }
                         )
 
+                        SettingsNavigationRow(
+                            title = stringResource(R.string.auto_correct_reset_exceptions_title),
+                            info = stringResource(R.string.auto_correct_reset_exceptions_info),
+                            icon = Icons.Filled.Restore,
+                            linkId = SettingLinkIds.AUTO_CORRECTION_RESET_EXCEPTIONS,
+                            onClick = { showResetExceptionsDialog = true }
+                        )
+
                         AutoCorrectionSwitchRow(
                             icon = Icons.Filled.AddCircleOutline,
                             title = stringResource(R.string.auto_correct_add_word_button_title),
@@ -431,6 +441,33 @@ fun AutoCorrectionCategoryScreen(
                             }
                         )
                     }
+                }
+                if (showResetExceptionsDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showResetExceptionsDialog = false },
+                        title = { Text(stringResource(R.string.auto_correct_reset_exceptions_title)) },
+                        text = { Text(stringResource(R.string.auto_correct_reset_exceptions_confirm_message)) },
+                        dismissButton = {
+                            TextButton(onClick = { showResetExceptionsDialog = false }) {
+                                Text(stringResource(android.R.string.cancel))
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    SettingsManager.resetAutoReplaceExceptions(context)
+                                    showResetExceptionsDialog = false
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        R.string.auto_correct_reset_exceptions_done,
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            ) {
+                                Text(stringResource(R.string.auto_correct_reset_exceptions_confirm_action))
+                            }
+                        }
+                    )
                 }
             }
 

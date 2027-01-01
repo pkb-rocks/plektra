@@ -70,19 +70,172 @@ class ClipboardHistoryTest {
         }
 
     private fun copy(manager: ClipboardHistoryManager, text: String, sensitive: Boolean = false) {
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("test", text).apply {
+        setSystemCopy(text, store.now, sensitive)
+        manager.onPrimaryClipChanged()
+    }
+
+    private val clipboard get() = context.getSystemService(ClipboardManager::class.java)
+
+    private fun setSystemCopy(text: String, timestamp: Long, sensitive: Boolean = true) {
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", text).apply {
             if (sensitive) description.extras = android.os.PersistableBundle().apply {
                 putBoolean("android.content.extra.IS_SENSITIVE", true)
             }
         })
         org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(
-            context.getSystemService(ClipboardManager::class.java).primaryClip!!.description, "setTimestamp",
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, store.now)
+            clipboard.primaryClip!!.description, "setTimestamp",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, timestamp)
         )
-        manager.onPrimaryClipChanged()
     }
 
     private fun texts(manager: ClipboardHistoryManager) = manager.getHistoryEntries().map { it.text }
+
+    @Test
+    fun editingPreservesIdPinAndSystemCopyEvenForLargeText() {
+        val manager = manager()
+        copy(manager, "original")
+        store.settle()
+        val entry = manager.getHistoryEntries().single()
+        manager.editEntry(entry, "edited")
+        store.settle()
+        val edited = manager.getHistoryEntries().single()
+        assertEquals(entry.id, edited.id)
+        assertEquals("edited", edited.text)
+        assertFalse(edited.isPinned)
+
+        manager.toggleClipPinned(edited)
+        store.settle()
+        val pinned = manager.getHistoryEntries().single()
+        val long = "  First\n" + "ä😀".repeat(400_000) + "\u0000Last  "
+        manager.editEntry(pinned, long)
+        manager.editEntry(pinned, "stale")
+        store.settle()
+        assertEquals(pinned.copy(text = long), manager.getHistoryEntries().single())
+        assertEquals("original", clipboard.primaryClip!!.getItemAt(0).text)
+        manager.onDestroy()
+        val restarted = store.restart()
+        restarted.start(retention)
+        store.settle()
+        assertEquals(pinned.copy(text = long), restarted.snapshot.entries.single())
+    }
+
+    @Test
+    fun editCannotExposeSensitiveTextOrOverwriteConcurrentProtection() {
+        val manager = manager()
+        copy(manager, "normal")
+        store.settle()
+        val normal = manager.getHistoryEntries().single()
+        copy(manager, "protected", sensitive = true)
+        store.settle()
+        val secret = manager.getHistoryEntries().single { it.isSensitive }
+        manager.editEntry(secret, "edited")
+        manager.editEntry(normal, secret.text)
+        manager.editEntry(normal, "")
+        store.settle()
+        assertEquals(setOf(normal, secret), manager.getHistoryEntries().toSet())
+        store.now++
+        copy(manager, normal.text, sensitive = true)
+        manager.editEntry(normal, "stale")
+        store.settle()
+        assertTrue(store.rows().all { it.sensitive })
+        assertEquals(setOf("normal", "protected"), store.rows().map { it.text }.toSet())
+    }
+
+    @Test
+    fun otpExpiresFromSystemClipboardWithoutOpeningHistory() {
+        val manager = manager()
+        copy(manager, "081526", sensitive = true)
+        store.settle()
+        store.now += 59_999
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(59_999))
+        store.settle()
+        assertTrue(clipboard.hasPrimaryClip())
+        assertTrue(manager.getHistoryEntries().single().isOtp)
+        store.now++
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1))
+        store.settle()
+        assertFalse(clipboard.hasPrimaryClip())
+        assertTrue(store.rows().isEmpty())
+    }
+
+    @Test
+    fun sensitiveExpiryWhileStoppedMatchesTheSystemCopyOnStartup() {
+        val manager = manager()
+        copy(manager, "credential", sensitive = true)
+        store.settle()
+        manager.onDestroy()
+        store.now += 30 * 60_000
+        manager(store.restart())
+        store.settle()
+        assertFalse(clipboard.hasPrimaryClip())
+        assertTrue(store.rows().isEmpty())
+    }
+
+    @Test
+    fun lockDefersOnlyTheSystemClearAndRechecksOnUnlock() {
+        val manager = manager()
+        for (recopied in listOf(false, true)) {
+            copy(manager, "0070", sensitive = true)
+            store.settle()
+            accessible = false
+            manager.refreshAccessState()
+            store.now += 60_000
+            store.history.purgeExpired(retention)
+            store.settle()
+            assertTrue(store.rows().isEmpty())
+            assertTrue(clipboard.hasPrimaryClip())
+            if (recopied) setSystemCopy("0070", store.now)
+            accessible = true
+            manager.refreshAccessState()
+            store.settle()
+            assertEquals(recopied, clipboard.hasPrimaryClip())
+        }
+    }
+
+    @Test
+    fun manualRemovalRequiresExactCurrentSingleTextWithKnownTimestamp() {
+        val manager = manager()
+        for (variant in listOf("different", "same", "unknown", "multi", "exact")) {
+            store.now += 1_000
+            copy(manager, "082003", sensitive = true)
+            store.settle()
+            manager.removeEntry(manager.getHistoryEntries().single())
+            store.worker.runAll()
+            // Change the system copy even after the history transaction committed.
+            when (variant) {
+                "different" -> setSystemCopy("other", store.now)
+                "same" -> setSystemCopy("082003", store.now + 1)
+                "unknown" -> setSystemCopy("082003", 0)
+                "multi" -> clipboard.primaryClip!!.addItem(ClipData.Item("another"))
+            }
+            store.settle()
+            assertTrue(store.rows().isEmpty())
+            assertEquals(variant, variant != "exact", clipboard.hasPrimaryClip())
+        }
+    }
+
+    @Test
+    fun bulkClearAndExpiryCannotEraseANewerCopyEvenOfTheSameValue() {
+        val manager = manager()
+        copy(manager, "085551", sensitive = true)
+        store.settle()
+        store.now += 60_000
+        setSystemCopy("085551", store.now)
+        store.history.purgeExpired(retention)
+        store.settle()
+        assertTrue(clipboard.hasPrimaryClip())
+        manager.onPrimaryClipChanged()
+        store.settle()
+        store.now++
+        copy(manager, "085551", sensitive = true)
+        manager.clearHistory()
+        store.settle()
+        assertEquals(store.now, manager.getHistoryEntries().single().timeStamp)
+        assertTrue(clipboard.hasPrimaryClip())
+        manager.clearHistory()
+        store.settle()
+        assertFalse(clipboard.hasPrimaryClip())
+    }
 
     @Test
     fun copiesDuringStartupWaitForTheLoadAndMergeWithStoredRows() {
@@ -121,9 +274,10 @@ class ClipboardHistoryTest {
 
         assertTrue(visibleTexts(view).contains(context.getString(R.string.clipboard_loading_state)))
         val connection = RecordingInputConnection(context)
-        manager.pasteEntry(id, connection)
-        manager.toggleClipPinned(id)
-        manager.removeEntry(id, force = true)
+        val pending = ClipboardHistoryEntry(id, store.now, false, "stored")
+        manager.pasteEntry(pending, connection)
+        manager.toggleClipPinned(pending)
+        manager.removeEntry(pending, force = true)
         store.settle()
         layout(view)
 
@@ -185,8 +339,8 @@ class ClipboardHistoryTest {
             "CREATE TRIGGER reject_delete BEFORE DELETE ON CLIPBOARD BEGIN SELECT RAISE(ABORT, 'no'); END"
         )
 
-        manager.toggleClipPinned(entry.id)
-        manager.removeEntry(entry.id, force = true)
+        manager.toggleClipPinned(entry)
+        manager.removeEntry(entry, force = true)
         manager.clearHistory()
         store.settle()
 
@@ -233,7 +387,8 @@ class ClipboardHistoryTest {
         assertTrue(store.rows().single().pinned)
         assertEquals(listOf(ClipboardHistory.Operation.SAVE), failures)
 
-        manager.toggleClipPinned(id)
+        assertEquals(id, protected.id)
+        manager.toggleClipPinned(protected)
         store.settle()
         assertFalse(manager.getHistoryEntries().single().isPinned)
         store.database.writableDatabase.execSQL("DROP TRIGGER reject_protection")
@@ -329,11 +484,15 @@ class ClipboardHistoryTest {
         // A queued copy reorders the history before the delete runs.
         store.now += 1_000L
         store.history.addClip("a", store.now, false, retention)
-        manager.removeEntry(b.id)
+        manager.removeEntry(b)
         // The UI still shows "c" as normal text, but a queued copy makes it sensitive first.
         store.history.addClip("c", store.now, true, retention)
-        manager.toggleClipPinned(c.id)
-        manager.toggleClipPinned(a.id)
+        manager.toggleClipPinned(c)
+        manager.toggleClipPinned(a)
+        store.settle()
+        val refreshed = manager.getHistoryEntries().single { it.id == a.id }
+        assertFalse(refreshed.isPinned)
+        manager.toggleClipPinned(refreshed)
         store.settle()
 
         val entries = manager.getHistoryEntries()
@@ -344,10 +503,10 @@ class ClipboardHistoryTest {
         assertEquals(listOf(a.id, c.id), entries.map { it.id })
 
         // Without force a pinned entry stays.
-        manager.removeEntry(a.id)
+        manager.removeEntry(entries[0])
         store.settle()
         assertEquals(listOf("a", "c"), texts(manager))
-        manager.removeEntry(a.id, force = true)
+        manager.removeEntry(entries[0], force = true)
         store.settle()
         assertEquals(listOf("c"), texts(manager))
         assertEquals(listOf(c.id), store.rows().map { it.id })
@@ -358,7 +517,7 @@ class ClipboardHistoryTest {
         val manager = manager()
         copy(manager, "same-text")
         store.settle()
-        manager.toggleClipPinned(manager.getHistoryEntries().single().id)
+        manager.toggleClipPinned(manager.getHistoryEntries().single())
         store.settle()
         store.now += 1_000L
         copy(manager, "same-text", sensitive = true)
@@ -372,7 +531,7 @@ class ClipboardHistoryTest {
         assertTrue(entry.isSensitive)
         assertFalse(entry.isPinned)
         assertEquals(store.now, entry.timeStamp)
-        restarted.toggleClipPinned(entry.id)
+        restarted.toggleClipPinned(entry)
         store.settle()
         assertFalse(restarted.getHistoryEntries().single().isPinned)
     }
@@ -404,7 +563,7 @@ class ClipboardHistoryTest {
         // Past the sensitive retention, before the scheduled cleanup ran.
         store.now += 30 * 60_000L
         assertEquals(0, manager.getHistorySize())
-        manager.pasteEntry(entry.id, connection)
+        manager.pasteEntry(entry, connection)
         assertTrue(connection.committedTexts.isEmpty())
         assertEquals(1, store.rows().size)
 
@@ -453,7 +612,7 @@ class ClipboardHistoryTest {
         store.history.addClip("short-secret", store.now - 2, true, retention)
         store.settle()
         val before = manager.getHistoryEntries()
-        manager.removeEntry(before.single { it.text == "delete-me" }.id)
+        manager.removeEntry(before.single { it.text == "delete-me" })
         store.settle()
         manager.onDestroy()
 

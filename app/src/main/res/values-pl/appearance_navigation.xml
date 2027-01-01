@@ -26,7 +26,7 @@
     <string name="app_appearance_title">Wygląd</string>
     <string name="auto_correct_add_word_button_description">Pokazuje przycisk + na pasku sugestii dla nieznanych słów. Po wyłączeniu to miejsce zajmuje trzecia sugestia.</string>
     <string name="auto_correct_add_word_button_title">Pokaż przycisk «Dodaj słowo» (+)</string>
-    <string name="auto_correct_suggestions_personalization_description">Uczy się na podstawie pisania, aby podpowiadać kolejne słowa i słowa w pustych polach. Wyłączenie zachowuje zapisane słowa i korzysta tylko ze słownika.</string>
+    <string name="auto_correct_suggestions_personalization_description">Uczy się na podstawie pisania, aby podpowiadać kolejne słowa, słowa startowe i trwałe wyjątki korekty. Wyłączenie zachowuje zapisane słowa i korzysta tylko ze słownika.</string>
     <string name="auto_correct_suggestions_personalization_title">Spersonalizowane sugestie</string>
     <string name="corner_calibration_description">Zaawansowana kalibracja zaokrąglonego konturu ekranu.</string>
     <string name="hardware_only_mode_description">Plektra nie pokazuje niczego w żadnej aplikacji: paska, klawiatury ekranowej, stron SYM, wyboru emoji, schowka ani wskaźnika kursora, nawet po użyciu klawisza lub skrótu. Pisanie na fizycznej klawiaturze nadal działa, w tym modyfikatory, skróty i sprzętowe warstwy SYM. Przydatne z TalkBack lub przy pisaniu tylko na klawiaturze.</string>

@@ -66,6 +66,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
 ) {
 
     internal interface Host {
+        val panelInput: PanelInput
         val emojiKeyboardContainer: LinearLayout?
         val emojiKeyButtons: MutableList<View>
         var softwareKeyboardView: AospKeyboardView?
@@ -469,13 +470,6 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         }
     }
 
-    private fun softwareKeyboardSearchTarget(snapshot: StatusBarController.StatusSnapshot): EmojiPickerView? {
-        if (snapshot.symPage != 4) return null
-        val picker = host.emojiPickerView ?: return null
-        if (!picker.isSearchInputActive()) return null
-        return picker
-    }
-
     internal fun configureSoftwareKeyboard(
         keyboardView: AospKeyboardView,
         snapshot: StatusBarController.StatusSnapshot,
@@ -487,36 +481,27 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
         keyboardView.visibility = View.VISIBLE
         keyboardView.listener = object : AospKeyboardView.Listener {
             override fun onText(text: String) {
+                if (keyboardView.listener !== this) return
                 host.onSoftwareKeyboardNonShiftInteraction?.invoke()
-                val searchTarget = softwareKeyboardSearchTarget(snapshot)
-                if (searchTarget != null && searchTarget.handleSearchTextInput(text)) {
-                    return
-                }
-                val handled = host.onSoftwareKeyboardTextInput?.invoke(text, inputConnection, snapshot) == true
-                if (!handled) {
-                    inputConnection?.commitText(text, 1)
-                }
+                if (host.onSoftwareKeyboardTextInput?.invoke(text, inputConnection, snapshot) == true) return
+                host.panelInput.active?.let { it.insert(text); return }
+                inputConnection?.commitText(text, 1)
             }
 
             override fun onBackspace() {
+                if (keyboardView.listener !== this) return
                 host.onSoftwareKeyboardNonShiftInteraction?.invoke()
-                val searchTarget = softwareKeyboardSearchTarget(snapshot)
-                if (searchTarget != null && searchTarget.handleSearchBackspace()) {
-                    return
-                }
+                host.panelInput.active?.let { it.backspace(); return }
                 host.beforeDirectSoftwareEdit?.invoke()
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
             }
 
             override fun onEnter() {
+                if (keyboardView.listener !== this) return
                 host.onSoftwareKeyboardNonShiftInteraction?.invoke()
-                val searchTarget = softwareKeyboardSearchTarget(snapshot)
-                if (searchTarget != null) {
-                    searchTarget.commitTopSearchResultAndClose()
-                    return
-                }
                 if (host.onSoftwareKeyboardTextInput?.invoke("\n", inputConnection, snapshot) == true) return
+                host.panelInput.active?.let { it.keyDown(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)); return }
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
             }
@@ -532,6 +517,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
             }
 
             override fun onCtrl() {
+                if (keyboardView.listener !== this || host.panelInput.active != null) return
                 host.onSoftwareKeyboardNonShiftInteraction?.invoke()
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT))
                 inputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT))
@@ -544,6 +530,12 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
 
             override fun onCursorMove(delta: Int) {
                 host.onSoftwareKeyboardNonShiftInteraction?.invoke()
+                if (keyboardView.listener !== this) return
+                host.panelInput.active?.let {
+                    val code = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                    it.keyDown(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    return
+                }
                 val connection = inputConnection ?: return
                 val moved = if (delta < 0) {
                     TextSelectionHelper.moveCursorLeft(connection)
@@ -568,10 +560,13 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
             }
 
             override fun onKeyStroke(keyCode: Int, text: String): Boolean {
+                if (keyboardView.listener !== this) return true
                 return host.onSoftwareKeyboardKeyStroke?.invoke(keyCode, text) == true
             }
 
             override fun onSymbolText(text: String): Boolean {
+                if (keyboardView.listener !== this) return true
+                host.panelInput.active?.let { it.insert(text); return true }
                 val connection = inputConnection ?: return false
                 commitTouchSymbolAfterCloseIfNeeded(keyboardView, connection, text)
                 return true
@@ -1207,7 +1202,7 @@ internal class SymAndSoftKeyboardSurfaceRenderer(
                 ?: LayoutFileStore.getLayoutMetadataFromAssets(context.assets, layoutName)?.name
                 ?: layoutName
         }
-        return "$language · $layout"
+        return if ('(' in layout) "$language, $layout" else "$language ($layout)"
     }
 
     private fun resolveSoftwareKeyboardLayoutName(snapshot: StatusBarController.StatusSnapshot): String {

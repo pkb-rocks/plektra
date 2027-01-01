@@ -15,10 +15,10 @@
         <item quantity="other">%d элемента пропущено: они переданы не через систему разрешений Android.</item>
     </plurals>
     <plurals name="share_text_detail">
-        <item quantity="one">Текст · %d символ</item>
-        <item quantity="few">Текст · %d символа</item>
-        <item quantity="many">Текст · %d символов</item>
-        <item quantity="other">Текст · %d символа</item>
+        <item quantity="one">Текст (%d символ)</item>
+        <item quantity="few">Текст (%d символа)</item>
+        <item quantity="many">Текст (%d символов)</item>
+        <item quantity="other">Текст (%d символа)</item>
     </plurals>
     <string name="share_action_clipboard">Копировать в буфер обмена</string>
     <string name="share_action_save_file">Сохранить как файл</string>
@@ -27,7 +27,7 @@
     <string name="share_action_gallery_many">Добавить изображения в галерею</string>
     <string name="share_action_save_downloads_instead">Сохранить в «Загрузки»</string>
     <string name="share_destination">Куда: %s</string>
-    <string name="share_gallery_partial">Изображений: %1$d из %2$d · куда: %3$s</string>
+    <string name="share_gallery_partial">Изображений: %1$d из %2$d, куда: %3$s</string>
     <string name="share_change_destinations">Изменить места сохранения</string>
     <string name="share_folder_downloads">Загрузки</string>
     <string name="share_folder_unnamed">Выбранная папка</string>

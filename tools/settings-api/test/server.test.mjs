@@ -165,6 +165,24 @@ test("Queue backpressure returns 503 when maxQueueSize is exceeded", async () =>
   }
 });
 
+test("Correction defaults and E-Ink detection follow Android settings", () => {
+  const specs = new Map(SETTINGS_SPECS.map(spec => [spec.id, spec]));
+  for (const id of ["suggestions.compound_autocorrect", "suggestions.neural_lm_rerank"]) {
+    const spec = specs.get(id);
+    assert.equal(spec.defaultValue, true);
+    assert.equal(spec.effectivenessRule(false, {}).effectiveValue, false);
+    assert.equal(spec.effectivenessRule(true, { isPasswordOrRestrictedField: true }).effectiveValue, false);
+  }
+  const mode = specs.get("bar.e_ink_mode");
+  assert.equal(mode.defaultValue, "auto");
+  for (const isEInkDevice of [false, true]) {
+    const effective = value => mode.effectivenessRule(value, { isEInkDevice }).effectiveValue;
+    assert.equal(effective("auto"), isEInkDevice ? "on" : "off");
+    assert.equal(effective("on"), "on");
+    assert.equal(effective("off"), "off");
+  }
+});
+
 test("Catalog parity: every Kotlin SettingSpec storageKey in SettingsDomains.kt exists in catalog.mjs", () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const ktPath = path.resolve(here, "../../../app/src/main/java/rocks/pkb/plektra/settings/SettingsDomains.kt");

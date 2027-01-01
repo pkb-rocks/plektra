@@ -1,0 +1,25 @@
+{
+  "version": "27.01",
+  "title": "Plektra 27.01",
+  "highlights": [
+    "Neuer Tastaturleisten-Stil »Kontur« neben »Bogen«, mit ruhigerer Textausrichtung bei wechselnden Vorschlägen.",
+    "Unterstützung für externe Tastaturen und Mac-Tastaturen mit Plektra-Layouts, Sprachkürzeln, layoutbewussten Command-Kürzeln und App-spezifischer Behandlung.",
+    "Eigener E-Ink-Modus mit automatischer Onyx-BOOX-Erkennung, reduzierten Animationen und stärkerem Kontrast im ePaper-Design.",
+    "Überarbeiteter zweispaltiger Zwischenablage-Verlauf mit Vollansicht und Bearbeiten per Langdruck: 6- und 8-stellige sensible OTPs sind standardmäßig lesbar, 4-stellige PINs bleiben maskiert, Vollmaskierung bleibt wählbar; bei Zugriff und eindeutiger Übereinstimmung von Inhalt und Kopierzeit wird auch die Android-Systemkopie entfernt.",
+    "Verbesserte Standardwerte für die Autokorrektur mit Komposita, optionalen neuronalen Vorschlägen, automatischer Korrektur bei Leerzeichen und Enter sowie Lernen bewusst übersteuerter Korrekturen."
+  ],
+  "improvements": [
+    "Geringerer Rechenaufwand pro Tastendruck auf physischen Tastaturen, weniger Neu-Layouts der Leiste und automatische Freigabe ungenutzter Vorschlags-Wörterbücher.",
+    "Schnellere Einstellungssuche durch verzögertes Rendern und geringeren Bedienungshilfen-Overhead.",
+    "Integrierter Assistent für Schreibsprachen und Sprachmodelle bei der Ersteinrichtung mit passenden Paketempfehlungen.",
+    "Vollbildansichten von Plektra bleiben auf dem Titan 2 Elite im Hochformat und blenden die Statusleiste vor dem ersten Zeichnen sauber aus."
+  ],
+  "bugFixes": [
+    "Strg+C ohne Markierung auf der Bildschirmtastatur löscht vor Strg+V nicht mehr den zuvor kopierten Text.",
+    "Beim mehrsprachigen Schreiben werden gültige Wörter wie »as« über aktive Wörterbücher hinweg nicht mehr fälschlich zu Akronymen wie »AS« geändert.",
+    "Abgelaufene vertrauliche Codes werden sofort aus Plektras Verlauf entfernt; die Android-Systemkopie wird zusätzlich nur bei vorhandenem Android-Zugriff und eindeutiger Übereinstimmung von Inhalt und Kopierzeit gelöscht, ohne Garantie bei fehlendem Zugriff.",
+    "Absturz beim Scrollen im E-Ink-Modus behoben und Grundlinien der Tastaturleiste in gebogenen und skalierten Bereichen stabilisiert.",
+    "Überflüssiges Antippen bei bereits aktivem Design-Zuweisungsmodus wird ignoriert."
+  ],
+  "docsUrl": "https://pkb.rocks/"
+}

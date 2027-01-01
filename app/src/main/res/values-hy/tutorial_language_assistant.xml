@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Գրելու լեզուներ</string>
+    <string name="writing_setup_more_languages">Այլ</string>
+    <string name="writing_setup_dialog_title">Ընտրել գրելու լեզուները</string>
+    <string name="writing_setup_done">Պատրաստ է</string>
+    <string name="writing_setup_loading">Ստուգվում են փաթեթները…</string>
+    <string name="writing_setup_status_active">Ակտիվ է ձեր սարքում</string>
+    <string name="writing_setup_status_dictionaries">Տեղային բառարաններն ակտիվ են</string>
+    <string name="writing_setup_pack_benefit">Անցանց ուղղումներ և կանխատեսումներ ձեր սարքում։</string>
+    <string name="writing_setup_includes_dicts">Ներառում է պակասող բառարանները։</string>
+    <string name="writing_setup_ready_local">Արդեն պահված է ձեր սարքում։</string>
+    <string name="writing_setup_partial_coverage_local">%1$s լեզուների համար գործում են տեղային բառարանները։</string>
+    <string name="writing_setup_partial_coverage_missing">%1$s լեզուների համար փաթեթ չկա։ Ստուգեք հասանելի բառարանները կառավարման բաժնում։</string>
+    <string name="writing_setup_download_and_enable">Ներբեռնել և միացնել (%1$s)</string>
+    <string name="writing_setup_update_pack">Թարմացնել (%1$s)</string>
+    <string name="writing_setup_activate_local">Միացնել</string>
+    <string name="writing_setup_retry">Փորձել կրկին</string>
+    <string name="writing_setup_use_dictionaries">Օգտագործել տեղային բառարանները</string>
+    <string name="writing_setup_continue_without_model">Շարունակել առանց մոդելի</string>
+    <string name="writing_setup_dictionaries_selected_all">Փաթեթը կարող եք ներբեռնել նաև ավելի ուշ։</string>
+    <string name="writing_setup_local_dicts_partial">Տեղային բառարաններ՝ %1$s։ Տեղադրված չէ՝ %2$s (ստուգեք հասանելիությունը կառավարման բաժնում)։</string>
+    <string name="writing_setup_local_dicts_none">Տեղային բառարան տեղադրված չէ։ Ստուգեք հասանելի փաթեթները կամ բառարանները կառավարման բաժնում։</string>
+    <string name="writing_setup_unavailable_with_local">Այս ընտրության համար մոդել չկա։ Տեղային բառարանները պատրաստ են։</string>
+    <string name="writing_setup_unavailable_no_local">Այս ընտրության համար մոդել չկա։</string>
+    <string name="writing_setup_downloading_generic">Ներբեռնվում է փաթեթը…</string>
+    <string name="writing_setup_download_progress">%1$s / %2$s</string>
+    <string name="writing_setup_verifying">Ստուգվում է փաթեթը…</string>
+    <string name="writing_setup_continue_while_downloading">Կարող եք շարունակել ուղեցույցը։</string>
+    <string name="writing_setup_cancel">Չեղարկել</string>
+    <string name="writing_setup_error_network">Ներբեռնումը չհաջողվեց։ Ստուգեք կապը և փորձեք կրկին։</string>
+    <string name="writing_setup_error_integrity">Փաթեթի ստուգումը ձախողվեց։ Փորձեք կրկին։</string>
+    <string name="writing_setup_error_storage">Չհաջողվեց պահել փաթեթը։ Ստուգեք ազատ տեղը և փորձեք կրկին։</string>
+    <string name="writing_setup_manage_all">Կառավարել փաթեթները</string>
+</resources>

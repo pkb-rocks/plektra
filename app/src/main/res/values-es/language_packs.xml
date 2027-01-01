@@ -9,7 +9,7 @@
     <string name="packs_enable">Usar los modelos instalados</string>
     <string name="packs_input_styles">Gestionar idiomas de entrada</string>
     <string name="packs_offline">No se pudo comprobar si hay actualizaciones. Los paquetes instalados siguen funcionando sin conexión.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Descargar y usar</string>
     <string name="pack_update">Actualizar</string>
     <string name="pack_update_available">Actualización disponible</string>

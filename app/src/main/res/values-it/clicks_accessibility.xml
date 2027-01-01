@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="clicks_launcher_interception_service_label">Plektra · Filtro tasti Clicks</string>
-    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Filtro tasti Clicks</string>
+    <string name="clicks_launcher_interception_service_label">Plektra: Filtro tasti Clicks</string>
+    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly: Filtro tasti Clicks</string>
     <string name="clicks_filter_description">Per le scorciatoie di Clicks Power Keyboard dai il consenso in Plektra in «Special buttons». Android può inviare le pressioni dei tasti di qualsiasi tastiera fisica. Solo i tasti Clicks configurati e le loro combinazioni vengono rimappati.</string>
     <string name="clicks_filter_enabled">Autorizzato in Plektra e attivo in Android. Verifica o revoca il consenso.</string>
     <string name="clicks_filter_disabled">Filtro disattivato. Verifica l’accesso facoltativo per le scorciatoie Clicks.</string>

@@ -9,7 +9,7 @@
         <item quantity="other">Đã bỏ qua %d mục vì chúng không được chia sẻ qua hệ thống quyền của Android.</item>
     </plurals>
     <plurals name="share_text_detail">
-        <item quantity="other">Văn bản · %d ký tự</item>
+        <item quantity="other">Văn bản (%d ký tự)</item>
     </plurals>
     <string name="share_action_clipboard">Sao chép vào bộ nhớ tạm</string>
     <string name="share_action_save_file">Lưu thành tệp</string>
@@ -18,7 +18,7 @@
     <string name="share_action_gallery_many">Thêm ảnh vào thư viện</string>
     <string name="share_action_save_downloads_instead">Lưu vào Tải xuống</string>
     <string name="share_destination">Đích: %s</string>
-    <string name="share_gallery_partial">%1$d trong %2$d mục là ảnh · đích: %3$s</string>
+    <string name="share_gallery_partial">%1$d trong %2$d mục là ảnh. Đích: %3$s</string>
     <string name="share_change_destinations">Đổi vị trí lưu</string>
     <string name="share_folder_downloads">Tải xuống</string>
     <string name="share_folder_unnamed">Thư mục đã chọn</string>

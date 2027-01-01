@@ -13,6 +13,12 @@ import android.view.inputmethod.InputConnection
 import rocks.pkb.plektra.AltModifierBinding
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.SymPagesConfig
+import rocks.pkb.plektra.clipboard.ClipboardHistoryEntry
+import rocks.pkb.plektra.clipboard.ClipboardHistoryManager
+import rocks.pkb.plektra.clipboard.ClipboardTestStore
+import rocks.pkb.plektra.clipboard.NormalDetailPalette
+import rocks.pkb.plektra.clipboard.NormalEntryDetailOverlay
+import rocks.pkb.plektra.inputmethod.ui.ClipboardHistoryView
 import rocks.pkb.plektra.core.InputContextState
 import rocks.pkb.plektra.core.ModifierStateController
 import rocks.pkb.plektra.data.layout.LayoutMappingRepository
@@ -643,6 +649,166 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         assertFalse(modifier.ctrlLatchActive)
     }
 
+    private fun openClipboardEditor(
+        bars: CandidatesBarController,
+        surface: String,
+        manager: ClipboardHistoryManager = getField(service, "clipboardHistoryManager"),
+        entry: ClipboardHistoryEntry = ClipboardHistoryEntry(123L, 123L, false, "example")
+    ): android.widget.EditText {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(true)
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceLocked(false)
+        val history = ClipboardHistoryView(app, manager)
+        setField(getField<StatusBarController>(bars, surface), "clipboardHistoryView", history)
+        history.editor.input = bars.panelInput
+        history.onEditPanelVisibilityChanged = { /* IME hosts the local EditText. */ }
+        history.setInputConnection(inputConnection)
+        val overlay = getField<NormalEntryDetailOverlay>(history, "entryDetailOverlay")
+        overlay.showEdit(entry, NormalDetailPalette.popupDefault(app))
+        assertTrue(bars.panelInput.active != null)
+        return getField(overlay, "editField")
+    }
+
+    private fun assertHostUntouchedDuringClipboardEdit() {
+        assertEquals("host", recorder.textBeforeCursor)
+        assertTrue(recorder.committedTexts.isEmpty())
+        assertTrue(recorder.sentKeyEvents.isEmpty())
+        assertTrue(recorder.deleteSurroundingTextCalls.isEmpty())
+        assertTrue(recorder.contextMenuActions.isEmpty())
+        assertTrue(recorder.editorActions.isEmpty())
+    }
+
+    @Test
+    fun clipboardEditorOwnsHardwareKeysThroughSaveAndReleasesTypingToTheHost() {
+        useLayout("qwerty")
+        recorder.textBeforeCursor = "host"
+        val sym = getField<rocks.pkb.plektra.core.SymLayoutController>(service, "symLayoutController")
+        assertTrue(sym.openClipboardPage())
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val field = openClipboardEditor(bars, "inputStatusBar")
+        pressKey(KeyEvent.KEYCODE_A, 1_000L, KeyEvent.META_CTRL_ON)
+        pressKey(KeyEvent.KEYCODE_H, 1_100L)
+        pressKey(KeyEvent.KEYCODE_I, 1_200L)
+        assertEquals("hi", field.text.toString())
+        pressKey(KeyEvent.KEYCODE_DEL, 1_300L)
+        pressKey(KeyEvent.KEYCODE_ENTER, 1_400L)
+        assertTrue(service.onKeyMultiple(KeyEvent.KEYCODE_UNKNOWN, 0, KeyEvent(1_500L, ROCKET, -1, 0)))
+        assertEquals("h\n$ROCKET", field.text.toString())
+        val enter = KeyEvent.KEYCODE_ENTER
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 1_600L, 1_600L, KeyEvent.META_CTRL_ON)))
+        assertTrue(bars.panelInput.active == null)
+        assertTrue(service.onKeyDown(enter, keyEvent(KeyEvent.ACTION_DOWN, enter, 1_600L, 1_800L, repeatCount = 1)))
+        assertTrue(service.onKeyUp(enter, keyEvent(KeyEvent.ACTION_UP, enter, 1_600L, 1_900L)))
+        assertHostUntouchedDuringClipboardEdit()
+        sym.closeSymPage()
+        pressKey(KeyEvent.KEYCODE_B, 2_000L)
+        assertEquals("hostb", recorder.textBeforeCursor)
+    }
+
+    @Test
+    fun clipboardEditorOnCandidatesOverlayCapturesInputWithoutSwitchingSymPages() {
+        useLayout("qwerty")
+        recorder.textBeforeCursor = "host"
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val field = openClipboardEditor(bars, "candidatesStatusBar")
+        assertTrue(bars.onSoftwareKeyboardKeyStroke!!.invoke(KeyEvent.KEYCODE_Z, "Z"))
+        assertTrue(bars.onSoftwareKeyboardBoundaryTextInput!!.invoke(".", inputConnection))
+        pressKey(KeyEvent.KEYCODE_D, 2_000L)
+        assertEquals("exampleZ.d", field.text.toString())
+        pressKey(KeyEvent.KEYCODE_B, 2_100L, KeyEvent.META_ALT_ON)
+        pressKey(KeyEvent.KEYCODE_ESCAPE, 2_200L)
+        assertTrue(bars.panelInput.active == null)
+        assertHostUntouchedDuringClipboardEdit()
+        pressKey(KeyEvent.KEYCODE_R, 2_300L)
+        assertEquals("hostr", recorder.textBeforeCursor)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun clipboardDraftSurvivesTypingIntoHostAndResumesAtTheTappedPosition() {
+        useLayout("qwerty")
+        recorder.textBeforeCursor = "host"
+        service.onUpdateSelection(0, 0, 4, 4, -1, -1)
+        val sym = getField<rocks.pkb.plektra.core.SymLayoutController>(service, "symLayoutController")
+        assertTrue(sym.openClipboardPage())
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val field = openClipboardEditor(bars, "inputStatusBar")
+        val editor = requireNotNull(bars.panelInput.active)
+        val stale = requireNotNull(editor.connection())
+        assertEquals(7, field.selectionStart)
+        assertTrue(bars.onSoftwareKeyboardKeyStroke!!.invoke(KeyEvent.KEYCODE_Z, "Z"))
+        service.onUpdateSelection(4, 4, 4, 4, -1, -1)
+        service.onUpdateCursorAnchorInfo(android.view.inputmethod.CursorAnchorInfo.Builder()
+            .setSelectionRange(4, 4).build())
+        assertTrue(editor.active)
+        service.onViewClicked(false)
+        assertFalse(editor.active)
+        assertTrue(bars.panelInput.isOpen)
+        pressKey(KeyEvent.KEYCODE_R, 2_500L)
+        assertEquals("hostr", recorder.textBeforeCursor)
+        assertEquals("exampleZ", field.text.toString())
+        field.performClick()
+        field.setSelection(2)
+        assertTrue(editor.active)
+        stale.commitText("wrong", 1)
+        assertFalse(stale.performContextMenuAction(android.R.id.selectAll))
+        pressKey(KeyEvent.KEYCODE_B, 2_600L)
+        assertEquals("exbampleZ", field.text.toString())
+        assertEquals(3, field.selectionEnd)
+        assertEquals("hostr", recorder.textBeforeCursor)
+        service.onUpdateSelection(5, 5, 0, 3, -1, -1)
+        assertFalse(editor.active)
+        assertEquals("exbampleZ", field.text.toString())
+        service.onFinishInput()
+        assertFalse(bars.panelInput.isOpen)
+        assertEquals("", field.text.toString())
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun heldKeysCannotRepeatIntoTheHostOrAnotherPanel() {
+        useLayout("qwerty")
+        recorder.textBeforeCursor = "host"
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val field = openClipboardEditor(bars, "candidatesStatusBar")
+        val key = KeyEvent.KEYCODE_A
+        assertTrue(service.onKeyDown(key, keyEvent(KeyEvent.ACTION_DOWN, key, 1000L, 1000L)))
+        assertEquals("examplea", field.text.toString())
+        service.onViewClicked(false)
+        assertTrue(service.onKeyDown(key, keyEvent(KeyEvent.ACTION_DOWN, key, 1000L, 1350L, repeatCount = 1)))
+        val picker = openEmojiPickerSearch()
+        assertTrue(service.onKeyDown(key, keyEvent(KeyEvent.ACTION_DOWN, key, 1000L, 1450L, repeatCount = 2)))
+        assertTrue(service.onKeyUp(key, keyEvent(KeyEvent.ACTION_UP, key, 1000L, 1500L)))
+        assertEquals("", field.text.toString())
+        assertEquals("", searchText(picker))
+        pressKey(KeyEvent.KEYCODE_B, 1_600L, KeyEvent.META_CTRL_ON)
+        assertHostUntouchedDuringClipboardEdit()
+        pressKey(key, 1_700L)
+        assertEquals("a", searchText(picker))
+    }
+
+    @Test
+    fun clipboardLocalCursorSelectionAndDeletionStayInTheDraft() {
+        recorder.textBeforeCursor = "host"
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val field = openClipboardEditor(bars, "inputStatusBar")
+        val local = requireNotNull(bars.panelInput.active?.connection())
+        assertTrue(local.commitText(ROCKET, 1))
+        pressKey(KeyEvent.KEYCODE_DPAD_LEFT, 2_000L, KeyEvent.META_SHIFT_ON)
+        assertEquals(9, field.selectionStart)
+        assertEquals(7, field.selectionEnd)
+        pressKey(KeyEvent.KEYCODE_DEL, 2_100L)
+        assertEquals("example", field.text.toString())
+        pressKey(KeyEvent.KEYCODE_DPAD_LEFT, 2_200L)
+        pressKey(KeyEvent.KEYCODE_FORWARD_DEL, 2_300L)
+        assertEquals("exampl", field.text.toString())
+        assertHostUntouchedDuringClipboardEdit()
+        service.onUpdateCursorAnchorInfo(android.view.inputmethod.CursorAnchorInfo.Builder()
+            .setSelectionRange(1, 3).build())
+        assertTrue(bars.panelInput.active == null)
+        assertTrue(bars.panelInput.isOpen)
+    }
+
     /** The emoji picker's search open for typing, as the software keyboard's picker page has it. */
     private fun openEmojiPickerSearch(): rocks.pkb.plektra.inputmethod.ui.EmojiPickerView {
         val context = RuntimeEnvironment.getApplication()
@@ -654,8 +820,9 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         // As StatusBarController wires the picker it shows
         picker.onCommittingText = { text, commit -> bars.onEmojiPickerCommittingText?.invoke(text, commit) ?: commit() }
         picker.setInputConnection(inputConnection)
+        picker.editor.input = bars.panelInput
         picker.showSearch()
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("emoji", "🐱"))
         return picker
@@ -688,6 +855,152 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
     private fun pressKey(keyCode: Int, start: Long, metaState: Int = 0) {
         service.onKeyDown(keyCode, keyEvent(KeyEvent.ACTION_DOWN, keyCode, start, start, metaState))
         service.onKeyUp(keyCode, keyEvent(KeyEvent.ACTION_UP, keyCode, start, start + 30L, metaState))
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun firstTouchRecapturesEmojiSearchBeforeTheNativeClick() {
+        useLayout("qwerty")
+        val picker = openEmojiPickerSearch()
+        val field = getField<android.widget.EditText>(picker, "searchField")
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        pressKey(KeyEvent.KEYCODE_A, 6_000L)
+        service.onViewClicked(false)
+        assertFalse(picker.isSearchInputActive())
+        pressKey(KeyEvent.KEYCODE_B, 6_100L)
+        val hostText = recorder.textBeforeCursor
+        assertTrue(hostText.endsWith("b"))
+        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 3f, 3f, 0)
+        try {
+            field.dispatchTouchEvent(down)
+            assertTrue(picker.isSearchInputActive())
+        } finally {
+            down.action = android.view.MotionEvent.ACTION_CANCEL
+            field.dispatchTouchEvent(down)
+            down.recycle()
+        }
+        field.setSelection(1)
+        assertTrue(bars.onSoftwareKeyboardKeyStroke!!.invoke(KeyEvent.KEYCODE_C, "c"))
+        pressKey(KeyEvent.KEYCODE_D, 6_200L)
+        assertEquals("acd", searchText(picker))
+        assertEquals(hostText, recorder.textBeforeCursor)
+    }
+
+    @Test
+    fun panelReviewDelayedHostSelectionAfterReturnDoesNotStealTheDraft() {
+        checkDelayedHostSelection()
+    }
+
+    @Test
+    fun panelReviewDelayedHostSelectionWithoutExtractedText() {
+        recorder.provideExtractedText = false
+        checkDelayedHostSelection()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun checkDelayedHostSelection() {
+        useLayout("qwerty")
+        recorder.textBeforeCursor = "host"
+        service.onUpdateSelection(0, 0, 4, 4, -1, -1)
+        assertTrue(getField<rocks.pkb.plektra.core.SymLayoutController>(service, "symLayoutController").openClipboardPage())
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val field = openClipboardEditor(bars, "inputStatusBar")
+        service.onViewClicked(false)
+        pressKey(KeyEvent.KEYCODE_R, 2_500L)
+        assertEquals("hostr", recorder.textBeforeCursor)
+        assertEquals("example", field.text.toString())
+        field.performClick()
+        assertTrue(bars.panelInput.active != null)
+        service.onUpdateCursorAnchorInfo(android.view.inputmethod.CursorAnchorInfo.Builder()
+            .setSelectionRange(5, 5).build())
+        assertTrue(bars.panelInput.active != null)
+        service.onUpdateSelection(4, 4, 5, 5, -1, -1)
+        assertTrue(bars.panelInput.active != null)
+        pressKey(KeyEvent.KEYCODE_B, 2_600L)
+        assertEquals("exampleb", field.text.toString())
+        assertEquals("hostr", recorder.textBeforeCursor)
+        service.onUpdateSelection(5, 5, 4, 4, -1, -1)
+        assertTrue(bars.panelInput.active == null)
+    }
+
+    @Test
+    @Config(shadows = [ShadowConnectedInputDevices::class])
+    fun panelReviewHeldExternalLetterCannotRepeatIntoTheDraft() {
+        useLayout("qwerty")
+        ShadowConnectedInputDevices.fullKeyboardIds = setOf(17)
+        ShadowConnectedInputDevices.devices = mapOf(17 to ShadowConnectedInputDevices.externalKeyboard(17))
+        try {
+            val key = KeyEvent.KEYCODE_A
+            val down = externalKey(key, 'a'.code, scan = 30)
+            assertTrue(service.onKeyDown(key, down))
+            val host = recorder.textBeforeCursor
+            val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+            val field = openClipboardEditor(bars, "inputStatusBar")
+            assertTrue(service.onKeyDown(key, KeyEvent.changeTimeRepeat(down, 450L, 1)))
+            service.onKeyUp(key, KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
+            assertEquals("example", field.text.toString())
+            assertEquals(host, recorder.textBeforeCursor)
+            assertTrue(service.onKeyDown(key, externalKey(key, 'a'.code, scan = 30)))
+            assertEquals("examplea", field.text.toString())
+        } finally {
+            ShadowConnectedInputDevices.reset()
+        }
+    }
+
+    @Test
+    fun panelReviewPhysicalTapsUseTheModifierStateMachine() {
+        useLayout("qwerty")
+        val picker = openEmojiPickerSearch()
+        val modifiers = modifierController()
+        modifiers.consumeShiftOneShot()
+        tapCtrl(7_000L)
+        assertTrue(modifiers.ctrlOneShot)
+        pressKey(KeyEvent.KEYCODE_V, 7_100L)
+        assertEquals("🐱", searchText(picker))
+        assertFalse(modifiers.ctrlOneShot)
+        pressKey(KeyEvent.KEYCODE_SHIFT_LEFT, 7_300L)
+        pressKey(KeyEvent.KEYCODE_A, 7_400L)
+        assertEquals("🐱A", searchText(picker))
+        assertFalse(modifiers.shiftOneShot)
+        pressKey(KeyEvent.KEYCODE_SHIFT_LEFT, 7_600L)
+        pressKey(KeyEvent.KEYCODE_SHIFT_LEFT, 7_700L)
+        assertTrue(modifiers.capsLockEnabled)
+        assertEquals("", recorder.textBeforeCursor)
+    }
+
+    @Test
+    fun softwareCtrlNavigationAndSelectionUseTheLocalEditor() {
+        useLayout("qwerty")
+        recorder.textBeforeCursor = "host"
+        // Consuming one-shot Ctrl redraws the bar. Keep the actual clipboard page open on redraw.
+        val sym = getField<rocks.pkb.plektra.core.SymLayoutController>(service, "symLayoutController")
+        assertTrue(sym.openClipboardPage())
+        val bars = getField<CandidatesBarController>(service, "candidatesBarController")
+        val store = ClipboardTestStore(service, "ctrl-navigation.db")
+        try {
+            store.store("example", store.now)
+            val manager = ClipboardHistoryManager(service, { true }, store.history) { store.now }
+            manager.onHistoryOpened()
+            store.settle()
+            val field = openClipboardEditor(bars, "inputStatusBar", manager, manager.getHistoryEntries().single())
+            assertEquals(7, field.selectionEnd)
+            val modifiers = modifierController()
+            modifiers.ctrlOneShot = true
+            assertTrue(bars.onSoftwareKeyboardKeyStroke!!.invoke(KeyEvent.KEYCODE_S, "s"))
+            assertTrue(bars.panelInput.active != null)
+            assertEquals("example", field.text.toString())
+            assertEquals(6, field.selectionEnd)
+            assertFalse(modifiers.ctrlOneShot)
+            modifiers.ctrlOneShot = true
+            assertTrue(bars.onSoftwareKeyboardKeyStroke!!.invoke(KeyEvent.KEYCODE_W, "w"))
+            assertEquals(6, field.selectionStart)
+            assertEquals(5, field.selectionEnd)
+            assertTrue(bars.onSoftwareKeyboardKeyStroke!!.invoke(KeyEvent.KEYCODE_Q, "q"))
+            assertEquals("exampqe", field.text.toString())
+            assertHostUntouchedDuringClipboardEdit()
+        } finally {
+            store.close()
+        }
     }
 
     @Test
@@ -727,12 +1040,12 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         // The picker opening over the smaller SYM page lays the editor out again: same selection.
         service.onUpdateCursorAnchorInfo(anchor(2, 2))
         service.onUpdateCursorAnchorInfo(anchor(2, 2))
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         pressKey(KeyEvent.KEYCODE_A, 8_000L)
         assertEquals("a", searchText(picker))
 
         service.onUpdateCursorAnchorInfo(anchor(0, 0))
-        assertFalse(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active == null)
     }
 
     @Test
@@ -746,13 +1059,13 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             android.view.inputmethod.CursorAnchorInfo.Builder().setSelectionRange(4, 4).build()
         )
         service.onUpdateSelection(2, 2, 4, 4, -1, -1)
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         pressKey(KeyEvent.KEYCODE_O, 9_100L)
         assertEquals("ro", searchText(picker))
 
         // Moving the caret afterwards still hands the keys back to the app.
         service.onUpdateSelection(4, 4, 0, 0, -1, -1)
-        assertFalse(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active == null)
     }
 
     @Test
@@ -761,7 +1074,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         recorder.onCommitted = { service.onUpdateSelection(2, 2, 4, 4, -1, -1) }
 
         pickEmoji(picker)
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         pressKey(KeyEvent.KEYCODE_O, 9_100L)
         assertEquals("ro", searchText(picker))
     }
@@ -774,15 +1087,15 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         // The app has the emoji; its selection report is still queued when the next key arrives.
         pressKey(KeyEvent.KEYCODE_O, 9_100L)
         assertEquals("ro", searchText(picker))
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         service.onUpdateSelection(2, 2, 4, 4, -1, -1)
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         pressKey(KeyEvent.KEYCODE_C, 9_200L)
         assertEquals("roc", searchText(picker))
         assertEquals(listOf(ROCKET), recorder.committedTexts)
 
         service.onUpdateSelection(4, 4, 0, 0, -1, -1)
-        assertFalse(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active == null)
     }
 
     @Test
@@ -792,7 +1105,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         pickEmoji(picker)
         pickEmoji(picker)
         service.onUpdateSelection(2, 2, 6, 6, -1, -1)
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         pressKey(KeyEvent.KEYCODE_O, 9_100L)
         assertEquals("ro", searchText(picker))
     }
@@ -806,7 +1119,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         pressKey(KeyEvent.KEYCODE_O, 9_100L)
         service.onUpdateSelection(2, 2, 4, 4, -1, -1)
         service.onUpdateSelection(4, 4, 6, 6, -1, -1)
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         pressKey(KeyEvent.KEYCODE_C, 9_200L)
         assertEquals("roc", searchText(picker))
     }
@@ -825,12 +1138,12 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             pickEmoji(picker)
             assertEquals("round $round", "Ok", recorder.textBeforeCursor)
             if (round == 2) pressKey(KeyEvent.KEYCODE_O, 9_100L)
-            assertTrue("round $round", bars.isEmojiPickerSearchInputActive())
+            assertTrue("round $round", bars.panelInput.active != null)
 
             // The user moves the app caret from 2 to where the emoji would have left it.
             recorder.extractedSelection = 4
             service.onUpdateSelection(2, 2, 4, 4, -1, -1)
-            assertFalse("round $round", bars.isEmojiPickerSearchInputActive())
+            assertFalse("round $round", bars.panelInput.active != null)
             recorder.commitResult = true
             recorder.dropCommittedText = false
             recorder.extractedSelection = null
@@ -870,13 +1183,13 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
             assertEquals("filtered=$filtered", if (filtered) "abcdef" else "ab${ROCKET}cdef", editable.toString())
             if (!filtered) {
                 service.onUpdateSelection(2, 2, 4, 4, -1, -1)
-                assertTrue(bars.isEmojiPickerSearchInputActive())
+                assertTrue(bars.panelInput.active != null)
                 continue
             }
             // Without another key first, the user moves the caret where the emoji would have left it.
             android.text.Selection.setSelection(editable, 4)
             service.onUpdateSelection(2, 2, 4, 4, -1, -1)
-            assertFalse(bars.isEmojiPickerSearchInputActive())
+            assertTrue(bars.panelInput.active == null)
         }
     }
 
@@ -898,19 +1211,19 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         pressKey(KeyEvent.KEYCODE_O, 9_100L)
         assertEquals("ro", searchText(picker))
         service.onUpdateSelection(102, 102, 104, 104, -1, -1)
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         // A second pick reported first, then the next key.
         pickEmoji(picker)
         service.onUpdateSelection(104, 104, 106, 106, -1, -1)
         pressKey(KeyEvent.KEYCODE_C, 9_200L)
         assertEquals("roc", searchText(picker))
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
 
         // The user moves the caret in the app: the next key types there.
         recorder.extractedSelection = 0
         pressKey(KeyEvent.KEYCODE_K, 9_300L)
         assertEquals("roc", searchText(picker))
-        assertFalse(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active == null)
     }
 
     @Test
@@ -920,12 +1233,12 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
 
         @Suppress("DEPRECATION")
         service.onViewClicked(false)
-        assertFalse(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active == null)
         // Tapping the search field takes the keys again; the app's later report is the user's click.
         getField<android.widget.EditText>(picker, "searchField").performClick()
-        assertTrue(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active != null)
         service.onUpdateSelection(2, 2, 4, 4, -1, -1)
-        assertFalse(bars.isEmojiPickerSearchInputActive())
+        assertTrue(bars.panelInput.active == null)
     }
 
     @Test
@@ -4452,6 +4765,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
         var commitResult = true
         var dropCommittedText = false
         var onCommitted: (() -> Unit)? = null
+        var provideExtractedText = true
         var extractedSelection: Int? = null
         var extractedOffset = 0
         var textBeforeCursor: String = ""
@@ -4509,7 +4823,7 @@ class PhysicalKeyboardInputMethodServiceDeviceBehaviorTest {
                         val count = (args?.getOrNull(0) as? Int) ?: textBeforeCursor.length
                         textBeforeCursor.takeLast(count)
                     }
-                    "getExtractedText" -> ExtractedText().apply {
+                    "getExtractedText" -> if (!provideExtractedText) null else ExtractedText().apply {
                         text = textBeforeCursor
                         startOffset = extractedOffset
                         selectionStart = extractedSelection ?: textBeforeCursor.length

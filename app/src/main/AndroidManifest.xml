@@ -165,6 +165,7 @@
             android:label="@string/software_keyboard_key_correction_title" android:theme="@style/Theme.Plektra" />
 
         <receiver android:name=".training.TypingTrainingReminderReceiver" android:exported="false" />
+        <receiver android:name=".update.EarlyAccessDismissReceiver" android:exported="false" />
 
         <activity android:name=".training.TypingTrainingActivity" android:exported="false"
             android:label="@string/typing_training_title" android:theme="@style/Theme.Plektra"

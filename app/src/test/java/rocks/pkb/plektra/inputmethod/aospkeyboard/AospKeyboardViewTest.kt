@@ -91,7 +91,7 @@ class AospKeyboardViewTest {
         }
         SettingsManager.SoftwareCtrlShortcutDisplay.entries.forEach { mode ->
             view.ctrlShortcutDisplay = mode
-            assertEquals("p · Slim mode", accessibilitySnapshot(view, "plektra_key_p").label)
+            assertEquals("p, Slim mode", accessibilitySnapshot(view, "plektra_key_p").label)
             assertTrue(view.performAccessibilityClickForResourceName("plektra_key_p"))
             assertEquals(KeyEvent.KEYCODE_P to "p", listener.strokes.last())
         }
@@ -219,7 +219,7 @@ class AospKeyboardViewTest {
         view.shifted = false
         view.ctrlPreviewActive = true
         view.ctrlPreviewLabels = mapOf(KeyEvent.KEYCODE_E to "Move up")
-        assertEquals("e · Move up", accessibilitySnapshot(view, "plektra_key_e").label)
+        assertEquals("e, Move up", accessibilitySnapshot(view, "plektra_key_e").label)
 
         view.ctrlPreviewActive = false
         view.symPageActive = true

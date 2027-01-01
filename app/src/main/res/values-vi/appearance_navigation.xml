@@ -26,7 +26,7 @@
     <string name="app_appearance_title">Giao diện</string>
     <string name="auto_correct_add_word_button_description">Hiện nút + trên thanh gợi ý cho từ chưa biết. Khi tắt, vị trí đó được dùng cho gợi ý thứ ba.</string>
     <string name="auto_correct_add_word_button_title">Hiện nút «Thêm từ» (+)</string>
-    <string name="auto_correct_suggestions_personalization_description">Học từ nội dung bạn gõ để gợi ý từ tiếp theo và từ trong ô trống. Khi tắt, các từ đã lưu được giữ lại và chỉ dùng gợi ý từ từ điển.</string>
+    <string name="auto_correct_suggestions_personalization_description">Học từ nội dung bạn gõ để gợi ý từ tiếp theo, từ khởi đầu và các ngoại lệ sửa lỗi lâu dài. Khi tắt, các từ đã lưu được giữ lại và chỉ dùng gợi ý từ từ điển.</string>
     <string name="auto_correct_suggestions_personalization_title">Gợi ý cá nhân hóa</string>
     <string name="corner_calibration_description">Hiệu chỉnh nâng cao đường viền bo tròn của màn hình.</string>
     <string name="hardware_only_mode_description">Plektra không hiển thị gì trong mọi ứng dụng: không thanh, bàn phím ảo, trang SYM, bộ chọn emoji, bảng nhớ tạm hay huy hiệu con trỏ, kể cả khi mở bằng phím hoặc phím tắt. Bàn phím vật lý vẫn hoạt động, gồm phím bổ trợ, phím tắt và lớp SYM phần cứng. Hữu ích với TalkBack hoặc khi chỉ gõ bằng bàn phím.</string>

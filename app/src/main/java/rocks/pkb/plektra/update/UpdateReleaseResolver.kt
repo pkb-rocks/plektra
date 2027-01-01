@@ -98,4 +98,4 @@ internal fun normalizeReleaseVersion(version: String): String =
     version.removePrefix("nightly/").removePrefix("v").removePrefix("V")
 
 internal fun normalizeReleaseNotesVersion(version: String): String =
-    normalizeReleaseVersion(version).substringBefore("-nightly.")
+    normalizeReleaseVersion(version).removeSuffix("-nightly").substringBefore("-nightly.")

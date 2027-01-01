@@ -1,0 +1,25 @@
+{
+  "version": "27.01",
+  "title": "Plektra 27.01",
+  "highlights": [
+    "Kiểu thanh bàn phím \"Viền\" mới bên cạnh \"Vòng cung\", với căn chỉnh chữ ổn định hơn khi gợi ý thay đổi.",
+    "Hỗ trợ bàn phím rời và bàn phím Mac với bố cục Plektra, phím tắt chuyển ngôn ngữ, phím tắt Command theo bố cục và thiết lập riêng cho từng ứng dụng.",
+    "Chế độ E-Ink chuyên biệt với khả năng tự nhận diện Onyx BOOX, giảm hiệu ứng chuyển động và tăng độ tương phản cho giao diện ePaper.",
+    "Lịch sử bảng nhớ tạm hai cột được thiết kế lại với chế độ xem đầy đủ và chỉnh sửa khi nhấn giữ: mã OTP nhạy cảm 6 hoặc 8 chữ số hiển thị rõ theo mặc định, mã PIN 4 chữ số vẫn bị che, có thể chọn che toàn bộ, và bản sao hệ thống Android chỉ bị xóa khi được cấp quyền truy cập và nội dung cùng thời điểm sao chép khớp rõ ràng.",
+    "Mặc định tự sửa lỗi thông minh hơn với từ ghép, gợi ý nơ-ron tùy chọn, tự sửa khi nhấn Phím cách và Enter, cùng khả năng ghi nhớ các lần người dùng chủ động bỏ qua sửa lỗi theo phiên và lâu dài."
+  ],
+  "improvements": [
+    "Giảm tải xử lý trên mỗi phím bấm của bàn phím vật lý, hạn chế bố cục lại thanh bàn phím và tự giải phóng các từ điển gợi ý không dùng đến.",
+    "Tìm kiếm cài đặt nhanh hơn nhờ hiển thị theo nhu cầu và giảm chi phí xử lý trợ năng.",
+    "Trợ lý thiết lập ngôn ngữ gõ và mô hình ngôn ngữ tích hợp ngay trong lần cài đặt đầu tiên với gợi ý gói phù hợp.",
+    "Các màn hình toàn màn hình của Plektra trên Titan 2 Elite giữ hướng dọc và ẩn thanh trạng thái gọn gàng trước lần vẽ đầu tiên."
+  ],
+  "bugFixes": [
+    "Nhấn Ctrl+C khi không bôi đen trên bàn phím ảo không còn làm mất văn bản đã sao chép trước đó khi nhấn Ctrl+V.",
+    "Gõ đa ngôn ngữ không còn biến các từ hợp lệ như \"as\" thành chữ viết tắt như \"AS\" giữa các từ điển đang bật.",
+    "Mã nhạy cảm đã hết hạn được xóa ngay khỏi lịch sử Plektra; bản sao trong bảng nhớ tạm hệ thống Android chỉ được xóa thêm khi Android cho phép truy cập và cả nội dung lẫn thời điểm sao chép khớp rõ ràng, không đảm bảo khi quyền truy cập bị hạn chế.",
+    "Sửa lỗi văng ứng dụng khi cuộn ở chế độ E-Ink và ổn định đường cơ sở chữ trên các ô cong và ô thu phóng của thanh bàn phím.",
+    "Bỏ qua thao tác chạm lặp lại khi chế độ gán giao diện bàn phím đang hoạt động đã được chọn sẵn."
+  ],
+  "docsUrl": "https://pkb.rocks/"
+}

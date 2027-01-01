@@ -1,0 +1,25 @@
+{
+  "version": "27.01",
+  "title": "Plektra 27.01",
+  "highlights": [
+    "Nowy styl paska klawiatury „Kontur” obok stylu „Łuk”, ze stabilniejszym wyrównaniem tekstu podczas aktualizacji podpowiedzi.",
+    "Obsługa klawiatur zewnętrznych i klawiatur Mac z układami Plektra, skrótami języka, skrótami Command dopasowanymi do układu oraz ustawieniami dla poszczególnych aplikacji.",
+    "Dedykowany tryb E-Ink z automatycznym wykrywaniem urządzeń Onyx BOOX, ograniczonymi animacjami i wyraźniejszym kontrastem motywu ePaper.",
+    "Przeprojektowana dwukolumnowa historia schowka z pełnym podglądem i edycją po przytrzymaniu: poufne 6- i 8-cyfrowe kody OTP są domyślnie widoczne, 4-cyfrowe kody PIN pozostają zamaskowane, pełne maskowanie można włączyć, a systemowa kopia Androida jest usuwana tylko przy dostępie i jednoznacznej zgodności treści oraz czasu kopiowania.",
+    "Lepsze ustawienia domyślne autokorekty z obsługą wyrazów złożonych, opcjonalnymi podpowiedziami neuronowymi, automatyczną korektą po Spacji i Enterze oraz zapamiętywaniem celowo cofniętych poprawek w sesji i na stałe."
+  ],
+  "improvements": [
+    "Mniejsze obciążenie na każde naciśnięcie klawisza na klawiaturach fizycznych, mniej ponownych przeliczeń układu paska oraz automatyczne zwalnianie nieużywanych słowników podpowiedzi.",
+    "Szybsze wyszukiwanie w ustawieniach dzięki leniwemu renderowaniu i mniejszemu narzutowi ułatwień dostępu.",
+    "Zintegrowany kreator wyboru języków pisania i modeli językowych przy pierwszej konfiguracji z dopasowanymi propozycjami pakietów.",
+    "Pełnoekranowe widoki Plektra na Titan 2 Elite pozostają w orientacji pionowej i czysto ukrywają pasek stanu przed pierwszym wyświetleniem."
+  ],
+  "bugFixes": [
+    "Naciśnięcie Ctrl+C bez zaznaczenia na klawiaturze ekranowej nie czyści już wcześniej skopiowanego tekstu przed Ctrl+V.",
+    "Pisanie wielojęzyczne nie zamienia już poprawnych słów, takich jak „as”, w skrótowce w rodzaju „AS” między aktywnymi słownikami.",
+    "Wygasłe poufne kody są natychmiast usuwane z historii Plektra; kopia w systemowym schowku Androida jest usuwana dodatkowo tylko wtedy, gdy Android zezwala na dostęp, a treść i czas kopiowania jednoznacznie się zgadzają, bez gwarancji przy braku dostępu.",
+    "Naprawiono awarię podczas przewijania w trybie E-Ink oraz ustabilizowano linie bazowe tekstu w zakrzywionych i skalowanych polach paska.",
+    "Nadmiarowe stuknięcia w już aktywny tryb przypisywania motywu klawiatury są teraz ignorowane."
+  ],
+  "docsUrl": "https://pkb.rocks/"
+}

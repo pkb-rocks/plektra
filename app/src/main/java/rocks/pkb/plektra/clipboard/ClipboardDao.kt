@@ -102,20 +102,23 @@ internal class ClipboardDao(
         db.update(TABLE, cv, "$COLUMN_ID = ?", arrayOf(entry.id.toString()))
     }
 
+    fun updateText(entry: ClipboardHistoryEntry) {
+        val values = ContentValues().apply {
+            put(COLUMN_TIMESTAMP, entry.timeStamp)
+            put(COLUMN_TEXT, entry.text)
+        }
+        check(db.update(TABLE, values, "$COLUMN_ID = ?", arrayOf(entry.id.toString())) == 1)
+    }
+
     fun delete(id: Long) {
         db.delete(TABLE, "$COLUMN_ID = ?", arrayOf(id.toString()))
     }
 
-    fun deleteNonPinned() {
-        db.delete(TABLE, "$COLUMN_PINNED = 0", null)
-    }
-
-    fun deleteExpired(normalCutoff: Long, sensitiveCutoff: Long) {
+    fun deleteExpiredNormal(normalCutoff: Long) {
         db.delete(
             TABLE,
-            "($COLUMN_SENSITIVE != 0 AND $COLUMN_TIMESTAMP <= ?) OR " +
-                "($COLUMN_SENSITIVE = 0 AND $COLUMN_PINNED = 0 AND $COLUMN_TIMESTAMP <= ?)",
-            arrayOf(sensitiveCutoff.toString(), normalCutoff.toString())
+            "$COLUMN_SENSITIVE = 0 AND $COLUMN_PINNED = 0 AND $COLUMN_TIMESTAMP <= ?",
+            arrayOf(normalCutoff.toString())
         )
     }
 

@@ -9,7 +9,7 @@
     <string name="packs_enable">Use installed models</string>
     <string name="packs_input_styles">Manage input languages</string>
     <string name="packs_offline">Couldn’t check for updates. Installed packs still work offline.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Download and use</string>
     <string name="pack_update">Update</string>
     <string name="pack_update_available">Update available</string>

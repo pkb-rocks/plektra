@@ -321,7 +321,7 @@ class NavModeController(
             else -> null
         } ?: return false
 
-        inputConnection.performContextMenuAction(actionId)
+        inputConnection.performMappedContextAction(actionId)
         Log.d(TAG, "Nav mode: performed action $action")
         return true
     }

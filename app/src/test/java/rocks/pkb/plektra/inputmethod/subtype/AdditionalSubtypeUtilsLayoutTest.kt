@@ -131,7 +131,7 @@ class AdditionalSubtypeUtilsLayoutTest {
         )
         val mapping = JsonLayoutLoader.loadLayout(context.assets, layoutId, context)
 
-        assertTrue(displayName.endsWith(" · Русский путь 273"))
+        assertTrue(displayName.endsWith(" (Русский путь 273)"))
         assertEquals(1, subtypes.size)
         assertEquals(layoutId, AdditionalSubtypeUtils.getKeyboardLayoutFromSubtype(subtypes[0]))
         assertEquals("й", mapping?.get(KeyEvent.KEYCODE_Q)?.lowercase)

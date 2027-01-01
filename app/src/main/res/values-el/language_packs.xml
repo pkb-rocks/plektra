@@ -9,7 +9,7 @@
     <string name="packs_enable">Χρήση εγκατεστημένων μοντέλων</string>
     <string name="packs_input_styles">Διαχείριση γλωσσών εισαγωγής</string>
     <string name="packs_offline">Δεν ήταν δυνατός ο έλεγχος για ενημερώσεις. Τα εγκατεστημένα πακέτα εξακολουθούν να λειτουργούν χωρίς σύνδεση στο διαδίκτυο.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Λήψη και χρήση</string>
     <string name="pack_update">Ενημέρωση</string>
     <string name="pack_update_available">Διαθέσιμη ενημέρωση</string>

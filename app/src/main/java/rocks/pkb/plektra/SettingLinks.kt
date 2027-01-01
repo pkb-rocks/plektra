@@ -87,6 +87,7 @@ object SettingLinkIds {
     const val AUTO_CORRECTION_SUGGESTIONS_PERSONALIZATION = "auto_correction.suggestions_personalization"
     const val AUTO_CORRECTION_ADD_WORD_BUTTON = "auto_correction.add_word_button"
     const val AUTO_CORRECTION_AUTO_LEARN_WORDS = "auto_correction.auto_learn_words"
+    const val AUTO_CORRECTION_RESET_EXCEPTIONS = "auto_correction.reset_exceptions"
     const val AUTO_CORRECTION_STARTER_WORDS = "auto_correction.starter_words"
     const val AUTO_CORRECTION_ACCENT_MATCHING = "auto_correction.accent_matching"
     const val AUTO_CORRECTION_KEYBOARD_PROXIMITY = "auto_correction.keyboard_proximity"
@@ -124,6 +125,8 @@ object SettingLinkIds {
     const val ADVANCED_SWIPE_INCREMENTAL_THRESHOLD = "advanced.swipe_incremental_threshold"
     const val ADVANCED_SENSITIVE_CLIPBOARD_RETENTION_TIME = "advanced.sensitive_clipboard_retention_time"
     const val ADVANCED_CLIPBOARD_RETENTION_TIME = "advanced.clipboard_retention_time"
+    const val ADVANCED_CLIPBOARD_FULLY_MASK_SENSITIVE = "advanced.clipboard_fully_mask_sensitive"
+    const val ADVANCED_CLIPBOARD_DELETE_CODE_AFTER_PASTE = "advanced.clipboard_delete_code_after_paste"
     const val ADVANCED_EXPERIMENTAL_CANDIDATES_VIEW = "advanced.experimental_candidates_view"
     const val ADVANCED_SHOW_TUTORIAL = "advanced.show_tutorial"
     const val ADVANCED_SHOW_RELEASE_NOTES_TUTORIAL = "advanced.show_release_notes_tutorial"
@@ -720,6 +723,11 @@ object SettingLinkRegistry {
             unavailableFallbackId = SettingLinkIds.AUTO_CORRECTION_SUGGESTIONS_PERSONALIZATION
         ),
         entry(
+            SettingLinkIds.AUTO_CORRECTION_RESET_EXCEPTIONS,
+            R.string.auto_correct_reset_exceptions_title,
+            destination = SettingsDestination.AutoCorrection
+        ),
+        entry(
             SettingLinkIds.AUTO_CORRECTION_ADD_WORD_BUTTON,
             R.string.auto_correct_add_word_button_title,
             R.string.auto_correct_add_word_button_description,
@@ -854,6 +862,18 @@ object SettingLinkRegistry {
             SettingLinkIds.ADVANCED_SENSITIVE_CLIPBOARD_RETENTION_TIME,
             R.string.clipboard_sensitive_retention_title,
             R.string.clipboard_sensitive_retention_description,
+            destination = SettingsDestination.Advanced
+        ),
+        entry(
+            SettingLinkIds.ADVANCED_CLIPBOARD_FULLY_MASK_SENSITIVE,
+            R.string.clipboard_fully_mask_sensitive_title,
+            R.string.clipboard_fully_mask_sensitive_description,
+            destination = SettingsDestination.Advanced
+        ),
+        entry(
+            SettingLinkIds.ADVANCED_CLIPBOARD_DELETE_CODE_AFTER_PASTE,
+            R.string.clipboard_delete_code_after_paste_title,
+            R.string.clipboard_delete_code_after_paste_description,
             destination = SettingsDestination.Advanced
         ),
         entry(
@@ -1267,10 +1287,13 @@ object SettingLinkRegistry {
         SettingLinkIds.AUTO_CORRECTION_STARTER_WORDS to R.string.kw_auto_correction_starter_words,
         SettingLinkIds.AUTO_CORRECTION_ADD_WORD_BUTTON to R.string.kw_auto_correction_add_word_button,
         SettingLinkIds.AUTO_CORRECTION_AUTO_LEARN_WORDS to R.string.kw_auto_correction_auto_learn,
+        SettingLinkIds.AUTO_CORRECTION_RESET_EXCEPTIONS to R.string.kw_auto_correction_reset_exceptions,
         SettingLinkIds.AUTO_CORRECTION_ACCENT_MATCHING to R.string.kw_auto_correction_accent_matching,
         SettingLinkIds.AUTO_CORRECTION_EXACT_TYPING to R.string.kw_auto_correction_exact_typing,
         SettingLinkIds.ACCESSIBILITY_SUGGESTIONS_DELAY to R.string.kw_accessibility_suggestions_delay,
         SettingLinkIds.ADVANCED_SWIPE_INCREMENTAL_THRESHOLD to R.string.kw_advanced_swipe_threshold,
+        SettingLinkIds.ADVANCED_CLIPBOARD_FULLY_MASK_SENSITIVE to R.string.kw_clipboard_fully_mask_sensitive,
+        SettingLinkIds.ADVANCED_CLIPBOARD_DELETE_CODE_AFTER_PASTE to R.string.kw_clipboard_delete_code_after_paste,
         SettingLinkIds.ADVANCED_SHARE_SAVE_FOLDER to R.string.kw_share_save_folder,
         SettingLinkIds.ADVANCED_SHARE_GALLERY_ALBUM to R.string.kw_share_gallery_album,
         SettingLinkIds.MODIFIERS_LONG_PRESS_MODIFIER to R.string.kw_modifiers_long_press_modifier,

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Langues d’écriture</string>
+    <string name="writing_setup_more_languages">Plus</string>
+    <string name="writing_setup_dialog_title">Choisir les langues d’écriture</string>
+    <string name="writing_setup_done">Terminé</string>
+    <string name="writing_setup_loading">Vérification des packs…</string>
+    <string name="writing_setup_status_active">Actif sur votre appareil</string>
+    <string name="writing_setup_status_dictionaries">Dictionnaires locaux actifs</string>
+    <string name="writing_setup_pack_benefit">Corrections et prédictions hors ligne sur votre appareil.</string>
+    <string name="writing_setup_includes_dicts">Inclut les dictionnaires manquants.</string>
+    <string name="writing_setup_ready_local">Déjà enregistré sur votre appareil.</string>
+    <string name="writing_setup_partial_coverage_local">%1$s utilise des dictionnaires locaux.</string>
+    <string name="writing_setup_partial_coverage_missing">Aucun pack pour %1$s. Vérifiez les dictionnaires disponibles dans la gestion.</string>
+    <string name="writing_setup_download_and_enable">Télécharger et activer (%1$s)</string>
+    <string name="writing_setup_update_pack">Mettre à jour (%1$s)</string>
+    <string name="writing_setup_activate_local">Activer</string>
+    <string name="writing_setup_retry">Réessayer</string>
+    <string name="writing_setup_use_dictionaries">Utiliser les dictionnaires locaux</string>
+    <string name="writing_setup_continue_without_model">Continuer sans modèle</string>
+    <string name="writing_setup_dictionaries_selected_all">Vous pourrez télécharger un pack plus tard.</string>
+    <string name="writing_setup_local_dicts_partial">Dictionnaires locaux : %1$s. Non installés : %2$s (vérifiez la disponibilité dans la gestion).</string>
+    <string name="writing_setup_local_dicts_none">Aucun dictionnaire local installé. Vérifiez les packs ou dictionnaires disponibles dans la gestion.</string>
+    <string name="writing_setup_unavailable_with_local">Aucun modèle pour cette sélection. Les dictionnaires locaux sont prêts.</string>
+    <string name="writing_setup_unavailable_no_local">Aucun modèle pour cette sélection.</string>
+    <string name="writing_setup_downloading_generic">Téléchargement du pack…</string>
+    <string name="writing_setup_download_progress">%1$s sur %2$s</string>
+    <string name="writing_setup_verifying">Vérification du pack…</string>
+    <string name="writing_setup_continue_while_downloading">Vous pouvez continuer le tutoriel.</string>
+    <string name="writing_setup_cancel">Annuler</string>
+    <string name="writing_setup_error_network">Échec du téléchargement. Vérifiez votre connexion et réessayez.</string>
+    <string name="writing_setup_error_integrity">Échec de la vérification du pack. Réessayez.</string>
+    <string name="writing_setup_error_storage">Impossible d’enregistrer le pack. Vérifiez l’espace libre et réessayez.</string>
+    <string name="writing_setup_manage_all">Gérer tous les packs</string>
+</resources>

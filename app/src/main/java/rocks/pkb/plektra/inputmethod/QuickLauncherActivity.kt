@@ -1608,7 +1608,7 @@ private fun commandDisplayLabel(
 ): String {
     val alias = customization?.customSearch?.trim().orEmpty()
     return if (showAliasFirst && alias.isNotBlank()) {
-        "$alias | ${command.label}"
+        "$alias (${command.label})"
     } else {
         command.label
     }

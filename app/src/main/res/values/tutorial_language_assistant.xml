@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Writing languages</string>
+    <string name="writing_setup_more_languages">More</string>
+    <string name="writing_setup_dialog_title">Choose writing languages</string>
+    <string name="writing_setup_done">Done</string>
+    <string name="writing_setup_loading">Checking language packs…</string>
+    <string name="writing_setup_status_active">Active on your device</string>
+    <string name="writing_setup_status_dictionaries">Local dictionaries active</string>
+    <string name="writing_setup_pack_benefit">Offline corrections and predictions on your device.</string>
+    <string name="writing_setup_includes_dicts">Includes missing dictionaries.</string>
+    <string name="writing_setup_ready_local">Already saved on your device.</string>
+    <string name="writing_setup_partial_coverage_local">%1$s uses local dictionaries.</string>
+    <string name="writing_setup_partial_coverage_missing">No pack for %1$s. Check management for available dictionaries.</string>
+    <string name="writing_setup_download_and_enable">Download and enable (%1$s)</string>
+    <string name="writing_setup_update_pack">Update (%1$s)</string>
+    <string name="writing_setup_activate_local">Enable</string>
+    <string name="writing_setup_retry">Try again</string>
+    <string name="writing_setup_use_dictionaries">Use local dictionaries</string>
+    <string name="writing_setup_continue_without_model">Continue without model</string>
+    <string name="writing_setup_dictionaries_selected_all">You can download a pack later anytime.</string>
+    <string name="writing_setup_local_dicts_partial">Local dictionaries: %1$s. Not installed: %2$s (check management for availability).</string>
+    <string name="writing_setup_local_dicts_none">No local dictionary installed. Check management for available packs or dictionaries.</string>
+    <string name="writing_setup_unavailable_with_local">No language model for this selection. Local dictionaries are ready.</string>
+    <string name="writing_setup_unavailable_no_local">No language model for this selection.</string>
+    <string name="writing_setup_downloading_generic">Downloading language pack…</string>
+    <string name="writing_setup_download_progress">%1$s of %2$s</string>
+    <string name="writing_setup_verifying">Checking pack…</string>
+    <string name="writing_setup_continue_while_downloading">You can keep using the tutorial.</string>
+    <string name="writing_setup_cancel">Cancel</string>
+    <string name="writing_setup_error_network">Download failed. Check your connection and try again.</string>
+    <string name="writing_setup_error_integrity">Pack verification failed. Please try again.</string>
+    <string name="writing_setup_error_storage">Couldn’t save pack. Check free storage and try again.</string>
+    <string name="writing_setup_manage_all">Manage all packs</string>
+</resources>

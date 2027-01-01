@@ -13,6 +13,8 @@ import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
+import rocks.pkb.plektra.WritingSetupSelection
+import rocks.pkb.plektra.WritingStyle
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.localeString
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils.setAdditionalInputMethodSubtypesCompat
@@ -393,9 +395,13 @@ internal class ImeSubtypeRegistry(
     fun getLocaleFromSubtype(subtypeOverride: InputMethodSubtype? = null): Locale {
         val imm = context.getSystemService(InputMethodManager::class.java)
         val subtype = subtypeOverride ?: imm.currentInputMethodSubtype
-        val raw = subtype?.localeString()?.takeIf(String::isNotBlank)
-            ?: context.applicationContext.resources.configuration.locales[0].toLanguageTag()
+        val subtypeLocale = subtype?.localeString()?.takeIf(String::isNotBlank)
+        if (subtypeLocale == null) {
+            WritingSetupSelection.pending(context)?.firstOrNull()?.let { return Locale.forLanguageTag(it) }
+        }
+        val raw = subtypeLocale ?: context.applicationContext.resources.configuration.locales[0].toLanguageTag()
         val layout = AdditionalSubtypeUtils.resolveInputStyleLayout(context.assets, context, subtype)
+        if (subtypeLocale != null) WritingSetupSelection.bindFirstSubtype(context, WritingStyle(raw, layout))
         val localeString = SettingsManager.primaryWritingLanguage(context, raw, layout)
         return try {
             AdditionalSubtypeUtils.localeFromSubtypeString(localeString)
@@ -407,11 +413,16 @@ internal class ImeSubtypeRegistry(
 
     fun getAdditionalSuggestionLocalesForActiveInputStyle(): List<Locale> {
         val imm = context.getSystemService(InputMethodManager::class.java)
-        val subtypeLocale = imm.currentInputMethodSubtype?.localeString()
-            ?: context.applicationContext.resources.configuration.locales[0].toLanguageTag()
+        val subtype = imm.currentInputMethodSubtype
+        val subtypeLocale = subtype?.localeString()?.takeIf(String::isNotBlank)
+        if (subtypeLocale == null && SettingsManager.isExperimentalSuggestionsEnabled(context)) {
+            WritingSetupSelection.pending(context)?.let { return it.drop(1).map(Locale::forLanguageTag) }
+        }
         return AutoCorrector.resolveActiveAdditionalSuggestionLocales(
             context = context,
-            subtypeLocale = subtypeLocale
+            subtypeLocale = subtypeLocale ?: context.applicationContext.resources.configuration.locales[0].toLanguageTag(),
+            // The automatic layout can differ from the last manually selected layout.
+            layout = AdditionalSubtypeUtils.resolveInputStyleLayout(context.assets, context, subtype)
         )
     }
 

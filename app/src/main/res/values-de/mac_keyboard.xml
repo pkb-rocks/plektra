@@ -1,13 +1,13 @@
 <resources>
     <string name="external_keyboards_title">Externe Tastaturen</string>
-    <string name="external_keyboard_connected">Verbunden · %1$s</string>
-    <string name="external_keyboard_disconnected">USB &amp; Bluetooth · Nicht verbunden</string>
-    <string name="keyboard_switching_status_external">Physisch · Externe Tastatur verbunden</string>
+    <string name="external_keyboard_connected">Verbunden: %1$s</string>
+    <string name="external_keyboard_disconnected">USB &amp; Bluetooth, nicht verbunden</string>
+    <string name="keyboard_switching_status_external">Physisch, externe Tastatur verbunden</string>
 
     <string name="external_keyboard_section_layout">Belegung</string>
     <string name="external_keyboard_layout_title">Aktives Layout</string>
     <string name="external_keyboard_layout_mac_active">Deutsches Mac-QWERTZ mit Option- und Shift+Option-Zeichen aktiv.</string>
-    <string name="external_keyboard_layout_open_hint">Unter »Eingabesprachen« für Option-Zeichen »QWERTZ | Deutsch (Mac)« wählen.</string>
+    <string name="external_keyboard_layout_open_hint">Unter »Eingabesprachen« für Option-Zeichen »QWERTZ Deutsch (Mac)« wählen.</string>
 
     <string name="external_keyboard_section_shortcuts">Kurzbefehle</string>
     <string name="mac_shortcuts_title">Mac-Kurzbefehle</string>
@@ -43,17 +43,17 @@
     <string name="mac_test_summary">Prüfen, ob deine Tastatur Mac- oder Windows-Modifikatortasten sendet.</string>
     <string name="mac_test_layout_label">Plektra-Layout</string>
     <string name="mac_test_layout_mac_hint">Aktiv für Option-Zeichen wie ⌥L → @ und ⌥W → ∑.</string>
-    <string name="mac_test_layout_other_hint">Wird unter »Eingabesprachen« gewählt. Für ⌥L → @ »QWERTZ | Deutsch (Mac)« wählen.</string>
+    <string name="mac_test_layout_other_hint">Wird unter »Eingabesprachen« gewählt. Für ⌥L → @ »QWERTZ Deutsch (Mac)« wählen.</string>
     <string name="mac_test_hardware_label">Gemessene Hardwarebelegung</string>
     <string name="mac_test_unknown">Wartet auf Tastenkombination</string>
     <string name="mac_test_waiting_connected">Verbunden: %1$s. Drücke die Testtasten unten.</string>
     <string name="mac_test_waiting_disconnected">Externe Tastatur verbinden und Testtasten unten drücken.</string>
     <string name="mac_test_mac">Mac-Belegung erkannt</string>
     <string name="mac_test_mac_detail">Modifikatortasten entsprechen macOS (Option und Command).</string>
-    <string name="mac_test_mac_detail_device">%1$s · Modifikatortasten entsprechen macOS (Option und Command).</string>
+    <string name="mac_test_mac_detail_device">%1$s: Modifikatortasten entsprechen macOS (Option und Command).</string>
     <string name="mac_test_pc">Windows-/PC-Belegung erkannt</string>
     <string name="mac_test_pc_detail">Modifikatortasten entsprechen Windows/PC (Alt und Start/Meta liegen vertauscht zu Mac).</string>
-    <string name="mac_test_pc_detail_device">%1$s · Modifikatortasten entsprechen Windows/PC (Alt und Start/Meta liegen vertauscht zu Mac).</string>
+    <string name="mac_test_pc_detail_device">%1$s: Modifikatortasten entsprechen Windows/PC (Alt und Start/Meta liegen vertauscht zu Mac).</string>
 
     <string name="mac_test_section_keys">Zu prüfende Taste</string>
     <string name="mac_test_prompt">Halte die Taste direkt links neben der Leertaste (cmd/alt) gedrückt und tippe auf Shift.</string>
@@ -70,10 +70,10 @@
     <string name="mac_test_switch_pc_label">Windows-/PC-Modus</string>
     <string name="mac_test_switch_pc_keys">Fn + P</string>
     <string name="mac_test_switch_after">Danach erneut testen, um die geänderte Hardwarebelegung zu prüfen.</string>
-    <string name="mac_test_open_layouts_summary">Plektra-Layout ändern (z. B. »QWERTZ | Deutsch (Mac)«).</string>
+    <string name="mac_test_open_layouts_summary">Plektra-Layout ändern (z. B. »QWERTZ Deutsch (Mac)«).</string>
 
-    <string name="hardware_filter_label">Plektra · Clicks &amp; Meta/Command</string>
-    <string name="hardware_filter_label_nightly">Plektra Nightly · Clicks &amp; Meta/Command</string>
+    <string name="hardware_filter_label">Plektra: Clicks &amp; Meta/Command</string>
+    <string name="hardware_filter_label_nightly">Plektra Nightly: Clicks &amp; Meta/Command</string>
     <string name="hardware_filter_description">Plektra erkennt Tastendrücke physischer Tastaturen in allen Apps. Unter »Externe Tastaturen« und »Sondertasten« entscheidest du einzeln über Textbearbeitung, QuickLauncher und Clicks.</string>
 
     <string name="kw_keyboards_devices_external">Bluetooth USB Standard externe Tastatur Mac Logitech MX Keys Mini QWERTZ</string>

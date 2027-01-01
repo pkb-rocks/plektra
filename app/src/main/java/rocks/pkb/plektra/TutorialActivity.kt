@@ -162,11 +162,14 @@ fun TutorialScreen(
     val lastSeenWhatsNewVersion = remember {
         SettingsManager.getLastSeenWhatsNewVersion(context)
     }
-    var releaseNotes by remember {
-        mutableStateOf(ReleaseNotesSummary.fallback(BuildConfig.VERSION_NAME, releaseNotesLanguageTag))
+    var releaseNotes by remember(updateTutorial, releaseNotesLanguageTag) {
+        mutableStateOf(
+            if (updateTutorial) ReleaseNotesSummary.fallback(context, BuildConfig.VERSION_NAME, releaseNotesLanguageTag)
+            else ReleaseNotesSummary(BuildConfig.VERSION_NAME, "", emptyList())
+        )
     }
 
-    LaunchedEffect(updateTutorial) {
+    LaunchedEffect(updateTutorial, releaseNotesLanguageTag) {
         if (updateTutorial) {
             fetchReleaseNotesForVersion(
                 version = BuildConfig.VERSION_NAME,
@@ -347,7 +350,7 @@ fun TutorialScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -361,7 +364,7 @@ fun TutorialScreen(
                                     )
                                 }
                             },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -369,13 +372,18 @@ fun TutorialScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.tutorial_previous), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = stringResource(R.string.tutorial_previous),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
 
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -405,7 +413,7 @@ fun TutorialScreen(
                             }
                         }
                         if (index < pages.size - 1) {
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                         }
                     }
                 }
@@ -421,9 +429,14 @@ fun TutorialScreen(
                                     )
                                 }
                             },
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Text(stringResource(R.string.tutorial_next), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = stringResource(R.string.tutorial_next),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -458,22 +471,33 @@ private fun TutorialPage(
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
-    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp <= 640
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val compact = configuration.screenHeightDp <= 640
+    val compactWidth = configuration.screenWidthDp <= 360
+    val scrollActionWithContent = configuration.screenHeightDp <= 480
+    val horizontalPadding = if (compactWidth) 16.dp else 24.dp
     val scrollState = rememberScrollState()
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Column(
             modifier = Modifier
-                .fillMaxHeight()
-                .widthIn(max = TutorialPageMaxWidth)
+                .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .verticalScroll(scrollState),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .widthIn(max = TutorialPageMaxWidth)
                     .fillMaxWidth()
-                    .verticalScroll(scrollState)
-                    .padding(top = if (compact) 6.dp else 16.dp, bottom = 8.dp),
+                    .padding(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        top = if (compact) 4.dp else 16.dp,
+                        bottom = 12.dp
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 when {
@@ -481,7 +505,7 @@ private fun TutorialPage(
                     icon != null -> TutorialIconSurface(icon = icon)
                 }
                 if (iconContent != null || icon != null) {
-                    Spacer(modifier = Modifier.height(if (compact) 10.dp else 20.dp))
+                    Spacer(modifier = Modifier.height(if (compact) 6.dp else 20.dp))
                 }
                 Text(
                     text = title,
@@ -492,7 +516,7 @@ private fun TutorialPage(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (text != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = text,
                         style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
@@ -501,15 +525,27 @@ private fun TutorialPage(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Spacer(modifier = Modifier.height(if (compact) 12.dp else 24.dp))
+                Spacer(modifier = Modifier.height(if (compact) 8.dp else 20.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
                     content = content
                 )
+                if (scrollActionWithContent && action != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        action()
+                    }
+                }
             }
+        }
+        if (!scrollActionWithContent) {
             // A hairline shows that more content scrolls below the pinned action.
             HorizontalDivider(
+                modifier = Modifier
+                    .widthIn(max = TutorialPageMaxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPadding),
                 color = if (scrollState.canScrollForward) {
                     MaterialTheme.colorScheme.outlineVariant
                 } else {
@@ -519,7 +555,9 @@ private fun TutorialPage(
             if (action != null) {
                 Box(
                     modifier = Modifier
+                        .widthIn(max = TutorialPageMaxWidth)
                         .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding)
                         .padding(top = 4.dp, bottom = 8.dp)
                 ) {
                     action()
@@ -713,14 +751,13 @@ fun TutorialWhatsNewPageContent(
             )
         }
     ) {
+        EarlyAccessNotice()
         NotificationPermissionRow(tutorial = true)
-        LanguagePackSetupCard(isUpdate = true)
         Spacer(modifier = Modifier.height(4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             page.summary.highlights.forEach { highlight ->
                 ReleaseNoteRow(text = highlight, icon = Icons.Filled.Star, prominent = true)
             }
-            TypingTrainingWhatsNewCard()
             page.summary.improvements.forEach { improvement ->
                 ReleaseNoteRow(text = improvement, icon = Icons.Filled.CheckCircle, prominent = false)
             }
@@ -829,6 +866,7 @@ fun TutorialWelcomePageContent(
         getTutorialLanguageOptionLabel(context, selectedLanguageTag!!)
     }
 
+    val compactLogo = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp <= 640
     TutorialPage(
         title = stringResource(R.string.tutorial_page_welcome_title),
         modifier = modifier,
@@ -836,26 +874,58 @@ fun TutorialWelcomePageContent(
             Image(
                 painter = painterResource(id = R.drawable.tutorial_plektra_logo),
                 contentDescription = null,
-                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(15.dp))
+                modifier = Modifier
+                    .size(if (compactLogo) 40.dp else 60.dp)
+                    .clip(RoundedCornerShape(if (compactLogo) 10.dp else 15.dp))
             )
         }
     ) {
-        ExposedDropdownMenuBox(
-            expanded = appLanguageExpanded,
-            onExpandedChange = { appLanguageExpanded = it }
-        ) {
-            OutlinedTextField(
-                value = selectedLanguageLabel,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.app_language_label)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = appLanguageExpanded) },
+        WritingSetupAssistant()
+        NotificationPermissionRow(tutorial = true)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-            )
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { appLanguageExpanded = true },
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Language,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.app_language_label),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = selectedLanguageLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
-            ExposedDropdownMenu(
+            DropdownMenu(
                 expanded = appLanguageExpanded,
                 onDismissRequest = { appLanguageExpanded = false }
             ) {
@@ -868,7 +938,6 @@ fun TutorialWelcomePageContent(
                     DropdownMenuItem(
                         text = { Text(label) },
                         onClick = {
-                            WritingStyle.current(context).suggestForAppLanguage(context, tag)
                             SettingsManager.setAppLanguageTag(context, tag)
                             selectedLanguageTag = tag
                             appLanguageExpanded = false
@@ -876,39 +945,6 @@ fun TutorialWelcomePageContent(
                         }
                     )
                 }
-            }
-        }
-
-        WritingLanguagesPicker()
-        NotificationPermissionRow(tutorial = true)
-        LanguagePackSetupCard(isUpdate = false)
-    }
-}
-
-@Composable
-private fun LanguagePackSetupCard(isUpdate: Boolean) {
-    val context = LocalContext.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                stringResource(if (isUpdate) R.string.packs_update_title else R.string.packs_setup_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(stringResource(R.string.packs_setup_body), style = MaterialTheme.typography.bodyMedium)
-            Button(
-                onClick = { openSettingEntryByLink(context, SettingLinkIds.LANGUAGE_MODELS) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.packs_choose))
             }
         }
     }

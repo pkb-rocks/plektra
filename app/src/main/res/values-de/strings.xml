@@ -149,7 +149,7 @@
     <string name="auto_correct_keyboard_bar_link_description">Festlegen, wo Vorschläge in der Tastaturleiste erscheinen.</string>
     <string name="kw_auto_correction_starter_words">Startwörter, Startwort, leeres Feld, neuer Satz, erstes Wort, häufige Wörter, Wörterbuch, Vorschläge</string>
     <string name="auto_correct_suggestions_personalization_title">Personalisierte Vorschläge</string>
-    <string name="auto_correct_suggestions_personalization_description">Lernt aus deiner Eingabe für Wortfolge- und Startvorschläge. Ausgeschaltet bleiben gespeicherte Wörter erhalten und es werden nur Wörterbuchvorschläge genutzt.</string>
+    <string name="auto_correct_suggestions_personalization_description">Lernt aus deiner Eingabe für Wortfolge- und Startvorschläge sowie dauerhafte Korrekturausnahmen. Ausgeschaltet bleiben gespeicherte Wörter erhalten und es werden nur Wörterbuchvorschläge genutzt.</string>
     <string name="auto_correct_add_word_button_title">„Wort hinzufügen“ (+)-Taste anzeigen</string>
     <string name="auto_correct_add_word_button_description">Zeigt die +-Taste in der Vorschlagsleiste für unbekannte Wörter an. Ausgeschaltet wird der Platz für einen dritten Vorschlag genutzt.</string>
     <string name="auto_correct_auto_learn_title">Unbekannte Wörter automatisch lernen</string>
@@ -157,6 +157,12 @@
     <string name="auto_correct_auto_learn_info">Ein Vorkommen zählt, wenn du das Wort mit Leerzeichen oder Satzzeichen abschließt, es so stehen lässt und das nächste Wort beginnst. Löschen, Korrigieren oder Rückgängigmachen zählt nicht, ebenso wenig Passwort- und private Felder, Web- und E-Mail-Adressen, Wörter mit Ziffern, Wörter unter drei Buchstaben oder Wörter, die das Wörterbuch schon kennt. Gezählt wird je Sprache und nur auf diesem Gerät. Entfernst du ein gelerntes Wort aus dem persönlichen Wörterbuch, wird es nicht erneut automatisch gelernt. Mit „Aus“ oder ohne personalisierte Vorschläge wird die Zählung gelöscht; gelernte Wörter bleiben.</string>
     <string name="auto_correct_auto_learn_off">Aus</string>
     <string name="auto_correct_auto_learn_after">Nach %1$d×</string>
+    <string name="auto_correct_reset_exceptions_title">Korrekturausnahmen zurücksetzen</string>
+    <string name="auto_correct_reset_exceptions_info">Wenn du eine automatische Korrektur rückgängig machst oder deine Schreibweise erneut eingibst, merkt sich Plektra diese Ausnahme für die aktuelle Eingabesitzung. Bei aktivierter Personalisierung wird ab dem ersten Widerspruch nur ein gesalzener Fingerabdruck lokal als Zähler gespeichert; ab dem zweiten identischen Widerspruch wirkt die Ausnahme dauerhaft. Ohne Personalisierung gilt nur der Sitzungsschutz. Passwort- und private Felder werden nie gelernt.</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">Gespeicherte Korrekturausnahmen auf diesem Gerät löschen? Dein persönliches Wörterbuch bleibt erhalten.</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Zurücksetzen</string>
+    <string name="auto_correct_reset_exceptions_done">Korrekturausnahmen zurückgesetzt</string>
+    <string name="kw_auto_correction_reset_exceptions">zurücksetzen, löschen, gelernte, Korrekturausnahmen, Autokorrektur Ausnahmen, abgelehnte Korrekturen, rückgängig, Übersteuerung, Widerspruch, Personalisierung, Fingerabdruck, Datenschutz</string>
     <string name="auto_correct_accent_matching_title">Akzente &amp; Schreibzeichen</string>
     <string name="auto_correct_auto_replace_title">Automatische Korrektur</string>
     <string name="auto_correct_auto_replace_description">Wörterbuchvorschläge nutzen, um wahrscheinliche Tippfehler bei Leerzeichen oder Enter zu korrigieren. Ausgeschaltet bleiben Rechtschreibvorschläge ohne Wörterbuchkorrektur erhalten. Textersetzungen und Großschreibung haben eigene Einstellungen.</string>
@@ -564,8 +570,8 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="hardware_keyboard_detected_device_title">Erkanntes Gerät</string>
     <string name="hardware_keyboard_detected_device_summary">%1$s, %2$s</string>
     <string name="hardware_keyboard_device_bound">Gerätegebunden</string>
-    <string name="keyboard_profile_option_clicks_razr">Clicks for Razr | Razrberry</string>
-    <string name="keyboard_profile_option_clicks_pixel">Clicks for Pixel 9/9 Pro | Clixel</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks for Razr (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks for Pixel 9/9 Pro (Clixel)</string>
     <string name="keyboard_profile_option_clicks_power_converted">Clicks Power Keyboard (konvertiert)</string>
     <string name="hardware_keyboard_behavior_title">Gerätespezifisches Verhalten</string>
     <string name="hardware_keyboard_profile_titan2_description">Unihertz-spezifische Tastenbehandlung und Belegung.</string>
@@ -2078,10 +2084,10 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="typing_training_layout_hint_de">Stelle die Bildschirmtastatur für Deutsch auf QWERTZ im Stil Extended ISO.</string>
     <string name="typing_training_layout_hint_en">Stelle die Bildschirmtastatur für Englisch auf QWERTY.</string>
     <string name="typing_training_layout_hint_other">Wähle eine Bildschirmtastatur-Belegung mit den Buchstaben dieser Sprache. Akzente liegen oft auf langem Druck, oder ignoriere sie oben.</string>
-    <string name="typing_training_layout_mismatch">Aktive Tastatur: %1$s · %2$s. Sie entspricht nicht dem empfohlenen Layout für diese Sprache.</string>
+    <string name="typing_training_layout_mismatch">Aktive Tastatur: %1$s (%2$s). Sie entspricht nicht dem empfohlenen Layout für diese Sprache.</string>
     <string name="typing_training_start">Starten</string>
     <string name="typing_training_stop">Beenden und speichern</string>
-    <string name="typing_training_result">%1$d WPM · %2$d von %3$d Wörtern exakt</string>
+    <string name="typing_training_result">%1$d WPM, %2$d von %3$d Wörtern exakt</string>
     <string name="typing_training_sessions">Gespeicherte Sitzungen</string>
     <string name="typing_training_no_sessions">Noch keine Sitzungen.</string>
     <string name="typing_training_export">Exportieren</string>
@@ -2139,11 +2145,11 @@ Jede Taste kann als Keycode, Aktion, Native Ctrl oder Keine konfiguriert werden.
     <string name="key_correction_reset_done">Kalibrierung entfernt.</string>
     <string name="key_correction_no_profiles">Noch keine Kalibrierung. Ohne sie nutzt die Tastenkorrektur Standardstreuungen und den Wortkontext.</string>
     <string name="key_correction_calibration_explanation">Die Kalibrierung misst pro Taste, wie weit deine Berührungen von ihrer Mitte abweichen, getrennt nach Bildschirmgröße (zu- oder aufgeklappt), Ausrichtung und Layout. Die Tipptraining-Sitzungen bleiben unverändert, kalibrieren lässt sich jederzeit neu. Versätze werden nur genutzt, wenn das Nachspielen deiner eigenen Sitzungen zeigt, dass sie Fehler verringern.</string>
-    <string name="key_correction_profile_summary">Sitzungen: %1$d · Berührungen: %2$d · Streuung %3$.1f × %4$.1f mm</string>
+    <string name="key_correction_profile_summary">Sitzungen: %1$d, Berührungen: %2$d, Streuung %3$.1f × %4$.1f mm</string>
     <string name="key_correction_offsets_enabled">Tastenversätze aktiv: Sie verringern Fehler auf Sitzungen, die für die Prüfung zurückgehalten wurden.</string>
     <string name="key_correction_offsets_disabled">Tastenversätze aus: Sie haben auf Sitzungen, die für die Prüfung zurückgehalten wurden, keine Fehler eingespart.</string>
     <string name="key_correction_offsets_unvalidated">Tastenversätze aus: Für die Prüfung braucht es mindestens zwei Sitzungen.</string>
-    <string name="key_correction_validation">Prüfung (Berührungen: %1$d): nur Tastenfläche %2$.1f %% · ohne Versatz %3$.1f %% · mit Versatz %4$.1f %% falsch</string>
+    <string name="key_correction_validation">Prüfung (Berührungen: %1$d): nur Tastenfläche %2$.1f %%, ohne Versatz %3$.1f %%, mit Versatz %4$.1f %% falsch</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm horizontal, %3$+.1f mm vertikal (Berührungen: %4$d)</string>
 
     <!-- Update reminders -->

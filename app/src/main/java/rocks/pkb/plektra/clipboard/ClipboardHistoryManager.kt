@@ -6,22 +6,26 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.util.Log
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputConnection
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.share.ShareClipboardCache
+import java.security.MessageDigest
 import kotlin.concurrent.thread
 
 /**
  * Connects the Android clipboard and the history UI to [ClipboardHistory].
  * Reads are pure functions of the latest published snapshot, the device lock state and the
- * current time; changes are requests by stable entry id that the history validates again
+ * current time; changes carry the displayed entry, which the history validates again
  * when it executes them.
  */
 class ClipboardHistoryManager internal constructor(
@@ -42,12 +46,14 @@ class ClipboardHistoryManager internal constructor(
 
     data class UiState(val status: Status, val entries: List<ClipboardHistoryEntry>)
 
+    private val privateState by lazy { context.getSharedPreferences("clipboard_history_state", Context.MODE_PRIVATE) }
     private lateinit var clipboardManager: ClipboardManager
     private var isEnabled: Boolean = true // TODO: Add setting
     private var deviceStateReceiverRegistered = false
     private var screenOffReceived = false
     private var lastHistoryAccessible: Boolean? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val removalListener = ::clearMatchingSystemCopy
     private val expiryCleanup = Runnable { history.purgeExpired(retention(), republish = true) }
     private val historyChangeListeners = linkedSetOf<() -> Unit>()
     private val snapshotListener: (ClipboardHistory.Snapshot) -> Unit = { snapshot ->
@@ -57,6 +63,7 @@ class ClipboardHistoryManager internal constructor(
 
     private val failureListener: (ClipboardHistory.Operation) -> Unit = { operation ->
         when (operation) {
+            ClipboardHistory.Operation.EDIT -> showError(R.string.clipboard_entry_edit_failed)
             ClipboardHistory.Operation.SAVE -> showError(R.string.clipboard_save_failed)
             ClipboardHistory.Operation.PIN -> showError(R.string.clipboard_pin_failed)
             ClipboardHistory.Operation.DELETE -> showError(R.string.clipboard_delete_failed)
@@ -81,6 +88,7 @@ class ClipboardHistoryManager internal constructor(
                 return
             }
             screenOffReceived = intent?.action == Intent.ACTION_SCREEN_OFF
+            if (!screenOffReceived && history.snapshot.nextExpiry <= clock()) reapplyRetention()
             refreshAccessState()
         }
     }
@@ -89,6 +97,7 @@ class ClipboardHistoryManager internal constructor(
         clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboardManager.addPrimaryClipChangedListener(this)
         history.addListener(snapshotListener)
+        history.addRemovalListener(removalListener)
         history.addFailureListener(failureListener)
         SettingsManager.getPreferences(context).registerOnSharedPreferenceChangeListener(retentionListener)
         registerDeviceStateReceiver()
@@ -102,6 +111,7 @@ class ClipboardHistoryManager internal constructor(
         // An already loaded history publishes nothing on start; this schedules expiry for this manager.
         reapplyRetention()
         if (isEnabled) {
+            refreshAccessState()
             fetchPrimaryClip()
         }
     }
@@ -113,6 +123,7 @@ class ClipboardHistoryManager internal constructor(
             deviceStateReceiverRegistered = false
         }
         history.removeListener(snapshotListener)
+        history.removeRemovalListener(removalListener)
         history.removeFailureListener(failureListener)
         SettingsManager.getPreferences(context).unregisterOnSharedPreferenceChangeListener(retentionListener)
         mainHandler.removeCallbacks(expiryCleanup)
@@ -160,11 +171,16 @@ class ClipboardHistoryManager internal constructor(
 
         clipData.getItemAt(0)?.let { clipItem ->
             val timeStamp = clipData.description.timestamp.takeIf { it > 0 } ?: clock()
+            if (timeStamp == privateState.getLong(LAST_SENSITIVE_COPY, -1)) return
             val content = clipItem.coerceToText(context)
             if (TextUtils.isEmpty(content)) return
             if (!isHistoryAccessible()) return
 
-            history.addClip(content.toString(), timeStamp, sensitive, retention())
+            history.addClip(content.toString(), timeStamp, sensitive, retention()) {
+                // Remember only the timestamp, on the FIFO worker after storage. Neither
+                // expiry nor deleting an older row can re-import the same system copy.
+                privateState.edit().putLong(LAST_SENSITIVE_COPY, timeStamp).commit()
+            }
         }
     }
 
@@ -198,40 +214,130 @@ class ClipboardHistoryManager internal constructor(
 
     fun getHistoryEntryContent(id: Long): ClipboardHistoryEntry? = getHistoryEntries().firstOrNull { it.id == id }
 
-    fun toggleClipPinned(id: Long) {
-        val entry = getHistoryEntryContent(id) ?: return
-        if (entry.isSensitive) return
-        history.togglePinned(id, retention())
+    fun toggleClipPinned(entry: ClipboardHistoryEntry) {
+        if (entry.isSensitive || getHistoryEntryContent(entry.id) != entry) return
+        history.togglePinned(entry, retention())
     }
 
-    /** Deletes the entry with [id]; pinned entries only when explicitly requested with [force]. */
-    fun removeEntry(id: Long, force: Boolean = false) {
-        val entry = getHistoryEntryContent(id) ?: return
-        if (entry.isPinned && !force) return
-        history.delete(id, force, retention())
+    /** Use one checked snapshot. A second framework paste could read a different, sensitive clip. */
+    internal fun readPasteTextForEdit(): String? {
+        if (!isEnabled || !isHistoryAccessible()) return null
+        return try {
+            val clip = clipboardManager.primaryClip ?: return null
+            val description = clip.description
+            if (clip.itemCount != 1 || !description.hasMimeType("text/*") || description.timestamp <= 0 ||
+                description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true ||
+                description.timestamp == privateState.getLong(LAST_SENSITIVE_COPY, -1)) return null
+            val item = clip.getItemAt(0)
+            if (item.uri != null || item.intent != null) return null
+            val text = item.text?.toString() ?: return null
+            val snapshot = history.snapshot
+            if (snapshot.loadState != ClipboardHistory.LoadState.READY ||
+                snapshot.entries.any { it.isSensitive && it.text == text }) return null
+            text.takeIf { isHistoryAccessible() }
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    fun editEntry(entry: ClipboardHistoryEntry, text: String) {
+        if (entry.isSensitive || text.isEmpty() || getHistoryEntryContent(entry.id) != entry) return
+        history.edit(entry, text, retention())
+    }
+
+    fun removeEntry(entry: ClipboardHistoryEntry, force: Boolean = false) {
+        if ((entry.isPinned && !force) || getHistoryEntryContent(entry.id) != entry) return
+        history.delete(entry, force, retention())
+    }
+
+    fun clearHistory() {
+        val state = uiState()
+        if (state.status != Status.READY) return
+        history.clearNonPinned(state.entries, retention())
+    }
+
+    // When expiry happens behind the lock screen, keep only a transient fingerprint until
+    // unlock. Never retain expired plaintext for a retry or write the fingerprint to disk.
+
+    private fun fingerprint(text: String): ByteArray =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_16BE))
+
+    private fun clearMatchingSystemCopy(removed: List<ClipboardHistoryEntry>) {
+        if (!isEnabled) return
+        if (!isHistoryAccessible()) {
+            val last = privateState.getLong(LAST_SENSITIVE_COPY, -1)
+            removed.singleOrNull { it.isSensitive && it.timeStamp == last }?.let {
+                history.deferredClear = ClipboardHistory.DeferredClear(last, fingerprint(it.text))
+            }
+            return
+        }
+        clearIfCurrent { timestamp, text ->
+            removed.any { it.timeStamp == timestamp && it.text == text }
+        }
     }
 
     /**
-     * Clears unpinned history and the system clipboard. Both succeed or fail independently,
-     * and each failure is reported on its own.
+     * Android may deny a read and offers no atomic compare-and-clear. Check the original
+     * text and Android's copy timestamp together immediately before the separate clear.
+     * Do not infer identity from a URI, coerced text, a partial multi-item clip or our clock.
      */
-    fun clearHistory() {
-        if (uiState().status != Status.READY) return
-        history.clearNonPinned(retention())
+    private fun clearIfCurrent(matches: (Long, String) -> Boolean) {
         try {
-            // Clear system clipboard (API 28+)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                clipboardManager.clearPrimaryClip()
-            }
-        } catch (e: Exception) {
+            val clip = clipboardManager.primaryClip ?: return
+            val timestamp = clip.description.timestamp
+            if (timestamp <= 0 || clip.itemCount != 1 || !clip.description.hasMimeType("text/*")) return
+            val item = clip.getItemAt(0)
+            if (item.uri != null || item.intent != null) return
+            val text = item.text?.toString() ?: return
+            if (!matches(timestamp, text)) return
+            if (clipboardManager.primaryClipDescription?.timestamp != timestamp) return
+            clipboardManager.clearPrimaryClip()
+        } catch (e: RuntimeException) {
             Log.w(TAG, "Failed to clear system clipboard (${e.javaClass.simpleName})")
             showError(R.string.clipboard_system_clear_failed)
         }
     }
 
-    fun pasteEntry(id: Long, inputConnection: android.view.inputmethod.InputConnection?) {
-        val entry = getHistoryEntryContent(id) ?: return
-        pasteText(entry.text, inputConnection)
+    fun expiresAt(entry: ClipboardHistoryEntry): Long = retention().expiresAt(entry)
+
+    fun pasteEntry(entry: ClipboardHistoryEntry, inputConnection: InputConnection?) {
+        if (inputConnection == null || getHistoryEntryContent(entry.id) != entry) return
+        val deleteCode = entry.isPossibleCode && ClipboardPrivacyPreferences.isDeleteCodeAfterPaste(context)
+        // A remote editor can acknowledge the IPC and still filter or truncate the edit.
+        // Require the full code at the expected cursor position before deleting it.
+        val before = if (deleteCode) inputConnection.cursorBeforePaste(0) else null
+        if (getHistoryEntryContent(entry.id) != entry || !inputConnection.commitText(entry.text, 1)) return
+        if (before == null) return
+        val after = inputConnection.cursorBeforePaste(entry.text.length) ?: return
+        if (after.position == before.position + entry.text.length && after.prefix == entry.text) {
+            removeEntry(entry)
+        }
+    }
+
+    private data class Cursor(val position: Int, val prefix: String)
+
+    private fun InputConnection.cursorBeforePaste(length: Int): Cursor? {
+        fun read(text: CharSequence, offset: Int, start: Int, end: Int): Cursor? {
+            if (offset < 0 || start !in 0..text.length || end !in 0..text.length) return null
+            val left = minOf(start, end)
+            if (length > left || (length > 0 && start != end)) return null
+            return Cursor(offset + left, text.subSequence(left - length, left).toString())
+        }
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val window = getSurroundingText(length, 0, 0)
+                if (window != null && window.offset >= 0) {
+                    return read(window.text, window.offset, window.selectionStart, window.selectionEnd)
+                }
+            }
+            val window = getExtractedText(ExtractedTextRequest().apply {
+                hintMaxChars = maxOf(length, 1)
+                hintMaxLines = 1
+            }, 0) ?: return null
+            read(window.text ?: return null, window.startOffset, window.selectionStart, window.selectionEnd)
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     fun addHistoryChangeListener(listener: () -> Unit) { historyChangeListeners += listener }
@@ -250,6 +356,14 @@ class ClipboardHistoryManager internal constructor(
 
     internal fun refreshAccessState() {
         val accessible = isHistoryAccessible()
+        if (isEnabled && accessible) {
+            history.deferredClear?.let { pending ->
+                history.deferredClear = null
+                clearIfCurrent { timestamp, text ->
+                    timestamp == pending.timestamp && pending.fingerprint.contentEquals(fingerprint(text))
+                }
+            }
+        }
         if (lastHistoryAccessible == accessible) return
         lastHistoryAccessible = accessible
         accessStateListeners.toList().forEach { listener -> listener(accessible) }
@@ -258,7 +372,7 @@ class ClipboardHistoryManager internal constructor(
     /**
      * Paste the given text into the input connection.
      */
-    fun pasteText(text: String, inputConnection: android.view.inputmethod.InputConnection?) {
+    fun pasteText(text: String, inputConnection: InputConnection?) {
         if (!isHistoryAccessible()) return
         inputConnection?.commitText(text, 1)
     }
@@ -268,22 +382,23 @@ class ClipboardHistoryManager internal constructor(
      * Returns the popup view that was created.
      */
     fun showClipboardHistoryPopup(
-        inputConnection: android.view.inputmethod.InputConnection?,
+        inputConnection: InputConnection?,
         onDismiss: () -> Unit
     ): ClipboardHistoryPopupView? {
         if (!isEnabled) return null
 
         return ClipboardHistoryPopupView(context, this).apply {
             setOnItemClickListener { entry ->
-                pasteEntry(entry.id, inputConnection)
+                pasteEntry(entry, inputConnection)
                 dismiss()
                 onDismiss()
             }
+            setOnEditClickListener(::editEntry)
             setOnPinClickListener { entry ->
-                toggleClipPinned(entry.id)
+                toggleClipPinned(entry)
             }
             setOnDeleteClickListener { entry ->
-                removeEntry(entry.id, force = true)
+                removeEntry(entry, force = true)
             }
             setOnClearAllClickListener {
                 clearHistory()
@@ -334,6 +449,7 @@ class ClipboardHistoryManager internal constructor(
     }
 
     companion object {
+        private const val LAST_SENSITIVE_COPY = "last_sensitive_copy"
         private const val TAG = "ClipboardHistoryManager"
     }
 }

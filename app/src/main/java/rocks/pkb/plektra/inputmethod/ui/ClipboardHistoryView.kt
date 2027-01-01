@@ -2,32 +2,42 @@ package rocks.pkb.plektra.inputmethod.ui
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import rocks.pkb.plektra.R
+import rocks.pkb.plektra.clipboard.ClipboardContrast
 import rocks.pkb.plektra.clipboard.ClipboardHistoryEntry
 import rocks.pkb.plektra.clipboard.ClipboardHistoryManager
+import rocks.pkb.plektra.clipboard.ClipboardPrivacyUi
+import rocks.pkb.plektra.clipboard.NormalDetailPalette
+import rocks.pkb.plektra.clipboard.NormalEntryDetailOverlay
+import rocks.pkb.plektra.clipboard.SensitiveCardPalette
+import rocks.pkb.plektra.clipboard.SensitiveClipboardCardView
+import rocks.pkb.plektra.clipboard.SensitiveClipboardSessionController
 import rocks.pkb.plektra.inputmethod.KeyboardMotionPolicy
+import rocks.pkb.plektra.ui.theme.PlektraFonts
 
 /**
- * Lightweight clipboard history UI that runs inside the SYM layout page.
- * Header + RecyclerView so we keep the fixed height + scrollable behavior.
+ * Clipboard history UI inside the SYM layout page.
+ * Normal entries render in a scannable 2-column grid; sensitive entries span full width.
+ * Long-pressing a normal entry opens an inline scrollable detail and edit overlay.
  */
 class ClipboardHistoryView(
     context: Context,
@@ -43,42 +53,53 @@ class ClipboardHistoryView(
     private val titleText: TextView
     private lateinit var heading: KeyboardSurfaceHeading
     private var closeButton: ImageView? = null
-    private var activeContextMenu: PopupMenu? = null
+    private val entryDetailOverlay: NormalEntryDetailOverlay
     var beforePaste: (() -> Unit)? = null
+    var onEditPanelVisibilityChanged: ((Boolean) -> Unit)? = null
     private var currentInputConnection: InputConnection? = null
     private val entryHeightPx: Int
     private var pendingPinChange: Pair<Long, Boolean>? = null
+    private var listenersRegistered = false
+    private var reorderingContainer = false
+
+    private val privacySession: SensitiveClipboardSessionController = SensitiveClipboardSessionController(
+        context = context,
+        manager = clipboardHistoryManager,
+        isActive = { isAttachedToWindow && visibility == View.VISIBLE && windowVisibility == View.VISIBLE },
+        currentEntries = { adapter.currentList },
+        onUpdateSensitiveViews = { now, animateLock -> updateVisibleSensitiveHolders(now, animateLock) },
+        onCancelActiveHolds = { cancelVisibleSensitiveHolds() },
+        onRefreshNeeded = { refresh() },
+        defaultAnchor = { this }
+    )
     private val historyChangeListener: () -> Unit = { if (isAttachedToWindow) refresh() }
-    private val accessStateListener: (Boolean) -> Unit = {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
+    private val accessStateListener: (Boolean) -> Unit = { accessible ->
+        val action = {
+            if (!accessible) {
+                privacySession.onLockedOrInactive()
+                entryDetailOverlay.dismiss()
+            }
             refresh()
-        } else {
-            post { refresh() }
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else post(action)
     }
     var themeOverride: KeyboardThemeColors? = null
         set(value) {
-            if (field == value) {
-                return
-            }
+            if (field == value) return
             field = value
             applyTheme()
         }
 
-        init {
-        // Use FrameLayout for two-level layout: header on top, scrollable content below
+    init {
         setBackgroundColor(Color.TRANSPARENT)
-        
-        // Fixed height for the entire view - anchored to bottom above LEDs
+
         val fixedHeight = dpToPx(177f)
         setPadding(0, 0, 0, 0)
-        entryHeightPx = dpToPx(64f)
-
+        entryHeightPx = dpToPx(68f)
         val smallPadding = dpToPx(8f)
 
-        // Compact left-aligned heading with subtle divider line and 48 dp Clear action
         val header = KeyboardSurfaceHeading(context, context.getString(R.string.clipboard_history_title)).apply {
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP
@@ -91,12 +112,14 @@ class ClipboardHistoryView(
         clearButton = TextView(context).apply {
             text = context.getString(R.string.clipboard_clear_all)
             textSize = 13f
-            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.MEDIUM)
+            PlektraFonts.apply(this, PlektraFonts.Weight.MEDIUM)
             isClickable = true
             isFocusable = true
             val padding = dpToPx(8f)
             setPadding(padding, padding / 2, padding, padding / 2)
             setOnClickListener {
+                privacySession.clearReveal(animate = false)
+                entryDetailOverlay.dismiss()
                 clipboardHistoryManager.clearHistory()
                 refresh()
             }
@@ -104,9 +127,8 @@ class ClipboardHistoryView(
         header.action = clearButton
         addView(header)
 
-        // Scrollable content container below the header (margin set after header is measured)
         val scrollContainer = FrameLayout(context).apply {
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             ).apply {
@@ -115,28 +137,41 @@ class ClipboardHistoryView(
         }
 
         emptyStateView = TextView(context).apply {
-            rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
+            PlektraFonts.apply(this)
             text = context.getString(R.string.clipboard_empty_state)
             textSize = 14f
             gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
 
+        val gridLayoutManager = GridLayoutManager(context, SPAN_COUNT, RecyclerView.VERTICAL, false).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int =
+                    if (adapter.isSensitiveAt(position)) SPAN_COUNT else 1
+            }
+        }
+
         recyclerView = RecyclerView(context).apply {
-            layoutManager = GridLayoutManager(context, 3, RecyclerView.VERTICAL, false)
+            layoutManager = gridLayoutManager
             adapter = this@ClipboardHistoryView.adapter
-            clipToPadding = false  // Important: allows scrolling into padding area
+            clipToPadding = false
             setHasFixedSize(false)
-            // Keep only the clearance needed by the overlaid close control.
             setPadding(smallPadding, smallPadding, smallPadding, dpToPx(32f) + smallPadding)
             isNestedScrollingEnabled = true
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState != RecyclerView.SCROLL_STATE_IDLE) {
+                        privacySession.clearReveal(animate = false)
+                    }
+                }
+            })
         }
         defaultItemAnimator = recyclerView.itemAnimator
         KeyboardMotionPolicy.configureRecyclerView(
@@ -146,23 +181,18 @@ class ClipboardHistoryView(
             defaultItemAnimator = defaultItemAnimator
         )
 
-        // Spacing between items (no outer left/right padding)
-        val spanCount = 3
-        val spacingPx = dpToPx(4f)
+        val spacingPx = dpToPx(6f)
         recyclerView.addItemDecoration(object : RecyclerView.ItemDecoration() {
             override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
                 val pos = parent.getChildAdapterPosition(view)
                 if (pos == RecyclerView.NO_POSITION) return
-
-                val column = pos % spanCount
-
-                // Inner spacing only, no outer edge padding
-                outRect.left = if (column == 0) 0 else spacingPx / 2
-                outRect.right = if (column == spanCount - 1) 0 else spacingPx / 2
+                val lp = view.layoutParams as? GridLayoutManager.LayoutParams
+                val spanIndex = lp?.spanIndex ?: (pos % SPAN_COUNT)
+                val spanSize = lp?.spanSize ?: 1
+                outRect.left = if (spanIndex == 0) 0 else spacingPx / 2
+                outRect.right = if (spanIndex + spanSize >= SPAN_COUNT) 0 else spacingPx / 2
                 outRect.top = spacingPx / 2
                 outRect.bottom = spacingPx / 2
-                
-                // No special handling for last row - padding is handled by RecyclerView padding
             }
         })
 
@@ -171,20 +201,39 @@ class ClipboardHistoryView(
         addView(scrollContainer)
         addView(createCloseButton())
 
-        // After layout, place the scroll container below the real header height
+        entryDetailOverlay = NormalEntryDetailOverlay(
+            context = context,
+            accessible = clipboardHistoryManager::isHistoryAccessible,
+            usesExternalImeHost = { onEditPanelVisibilityChanged != null },
+            readPasteText = clipboardHistoryManager::readPasteTextForEdit,
+            onEditModeChanged = { visible -> onEditPanelVisibilityChanged?.invoke(visible) },
+            onSaveEdit = { entry, updatedText ->
+                clipboardHistoryManager.editEntry(entry, updatedText)
+            },
+            onTogglePin = { entry ->
+                pendingPinChange = entry.id to !entry.isPinned
+                clipboardHistoryManager.toggleClipPinned(entry)
+            },
+            onDelete = { entry ->
+                clipboardHistoryManager.removeEntry(entry, force = true)
+            },
+            onDismissed = { updateBackgroundContentAccessibility() }
+        ).apply {
+            layoutParams = LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        addView(entryDetailOverlay)
+
         header.post {
-            val lp = scrollContainer.layoutParams as? FrameLayout.LayoutParams ?: return@post
+            val lp = scrollContainer.layoutParams as? LayoutParams ?: return@post
             lp.topMargin = header.height
             scrollContainer.layoutParams = lp
             scrollContainer.requestLayout()
         }
-        
-        // Set fixed height for the entire view to anchor it above LEDs
-        layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            fixedHeight
-        )
 
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, fixedHeight)
         applyTheme()
         refresh()
     }
@@ -193,21 +242,78 @@ class ClipboardHistoryView(
         currentInputConnection = connection
     }
 
+    fun reorderingWithinContainer(block: () -> Unit) {
+        reorderingContainer = true
+        try {
+            block()
+        } finally {
+            reorderingContainer = false
+        }
+    }
+
+    fun isEditPanelShowing(): Boolean = entryDetailOverlay.isEditing
+
+    internal val editor get() = entryDetailOverlay.editor
+
+    fun isEditInputActive() = editor.active
+
+    fun handleEditKeyDown(event: KeyEvent, ctrlActive: Boolean = event.isCtrlPressed) =
+        editor.keyDown(event, ctrlActive)
+
+    fun createEditInputConnection(): InputConnection? = editor.connection()
+
+    fun closeEntryOverlay() {
+        entryDetailOverlay.dismiss()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        clipboardHistoryManager.addAccessStateListener(accessStateListener)
-        clipboardHistoryManager.addHistoryChangeListener(historyChangeListener)
+        if (!listenersRegistered) {
+            clipboardHistoryManager.addAccessStateListener(accessStateListener)
+            clipboardHistoryManager.addHistoryChangeListener(historyChangeListener)
+            privacySession.registerPreferences()
+            listenersRegistered = true
+        }
         clipboardHistoryManager.onHistoryOpened()
         refresh()
     }
 
     override fun onDetachedFromWindow() {
-        clipboardHistoryManager.removeAccessStateListener(accessStateListener)
-        clipboardHistoryManager.removeHistoryChangeListener(historyChangeListener)
-        activeContextMenu?.dismiss()
-        activeContextMenu = null
+        privacySession.onLockedOrInactive()
+        if (!reorderingContainer) {
+            entryDetailOverlay.dismiss()
+        }
+        if (listenersRegistered) {
+            clipboardHistoryManager.removeAccessStateListener(accessStateListener)
+            clipboardHistoryManager.removeHistoryChangeListener(historyChangeListener)
+            privacySession.unregisterPreferences()
+            listenersRegistered = false
+        }
         pendingPinChange = null
         super.onDetachedFromWindow()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        privacySession.onWindowFocusChanged(hasWindowFocus)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != View.VISIBLE) {
+            privacySession.onLockedOrInactive()
+        } else if (isAttachedToWindow) {
+            privacySession.scheduleCountdown()
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != View.VISIBLE) {
+            privacySession.onLockedOrInactive()
+        } else if (isAttachedToWindow) {
+            privacySession.scheduleCountdown()
+        }
     }
 
     fun useHostCloseControl() {
@@ -216,21 +322,18 @@ class ClipboardHistoryView(
 
     fun configureSoftwareKeyboardMode(heightPx: Int?) {
         val targetHeight = heightPx?.takeIf { it > 0 } ?: dpToPx(177f)
-        updateHeight(targetHeight)
-    }
-
-    private fun updateHeight(heightPx: Int) {
-        (layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)).also {
-            it.height = heightPx
+        (layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, targetHeight)).also {
+            it.height = targetHeight
             layoutParams = it
         }
     }
 
     fun refresh() {
+        privacySession.refreshMaskPreference()
         val state = clipboardHistoryManager.uiState()
         if (state.status != ClipboardHistoryManager.Status.READY) {
-            activeContextMenu?.dismiss()
-            activeContextMenu = null
+            privacySession.onLockedOrInactive()
+            entryDetailOverlay.dismiss()
             adapter.submitList(emptyList())
             recyclerView.visibility = View.GONE
             recyclerView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -248,20 +351,20 @@ class ClipboardHistoryView(
         }
 
         val entries = state.entries
-        recyclerView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (entries != adapter.currentList) {
+            privacySession.clearReveal(updateViews = true, animate = false)
+        }
+        entryDetailOverlay.syncWithEntries(entries)
+        updateBackgroundContentAccessibility()
         clearButton.visibility = View.VISIBLE
         emptyStateView.text = context.getString(R.string.clipboard_empty_state)
-        
-        // Save current scroll position before updating the list
+
         val layoutManager = recyclerView.layoutManager as? GridLayoutManager
         val firstVisiblePosition = layoutManager?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
         val firstVisibleView = layoutManager?.findViewByPosition(firstVisiblePosition)
-        val offset = firstVisibleView?.let { 
-            it.top - recyclerView.paddingTop 
-        } ?: 0
-        
+        val offset = firstVisibleView?.let { it.top - recyclerView.paddingTop } ?: 0
+
         adapter.submitList(entries) {
-            // Recalculate item decorations so spacing is correct after insertions
             recyclerView.invalidateItemDecorations()
             val requestedPin = pendingPinChange
             val pinApplied = requestedPin != null && entries.any {
@@ -271,25 +374,95 @@ class ClipboardHistoryView(
                 pendingPinChange = null
             }
             if (pinApplied) {
-                recyclerView.post {
-                    recyclerView.scrollToPosition(0)
-                }
+                recyclerView.post { recyclerView.scrollToPosition(0) }
             } else if (firstVisiblePosition != RecyclerView.NO_POSITION && firstVisiblePosition < entries.size) {
-                // Restore scroll position after list update to prevent unwanted scrolling
-                recyclerView.post {
-                    layoutManager?.scrollToPositionWithOffset(firstVisiblePosition, offset)
-                }
+                recyclerView.post { layoutManager?.scrollToPositionWithOffset(firstVisiblePosition, offset) }
             }
+            updateVisibleSensitiveHolders(System.currentTimeMillis(), animateLock = false)
         }
         val hasEntries = entries.isNotEmpty()
         emptyStateView.visibility = if (hasEntries) View.GONE else View.VISIBLE
         recyclerView.visibility = if (hasEntries) View.VISIBLE else View.GONE
         clearButton.isEnabled = hasEntries
+        privacySession.syncWithEntries(entries)
+    }
+
+    private fun updateBackgroundContentAccessibility() {
+        val blocked = entryDetailOverlay.isShowing || !clipboardHistoryManager.isHistoryAccessible()
+        val mode = if (blocked) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        recyclerView.importantForAccessibility = mode
+        heading.importantForAccessibility = if (blocked) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun updateVisibleSensitiveHolders(now: Long, animateLock: Boolean) {
+        val palette = sensitivePalette()
+        for (i in 0 until recyclerView.childCount) {
+            val child = recyclerView.getChildAt(i) ?: continue
+            val holder = recyclerView.getChildViewHolder(child) as? SensitiveViewHolder ?: continue
+            holder.card.updateDynamicState(palette, clipboardHistoryManager, privacySession, now, animateLock)
+        }
+    }
+
+    private fun cancelVisibleSensitiveHolds() {
+        for (i in 0 until recyclerView.childCount) {
+            val child = recyclerView.getChildAt(i) ?: continue
+            val holder = recyclerView.getChildViewHolder(child) as? SensitiveViewHolder ?: continue
+            holder.card.cancelHoldControllers()
+        }
+    }
+
+    private fun sensitivePalette(): SensitiveCardPalette {
+        val theme = themeOverride
+        val primary = theme?.textAndIcons ?: Color.WHITE
+        val accent = theme?.accent ?: Color.parseColor("#6EA8FE")
+        return SensitiveCardPalette(
+            primaryText = primary,
+            secondaryText = colorWithAlpha(primary, 178),
+            accent = accent,
+            codeRetentionText = colorWithAlpha(accent, 225),
+            cardFillMasked = if (theme != null) blendColors(theme.normalKey, theme.specialKey, 0.45f)
+                else Color.argb(56, 255, 255, 255),
+            cardFillRevealed = if (theme != null) blendColors(theme.normalKey, theme.accent, 0.14f)
+                else Color.argb(72, 110, 168, 254),
+            cardStrokeMasked = colorWithAlpha(theme?.divider ?: Color.WHITE, if (theme != null) 210 else 64),
+            badgeFill = colorWithAlpha(accent, 32),
+            actionFillMasked = colorWithAlpha(primary, 22),
+            actionFillRevealed = colorWithAlpha(accent, 36),
+            revealIconTint = colorWithAlpha(primary, 215),
+            deleteIconTint = colorWithAlpha(primary, 210),
+            cardCornerRadiusPx = chromeRadius(dpToPx(72f)),
+            actionCornerRadiusPx = chromeRadius(dpToPx(40f)),
+            actionWidthPx = dpToPx(40f),
+            actionHeightPx = dpToPx(44f),
+            actionPaddingPx = dpToPx(10f),
+            lockIconSizePx = dpToPx(13f)
+        )
+    }
+
+    private fun normalDetailPalette(): NormalDetailPalette {
+        val theme = themeOverride
+        val primary = theme?.textAndIcons ?: Color.WHITE
+        val accent = theme?.accent ?: Color.parseColor("#6EA8FE")
+        val opaqueSurface = if (theme != null) ColorUtils.setAlphaComponent(theme.background, 255)
+            else Color.parseColor("#181B20")
+        val fieldBg = if (theme != null) ColorUtils.setAlphaComponent(theme.normalKey, 255)
+            else Color.parseColor("#242830")
+        val actionBg = if (theme != null) ColorUtils.setAlphaComponent(theme.specialKey, 255)
+            else Color.parseColor("#2D323B")
+        val border = theme?.divider ?: Color.parseColor("#3E4652")
+        return NormalDetailPalette(
+            surfaceBackground = opaqueSurface,
+            fieldBackground = fieldBg,
+            fieldBorder = border,
+            primaryText = primary,
+            secondaryText = colorWithAlpha(primary, 178),
+            accent = accent,
+            actionBackground = actionBg,
+            cornerRadiusPx = chromeRadius(dpToPx(56f))
+        )
     }
 
     private fun createCloseButton(): View {
-        val width = dpToPx(36f)
-        val height = dpToPx(32f)
         val padding = dpToPx(4f)
         return ImageView(context).apply {
             setImageResource(R.drawable.ic_close_24)
@@ -298,10 +471,12 @@ class ClipboardHistoryView(
             setPadding(padding, padding, padding, padding)
             isClickable = true
             isFocusable = true
-            layoutParams = FrameLayout.LayoutParams(width, height).apply {
+            layoutParams = LayoutParams(dpToPx(36f), dpToPx(32f)).apply {
                 gravity = Gravity.BOTTOM or Gravity.END
             }
             setOnClickListener {
+                privacySession.clearReveal(animate = false)
+                entryDetailOverlay.dismiss()
                 onCloseRequested?.invoke()
             }
             closeButton = this
@@ -309,71 +484,33 @@ class ClipboardHistoryView(
         }
     }
 
-    private fun createCloseButtonBackground(): GradientDrawable {
-        val theme = themeOverride
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(theme?.statusBarButton ?: Color.argb(95, 220, 38, 38))
-            cornerRadius = chromeRadius(dpToPx(32f))
-        }
-    }
-
-    private fun showClipboardContextMenu(view: View, entry: ClipboardHistoryEntry) {
-        if (!clipboardHistoryManager.isHistoryAccessible()) return
-        activeContextMenu?.dismiss()
-        val menu = PopupMenu(context, view)
-        activeContextMenu = menu
-        val pinText = context.getString(R.string.clipboard_pin)
-        val unpinText = context.getString(R.string.clipboard_unpin)
-        val deleteText = context.getString(R.string.clipboard_delete)
-
-        if (!entry.isSensitive) {
-            menu.menu.add(if (entry.isPinned) unpinText else pinText)
-        }
-        menu.menu.add(deleteText)
-
-        menu.setOnMenuItemClickListener { item ->
-            if (!clipboardHistoryManager.isHistoryAccessible()) {
-                activeContextMenu = null
-                return@setOnMenuItemClickListener true
-            }
-            when (item.title.toString()) {
-                pinText, unpinText -> {
-                    // The list refreshes when the change has been stored.
-                    pendingPinChange = entry.id to !entry.isPinned
-                    clipboardHistoryManager.toggleClipPinned(entry.id)
-                    true
-                }
-                deleteText -> {
-                    clipboardHistoryManager.removeEntry(entry.id, force = true)
-                    true
-                }
-                else -> false
-            }
-        }
-        menu.setOnDismissListener { activeContextMenu = null }
-        menu.show()
+    private fun openNormalEntryDetail(entry: ClipboardHistoryEntry) {
+        if (!clipboardHistoryManager.isHistoryAccessible() || entry.isSensitive) return
+        privacySession.clearReveal(animate = false)
+        entryDetailOverlay.showDetail(entry, normalDetailPalette())
+        updateBackgroundContentAccessibility()
     }
 
     private fun onEntryClicked(entry: ClipboardHistoryEntry) {
+        privacySession.clearReveal(animate = false)
         beforePaste?.invoke()
-        clipboardHistoryManager.pasteEntry(entry.id, currentInputConnection)
+        clipboardHistoryManager.pasteEntry(entry, currentInputConnection)
     }
 
     private fun createRoundedBackground(isPinned: Boolean = false): GradientDrawable {
         val theme = themeOverride
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            val color = if (theme != null) {
-                if (isPinned) blendColors(theme.normalKey, theme.accent, 0.28f) else theme.normalKey
-            } else if (isPinned) {
-                Color.argb(60, 7, 7, 212)
-            } else {
-                Color.argb(40, 255, 255, 255)
+            val color = when {
+                theme != null && isPinned -> blendColors(theme.normalKey, theme.accent, 0.20f)
+                theme != null -> theme.normalKey
+                isPinned -> Color.argb(60, 7, 7, 212)
+                else -> Color.argb(40, 255, 255, 255)
             }
             setColor(color)
-            if (theme != null && isPinned) {
-                setStroke(dpToPx(1f), theme.accent)
+            when {
+                theme != null && isPinned -> setStroke(dpToPx(1f), theme.accent)
+                theme != null -> setStroke(dpToPx(1f), colorWithAlpha(theme.divider, 140))
             }
             cornerRadius = chromeRadius(entryHeightPx)
         }
@@ -414,108 +551,185 @@ class ClipboardHistoryView(
         clearButton.setTextColor(theme?.accent ?: Color.parseColor("#FF6B6B"))
         emptyStateView.setTextColor(colorWithAlpha(theme?.textAndIcons ?: Color.WHITE, 128))
         closeButton?.let { applyCloseButtonTheme(it) }
+        entryDetailOverlay.applyPalette(normalDetailPalette())
+        privacySession.clearReveal(updateViews = false, animate = false)
         adapter.notifyDataSetChanged()
     }
 
     private fun applyCloseButtonTheme(button: ImageView) {
         val theme = themeOverride
         button.setColorFilter(theme?.textAndIcons ?: Color.WHITE)
-        button.background = createCloseButtonBackground()
+        button.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(theme?.statusBarButton ?: Color.argb(95, 220, 38, 38))
+            cornerRadius = chromeRadius(dpToPx(32f))
+        }
     }
 
     private fun colorWithAlpha(color: Int, alpha: Int): Int =
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
-    private fun dpToPx(dp: Float): Int {
-        return TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            dp,
-            context.resources.displayMetrics
-        ).toInt()
-    }
+    private fun dpToPx(dp: Float): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, context.resources.displayMetrics).toInt()
 
-    private inner class ClipboardHistoryViewHolder(
+    private class NormalViewHolder(
         itemView: View,
-        val textView: TextView
+        val textView: TextView,
+        val pinBadge: ImageView
     ) : RecyclerView.ViewHolder(itemView)
 
-    private inner class ClipboardHistoryAdapter :
-        ListAdapter<ClipboardHistoryEntry, ClipboardHistoryViewHolder>(DiffCallback) {
+    private class SensitiveViewHolder(val card: SensitiveClipboardCardView) : RecyclerView.ViewHolder(card)
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ClipboardHistoryViewHolder {
+    private inner class ClipboardHistoryAdapter :
+        ListAdapter<ClipboardHistoryEntry, RecyclerView.ViewHolder>(DiffCallback) {
+
+        fun isSensitiveAt(position: Int): Boolean =
+            position in 0 until itemCount && getItem(position).isSensitive
+
+        override fun getItemViewType(position: Int): Int =
+            if (getItem(position).isSensitive) VIEW_TYPE_SENSITIVE else VIEW_TYPE_NORMAL
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            if (viewType == VIEW_TYPE_SENSITIVE) {
+                val card = SensitiveClipboardCardView(context).apply {
+                    layoutParams = RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                return SensitiveViewHolder(card)
+            }
             val container = FrameLayout(context).apply {
-                // Default background, will be updated in onBindViewHolder based on isPinned
                 background = createRoundedBackground(false)
-                layoutParams = RecyclerView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    entryHeightPx
-                )
-                val padding = dpToPx(12f)
-                setPadding(padding, padding, padding, padding)
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, entryHeightPx)
+                setPadding(dpToPx(10f), dpToPx(8f), dpToPx(10f), dpToPx(8f))
                 isClickable = true
                 isFocusable = true
                 isLongClickable = true
             }
-
             val textView = TextView(context).apply {
-                rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                textSize = 14f
-                maxLines = 2
+                PlektraFonts.apply(this)
+                layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                textSize = 13.5f
+                setLineSpacing(0f, 1.08f)
+                maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 setTextColor(themeOverride?.textAndIcons ?: Color.WHITE)
             }
-
+            val pinBadge = ImageView(context).apply {
+                setImageResource(R.drawable.ic_clipboard_pin_24)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                visibility = View.GONE
+                val size = dpToPx(12f)
+                layoutParams = LayoutParams(size, size, Gravity.TOP or Gravity.END)
+            }
             container.addView(textView)
-
-            return ClipboardHistoryViewHolder(container, textView)
+            container.addView(pinBadge)
+            return NormalViewHolder(container, textView, pinBadge)
         }
 
-        override fun onBindViewHolder(holder: ClipboardHistoryViewHolder, position: Int) {
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val entry = getItem(position)
+            when (holder) {
+                is NormalViewHolder -> bindNormal(holder, entry)
+                is SensitiveViewHolder -> holder.card.bind(
+                    entry = entry,
+                    palette = sensitivePalette(),
+                    manager = clipboardHistoryManager,
+                    session = privacySession,
+                    onPaste = ::onEntryClicked,
+                    onDelete = { clipboardHistoryManager.removeEntry(it, force = true) }
+                )
+            }
+        }
+
+        override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+            super.onViewRecycled(holder)
+            when (holder) {
+                is SensitiveViewHolder -> {
+                    val wasHolding = holder.card.hasActiveHold()
+                    val recycledEntry = holder.card.boundEntry
+                    holder.card.clearForRecycleOrLock()
+                    if (wasHolding || (recycledEntry != null && privacySession.matchesRevealed(recycledEntry))) {
+                        privacySession.clearReveal(updateViews = false, animate = false)
+                    }
+                }
+                is NormalViewHolder -> {
+                    holder.textView.text = ""
+                    holder.pinBadge.visibility = View.GONE
+                    holder.itemView.contentDescription = null
+                    holder.itemView.setOnClickListener(null)
+                    holder.itemView.setOnLongClickListener(null)
+                    ViewCompat.setAccessibilityDelegate(holder.itemView, null)
+                }
+            }
+        }
+
+        private fun bindNormal(holder: NormalViewHolder, entry: ClipboardHistoryEntry) {
             if (!clipboardHistoryManager.isHistoryAccessible()) {
                 holder.textView.text = ""
+                holder.pinBadge.visibility = View.GONE
                 holder.itemView.contentDescription = null
                 holder.itemView.isClickable = false
                 holder.itemView.isLongClickable = false
                 holder.itemView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 holder.itemView.setOnClickListener(null)
                 holder.itemView.setOnLongClickListener(null)
+                ViewCompat.setAccessibilityDelegate(holder.itemView, null)
                 return
             }
-            val preview = if (entry.isSensitive) context.getString(R.string.clipboard_sensitive_preview) else entry.text
-            holder.textView.text = preview
-            holder.itemView.contentDescription = preview
+            val primary = themeOverride?.textAndIcons ?: Color.WHITE
+            val accent = themeOverride?.accent ?: Color.parseColor("#6EA8FE")
+            val tileSurface = ClipboardContrast.opaqueSurface(
+                when {
+                    themeOverride != null && entry.isPinned -> blendColors(themeOverride!!.normalKey, themeOverride!!.accent, 0.20f)
+                    themeOverride != null -> themeOverride!!.normalKey
+                    else -> Color.parseColor("#2A2A2A")
+                }
+            )
+            holder.textView.setTextColor(primary)
+            holder.textView.text = entry.text
+            holder.textView.setPaddingRelative(0, 0, if (entry.isPinned) dpToPx(16f) else 0, 0)
+            holder.pinBadge.visibility = if (entry.isPinned) View.VISIBLE else View.GONE
+            if (entry.isPinned) {
+                holder.pinBadge.setColorFilter(ClipboardContrast.ensureReadableOn(accent, primary, tileSurface))
+            }
+            holder.itemView.contentDescription = if (entry.isPinned) {
+                context.getString(R.string.clipboard_privacy_pinned_a11y, entry.text)
+            } else {
+                entry.text
+            }
             holder.itemView.isClickable = true
             holder.itemView.isLongClickable = true
             holder.itemView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-            
-            // Update background color based on pinned status
             holder.itemView.background = createRoundedBackground(entry.isPinned)
-
-            holder.itemView.setOnClickListener {
-                onEntryClicked(entry)
-            }
-
-            holder.itemView.setOnLongClickListener { view ->
-                showClipboardContextMenu(view, entry)
+            ClipboardPrivacyUi.installNormalCardAccessibility(holder.itemView, context)
+            holder.itemView.setOnClickListener { onEntryClicked(entry) }
+            holder.itemView.setOnLongClickListener {
+                openNormalEntryDetail(entry)
                 true
             }
         }
     }
 
     private object DiffCallback : DiffUtil.ItemCallback<ClipboardHistoryEntry>() {
-        override fun areItemsTheSame(oldItem: ClipboardHistoryEntry, newItem: ClipboardHistoryEntry): Boolean {
-            return oldItem.id == newItem.id
-        }
+        override fun areItemsTheSame(oldItem: ClipboardHistoryEntry, newItem: ClipboardHistoryEntry): Boolean =
+            oldItem.id == newItem.id
 
-        override fun areContentsTheSame(oldItem: ClipboardHistoryEntry, newItem: ClipboardHistoryEntry): Boolean {
-            return oldItem.timeStamp == newItem.timeStamp &&
+        override fun areContentsTheSame(oldItem: ClipboardHistoryEntry, newItem: ClipboardHistoryEntry): Boolean =
+            oldItem.timeStamp == newItem.timeStamp &&
                 oldItem.isPinned == newItem.isPinned &&
-                oldItem.text == newItem.text && oldItem.isSensitive == newItem.isSensitive
-        }
+                oldItem.text == newItem.text &&
+                oldItem.isSensitive == newItem.isSensitive &&
+                oldItem.isOtp == newItem.isOtp &&
+                oldItem.isPossibleCode == newItem.isPossibleCode
+    }
+
+    companion object {
+        private const val SPAN_COUNT = 2
+        private const val VIEW_TYPE_NORMAL = 0
+        private const val VIEW_TYPE_SENSITIVE = 1
     }
 }

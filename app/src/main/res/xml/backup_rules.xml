@@ -18,6 +18,7 @@
     <exclude domain="sharedpref" path="share_local.xml"/>
     <!-- Consent to share typing-training sessions is given per device. -->
     <exclude domain="sharedpref" path="typing_training_local.xml"/>
+    <exclude domain="sharedpref" path="auto_replace_exceptions_local.xml"/>
     
     <!-- Include custom keyboard layouts directory -->
     <include domain="file" path="keyboard_layouts/"/>

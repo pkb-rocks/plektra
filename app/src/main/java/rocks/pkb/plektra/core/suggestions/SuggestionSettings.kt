@@ -18,6 +18,7 @@ data class SuggestionSettings(
      * suggestions rank them first. Matching itself always ignores accents ("eco" finds "école").
      */
     val accentMatching: Boolean = true,
+    /** Callers outside the IME must opt into edits. The IME supplies the user's resolved setting. */
     val autoReplaceOnSpaceEnter: Boolean = false,
     val maxAutoReplaceDistance: Int = 1,
     val maxSuggestions: Int = 3,
@@ -28,9 +29,9 @@ data class SuggestionSettings(
     val autoSpacePunctuation: String = rocks.pkb.plektra.core.Punctuation.DEFAULT_AUTO_SPACE,
     /** Offer German compound/subword repair candidates in the suggestion bar (0% silent damage). */
     val compoundSuggestionsEnabled: Boolean = true,
-    /** Feature-flagged silent auto-replace for German compound subword repairs (off by default per WS-R4). */
+    /** Allow high-confidence German compound repairs when automatic correction is active. */
     val compoundAutocorrectEnabled: Boolean = false,
-    /** Phase-2 on-device ONNX KV-Cache LM reranking & next-word prediction (off by default until Gate-3 MediaTek QA). */
+    /** Use an available local language model for reranking and next-word prediction. */
     val neuralLmRerankEnabled: Boolean = false,
     /** Phase-2 policy for confidence-gated 2- and 3-word sequences in Slot 2. */
     val multiWordSlotPolicy: MultiWordSlotPolicy = MultiWordSlotPolicy()

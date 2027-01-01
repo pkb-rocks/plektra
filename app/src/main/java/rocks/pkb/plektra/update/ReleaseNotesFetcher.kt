@@ -1,5 +1,6 @@
 package rocks.pkb.plektra.update
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import okhttp3.Call
@@ -24,50 +25,20 @@ data class ReleaseNotesSummary(
     val docsUrl: String = "https://pkb.rocks/"
 ) {
     companion object {
-        fun fallback(version: String, languageTag: String = "en"): ReleaseNotesSummary {
+        fun fallback(context: Context, version: String, languageTag: String): ReleaseNotesSummary {
+            val release = normalizeReleaseNotesVersion(version)
             val language = normalizeReleaseNotesLanguage(languageTag)
-            return ReleaseNotesSummary(
-                version = version,
-                title = "Plektra $version",
-                highlights = when (language) {
-                    "de" -> listOf(
-                        "Dein persönliches Wörterbuch kann häufig verwendete Wörter direkt auf dem Gerät lernen.",
-                        "Trainiere Tempo und Genauigkeit in 19 Sprachen."
-                    )
-                    "it" -> listOf(
-                        "Il dizionario personale può imparare sul dispositivo le parole che usi spesso.",
-                        "Esercita velocità e precisione in 19 lingue."
-                    )
-                    else -> listOf(
-                        "Your personal dictionary can learn the words you use often, right on your device.",
-                        "Practice speed and accuracy in 19 languages."
-                    )
-                },
-                improvements = when (language) {
-                    "de" -> listOf(
-                        "Mit der physischen Tastatur kannst du die schmale Leiste verwenden oder die ganze Bildschirmfläche für deine App freihalten.",
-                        "Über das Teilen-Menü kannst du Texte und Dateien übernehmen. Textbausteine unterstützen {date}, {time} und {clipboard}."
-                    )
-                    "it" -> listOf(
-                        "Con la tastiera fisica puoi usare la barra compatta o lasciare tutto lo schermo alle tue app.",
-                        "Ricevi testi e file dal menu di condivisione di Android. Gli snippet supportano {date}, {time} e {clipboard}."
-                    )
-                    else -> listOf(
-                        "When you type on physical keys, use the slim bar or give the entire screen to your app.",
-                        "Send text and files to Plektra from the Android share menu. Snippets support {date}, {time} and {clipboard}."
-                    )
-                },
-                bugFixes = when (language) {
-                    "de" -> listOf("Wenn du ein Wort markierst, siehst du die Vorschläge für dieses Wort. In Perplexity startet Enter mit der Standardeinstellung die Suche und Umschalt+Enter fügt einen Zeilenumbruch ein.")
-                    "it" -> listOf("I suggerimenti seguono la parola selezionata. In Perplexity, con le impostazioni predefinite, Invio avvia la ricerca e Maiusc+Invio va a capo.")
-                    else -> listOf("Suggestions follow the word you select. By default in Perplexity, Enter starts a search and Shift+Enter adds a line break.")
-                },
-                docsUrl = when (language) {
-                    "de" -> "https://pkb.rocks/de/"
-                    "it" -> "https://pkb.rocks/it/"
-                    else -> "https://pkb.rocks/"
+            // Package the same localized JSON served by pkb.rocks. An unavailable translation
+            // must never replace a localized bundled summary with an older release.
+            for (locale in listOf(language, "en").distinct()) {
+                val json = try {
+                    context.assets.open("releases/$release/$locale.json").bufferedReader().use { it.readText() }
+                } catch (_: IOException) {
+                    continue
                 }
-            )
+                parseReleaseNotesJson(json, release)?.let { return it }
+            }
+            return ReleaseNotesSummary(release, "Plektra $release", emptyList())
         }
     }
 }
@@ -83,21 +54,7 @@ fun fetchReleaseNotesForVersion(
         return
     }
 
-    val preferredLanguage = normalizeReleaseNotesLanguage(languageTag)
-    fetchReleaseNotesFromDocs(
-        normalizedVersion = normalizedVersion,
-        language = preferredLanguage,
-        allowEnglishFallback = preferredLanguage != "en",
-        callback = callback
-    )
-}
-
-private fun fetchReleaseNotesFromDocs(
-    normalizedVersion: String,
-    language: String,
-    allowEnglishFallback: Boolean,
-    callback: (ReleaseNotesSummary?) -> Unit
-) {
+    val language = normalizeReleaseNotesLanguage(languageTag)
     val request = Request.Builder()
         .url("$RELEASE_NOTES_BASE_URL/$normalizedVersion/$language.json")
         .header("Accept", "application/json")
@@ -105,41 +62,28 @@ private fun fetchReleaseNotesFromDocs(
 
     releaseNotesClient.newCall(request).enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
-            if (allowEnglishFallback) {
-                fetchReleaseNotesFromDocs(normalizedVersion, "en", false, callback)
-            } else {
-                postReleaseNotes(callback, null)
-            }
+            postReleaseNotes(callback, null)
         }
 
         override fun onResponse(call: Call, response: Response) {
-            response.use { res ->
-                if (!res.isSuccessful) {
-                    if (allowEnglishFallback) {
-                        fetchReleaseNotesFromDocs(normalizedVersion, "en", false, callback)
-                    } else {
-                        postReleaseNotes(callback, null)
-                    }
-                    return
+            val notes = try {
+                response.use {
+                    val source = it.body?.source()
+                    if (!it.isSuccessful || source == null || source.request(65537)) null
+                    else parseReleaseNotesJson(source.readUtf8(), normalizedVersion)
                 }
-
-                val body = res.body?.string().orEmpty()
-                if (body.isBlank()) {
-                    postReleaseNotes(callback, null)
-                    return
-                }
-
-                val notes = parseReleaseNotesJson(body, normalizedVersion)
-                postReleaseNotes(callback, notes)
+            } catch (_: IOException) {
+                null
             }
+            postReleaseNotes(callback, notes)
         }
     })
 }
 
-private fun parseReleaseNotesJson(body: String, expectedVersion: String): ReleaseNotesSummary? {
+internal fun parseReleaseNotesJson(body: String, expectedVersion: String): ReleaseNotesSummary? {
     return runCatching {
         val json = JSONObject(body)
-        val version = json.optString("version", expectedVersion).takeIf(String::isNotBlank) ?: expectedVersion
+        val version = json.getString("version")
         if (normalizeReleaseVersion(version) != expectedVersion) return@runCatching null
 
         val highlights = parseStringArray(json, "highlights", 8)

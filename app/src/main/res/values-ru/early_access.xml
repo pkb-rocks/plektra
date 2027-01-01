@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="early_access_title_stable">Помогите протестировать Plektra в Google Play</string>
+    <string name="early_access_title_nightly">Помогите протестировать Plektra Nightly в Google Play</string>
+    <string name="early_access_body_stable">Участвуйте в закрытом тесте 14 дней, чтобы открыть публичный выпуск в Play Store.</string>
+    <string name="early_access_body_nightly">Участвуйте в закрытом тесте 14 дней, чтобы открыть публичный выпуск в Play Store.</string>
+    <string name="early_access_backup_note">Устанавливается параллельно. Перенесите настройки через резервную копию ZIP.</string>
+    <string name="early_access_join_action">Открыть Google Play Early Access</string>
+    <string name="early_access_backup_zip">Копия (ZIP)</string>
+    <string name="early_access_restore_zip">Восстановить ZIP</string>
+    <string name="early_access_dismiss">Скрыть</string>
+    <string name="early_access_notification_channel">Google Play Early Access</string>
+    <string name="early_access_notification_title">Plektra в Google Play (Early Access)</string>
+    <string name="early_access_notification_body">Тестируйте Plektra в Google Play 14 дней, чтобы открыть публичный выпуск. Устанавливается рядом с текущим приложением.</string>
+</resources>

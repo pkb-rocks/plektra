@@ -112,7 +112,7 @@ class TutorialControlsTest {
     @Test
     fun upgradeHighlightsAvoidNightlyAndDuplicateLanguageModelPrompt() {
         for (language in listOf("de", "en", "it")) {
-            val highlights = ReleaseNotesSummary.fallback("26.12", language).highlights
+            val highlights = ReleaseNotesSummary.fallback(ApplicationProvider.getApplicationContext(), "27.01", language).highlights
             assertTrue("Expected fallback highlights for $language", highlights.isNotEmpty())
             for (text in highlights) {
                 assertFalse(text, text.contains("Nightly"))

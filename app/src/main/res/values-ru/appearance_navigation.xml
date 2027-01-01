@@ -26,7 +26,7 @@
     <string name="app_appearance_title">Внешний вид</string>
     <string name="auto_correct_add_word_button_description">Показывает кнопку + на панели подсказок для неизвестных слов. При отключении это место занимает третья подсказка.</string>
     <string name="auto_correct_add_word_button_title">Показывать кнопку «Добавить слово» (+)</string>
-    <string name="auto_correct_suggestions_personalization_description">Обучается на вашем вводе для подсказок следующего слова и слов в пустых полях. Отключение сохраняет записанные слова и оставляет только подсказки из словаря.</string>
+    <string name="auto_correct_suggestions_personalization_description">Обучается на вашем вводе для подсказок следующего слова, начальных слов и постоянных исключений исправлений. Отключение сохраняет записанные слова и оставляет только подсказки из словаря.</string>
     <string name="auto_correct_suggestions_personalization_title">Персональные подсказки</string>
     <string name="corner_calibration_description">Расширенная калибровка закруглённого контура экрана.</string>
     <string name="hardware_only_mode_description">Plektra ничего не показывает ни в одном приложении: ни панель, экранную клавиатуру, страницы SYM, выбор эмодзи, буфер обмена, ни значок курсора, даже при вызове клавишей или сочетанием. Физическая клавиатура продолжает работать, включая модификаторы, сочетания и аппаратные слои SYM. Полезно с TalkBack или при вводе только с клавиатуры.</string>

@@ -9,7 +9,7 @@
     <string name="packs_enable">Installierte Modelle verwenden</string>
     <string name="packs_input_styles">Eingabesprachen verwalten</string>
     <string name="packs_offline">Updates konnten nicht geprüft werden. Installierte Pakete funktionieren weiterhin offline.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Laden und verwenden</string>
     <string name="pack_update">Aktualisieren</string>
     <string name="pack_update_available">Update verfügbar</string>

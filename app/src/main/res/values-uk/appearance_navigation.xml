@@ -26,7 +26,7 @@
     <string name="app_appearance_title">Вигляд</string>
     <string name="auto_correct_add_word_button_description">Показує кнопку + на панелі підказок для невідомих слів. Після вимкнення це місце займає третя підказка.</string>
     <string name="auto_correct_add_word_button_title">Показувати кнопку «Додати слово» (+)</string>
-    <string name="auto_correct_suggestions_personalization_description">Навчається на вашому введенні для підказок наступного слова та слів у порожніх полях. Вимкнення зберігає записані слова й залишає лише словникові підказки.</string>
+    <string name="auto_correct_suggestions_personalization_description">Навчається на вашому введенні для підказок наступного слова, початкових слів і постійних винятків виправлень. Вимкнення зберігає записані слова й залишає лише словникові підказки.</string>
     <string name="auto_correct_suggestions_personalization_title">Персоналізовані підказки</string>
     <string name="corner_calibration_description">Розширене калібрування заокругленого контуру екрана.</string>
     <string name="hardware_only_mode_description">Plektra нічого не показує в жодному застосунку: ні панелі, екранної клавіатури, сторінок SYM, вибору емодзі, буфера обміну, ні значка курсора, навіть при виклику клавішею чи скороченням. Фізична клавіатура працює далі, зокрема модифікатори, скорочення та апаратні шари SYM. Корисно з TalkBack або для введення лише з клавіатури.</string>

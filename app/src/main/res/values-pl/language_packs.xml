@@ -9,7 +9,7 @@
     <string name="packs_enable">Używaj zainstalowanych modeli</string>
     <string name="packs_input_styles">Zarządzaj językami wprowadzania</string>
     <string name="packs_offline">Nie udało się sprawdzić dostępności aktualizacji. Zainstalowane pakiety nadal działają bez internetu.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Pobierz i używaj</string>
     <string name="pack_update">Zaktualizuj</string>
     <string name="pack_update_available">Dostępna aktualizacja</string>

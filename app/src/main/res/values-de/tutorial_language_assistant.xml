@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Schreibsprachen</string>
+    <string name="writing_setup_more_languages">Mehr</string>
+    <string name="writing_setup_dialog_title">Schreibsprachen wählen</string>
+    <string name="writing_setup_done">Fertig</string>
+    <string name="writing_setup_loading">Prüfe Sprachpakete…</string>
+    <string name="writing_setup_status_active">Aktiv auf deinem Gerät</string>
+    <string name="writing_setup_status_dictionaries">Lokale Wörterbücher aktiv</string>
+    <string name="writing_setup_pack_benefit">Offline-Korrekturen und Wortvorschläge lokal auf dem Gerät.</string>
+    <string name="writing_setup_includes_dicts">Enthält fehlende Wörterbücher.</string>
+    <string name="writing_setup_ready_local">Bereits auf deinem Gerät gespeichert.</string>
+    <string name="writing_setup_partial_coverage_local">%1$s nutzt lokale Wörterbücher.</string>
+    <string name="writing_setup_partial_coverage_missing">Kein Paket für %1$s. Verfügbare Wörterbücher in der Verwaltung prüfen.</string>
+    <string name="writing_setup_download_and_enable">Laden und aktivieren (%1$s)</string>
+    <string name="writing_setup_update_pack">Aktualisieren (%1$s)</string>
+    <string name="writing_setup_activate_local">Aktivieren</string>
+    <string name="writing_setup_retry">Erneut versuchen</string>
+    <string name="writing_setup_use_dictionaries">Lokale Wörterbücher nutzen</string>
+    <string name="writing_setup_continue_without_model">Ohne Modell fortfahren</string>
+    <string name="writing_setup_dictionaries_selected_all">Du kannst ein Sprachpaket jederzeit später laden.</string>
+    <string name="writing_setup_local_dicts_partial">Lokale Wörterbücher: %1$s. Nicht installiert: %2$s (Verfügbarkeit in der Verwaltung prüfen).</string>
+    <string name="writing_setup_local_dicts_none">Kein lokales Wörterbuch installiert. Verfügbare Pakete oder Wörterbücher in der Verwaltung prüfen.</string>
+    <string name="writing_setup_unavailable_with_local">Kein Sprachmodell für diese Auswahl. Lokale Wörterbücher sind bereit.</string>
+    <string name="writing_setup_unavailable_no_local">Kein Sprachmodell für diese Auswahl.</string>
+    <string name="writing_setup_downloading_generic">Lade Sprachpaket…</string>
+    <string name="writing_setup_download_progress">%1$s von %2$s</string>
+    <string name="writing_setup_verifying">Prüfe Paket…</string>
+    <string name="writing_setup_continue_while_downloading">Du kannst das Tutorial weiter nutzen.</string>
+    <string name="writing_setup_cancel">Abbrechen</string>
+    <string name="writing_setup_error_network">Download fehlgeschlagen. Verbindung prüfen und erneut versuchen.</string>
+    <string name="writing_setup_error_integrity">Paketprüfung fehlgeschlagen. Bitte erneut versuchen.</string>
+    <string name="writing_setup_error_storage">Speichern fehlgeschlagen. Freien Speicher prüfen und erneut versuchen.</string>
+    <string name="writing_setup_manage_all">Alle Pakete verwalten</string>
+</resources>

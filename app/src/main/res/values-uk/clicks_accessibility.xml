@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="clicks_launcher_interception_service_label">Plektra · Фільтр клавіш Clicks</string>
-    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Фільтр клавіш Clicks</string>
+    <string name="clicks_launcher_interception_service_label">Plektra: Фільтр клавіш Clicks</string>
+    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly: Фільтр клавіш Clicks</string>
     <string name="clicks_filter_description">Для сполучень Clicks Power Keyboard надайте згоду в розділі «Special buttons» у Plektra. Android може передавати натискання з будь-якої фізичної клавіатури. Змінюються лише призначені кнопки Clicks та їхні сполучення.</string>
     <string name="clicks_filter_enabled">Доступ дозволено в Plektra, службу ввімкнено в Android. Перевірте доступ або відкличте згоду.</string>
     <string name="clicks_filter_disabled">Фільтр вимкнено. Перевірте необов’язковий доступ для сполучень Clicks.</string>

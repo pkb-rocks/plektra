@@ -26,7 +26,7 @@
     <string name="app_appearance_title">Εμφάνιση</string>
     <string name="auto_correct_add_word_button_description">Εμφανίζει το κουμπί + στη γραμμή προτάσεων για άγνωστες λέξεις. Η απενεργοποίηση διαθέτει τη θέση για τρίτη πρόταση.</string>
     <string name="auto_correct_add_word_button_title">Εμφάνιση κουμπιού «Προσθήκη λέξης» (+)</string>
-    <string name="auto_correct_suggestions_personalization_description">Μαθαίνει από την πληκτρολόγηση για προτάσεις επόμενης λέξης και λέξεων σε κενά πεδία. Η απενεργοποίηση διατηρεί τις αποθηκευμένες λέξεις και χρησιμοποιεί μόνο το λεξικό.</string>
+    <string name="auto_correct_suggestions_personalization_description">Μαθαίνει από την πληκτρολόγηση για προτάσεις επόμενης λέξης, λέξεις εκκίνησης και μόνιμες εξαιρέσεις διόρθωσης. Η απενεργοποίηση διατηρεί τις αποθηκευμένες λέξεις και χρησιμοποιεί μόνο το λεξικό.</string>
     <string name="auto_correct_suggestions_personalization_title">Εξατομικευμένες προτάσεις</string>
     <string name="corner_calibration_description">Προηγμένη βαθμονόμηση του στρογγυλεμένου περιγράμματος οθόνης.</string>
     <string name="hardware_only_mode_description">Το Plektra δεν εμφανίζει τίποτα σε καμία εφαρμογή: γραμμή, πληκτρολόγιο οθόνης, σελίδες SYM, επιλογέα emoji, πρόχειρο ή σήμα δρομέα, ακόμη και μέσω πλήκτρου ή συντόμευσης. Το φυσικό πληκτρολόγιο συνεχίζει να λειτουργεί, μαζί με τροποποιητές, συντομεύσεις και επίπεδα SYM υλικού. Χρήσιμο με TalkBack ή για πληκτρολόγηση μόνο με το πληκτρολόγιο.</string>

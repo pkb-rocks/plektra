@@ -9,7 +9,7 @@
     <string name="packs_enable">Օգտագործել տեղադրված մոդելները</string>
     <string name="packs_input_styles">Կառավարել մուտքագրման լեզուները</string>
     <string name="packs_offline">Չհաջողվեց ստուգել՝ արդյոք թարմացումներ կան։ Տեղադրված փաթեթները շարունակում են աշխատել առանց համացանցի։</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Ներբեռնել և օգտագործել</string>
     <string name="pack_update">Թարմացնել</string>
     <string name="pack_update_available">Հասանելի է թարմացում</string>

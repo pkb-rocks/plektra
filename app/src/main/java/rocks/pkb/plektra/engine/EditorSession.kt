@@ -1,5 +1,6 @@
 package rocks.pkb.plektra.engine
 
+import rocks.pkb.plektra.core.performMappedContextAction
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 
@@ -44,10 +45,14 @@ class InMemoryEditorTarget(initialText: String = "") : EditorTarget {
 }
 
 class AndroidInputConnectionTarget(
+    private val onTextInserted: (Int) -> Unit = {},
     private val inputConnectionProvider: () -> InputConnection?
 ) : EditorTarget {
-    override fun commitText(text: String): Boolean =
-        inputConnectionProvider()?.commitText(text, 1) == true
+    override fun commitText(text: String): Boolean {
+        val accepted = inputConnectionProvider()?.commitText(text, 1) == true
+        if (accepted) onTextInserted(text.length)
+        return accepted
+    }
 
     override fun deleteSurrounding(beforeLength: Int, afterLength: Int): Boolean =
         inputConnectionProvider()?.deleteSurroundingText(beforeLength, afterLength) == true
@@ -56,7 +61,7 @@ class AndroidInputConnectionTarget(
         val ic = inputConnectionProvider() ?: return false
         return when (action) {
             EditorKeyAction.FORWARD_DELETE -> ic.deleteSurroundingText(0, 1)
-            EditorKeyAction.COPY -> ic.performContextMenuAction(android.R.id.copy)
+            EditorKeyAction.COPY -> ic.performMappedContextAction(android.R.id.copy)
             EditorKeyAction.PASTE -> ic.performContextMenuAction(android.R.id.paste)
             EditorKeyAction.CUT -> ic.performContextMenuAction(android.R.id.cut)
             EditorKeyAction.SELECT_ALL -> ic.performContextMenuAction(android.R.id.selectAll)

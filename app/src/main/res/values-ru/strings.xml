@@ -135,6 +135,12 @@
     <string name="auto_correct_auto_learn_info">Использование засчитывается, когда вы завершаете слово пробелом или знаком препинания, оставляете его как есть и начинаете следующее слово. Удаление, исправление или отмена не засчитываются, как и поля паролей и приватные поля, веб- и e-mail-адреса, слова с цифрами, слова короче трёх букв и слова, которые словарь уже знает. Использования считаются отдельно для каждого языка и остаются на этом устройстве. Запомненное слово, удалённое из словаря пользователя, больше не запоминается автоматически. Выбор «Выкл.» или отключение персонализированных подсказок удаляет эти счётчики; запомненные слова сохраняются.</string>
     <string name="auto_correct_auto_learn_off">Выкл.</string>
     <string name="auto_correct_auto_learn_after">После %1$d×</string>
+    <string name="auto_correct_reset_exceptions_title">Сбросить исключения исправлений</string>
+    <string name="auto_correct_reset_exceptions_info">Когда вы отменяете автоисправление или снова вводите свой вариант, Plektra запоминает это исключение на текущий сеанс ввода. При включённой персонализации после первого отказа локально сохраняется только солёный отпечаток как счётчик; со второго такого же отказа исключение действует постоянно. Без персонализации работает только защита на время сеанса. Поля паролей и приватные поля никогда не запоминаются.</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">Удалить сохранённые исключения исправлений на этом устройстве? Ваш личный словарь останется без изменений.</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Сбросить</string>
+    <string name="auto_correct_reset_exceptions_done">Исключения исправлений сброшены</string>
+    <string name="kw_auto_correction_reset_exceptions">сбросить, очистить, исключения исправлений, автоисправление, отклонённые, отмена, персонализация, отпечаток, конфиденциальность</string>
     <string name="user_dict_auto_learned_label">Запомнено автоматически</string>
     <string name="user_dict_auto_learn_link_description">Сюда попадают слова, которые вы часто печатаете. Удалите слово, чтобы оно не запоминалось снова.</string>
     <string name="kw_auto_correction_auto_learn">автоматическое запоминание, запоминать слова, незнакомые слова, новые слова, добавлять автоматически, добавить в словарь, личный словарь, словарь пользователя, напечатанные слова, порог</string>
@@ -618,6 +624,8 @@
     <string name="keyboard_profile_option_q25">BlackBerry Q25</string>
     <string name="keyboard_profile_option_titan2">Unihertz Titan 2</string>
     <string name="keyboard_profile_option_mp01">Minimal Phone (MP01)</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks для Razr (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks для Pixel 9/9 Pro (Clixel)</string>
     <string name="emoji_picker_search_label">Search</string>
     <string name="emoji_picker_search_placeholder">Search emoji...</string>
     <string name="emoji_picker_no_results">No emoji found</string>
@@ -1029,10 +1037,10 @@ Nav Mode использует физическое положение клави
     <string name="typing_training_layout_hint_de">Для немецкого установите на экранной клавиатуре раскладку QWERTZ в стиле Extended ISO.</string>
     <string name="typing_training_layout_hint_en">Для английского установите на экранной клавиатуре раскладку QWERTY.</string>
     <string name="typing_training_layout_hint_other">Выберите раскладку экранной клавиатуры с буквами этого языка. Диакритика часто доступна долгим нажатием, или её можно игнорировать выше.</string>
-    <string name="typing_training_layout_mismatch">Используемая клавиатура: %1$s · %2$s. Она не соответствует рекомендуемой раскладке для этого языка.</string>
+    <string name="typing_training_layout_mismatch">Используемая клавиатура: %1$s (%2$s). Она не соответствует рекомендуемой раскладке для этого языка.</string>
     <string name="typing_training_start">Начать</string>
     <string name="typing_training_stop">Остановить и сохранить</string>
-    <string name="typing_training_result">%1$d сл./мин · точных слов: %2$d из %3$d</string>
+    <string name="typing_training_result">%1$d сл./мин, точных слов: %2$d из %3$d</string>
     <string name="typing_training_sessions">Сохранённые сеансы</string>
     <string name="typing_training_no_sessions">Сеансов пока нет.</string>
     <string name="typing_training_export">Экспорт</string>
@@ -1092,11 +1100,11 @@ Nav Mode использует физическое положение клави
     <string name="key_correction_reset_done">Калибровка удалена.</string>
     <string name="key_correction_no_profiles">Калибровки пока нет. Без неё коррекция клавиш использует стандартный разброс и контекст слова.</string>
     <string name="key_correction_calibration_explanation">Калибровка измеряет для каждой клавиши, насколько ваши касания отклоняются от её центра, отдельно для каждого размера экрана (сложенного или разложенного), ориентации и раскладки. Сеансы тренировки набора не изменяются, и калибровку можно повторить в любой момент. Смещения используются, только если воспроизведение ваших собственных сеансов показывает, что они уменьшают число ошибок.</string>
-    <string name="key_correction_profile_summary">Сеансов: %1$d · касаний: %2$d · разброс %3$.1f × %4$.1f мм</string>
+    <string name="key_correction_profile_summary">Сеансов: %1$d, касаний: %2$d, разброс %3$.1f × %4$.1f мм</string>
     <string name="key_correction_offsets_enabled">Смещения клавиш включены: они уменьшают число ошибок на сеансах, отложенных для проверки.</string>
     <string name="key_correction_offsets_disabled">Смещения клавиш выключены: они не уменьшили число ошибок на сеансах, отложенных для проверки.</string>
     <string name="key_correction_offsets_unvalidated">Смещения клавиш выключены: для проверки нужно не менее двух сеансов.</string>
-    <string name="key_correction_validation">Проверка (касаний: %1$d): только по области клавиши %2$.1f %% · без смещений %3$.1f %% · со смещениями %4$.1f %% ошибок</string>
+    <string name="key_correction_validation">Проверка (касаний: %1$d): только по области клавиши %2$.1f %%, без смещений %3$.1f %%, со смещениями %4$.1f %% ошибок</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f мм по горизонтали, %3$+.1f мм по вертикали (касаний: %4$d)</string>
 
     <!-- Update reminders -->

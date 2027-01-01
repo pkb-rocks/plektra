@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sensitive clipboard settings -->
+    <string name="clipboard_fully_mask_sensitive_title">Πλήρης απόκρυψη ευαίσθητων καταχωρήσεων</string>
+    <string name="clipboard_fully_mask_sensitive_description">Απόκρυψη όλων των χαρακτήρων για ευαίσθητες καταχωρήσεις, συμπεριλαμβανομένων κωδικών OTP.</string>
+    <string name="clipboard_delete_code_after_paste_title">Διαγραφή πιθανών κωδικών μετά την επικόλληση</string>
+    <string name="clipboard_delete_code_after_paste_description">Διαγράφει ευαίσθητους κωδικούς 4 έως 8 ψηφίων μετά από επιβεβαιωμένη επικόλληση μαζί με το αντίστοιχο αντίγραφο συστήματος.</string>
+    <string name="clipboard_privacy_system_sync_note">Όταν μια ευαίσθητη καταχώρηση λήγει ή διαγράφεται, το Plektra καθαρίζει και το πρόχειρο του Android εφόσον ταιριάζουν περιεχόμενο και ώρα αντιγραφής. Αν η πρόσβαση είναι κλειδωμένη ή υπάρχει άλλο ενεργό αντίγραφο, μένει ανέπαφο. Επειδή το Android δεν κάνει ατομικό έλεγχο και καθαρισμό, μια ταυτόχρονη αντιγραφή μπορεί να συμπέσει.</string>
+    <string name="kw_clipboard_fully_mask_sensitive">πρόχειρο ευαίσθητο απόκρυψη μάσκα προεπισκόπηση κωδικός pin otp απόρρητο clipboard</string>
+    <string name="kw_clipboard_delete_code_after_paste">πρόχειρο ευαίσθητο κωδικός 2fa otp pin διαγραφή επικόλληση αυτόματη αφαίρεση</string>
+
+    <!-- Sensitive clipboard entry labels -->
+    <string name="clipboard_privacy_sensitive_label">Ευαίσθητο</string>
+    <string name="clipboard_privacy_otp_label">OTP</string>
+    <string name="clipboard_privacy_possible_code_label">PIN ή κωδικός</string>
+    <string name="clipboard_privacy_retention_remaining">Στο ιστορικό: %1$s</string>
+    <string name="clipboard_privacy_retention_until_deleted">Στο ιστορικό μέχρι τη διαγραφή</string>
+    <string name="clipboard_privacy_retention_expiring">Αφαίρεση από το ιστορικό…</string>
+    <string name="clipboard_privacy_duration_seconds_short">%1$d δευτ.</string>
+    <string name="clipboard_privacy_duration_minutes_short">%1$d λεπ.</string>
+    <string name="clipboard_privacy_duration_hours_short">%1$d ώρ.</string>
+    <string name="clipboard_privacy_duration_hours_minutes_short">%1$d ώρ. %2$d λεπ.</string>
+
+    <!-- Normal entry detail and edit overlay -->
+    <string name="clipboard_entry_detail_title">Καταχώρηση προχείρου</string>
+    <string name="clipboard_entry_edit_title">Επεξεργασία καταχώρησης</string>
+    <string name="clipboard_entry_edit_action">Επεξεργασία</string>
+    <string name="clipboard_entry_edit_save">Αποθήκευση</string>
+    <string name="clipboard_entry_edit_cancel">Ακύρωση</string>
+    <string name="clipboard_entry_edit_hint">Κείμενο</string>
+    <string name="clipboard_entry_pinned_badge">Καρφιτσωμένο</string>
+    <string name="clipboard_entry_edit_failed">Δεν ήταν δυνατή η ενημέρωση της καταχώρησης.</string>
+
+    <!-- TalkBack & accessibility labels -->
+    <string name="clipboard_privacy_sensitive_a11y">Ευαίσθητη καταχώρηση</string>
+    <string name="clipboard_privacy_otp_a11y">Κωδικός μίας χρήσης</string>
+    <string name="clipboard_privacy_possible_code_a11y">Πιθανός κωδικός ή PIN</string>
+    <string name="clipboard_privacy_a11y_fully_masked">Πλήρως κρυμμένο</string>
+    <string name="clipboard_privacy_a11y_masked">Κρυμμένο</string>
+    <string name="clipboard_privacy_a11y_masked_bounds">Κρυμμένο, από %1$s έως %2$s</string>
+    <string name="clipboard_privacy_a11y_visible_value">Τιμή: %1$s</string>
+    <string name="clipboard_privacy_a11y_revealed_value">Εμφανισμένο: %1$s</string>
+    <string name="clipboard_privacy_a11y_copied_at">Αντιγράφηκε στις %1$s</string>
+    <string name="clipboard_privacy_a11y_retention_remaining">Απομένουν %1$s στο ιστορικό προχείρου</string>
+    <string name="clipboard_privacy_pinned_a11y">Καρφιτσωμένο: %1$s</string>
+    <string name="clipboard_privacy_action_paste">Επικόλληση</string>
+    <string name="clipboard_privacy_action_details">Λεπτομέρειες και επιλογές</string>
+    <string name="clipboard_privacy_action_reveal">Προσωρινή εμφάνιση</string>
+    <string name="clipboard_privacy_action_hide">Απόκρυψη</string>
+    <string name="clipboard_privacy_reveal_button_desc">Κρατήστε για εμφάνιση</string>
+    <string name="clipboard_privacy_hide_button_desc">Απόκρυψη</string>
+    <string name="clipboard_privacy_delete_button_desc">Διαγραφή</string>
+    <string name="clipboard_privacy_a11y_revealed_announcement">Εμφανίστηκε προσωρινά</string>
+    <string name="clipboard_privacy_a11y_hidden_announcement">Αποκρύφτηκε</string>
+
+    <plurals name="clipboard_privacy_a11y_seconds">
+        <item quantity="one">%1$d δευτερόλεπτο</item>
+        <item quantity="other">%1$d δευτερόλεπτα</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_minutes">
+        <item quantity="one">%1$d λεπτό</item>
+        <item quantity="other">%1$d λεπτά</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_hours">
+        <item quantity="one">%1$d ώρα</item>
+        <item quantity="other">%1$d ώρες</item>
+    </plurals>
+    <string name="clipboard_privacy_a11y_hours_minutes">%1$s και %2$s</string>
+</resources>

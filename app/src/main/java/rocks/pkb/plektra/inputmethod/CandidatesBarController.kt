@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.AssetManager
 import android.graphics.Rect
 import android.graphics.Region
-import android.view.KeyEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.view.inputmethod.InputConnection
@@ -20,8 +19,11 @@ class CandidatesBarController(
     imeServiceClass: Class<*>? = null
 ) {
 
+    internal val panelInput = PanelInput()
     private val inputStatusBar = StatusBarController(context, StatusBarController.Mode.INPUT_VIEW, clipboardHistoryManager, assets, imeServiceClass)
+        .also { it.panelInput = panelInput }
     private val candidatesStatusBar = StatusBarController(context, StatusBarController.Mode.CANDIDATES_ONLY, clipboardHistoryManager, assets, imeServiceClass)
+        .also { it.panelInput = panelInput }
     private var candidatesSurfaceActive = true
 
     /** An input device changed; a known-panel detection may depend on it. */
@@ -155,11 +157,11 @@ class CandidatesBarController(
             candidatesStatusBar.onEmojiPageRequested = value
         }
 
-    var onEmojiPickerSearchPanelToggled: ((Boolean) -> Unit)? = null
+    var onInputPanelToggled: ((Boolean) -> Unit)? = null
         set(value) {
             field = value
-            inputStatusBar.onEmojiPickerSearchPanelToggled = value
-            candidatesStatusBar.onEmojiPickerSearchPanelToggled = value
+            inputStatusBar.onInputPanelToggled = value
+            candidatesStatusBar.onInputPanelToggled = value
         }
 
     var onEmojiPickerCommittingText: ((CharSequence, () -> Boolean) -> Unit)? = null
@@ -379,38 +381,9 @@ class CandidatesBarController(
         return inputStatusBar.handleBackPressed() || candidatesStatusBar.handleBackPressed()
     }
 
-    fun handleEmojiPickerSearchKeyDown(
-        event: KeyEvent?,
-        ctrlActive: Boolean,
-        resolveTypedText: ((KeyEvent) -> String?)? = null
-    ): Boolean {
-        return inputStatusBar.handleEmojiPickerSearchKeyDown(event, ctrlActive, resolveTypedText) ||
-            candidatesStatusBar.handleEmojiPickerSearchKeyDown(event, ctrlActive, resolveTypedText)
-    }
-
-    fun shouldConsumeEmojiPickerSearchKeyUp(event: KeyEvent?, ctrlActive: Boolean): Boolean {
-        return inputStatusBar.shouldConsumeEmojiPickerSearchKeyUp(event, ctrlActive) ||
-            candidatesStatusBar.shouldConsumeEmojiPickerSearchKeyUp(event, ctrlActive)
-    }
-
-    fun disableEmojiPickerSearchInputCapture() {
-        inputStatusBar.disableEmojiPickerSearchInputCapture()
-        candidatesStatusBar.disableEmojiPickerSearchInputCapture()
-    }
-
     fun dismissEmojiPickerPopups() {
         inputStatusBar.dismissEmojiPickerPopup()
         candidatesStatusBar.dismissEmojiPickerPopup()
-    }
-
-    fun isEmojiPickerSearchInputActive(): Boolean {
-        return inputStatusBar.isEmojiPickerSearchInputActive() ||
-            candidatesStatusBar.isEmojiPickerSearchInputActive()
-    }
-
-    fun createEmojiPickerSearchInputConnection(): InputConnection? {
-        return inputStatusBar.createEmojiPickerSearchInputConnection()
-            ?: candidatesStatusBar.createEmojiPickerSearchInputConnection()
     }
 
     fun isSlimModeActive(): Boolean = inputStatusBar.isSlimModeActive()

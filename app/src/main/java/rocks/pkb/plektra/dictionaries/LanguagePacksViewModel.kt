@@ -2,7 +2,8 @@ package rocks.pkb.plektra.dictionaries
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import rocks.pkb.plektra.KeyboardBarConfiguration
+import rocks.pkb.plektra.PlektraApplication
 import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingLinkIds
 import rocks.pkb.plektra.SettingsManager
@@ -98,20 +100,53 @@ internal data class LanguagePackState(
     val dictionaryProgress: Map<String, Pair<Long, Long>> = emptyMap(),
     val dictionaryNotices: List<DictionaryNotice> = emptyList(),
     val dictionaryRevision: Int = 0,
+    val packRevision: Int = 0,
+    val setupError: WritingSetupError? = null,
     val message: Int? = null
 )
 
-/** Retain user-initiated downloads across rotation. Nothing is downloaded by the IME. */
 internal class LanguagePacksViewModel(application: Application) : AndroidViewModel(application) {
-    private val context = application.applicationContext
+    private val packs = (application as PlektraApplication).languagePacks
+    val state = packs.state
+    private var opened = false
+
+    fun open() {
+        if (opened) return
+        opened = true
+        refresh()
+    }
+
+    fun onResume() = packs.onResume(opened)
+    fun refresh() = packs.refresh()
+    fun setEnabled(enabled: Boolean) = packs.setEnabled(enabled)
+    fun dismissMessage() = packs.dismissMessage()
+    fun cancel() = packs.cancel()
+    fun dismissDictionaryNotice() = packs.dismissDictionaryNotice()
+    fun downloadDictionary(
+        item: DictionaryItem,
+        fetch: suspend (android.content.Context, DictionaryItem, ((Long, Long) -> Unit)?) -> DownloadResult =
+            DictionaryRepositoryManager::downloadDictionary
+    ) = packs.downloadDictionary(item, fetch)
+    fun install(pack: LanguagePack) = packs.install(pack)
+    fun remove(pack: LanguagePack) = packs.remove(pack)
+}
+
+/** Both entry points observe the same transfers, even after the tutorial Activity has finished. */
+internal class LanguagePackStore(
+    private val context: Application,
+    private val fetchDictionary: suspend (android.content.Context, DictionaryItem, ((Long, Long) -> Unit)?) -> DownloadResult =
+        DictionaryRepositoryManager::downloadDictionary,
+    private val fetchModel: suspend (android.content.Context, ModelItem, ((Long, Long) -> Unit)?) -> ModelDownloadResult =
+        ModelRepositoryManager::downloadModel
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(
         LanguagePackState(enabled = SettingsManager.getNeuralLmRerankEnabled(context))
     )
     val state = mutable.asStateFlow()
-    private var opened = false
     private var download: Job? = null
 
-    fun onResume() {
+    fun onResume(opened: Boolean) {
         val missing = missingSuggestionSetting(
             SettingsManager.isExperimentalSuggestionsEnabled(context),
             KeyboardBarConfiguration.activePresentation(context).suggestions
@@ -120,16 +155,10 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
         if (opened && mutable.value.transfer == null) reloadInstalled()
     }
 
-    fun open() {
-        if (opened) return
-        opened = true
-        refresh()
-    }
-
     fun refresh() {
-        if (mutable.value.loading || mutable.value.transfer != null || mutable.value.removing) return
+        if (mutable.value.loading || mutable.value.removing) return
         mutable.update { it.copy(loading = true) }
-        viewModelScope.launch {
+        scope.launch {
             val installed = withContext(Dispatchers.IO) { ModelRepositoryManager.listInstalledModels(context) }
             val fallback = withContext(Dispatchers.IO) { ModelRepositoryManager.offlineCatalog(context).items }
             mutable.update { it.copy(installed = installed, catalog = it.catalog.ifEmpty { fallback }) }
@@ -166,7 +195,7 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
             mutable.update { it.copy(dictionaryProgress = it.dictionaryProgress + (item.id to (done to total))) }
         }
         progress(0, item.bytes)
-        viewModelScope.launch {
+        scope.launch {
             try {
                 val result = fetch(context, item) { done, total ->
                     val last = mutable.value.dictionaryProgress[item.id]?.first ?: 0L
@@ -185,12 +214,25 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
         }
     }
 
-    fun install(pack: LanguagePack) {
+    fun activateSetup(neural: Boolean) {
+        // Dictionary corrections use the engine even when both suggestion rows are hidden.
+        SettingsManager.setExperimentalSuggestionsEnabled(context, true)
+        setEnabled(neural)
+        mutable.update { it.copy(missingSetting = null, setupError = null) }
+    }
+
+    fun dismissSetupError() = mutable.update { it.copy(setupError = null) }
+
+    fun install(pack: LanguagePack, setup: Boolean = false) {
         val state = mutable.value
-        if (state.transfer != null || state.removing || state.dictionaryProgress.isNotEmpty() || pack.downloadBytes == 0L) return
+        if (state.transfer != null || state.removing || state.dictionaryProgress.isNotEmpty()) return
+        if (pack.downloadBytes == 0L) {
+            if (setup && pack.installed != null) activateSetup(true)
+            return
+        }
         val activate = pack.matchesStyle && pack.installed == null && !state.enabled && state.missingSetting == null
-        mutable.update { it.copy(transfer = PackTransfer(pack.id, 0, pack.downloadBytes), message = null) }
-        download = viewModelScope.launch {
+        mutable.update { it.copy(transfer = PackTransfer(pack.id, 0, pack.downloadBytes), message = null, setupError = null) }
+        download = scope.launch {
             var offset = 0L
             fun progress(bytes: Long, total: Long) {
                 val done = offset + bytes
@@ -201,14 +243,32 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
             }
             try {
                 pack.dictionary?.let {
-                    val result = DictionaryRepositoryManager.downloadDictionary(context, it, ::progress)
-                    if (result !is DownloadResult.Success) {
-                        mutable.update { state -> state.copy(message = R.string.pack_dictionary_failed) }
+                    val error = when (fetchDictionary(context, it, ::progress)) {
+                        is DownloadResult.Success -> null
+                        DownloadResult.NetworkError -> WritingSetupError.NETWORK
+                        DownloadResult.InvalidFormat, DownloadResult.HashMismatch -> WritingSetupError.INTEGRITY
+                        DownloadResult.CopyError -> WritingSetupError.STORAGE
+                    }
+                    if (error != null) {
+                        mutable.update { state ->
+                            if (setup) state.copy(setupError = error)
+                            else state.copy(message = R.string.pack_dictionary_failed)
+                        }
                         return@launch
                     }
                     offset = it.bytes
                 }
-                val result = pack.modelDownload?.let { ModelRepositoryManager.downloadModel(context, it, ::progress) }
+                val result = pack.modelDownload?.let { fetchModel(context, it, ::progress) }
+                if (setup) {
+                    when (result) {
+                        null, is ModelDownloadResult.Success -> activateSetup(true)
+                        ModelDownloadResult.NetworkError -> mutable.update { it.copy(setupError = WritingSetupError.NETWORK) }
+                        ModelDownloadResult.InvalidFormat, ModelDownloadResult.HashMismatch ->
+                            mutable.update { it.copy(setupError = WritingSetupError.INTEGRITY) }
+                        ModelDownloadResult.CopyError -> mutable.update { it.copy(setupError = WritingSetupError.STORAGE) }
+                    }
+                    return@launch
+                }
                 val message = when (result) {
                     null, is ModelDownloadResult.Success -> {
                         if (activate) setEnabled(true)
@@ -221,7 +281,7 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
                 }
                 mutable.update { it.copy(message = message) }
             } finally {
-                mutable.update { it.copy(transfer = null) }
+                mutable.update { it.copy(transfer = null, packRevision = it.packRevision + 1) }
                 reloadInstalled()
             }
         }
@@ -230,7 +290,7 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
     fun remove(pack: LanguagePack) {
         if (mutable.value.transfer != null || mutable.value.removing || pack.installed == null) return
         mutable.update { it.copy(removing = true) }
-        viewModelScope.launch {
+        scope.launch {
             val removed = withContext(Dispatchers.IO) { ModelRepositoryManager.deleteModel(context, pack.id) }
             val installed = withContext(Dispatchers.IO) { ModelRepositoryManager.listInstalledModels(context) }
             mutable.update {
@@ -241,7 +301,7 @@ internal class LanguagePacksViewModel(application: Application) : AndroidViewMod
     }
 
     private fun reloadInstalled() {
-        viewModelScope.launch {
+        scope.launch {
             val installed = withContext(Dispatchers.IO) { ModelRepositoryManager.listInstalledModels(context) }
             mutable.update { it.copy(installed = installed) }
         }

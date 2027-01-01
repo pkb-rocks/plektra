@@ -12,6 +12,7 @@ import rocks.pkb.plektra.commands.CommandSourceId
 import rocks.pkb.plektra.commands.CommandSurface
 import rocks.pkb.plektra.commands.PlektraCommandSource
 import rocks.pkb.plektra.core.Punctuation
+import rocks.pkb.plektra.core.suggestions.AutoReplaceExceptions
 import rocks.pkb.plektra.core.writeSettingsFileAtomically
 import rocks.pkb.plektra.data.layout.BundledLayoutAssets
 import rocks.pkb.plektra.data.layout.LayoutFileStore
@@ -419,7 +420,7 @@ object SettingsManager {
     private const val DEFAULT_SNIPPETS_ENABLED = false
     private const val DEFAULT_SNIPPETS_PREFIX = "!"
     private const val DEFAULT_ACCENT_MATCHING_ENABLED = true
-    private const val DEFAULT_AUTO_REPLACE_ON_SPACE_ENTER = false
+    private const val DEFAULT_AUTO_REPLACE_ON_SPACE_ENTER = true
     private const val DEFAULT_MAX_AUTO_REPLACE_DISTANCE = 1
     private const val DEFAULT_AUTO_CAPITALIZE_AFTER_PERIOD = true
     private const val DEFAULT_LONG_PRESS_MODIFIER = "alt"
@@ -2766,6 +2767,8 @@ object SettingsManager {
         rocks.pkb.plektra.core.suggestions.UnknownWordLearningStorage.clearCountsIfLearningOff(context)
     }
 
+    fun resetAutoReplaceExceptions(context: Context) = AutoReplaceExceptions.reset(context)
+
     /**
      * Whether an empty field or a new sentence offers start words. Independent of personalization,
      * which only decides whether learned words may appear among them. Until set, it keeps the
@@ -2968,17 +2971,13 @@ object SettingsManager {
     }
 
     fun getCompoundAutocorrectEnabled(context: Context): Boolean =
-        getPreferences(context).getBoolean(
-            KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED,
-            BuildConfig.RELEASE_CHANNEL == "nightly" && !BuildConfig.IS_FDROID_BUILD
-        )
+        getPreferences(context).getBoolean(KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED, true)
 
     fun setCompoundAutocorrectEnabled(context: Context, enabled: Boolean) {
         getPreferences(context).edit().putBoolean(KEY_SUGGESTIONS_COMPOUND_AUTOCORRECT_ENABLED, enabled).apply()
     }
 
-    fun isNeuralLmRerankDefaultEnabled(): Boolean =
-        BuildConfig.RELEASE_CHANNEL == "nightly" && !BuildConfig.IS_FDROID_BUILD
+    fun isNeuralLmRerankDefaultEnabled(): Boolean = true
 
     fun getNeuralLmRerankEnabled(context: Context): Boolean =
         getPreferences(context).getBoolean(
@@ -5775,6 +5774,13 @@ object SettingsManager {
         layout: String
     ) {
         setAdditionalSuggestionLocalesForInputStyle(context, locale, layout, emptyList())
+    }
+
+    internal fun hasWritingSelection(context: Context, style: WritingStyle): Boolean {
+        val json = getPreferences(context).getString(KEY_INPUT_STYLE_SUGGESTION_LOCALES, null) ?: return false
+        return runCatching {
+            suggestionLocalesArrayForInputStyle(org.json.JSONObject(json), style.locale, style.layout) != null
+        }.getOrDefault(false)
     }
 
     internal fun hasWritingPreferences(context: Context): Boolean {

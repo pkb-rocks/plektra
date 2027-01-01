@@ -11,7 +11,7 @@
       "sha256": "4e0da3b3dbf84a0ba223383b934332c173f219efc47a4b85ad8d512ea5d10c31",
       "updatedAt": "2026-10-08T21:19:49.869490Z",
       "name": "Czech (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "cs-CZ"
     },
     {
@@ -22,7 +22,7 @@
       "sha256": "a7410ff1007b0888279ae6766461f7b616be81f34c3bf0329a9623ac56e8fac7",
       "updatedAt": "2026-10-08T21:19:50.213741Z",
       "name": "Danish (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "da-DK"
     },
     {
@@ -33,7 +33,7 @@
       "sha256": "6aa18f190f03434a79f5542ec68e0631408704435338453f1998287b3b98d1cf",
       "updatedAt": "2026-12-05T17:45:00.000000Z",
       "name": "German (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "de-DE"
     },
     {
@@ -44,7 +44,7 @@
       "sha256": "4d6e9ff0ec917595f740ec1c0ea62064e6c831c5c8b316629ed71620c386847b",
       "updatedAt": "2026-10-08T21:19:50.935295Z",
       "name": "Greek (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "el-GR"
     },
     {
@@ -55,7 +55,7 @@
       "sha256": "4e0244f753652a890431017a4bf03fc612852cb9cd8933db31a6d25b0c7adea5",
       "updatedAt": "2026-10-08T21:19:51.297424Z",
       "name": "English (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "en-US"
     },
     {
@@ -66,7 +66,7 @@
       "sha256": "68014d12958797072d6fe92c97698104e9fda5fe61394c28479787a1a8ebd1a8",
       "updatedAt": "2026-10-08T21:19:51.645156Z",
       "name": "Spanish (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "es-ES"
     },
     {
@@ -77,7 +77,7 @@
       "sha256": "f8104119b6dbe2bca8a3989d74d582141f0d2c656d979e6c455640a6732ede64",
       "updatedAt": "2026-10-08T21:19:51.972519Z",
       "name": "French (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "fr-FR"
     },
     {
@@ -99,7 +99,7 @@
       "sha256": "ff477908b4f595076d03d6f7f607803580e9579da679bbf03cd32b022b0f3f3b",
       "updatedAt": "2026-10-08T21:19:52.625901Z",
       "name": "Hungarian (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "hu-HU"
     },
     {
@@ -110,7 +110,7 @@
       "sha256": "7776eb2365b0485ead13f31e172b23fcb9b95b6319202a8dba8b130f82ba7cca",
       "updatedAt": "2026-10-08T21:19:52.941388Z",
       "name": "Italian (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "it-IT"
     },
     {
@@ -121,7 +121,7 @@
       "sha256": "d74335dc519c194472d588cc2d22c7fb83df71e600dfc45c2ec8bc79fc494aee",
       "updatedAt": "2026-10-08T21:19:53.269874Z",
       "name": "Dutch (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "nl-NL"
     },
     {
@@ -132,7 +132,7 @@
       "sha256": "94fb17d828253c94e29d23dacff8a142b743deab7e0a465dfb41b50923cf8620",
       "updatedAt": "2026-10-08T21:19:53.586922Z",
       "name": "Norwegian (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "no-NO"
     },
     {
@@ -143,7 +143,7 @@
       "sha256": "333f5ad033fd2d11771aa8b2d1455baf79e19d40d4cad4f5d1f396831b04be52",
       "updatedAt": "2026-10-08T21:19:53.909677Z",
       "name": "Polish (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "pl-PL"
     },
     {
@@ -154,7 +154,7 @@
       "sha256": "704e35eae7bcdcc3a8d9f2f9fa564f6e302fed435b722dfc5dcefe93cf15e5c4",
       "updatedAt": "2026-10-08T21:19:54.254113Z",
       "name": "Portuguese (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "pt-PT"
     },
     {
@@ -165,7 +165,7 @@
       "sha256": "64c5a10a0d4e0e67d64a75425e4e0aa1fe5edc8484102a30fe0376e97cb2b5dd",
       "updatedAt": "2026-10-08T21:19:54.629613Z",
       "name": "Russian (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "ru-RU"
     },
     {
@@ -176,7 +176,7 @@
       "sha256": "9c4d69aaf3a0e5b454175dcd008b30298472acf28348b71b2bd1c32ebdd46dc8",
       "updatedAt": "2026-10-08T21:19:54.936836Z",
       "name": "Swedish (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "sv-SE"
     },
     {
@@ -187,7 +187,7 @@
       "sha256": "cc477a8ea921ada27fd1c284e510ef9c2e69251d88ec83749aa85b198c399914",
       "updatedAt": "2026-10-08T21:19:55.307961Z",
       "name": "Turkish (Basic)",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "tr-TR"
     },
     {
@@ -198,7 +198,7 @@
       "sha256": "9a836fa9a69e725df403f3738ca7b0120285abe41402019fd0c0a433d621146b",
       "updatedAt": "2026-10-08T21:19:55.646969Z",
       "name": "Ukrainian",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "uk-UA"
     },
     {
@@ -209,7 +209,7 @@
       "sha256": "d984e553877d6e204272445cc68b76b64efc88efeef6f367e1986c50b38a1799",
       "updatedAt": "2026-10-08T21:19:56.109002Z",
       "name": "Vietnamese",
-      "shortDescription": "Common words • lightweight",
+      "shortDescription": "Common words, lightweight",
       "languageTag": "vi-VN"
     }
   ]

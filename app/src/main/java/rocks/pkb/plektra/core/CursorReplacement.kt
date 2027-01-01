@@ -4,7 +4,7 @@ import android.os.Build
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 
-private fun replacementStart(editor: InputConnection, expected: String): Int? {
+internal fun replacementStart(editor: InputConnection, expected: String): Int? {
     fun locate(text: CharSequence, offset: Int, start: Int, end: Int): Int? {
         if (start != end || offset < 0 || end !in expected.length..text.length ||
             offset > Int.MAX_VALUE - end

@@ -295,7 +295,8 @@ object SubtypeCycler {
                 }
 
                 val layoutDisplayName = layoutMetadata?.name
-                    ?.substringBefore(" | ")
+                    ?.substringBefore('|')
+                    ?.trim()
                     ?.takeIf { it.isNotBlank() }
                     ?: layoutName
                 val primaryLanguage = languageAbbreviation(subtype.localeString())
@@ -308,14 +309,15 @@ object SubtypeCycler {
                     .map(::languageAbbreviation)
                     .filterNot { it == primaryLanguage }
                     .distinct()
-                val toastText = buildString {
-                    append(layoutDisplayName)
-                    append(" | ")
-                    append(primaryLanguage)
-                    if (additionalLanguages.isNotEmpty()) {
-                        append(" | ")
-                        append(additionalLanguages.joinToString(", "))
-                    }
+                val languages = if (additionalLanguages.isEmpty()) {
+                    primaryLanguage
+                } else {
+                    "$primaryLanguage + ${additionalLanguages.joinToString(", ")}"
+                }
+                val toastText = if ('(' in layoutDisplayName) {
+                    "$layoutDisplayName, $languages"
+                } else {
+                    "$layoutDisplayName ($languages)"
                 }
                 unifiedSubtypeToast?.cancel()
                 unifiedSubtypeToast = Toast.makeText(

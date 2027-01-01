@@ -11,8 +11,8 @@
         <item quantity="other">%d Elemente wurden ignoriert, weil sie nicht über Androids Berechtigungssystem geteilt wurden.</item>
     </plurals>
     <plurals name="share_text_detail">
-        <item quantity="one">Text · %d Zeichen</item>
-        <item quantity="other">Text · %d Zeichen</item>
+        <item quantity="one">Text (%d Zeichen)</item>
+        <item quantity="other">Text (%d Zeichen)</item>
     </plurals>
     <string name="share_action_clipboard">In die Zwischenablage kopieren</string>
     <string name="share_action_save_file">Als Datei speichern</string>
@@ -21,7 +21,7 @@
     <string name="share_action_gallery_many">Bilder zur Galerie hinzufügen</string>
     <string name="share_action_save_downloads_instead">Stattdessen in Downloads speichern</string>
     <string name="share_destination">Ziel: %s</string>
-    <string name="share_gallery_partial">%1$d von %2$d Elementen sind Bilder · Ziel: %3$s</string>
+    <string name="share_gallery_partial">%1$d von %2$d Elementen sind Bilder. Ziel: %3$s</string>
     <string name="share_change_destinations">Speicherorte ändern</string>
     <string name="share_folder_downloads">Downloads</string>
     <string name="share_folder_unnamed">Gewählter Ordner</string>

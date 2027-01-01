@@ -11,8 +11,8 @@
         <item quantity="other">%d տարր անտեսվեց, քանի որ դրանք կիսվել են ոչ Android-ի թույլտվությունների համակարգով։</item>
     </plurals>
     <plurals name="share_text_detail">
-        <item quantity="one">Տեքստ · %d նիշ</item>
-        <item quantity="other">Տեքստ · %d նիշ</item>
+        <item quantity="one">Տեքստ (%d նիշ)</item>
+        <item quantity="other">Տեքստ (%d նիշ)</item>
     </plurals>
     <string name="share_action_clipboard">Պատճենել սեղմատախտակին</string>
     <string name="share_action_save_file">Պահել որպես ֆայլ</string>
@@ -21,7 +21,7 @@
     <string name="share_action_gallery_many">Ավելացնել պատկերները պատկերասրահ</string>
     <string name="share_action_save_downloads_instead">Պահել Ներբեռնումներում</string>
     <string name="share_destination">Նպատակակետ՝ %s</string>
-    <string name="share_gallery_partial">%2$d տարրից %1$d-ը պատկեր է · նպատակակետ՝ %3$s</string>
+    <string name="share_gallery_partial">%2$d տարրից %1$d-ը պատկեր է։ Նպատակակետ՝ %3$s</string>
     <string name="share_change_destinations">Փոխել տեղերը</string>
     <string name="share_folder_downloads">Ներբեռնումներ</string>
     <string name="share_folder_unnamed">Ընտրված թղթապանակ</string>

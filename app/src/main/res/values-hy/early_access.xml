@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="early_access_title_stable">Օգնեք փորձարկել Plektra-ն Google Play-ում</string>
+    <string name="early_access_title_nightly">Օգնեք փորձարկել Plektra Nightly-ն Google Play-ում</string>
+    <string name="early_access_body_stable">Մասնակցեք փակ փորձարկմանը 14 օր՝ Play Store-ում հանրային թողարկումը բացելու համար։</string>
+    <string name="early_access_body_nightly">Մասնակցեք փակ փորձարկմանը 14 օր՝ Play Store-ում հանրային թողարկումը բացելու համար։</string>
+    <string name="early_access_backup_note">Տեղադրվում է զուգահեռ։ Տեղափոխեք կարգավորումները ZIP պահուստային պատճենով։</string>
+    <string name="early_access_join_action">Բացել Google Play Early Access-ը</string>
+    <string name="early_access_backup_zip">Պահուստավորում (ZIP)</string>
+    <string name="early_access_restore_zip">Վերականգնել ZIP</string>
+    <string name="early_access_dismiss">Թաքցնել</string>
+    <string name="early_access_notification_channel">Google Play Early Access</string>
+    <string name="early_access_notification_title">Plektra-ն Google Play-ում (Early Access)</string>
+    <string name="early_access_notification_body">Փորձարկեք Plektra-ն Google Play-ում 14 օր՝ հանրային թողարկումը բացելու համար։ Տեղադրվում է ներկայիս հավելվածին զուգահեռ։</string>
+</resources>

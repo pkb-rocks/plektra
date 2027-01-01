@@ -8,6 +8,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import rocks.pkb.plektra.dictionaries.LanguagePackStore
 import rocks.pkb.plektra.inputmethod.subtype.AdditionalSubtypeUtils
 import rocks.pkb.plektra.inputmethod.DirectBootKeyboardConfig
 import rocks.pkb.plektra.inputmethod.DirectBootStorage
@@ -16,6 +17,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 class PlektraApplication : Application() {
+    internal val languagePacks by lazy { LanguagePackStore(this) }
     private var unlockedInitialized = false
     private var directBootConfigListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
@@ -73,6 +75,7 @@ class PlektraApplication : Application() {
         AppPackageChangeMonitor.register(this)
         ClicksPowerKeyboardController.initialize(this)
         publishSoftwareKeyboardModeShortcut()
+        if (androidx.work.WorkManager.isInitialized()) rocks.pkb.plektra.update.EarlyAccess.schedule(this)
         Handler(Looper.getMainLooper()).post {
             AdditionalSubtypeUtils.registerAdditionalSubtypes(this)
         }

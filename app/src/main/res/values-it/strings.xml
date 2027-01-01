@@ -191,6 +191,12 @@
     <string name="auto_correct_auto_learn_info">Un utilizzo conta quando completi la parola con uno spazio o un segno di punteggiatura, la lasci com\'è e inizi la parola successiva. Cancellarla, correggerla o annullarla non conta, così come i campi password o privati, gli indirizzi web ed e-mail, le parole con cifre, le parole con meno di tre lettere o quelle che il dizionario conosce già. Gli utilizzi vengono contati per lingua e restano su questo dispositivo. Una parola appresa rimossa dal dizionario utente non viene più appresa automaticamente. Scegliere Disattivato o disattivare i suggerimenti personalizzati elimina questi conteggi; le parole apprese restano.</string>
     <string name="auto_correct_auto_learn_off">Disattivato</string>
     <string name="auto_correct_auto_learn_after">Dopo %1$d×</string>
+    <string name="auto_correct_reset_exceptions_title">Reimposta eccezioni di correzione</string>
+    <string name="auto_correct_reset_exceptions_info">Quando annulli una correzione automatica o ridigiti la tua grafia, Plektra ricorda quell’eccezione per la sessione di inserimento corrente. Con la personalizzazione attiva, al primo rifiuto viene salvata localmente solo un’impronta con sale come contatore; dal secondo rifiuto identico l’eccezione vale in modo permanente. Senza personalizzazione si applica solo la protezione di sessione. I campi password e privati non vengono mai appresi.</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">Cancellare le eccezioni di correzione salvate su questo dispositivo? Il dizionario personale resta invariato.</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Reimposta</string>
+    <string name="auto_correct_reset_exceptions_done">Eccezioni di correzione reimpostate</string>
+    <string name="kw_auto_correction_reset_exceptions">reimposta, cancella, eccezioni di correzione, correzione automatica, rifiutate, annulla, personalizzazione, impronta, privacy</string>
     <string name="user_dict_auto_learned_label">Appresa automaticamente</string>
     <string name="user_dict_auto_learn_link_description">Qui arrivano le parole che digiti spesso. Rimuovine una perché non venga appresa di nuovo.</string>
     <string name="kw_auto_correction_auto_learn">apprendimento automatico, imparare parole, parole sconosciute, parole nuove, aggiungere automaticamente, aggiungi al dizionario, dizionario personale, dizionario utente, parole digitate, soglia</string>
@@ -415,6 +421,8 @@
     <string name="keyboard_profile_option_titan2">Unihertz Titan 2</string>
     <string name="keyboard_profile_option_titan2elite_qwerty">Titan 2 Elite (QWERTY)</string>
     <string name="keyboard_profile_option_mp01">Minimal Phone (MP01)</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks per Razr (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks per Pixel 9/9 Pro (Clixel)</string>
     <string name="keyboard_currency_symbol_title">Simbolo valuta</string>
     <string name="keyboard_currency_symbol_description">Simbolo inserito dai tasti valuta hardware dedicati.</string>
     <!-- Static Variation Bar Mode -->
@@ -1206,10 +1214,10 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="typing_training_layout_hint_de">Per il tedesco, imposta la tastiera su schermo su QWERTZ con lo stile Extended ISO.</string>
     <string name="typing_training_layout_hint_en">Per l’inglese, imposta la tastiera su schermo su QWERTY.</string>
     <string name="typing_training_layout_hint_other">Scegli un layout della tastiera su schermo con le lettere di questa lingua. Gli accenti sono spesso sulla pressione prolungata, oppure puoi ignorarli qui sopra.</string>
-    <string name="typing_training_layout_mismatch">Tastiera in uso: %1$s · %2$s. Non corrisponde al layout consigliato per questa lingua.</string>
+    <string name="typing_training_layout_mismatch">Tastiera in uso: %1$s (%2$s). Non corrisponde al layout consigliato per questa lingua.</string>
     <string name="typing_training_start">Avvia</string>
     <string name="typing_training_stop">Termina e salva</string>
-    <string name="typing_training_result">%1$d PAM · parole esatte: %2$d su %3$d</string>
+    <string name="typing_training_result">%1$d PAM, parole esatte: %2$d su %3$d</string>
     <string name="typing_training_sessions">Sessioni salvate</string>
     <string name="typing_training_no_sessions">Ancora nessuna sessione.</string>
     <string name="typing_training_export">Esporta</string>
@@ -1268,11 +1276,11 @@ Ogni tasto può essere configurato come Keycode, Azione, Native Ctrl o Nessuno. 
     <string name="key_correction_reset_done">Calibrazione rimossa.</string>
     <string name="key_correction_no_profiles">Ancora nessuna calibrazione. Senza, la correzione dei tasti usa dispersioni predefinite e il contesto della parola.</string>
     <string name="key_correction_calibration_explanation">La calibrazione misura, per ogni tasto, quanto i tuoi tocchi si discostano dal suo centro, separatamente per ogni dimensione dello schermo (chiuso o aperto), orientamento e layout. Le sessioni di allenamento restano invariate e puoi ricalibrare in qualsiasi momento. Gli scostamenti vengono usati solo se la riproduzione delle tue sessioni dimostra che riducono gli errori.</string>
-    <string name="key_correction_profile_summary">Sessioni: %1$d · tocchi: %2$d · dispersione %3$.1f × %4$.1f mm</string>
+    <string name="key_correction_profile_summary">Sessioni: %1$d, tocchi: %2$d, dispersione %3$.1f × %4$.1f mm</string>
     <string name="key_correction_offsets_enabled">Scostamenti dei tasti attivi: riducono gli errori sulle sessioni tenute da parte per la verifica.</string>
     <string name="key_correction_offsets_disabled">Scostamenti dei tasti disattivati: non hanno ridotto gli errori sulle sessioni tenute da parte per la verifica.</string>
     <string name="key_correction_offsets_unvalidated">Scostamenti dei tasti disattivati: per verificarli servono almeno due sessioni.</string>
-    <string name="key_correction_validation">Verifica (tocchi: %1$d): solo area del tasto %2$.1f %% · senza scostamenti %3$.1f %% · con scostamenti %4$.1f %% di errori</string>
+    <string name="key_correction_validation">Verifica (tocchi: %1$d): solo area del tasto %2$.1f %%, senza scostamenti %3$.1f %%, con scostamenti %4$.1f %% di errori</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm in orizzontale, %3$+.1f mm in verticale (tocchi: %4$d)</string>
 
     <!-- Update reminders -->

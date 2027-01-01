@@ -15,10 +15,10 @@
         <item quantity="other">Pominięto %d elementu, ponieważ nie udostępniono ich przez system uprawnień Androida.</item>
     </plurals>
     <plurals name="share_text_detail">
-        <item quantity="one">Tekst · %d znak</item>
-        <item quantity="few">Tekst · %d znaki</item>
-        <item quantity="many">Tekst · %d znaków</item>
-        <item quantity="other">Tekst · %d znaku</item>
+        <item quantity="one">Tekst (%d znak)</item>
+        <item quantity="few">Tekst (%d znaki)</item>
+        <item quantity="many">Tekst (%d znaków)</item>
+        <item quantity="other">Tekst (%d znaku)</item>
     </plurals>
     <string name="share_action_clipboard">Kopiuj do schowka</string>
     <string name="share_action_save_file">Zapisz jako plik</string>
@@ -27,7 +27,7 @@
     <string name="share_action_gallery_many">Dodaj obrazy do galerii</string>
     <string name="share_action_save_downloads_instead">Zapisz zamiast tego w Pobranych</string>
     <string name="share_destination">Cel: %s</string>
-    <string name="share_gallery_partial">Obrazy: %1$d z %2$d elementów · cel: %3$s</string>
+    <string name="share_gallery_partial">Obrazy: %1$d z %2$d elementów, cel: %3$s</string>
     <string name="share_change_destinations">Zmień lokalizacje</string>
     <string name="share_folder_downloads">Pobrane</string>
     <string name="share_folder_unnamed">Wybrany folder</string>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="clicks_launcher_interception_service_label">Plektra · Filtre de touches Clicks</string>
-    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly · Filtre de touches Clicks</string>
+    <string name="clicks_launcher_interception_service_label">Plektra : Filtre de touches Clicks</string>
+    <string name="clicks_launcher_interception_service_label_nightly">Plektra Nightly : Filtre de touches Clicks</string>
     <string name="clicks_filter_description">Pour les raccourcis du Clicks Power Keyboard, donnez votre accord dans Plektra sous « Special buttons ». Android peut transmettre les frappes de tout clavier physique. Seuls les boutons Clicks configurés et leurs combinaisons sont réaffectés.</string>
     <string name="clicks_filter_enabled">Accès autorisé dans Plektra et activé dans Android. Vérifiez ou retirez votre accord.</string>
     <string name="clicks_filter_disabled">Filtre inactif. Vérifiez l’accès facultatif pour les raccourcis Clicks.</string>

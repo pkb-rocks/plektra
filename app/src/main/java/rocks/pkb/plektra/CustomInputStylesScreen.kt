@@ -526,10 +526,11 @@ private fun CustomInputStyleItem(
     val layoutDisplayName = remember(context, style.layout) {
         getLayoutDisplayName(context, style.layout)
     }
-    val details = listOfNotNull(
-        stringResource(R.string.custom_input_styles_system_badge).takeIf { style.isSystemLocale },
+    val details = if (style.isSystemLocale) {
+        "${stringResource(R.string.custom_input_styles_system_badge)} (${style.locale})"
+    } else {
         style.locale
-    ).joinToString(" · ")
+    }
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         SettingsRow(
             title = getLocaleDisplayName(style.locale),

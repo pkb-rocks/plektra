@@ -8,7 +8,6 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.text.Editable
 import android.text.InputType
-import android.text.Selection
 import android.text.TextWatcher
 import android.util.Log
 import android.util.TypedValue
@@ -20,13 +19,13 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import android.view.inputmethod.InputConnectionWrapper
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.EditText
+import rocks.pkb.plektra.inputmethod.PanelEditText
+import rocks.pkb.plektra.inputmethod.PanelEditor
 import android.widget.TextView
 import android.widget.PopupWindow
 import androidx.recyclerview.widget.DiffUtil
@@ -66,7 +65,7 @@ class EmojiPickerView(
 
     private var currentInputConnection: InputConnection? = null
     private val recyclerView: RecyclerView
-    private val searchField: EditText
+    private val searchField: PanelEditText
     private val loadingView: ProgressBar
     private val emptyView: TextView
     private val tabScrollView: HorizontalScrollView
@@ -113,9 +112,8 @@ class EmojiPickerView(
     /** The category tab tapped while searching: only its results show; null for all of them. */
     private var searchCategoryFilter: String? = null
     private var isSearchPanelVisible: Boolean = false
-    private var searchInputCaptureEnabled: Boolean = true
+    internal val editor: PanelEditor
     private var containerReordering: Boolean = false
-    private var pendingSearchReplacementRange: IntRange? = null
     private var tabCategoryIds: List<String> = emptyList()
     private var lastSearchResults: List<EmojiSearchRepository.EmojiSearchResult> = emptyList()
     private var extras: PickerExtras = PickerExtras.NONE
@@ -154,7 +152,7 @@ class EmojiPickerView(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         }
 
-        searchField = EditText(context).apply {
+        searchField = PanelEditText(context).apply {
             rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this)
             hint = context.getString(R.string.emoji_picker_search_placeholder)
             textSize = 14f
@@ -183,11 +181,18 @@ class EmojiPickerView(
                     scheduleSearch()
                 }
             })
-            setOnClickListener {
-                setSearchInputCaptureEnabled(!searchInputCaptureEnabled)
-            }
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            isCursorVisible = false
+            alpha = 0.75f
         }
-        setSearchInputCaptureEnabled(false)
+        editor = PanelEditor(
+            searchField,
+            available = { isSearchPanelVisible },
+            onFocus = { enabled -> searchField.alpha = if (enabled) 1f else 0.75f },
+            onEnter = { commitTopSearchResultAndClose() },
+            onEscape = { setSearchPanelVisible(false) },
+            onClose = ::resetBrowseState
+        )
 
         searchPanel = FrameLayout(context).apply {
             visibility = View.GONE
@@ -523,7 +528,7 @@ class EmojiPickerView(
     }
 
     fun isSearchInputActive(): Boolean {
-        return isSearchPanelVisible && searchInputCaptureEnabled
+        return editor.active
     }
 
     fun isSearchPanelShowing(): Boolean {
@@ -535,27 +540,8 @@ class EmojiPickerView(
         return controlsHeight + smallPadding * 2 + dpToPx(SEARCH_PANEL_RESERVE_DP) + emojiSize
     }
 
-    /**
-     * Routes on-screen keyboard text input into the emoji search field while the
-     * search input capture is active (analogous to the hardware key path).
-     */
-    fun handleSearchTextInput(text: String): Boolean {
-        if (!isSearchInputActive()) return false
-        if (text.isNotEmpty()) {
-            appendSearchText(text)
-        }
-        return true
-    }
-
-    /**
-     * Routes on-screen keyboard backspace into the emoji search field while the
-     * search input capture is active.
-     */
-    fun handleSearchBackspace(): Boolean {
-        if (!isSearchInputActive()) return false
-        deleteSearchTextBackwards()
-        return true
-    }
+    fun handleSearchTextInput(text: String) = editor.insert(text)
+    fun handleSearchBackspace() = editor.backspace()
 
     /**
      * Commits the top emoji search result and closes the picker.
@@ -567,252 +553,14 @@ class EmojiPickerView(
         onEmojiSelected(shownText(top), top.categoryId, closeAfterCommit = true)
     }
 
-    private fun deleteSearchTextBackwards() {
-        val text = searchField.text ?: return
-        if (text.isEmpty()) return
-        val replacementRange = selectedSearchRange(text.length)
-        val start = replacementRange?.first
-            ?: minOf(searchField.selectionStart, searchField.selectionEnd).coerceAtLeast(0)
-        val end = replacementRange?.last?.plus(1)
-            ?: maxOf(searchField.selectionStart, searchField.selectionEnd).coerceAtMost(text.length)
-        if (start < end) {
-            text.delete(start, end)
-            pendingSearchReplacementRange = null
-        } else {
-            val cursor = searchField.selectionStart.coerceIn(0, text.length)
-            if (cursor > 0) {
-                text.delete(cursor - 1, cursor)
-            }
-        }
-    }
+    fun createSearchInputConnection(): InputConnection? = editor.connection()
 
-    fun createSearchInputConnection(): InputConnection? {
-        if (!isSearchInputActive()) return null
-        focusSearchField()
-        val baseConnection = searchField.onCreateInputConnection(EditorInfo()) ?: return null
-        return object : InputConnectionWrapper(baseConnection, true) {
-            override fun sendKeyEvent(event: KeyEvent): Boolean {
-                return handleSearchInputConnectionKeyEvent(event) || super.sendKeyEvent(event)
-            }
-
-            override fun performContextMenuAction(id: Int): Boolean {
-                return searchField.onTextContextMenuItem(id) || super.performContextMenuAction(id)
-            }
-        }
-    }
-
-    /**
-     * IME hardware keys do not automatically target this EditText.
-     * Handle printable keys manually while emoji picker page is open.
-     */
     fun handleSearchKeyDown(
         event: KeyEvent,
         ctrlActive: Boolean = event.isCtrlPressed,
         resolveTypedText: ((KeyEvent) -> String?)? = null
-    ): Boolean {
-        if (!isSearchPanelVisible) return false
-        if (!searchInputCaptureEnabled) return false
-        if (event.isAltPressed || event.isMetaPressed) return false
-        if (ctrlActive) {
-            focusSearchField()
-            if (handleTextEditingCtrlShortcut(event.keyCode)) {
-                return true
-            }
-            val ctrlEvent = event.withCtrlMeta()
-            return searchField.onKeyShortcut(ctrlEvent.keyCode, ctrlEvent) ||
-                searchField.dispatchKeyEvent(ctrlEvent)
-        }
-        focusSearchField()
+    ) = editor.keyDown(event, ctrlActive, resolve = resolveTypedText)
 
-        return when (event.keyCode) {
-            KeyEvent.KEYCODE_DEL -> {
-                deleteSearchTextBackwards()
-                true
-            }
-            KeyEvent.KEYCODE_SPACE -> {
-                appendSearchText(" ")
-                true
-            }
-            KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                commitTopSearchResultAndClose()
-                true
-            }
-            else -> {
-                val typedText = resolveTypedText?.invoke(event) ?: run {
-                    val unicode = event.unicodeChar
-                    if (unicode <= 0) {
-                        return searchField.dispatchKeyEvent(event)
-                    }
-                    val ch = unicode.toChar()
-                    if (Character.isISOControl(ch)) {
-                        return searchField.dispatchKeyEvent(event)
-                    }
-                    ch.toString()
-                }
-                appendSearchText(typedText)
-                true
-            }
-        }
-    }
-
-    fun shouldConsumeSearchKeyUp(event: KeyEvent): Boolean {
-        if (!isSearchPanelVisible) return false
-        if (!searchInputCaptureEnabled) return false
-        if (event.isAltPressed || event.isMetaPressed) return false
-        if (event.isCtrlPressed) {
-            focusSearchField()
-            return searchField.onKeyShortcut(event.keyCode, event) ||
-                searchField.dispatchKeyEvent(event) ||
-                isTextEditingCtrlShortcut(event.keyCode)
-        }
-        return when (event.keyCode) {
-            KeyEvent.KEYCODE_DEL,
-            KeyEvent.KEYCODE_SPACE,
-            KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_NUMPAD_ENTER -> true
-            else -> {
-                val unicode = event.unicodeChar
-                unicode > 0 && !Character.isISOControl(unicode.toChar())
-            }
-        }
-    }
-
-    fun shouldConsumeSearchKeyUp(event: KeyEvent, ctrlActive: Boolean): Boolean {
-        if (!isSearchPanelVisible) return false
-        if (!searchInputCaptureEnabled) return false
-        if (ctrlActive) {
-            return true
-        }
-        return shouldConsumeSearchKeyUp(event)
-    }
-
-    private fun handleSearchInputConnectionKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) {
-            return event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-                event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
-                event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
-                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
-                event.keyCode == KeyEvent.KEYCODE_PAGE_UP ||
-                event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN
-        }
-
-        if (event.isCtrlPressed && handleTextEditingCtrlShortcut(event.keyCode)) {
-            return true
-        }
-
-        return when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                moveSearchCursorBy(-1)
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                moveSearchCursorBy(1)
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_PAGE_UP -> {
-                setSearchSelection(0)
-                true
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_PAGE_DOWN -> {
-                setSearchSelection(searchField.text?.length ?: 0)
-                true
-            }
-            else -> false
-        }
-    }
-
-    private fun moveSearchCursorBy(delta: Int) {
-        val text = searchField.text ?: return
-        if (text.isEmpty()) {
-            setSearchSelection(0)
-            return
-        }
-        val anchor = if (delta < 0) {
-            minOf(searchField.selectionStart, searchField.selectionEnd)
-        } else {
-            maxOf(searchField.selectionStart, searchField.selectionEnd)
-        }.coerceIn(0, text.length)
-        setSearchSelection((anchor + delta).coerceIn(0, text.length))
-    }
-
-    private fun setSearchSelection(index: Int) {
-        val text = searchField.text ?: return
-        Selection.setSelection(text, index.coerceIn(0, text.length))
-        pendingSearchReplacementRange = null
-    }
-
-    private fun selectedSearchRange(textLength: Int): IntRange? {
-        val selectionStart = searchField.selectionStart
-        val selectionEnd = searchField.selectionEnd
-        if (selectionStart >= 0 && selectionEnd >= 0 && selectionStart != selectionEnd) {
-            val start = minOf(selectionStart, selectionEnd).coerceIn(0, textLength)
-            val endExclusive = maxOf(selectionStart, selectionEnd).coerceIn(0, textLength)
-            if (start < endExclusive) return start until endExclusive
-        }
-        return pendingSearchReplacementRange?.let { range ->
-            val start = range.first.coerceIn(0, textLength)
-            val endExclusive = (range.last + 1).coerceIn(0, textLength)
-            if (start < endExclusive) start until endExclusive else null
-        }
-    }
-
-    private fun isTextEditingCtrlShortcut(keyCode: Int): Boolean {
-        return keyCode == KeyEvent.KEYCODE_A ||
-            keyCode == KeyEvent.KEYCODE_C ||
-            keyCode == KeyEvent.KEYCODE_X ||
-            keyCode == KeyEvent.KEYCODE_V
-    }
-
-    private fun handleTextEditingCtrlShortcut(keyCode: Int): Boolean {
-        focusSearchField()
-        return when (keyCode) {
-            KeyEvent.KEYCODE_A -> {
-                searchField.text?.let { text ->
-                    Selection.selectAll(text)
-                    pendingSearchReplacementRange = 0 until text.length
-                }
-                true
-            }
-            KeyEvent.KEYCODE_C -> searchField.onTextContextMenuItem(android.R.id.copy)
-            KeyEvent.KEYCODE_X -> {
-                pendingSearchReplacementRange = null
-                searchField.onTextContextMenuItem(android.R.id.cut)
-            }
-            KeyEvent.KEYCODE_V -> {
-                pendingSearchReplacementRange = null
-                searchField.onTextContextMenuItem(android.R.id.paste)
-            }
-            else -> false
-        }
-    }
-
-    private fun focusSearchField() {
-        if (!searchField.hasFocus()) {
-            searchField.requestFocus()
-        }
-    }
-
-    private fun KeyEvent.withCtrlMeta(): KeyEvent {
-        if (isCtrlPressed) {
-            return this
-        }
-        return KeyEvent(
-            downTime,
-            eventTime,
-            action,
-            keyCode,
-            repeatCount,
-            metaState or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON,
-            deviceId,
-            scanCode,
-            flags,
-            source
-        )
-    }
-    
     /**
      * Scrolls to the top of the emoji picker.
      * Recents updates are applied only when safe for UX.
@@ -946,50 +694,8 @@ class EmojiPickerView(
         }
     }
 
-    private fun appendSearchText(text: String) {
-        if (text.isEmpty()) return
-        val editable = searchField.text ?: return
-        val selectionStart = searchField.selectionStart
-        val selectionEnd = searchField.selectionEnd
-        val replacementRange = selectedSearchRange(editable.length)
-        if (replacementRange != null) {
-            val start = replacementRange.first
-            val end = replacementRange.last + 1
-            editable.replace(start, end, text)
-            searchField.setSelection(start + text.length)
-            pendingSearchReplacementRange = null
-        } else if (selectionStart >= 0 && selectionEnd >= 0 && selectionStart != selectionEnd) {
-            val start = minOf(selectionStart, selectionEnd).coerceIn(0, editable.length)
-            val end = maxOf(selectionStart, selectionEnd).coerceIn(0, editable.length)
-            editable.replace(start, end, text)
-            searchField.setSelection(start + text.length)
-        } else {
-            val cursor = selectionStart
-                .takeIf { it == selectionEnd }
-                ?.coerceIn(0, editable.length)
-                ?: editable.length
-            editable.insert(cursor, text)
-            searchField.setSelection(cursor + text.length)
-        }
-    }
-
     fun disableSearchInputCapture() {
-        setSearchInputCaptureEnabled(false)
-    }
-
-    private fun setSearchInputCaptureEnabled(enabled: Boolean) {
-        searchInputCaptureEnabled = enabled
-        searchField.isCursorVisible = enabled
-        searchField.alpha = if (enabled) 1f else 0.75f
-        if (enabled) {
-            val editable = searchField.text
-            if (editable != null) {
-                searchField.setSelection(editable.length)
-            }
-        } else {
-            searchField.clearFocus()
-            pendingSearchReplacementRange = null
-        }
+        if (editor.active) editor.input.release()
     }
 
     private fun setSearchPanelVisible(visible: Boolean) {
@@ -999,10 +705,7 @@ class EmojiPickerView(
             smallPadding + if (visible) dpToPx(SEARCH_PANEL_RESERVE_DP) else 0)
         searchToggleButton.background = createSearchToggleBackground(visible)
         applyEdgeControlAppearance()
-        setSearchInputCaptureEnabled(visible)
-        if (visible) {
-            searchField.requestFocus()
-        }
+        if (visible) editor.focus() else editor.detach()
         onSearchPanelVisibilityChanged?.invoke(visible)
     }
 
@@ -1222,10 +925,10 @@ class EmojiPickerView(
             recyclerView.setPadding(smallPadding, smallPadding, smallPadding, smallPadding)
             searchPanel.visibility = View.GONE
             searchToggleButton.background = createSearchToggleBackground(false)
-            setSearchInputCaptureEnabled(false)
+            editor.detach()
             applyEdgeControlAppearance()
         } else {
-            setSearchInputCaptureEnabled(false)
+            editor.detach()
         }
         if (searchQuery.isNotEmpty() || searchField.text?.isNotEmpty() == true) {
             searchQuery = ""

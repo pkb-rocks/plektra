@@ -116,7 +116,11 @@ object DictionaryRepositoryManager {
         val destDir = File(context.filesDir, "dictionaries_serialized/custom")
         if (!destDir.mkdirs() && !destDir.isDirectory) return@withContext DownloadResult.CopyError
         val destFile = File(destDir, item.filename)
-        if (destFile.isFile) return@withContext DownloadResult.Success(destFile.name)
+        // Preserve existing user files. Empty files cannot satisfy a model prerequisite.
+        fun installedResult(): DownloadResult =
+            if (destFile.isFile && destFile.length() > 0) DownloadResult.Success(destFile.name)
+            else DownloadResult.InvalidFormat
+        if (destFile.exists()) return@withContext installedResult()
         val staged = try {
             File.createTempFile("dictionary-", ".tmp", destDir)
         } catch (_: IOException) {
@@ -153,7 +157,7 @@ object DictionaryRepositoryManager {
             staged.inputStream().use { StreamingDictionaryValidator.validate(it, emptySet(), checkpoint = { ensureActive() }) }
             ensureActive()
             if (publishDictionary(staged, destFile)) notifyDictionariesChanged(context)
-            DownloadResult.Success(destFile.name)
+            installedResult()
         } catch (e: CancellationException) {
             throw e
         } catch (_: SerializationException) {

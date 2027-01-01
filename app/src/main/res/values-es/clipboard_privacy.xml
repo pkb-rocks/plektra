@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sensitive clipboard settings -->
+    <string name="clipboard_fully_mask_sensitive_title">Ocultar por completo entradas sensibles</string>
+    <string name="clipboard_fully_mask_sensitive_description">Oculta todos los caracteres de las entradas sensibles, incluidos los códigos OTP.</string>
+    <string name="clipboard_delete_code_after_paste_title">Eliminar posibles códigos al pegar</string>
+    <string name="clipboard_delete_code_after_paste_description">Elimina códigos sensibles de 4 a 8 dígitos tras confirmar la inserción y borra la copia coincidente del sistema.</string>
+    <string name="clipboard_privacy_system_sync_note">Cuando una entrada sensible caduca o se elimina, Plektra también borra el portapapeles de Android si coinciden el contenido y la hora de copia. Si el acceso está bloqueado o hay otra copia activa, no se toca. Como Android no comprueba y borra de forma atómica, una copia simultánea puede coincidir.</string>
+    <string name="kw_clipboard_fully_mask_sensitive">portapapeles sensible ocultar enmascarar vista previa contraseña pin otp privacidad</string>
+    <string name="kw_clipboard_delete_code_after_paste">portapapeles sensible código 2fa otp pin eliminar borrar pegar</string>
+
+    <!-- Sensitive clipboard entry labels -->
+    <string name="clipboard_privacy_sensitive_label">Sensible</string>
+    <string name="clipboard_privacy_otp_label">OTP</string>
+    <string name="clipboard_privacy_possible_code_label">PIN o código</string>
+    <string name="clipboard_privacy_retention_remaining">En el historial: %1$s</string>
+    <string name="clipboard_privacy_retention_until_deleted">En el historial hasta eliminar</string>
+    <string name="clipboard_privacy_retention_expiring">Eliminando del historial…</string>
+    <string name="clipboard_privacy_duration_seconds_short">%1$d s</string>
+    <string name="clipboard_privacy_duration_minutes_short">%1$d min</string>
+    <string name="clipboard_privacy_duration_hours_short">%1$d h</string>
+    <string name="clipboard_privacy_duration_hours_minutes_short">%1$d h %2$d min</string>
+
+    <!-- Normal entry detail and edit overlay -->
+    <string name="clipboard_entry_detail_title">Entrada del portapapeles</string>
+    <string name="clipboard_entry_edit_title">Editar entrada</string>
+    <string name="clipboard_entry_edit_action">Editar</string>
+    <string name="clipboard_entry_edit_save">Guardar</string>
+    <string name="clipboard_entry_edit_cancel">Cancelar</string>
+    <string name="clipboard_entry_edit_hint">Texto</string>
+    <string name="clipboard_entry_pinned_badge">Fijado</string>
+    <string name="clipboard_entry_edit_failed">No se pudo actualizar la entrada.</string>
+
+    <!-- TalkBack & accessibility labels -->
+    <string name="clipboard_privacy_sensitive_a11y">Entrada sensible</string>
+    <string name="clipboard_privacy_otp_a11y">Código de un solo uso</string>
+    <string name="clipboard_privacy_possible_code_a11y">Posible código o PIN</string>
+    <string name="clipboard_privacy_a11y_fully_masked">Totalmente oculto</string>
+    <string name="clipboard_privacy_a11y_masked">Oculto</string>
+    <string name="clipboard_privacy_a11y_masked_bounds">Oculto, de %1$s a %2$s</string>
+    <string name="clipboard_privacy_a11y_visible_value">Valor: %1$s</string>
+    <string name="clipboard_privacy_a11y_revealed_value">Mostrado: %1$s</string>
+    <string name="clipboard_privacy_a11y_copied_at">Copiado a las %1$s</string>
+    <string name="clipboard_privacy_a11y_retention_remaining">Quedan %1$s en el historial del portapapeles</string>
+    <string name="clipboard_privacy_pinned_a11y">Fijado: %1$s</string>
+    <string name="clipboard_privacy_action_paste">Pegar</string>
+    <string name="clipboard_privacy_action_details">Detalles y opciones</string>
+    <string name="clipboard_privacy_action_reveal">Mostrar temporalmente</string>
+    <string name="clipboard_privacy_action_hide">Ocultar</string>
+    <string name="clipboard_privacy_reveal_button_desc">Mantén pulsado para mostrar</string>
+    <string name="clipboard_privacy_hide_button_desc">Ocultar</string>
+    <string name="clipboard_privacy_delete_button_desc">Eliminar</string>
+    <string name="clipboard_privacy_a11y_revealed_announcement">Mostrado temporalmente</string>
+    <string name="clipboard_privacy_a11y_hidden_announcement">Oculto</string>
+
+    <plurals name="clipboard_privacy_a11y_seconds">
+        <item quantity="one">%1$d segundo</item>
+        <item quantity="other">%1$d segundos</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_minutes">
+        <item quantity="one">%1$d minuto</item>
+        <item quantity="other">%1$d minutos</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_hours">
+        <item quantity="one">%1$d hora</item>
+        <item quantity="other">%1$d horas</item>
+    </plurals>
+    <string name="clipboard_privacy_a11y_hours_minutes">%1$s y %2$s</string>
+</resources>

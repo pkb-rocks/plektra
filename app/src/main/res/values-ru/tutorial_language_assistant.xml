@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Языки ввода</string>
+    <string name="writing_setup_more_languages">Ещё</string>
+    <string name="writing_setup_dialog_title">Выберите языки ввода</string>
+    <string name="writing_setup_done">Готово</string>
+    <string name="writing_setup_loading">Проверка пакетов…</string>
+    <string name="writing_setup_status_active">Активно на устройстве</string>
+    <string name="writing_setup_status_dictionaries">Активны локальные словари</string>
+    <string name="writing_setup_pack_benefit">Офлайн-исправления и подсказки локально на устройстве.</string>
+    <string name="writing_setup_includes_dicts">Включает недостающие словари.</string>
+    <string name="writing_setup_ready_local">Уже сохранено на устройстве.</string>
+    <string name="writing_setup_partial_coverage_local">Для %1$s используются локальные словари.</string>
+    <string name="writing_setup_partial_coverage_missing">Нет пакета для %1$s. Проверьте доступные словари в управлении.</string>
+    <string name="writing_setup_download_and_enable">Скачать и включить (%1$s)</string>
+    <string name="writing_setup_update_pack">Обновить (%1$s)</string>
+    <string name="writing_setup_activate_local">Включить</string>
+    <string name="writing_setup_retry">Повторить</string>
+    <string name="writing_setup_use_dictionaries">Использовать локальные словари</string>
+    <string name="writing_setup_continue_without_model">Продолжить без модели</string>
+    <string name="writing_setup_dictionaries_selected_all">Пакет можно скачать позже в любое время.</string>
+    <string name="writing_setup_local_dicts_partial">Локальные словари: %1$s. Не установлены: %2$s (проверьте доступность в управлении).</string>
+    <string name="writing_setup_local_dicts_none">Локальный словарь не установлен. Проверьте доступные пакеты или словари в управлении.</string>
+    <string name="writing_setup_unavailable_with_local">Для этого выбора нет языковой модели. Локальные словари готовы.</string>
+    <string name="writing_setup_unavailable_no_local">Для этого выбора нет языковой модели.</string>
+    <string name="writing_setup_downloading_generic">Загрузка пакета…</string>
+    <string name="writing_setup_download_progress">%1$s из %2$s</string>
+    <string name="writing_setup_verifying">Проверка пакета…</string>
+    <string name="writing_setup_continue_while_downloading">Можно продолжать просмотр обучения.</string>
+    <string name="writing_setup_cancel">Отмена</string>
+    <string name="writing_setup_error_network">Ошибка загрузки. Проверьте подключение и повторите.</string>
+    <string name="writing_setup_error_integrity">Не удалось проверить пакет. Повторите попытку.</string>
+    <string name="writing_setup_error_storage">Не удалось сохранить пакет. Проверьте свободное место и повторите.</string>
+    <string name="writing_setup_manage_all">Управление пакетами</string>
+</resources>

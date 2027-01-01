@@ -9,7 +9,7 @@
     <string name="packs_enable">Dùng các mô hình đã cài</string>
     <string name="packs_input_styles">Quản lý ngôn ngữ nhập liệu</string>
     <string name="packs_offline">Không kiểm tra được bản cập nhật. Các gói đã cài vẫn hoạt động ngoại tuyến.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Tải xuống và sử dụng</string>
     <string name="pack_update">Cập nhật</string>
     <string name="pack_update_available">Có bản cập nhật</string>

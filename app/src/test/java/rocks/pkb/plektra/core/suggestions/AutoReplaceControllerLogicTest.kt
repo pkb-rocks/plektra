@@ -1015,7 +1015,30 @@ class AutoReplaceControllerLogicTest {
     }
 
     @Test
-    fun primaryDictionaryCaseVariantRunsBeforeMultiDictionaryKnownWordGuard() {
+    fun rejectingOnePairDoesNotSuppressAnotherReplacementOrAnotherSpelling() {
+        val repo = FakeDictionaryRepository().apply { isReady = true }
+        var target = "the"
+        val controller = AutoReplaceController(
+            repo, SuggestionEngine(repo), { SuggestionSettings(autoReplaceOnSpaceEnter = true) },
+            exactReplacementProvider = { _, _ -> target }
+        )
+        fun complete(word: String, expected: String): ReplacementEditor {
+            val editor = ReplacementEditor(RuntimeEnvironment.getApplication(), word)
+            val tracker = CurrentWordTracker({}, {}).apply { setWord(word) }
+            controller.handleBoundary(KeyEvent.KEYCODE_SPACE, null, tracker, editor)
+            assertEquals("$expected ", editor.text)
+            return editor
+        }
+        val first = complete("teh", "the")
+        assertTrue(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, first))
+        complete("teh", "teh")
+        complete("Teh", "the")
+        target = "ten"
+        complete("teh", "ten")
+    }
+
+    @Test
+    fun primaryCaseStillAppliesWhenOnlyCaseInsensitiveMatchIsKnown() {
         val context = RuntimeEnvironment.getApplication()
         val repository = FakeDictionaryRepository().apply {
             isReady = true

@@ -65,6 +65,19 @@ class BackupPreferenceContractIntegrationTest {
     }
 
     @Test
+    fun clipboardOptionsSurviveZipTransferWithoutCampaignOrClipboardState() = runBlocking {
+        val prefs = SettingsManager.getPreferences(context)
+        prefs.edit().putBoolean("clipboard_fully_mask_sensitive", true)
+            .putBoolean("clipboard_delete_code_after_paste", true).commit()
+        val archive = Uri.fromFile(File(context.cacheDir, "clipboard-options.zip"))
+        assertTrue(BackupManager.createBackup(context, archive) is BackupResult.Success)
+        prefs.edit().clear().commit()
+        assertTrue(RestoreManager.restore(context, archive) is RestoreResult.Success)
+        assertTrue(prefs.getBoolean("clipboard_fully_mask_sensitive", false))
+        assertTrue(prefs.getBoolean("clipboard_delete_code_after_paste", false))
+    }
+
+    @Test
     fun externalKeyboardPreferencesRoundTripIndependently() = runBlocking {
         val packages = setOf("rocks.pkb.deltos", "example.native")
         SettingsManager.setExternalLayoutShortcutsEnabled(context, true)

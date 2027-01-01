@@ -11,6 +11,14 @@ Plektra has two design layers:
   software keyboard) use the keyboard theme (`KeyboardThemeColors`), which the
   user picks independently of the app appearance.
 
+## User-facing text
+
+Keep labels and actions concise. Omit explanations that just repeat the control.
+Use natural localized phrasing and Android layout or typography to group related
+information. Avoid decorative middle dots, bullets, pipes and substitute separators
+in resources, generated text, accessibility labels and release notes.
+Preserve meaningful punctuation, input characters, masking, user content and syntax.
+
 ## App screens
 
 `AppThemeResolver` combines the stored choices into one `ResolvedAppTheme`:

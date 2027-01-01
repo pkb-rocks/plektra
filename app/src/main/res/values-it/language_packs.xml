@@ -9,7 +9,7 @@
     <string name="packs_enable">Usa i modelli installati</string>
     <string name="packs_input_styles">Gestisci le lingue di input</string>
     <string name="packs_offline">Impossibile verificare la disponibilità di aggiornamenti. I pacchetti installati continuano a funzionare offline.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Scarica e usa</string>
     <string name="pack_update">Aggiorna</string>
     <string name="pack_update_available">Aggiornamento disponibile</string>

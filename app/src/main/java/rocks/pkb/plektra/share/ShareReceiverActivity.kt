@@ -227,7 +227,7 @@ private fun SharedItemRow(
             icon = if (item.isImage) Icons.Filled.Image else Icons.AutoMirrored.Filled.InsertDriveFile
             title = item.displayName ?: stringResource(R.string.share_file_fallback_name)
             detail = listOfNotNull(item.mimeType, item.size?.let { Formatter.formatShortFileSize(context, it) })
-                .joinToString(" · ")
+                .joinToString(", ")
         }
     }
     Row(

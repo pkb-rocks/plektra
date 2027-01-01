@@ -450,10 +450,7 @@ object PlektraSettingsCatalog {
         storageKey = "suggestions_compound_autocorrect_enabled",
         domain = SettingDomain.SUGGESTIONS,
         codec = SettingCodec.BooleanCodec,
-        defaultResolver = {
-            rocks.pkb.plektra.BuildConfig.RELEASE_CHANNEL == "nightly" &&
-                !rocks.pkb.plektra.BuildConfig.IS_FDROID_BUILD
-        },
+        defaultResolver = { true },
         title = "Compound auto-replace",
         summary = "Automatically replaces high-confidence typos inside German compound words while protecting novel compounds.",
         deepLinkId = SettingLinkIds.AUTO_CORRECTION_LANGUAGES,
@@ -482,10 +479,7 @@ object PlektraSettingsCatalog {
         storageKey = "suggestions_neural_lm_rerank_enabled",
         domain = SettingDomain.SUGGESTIONS,
         codec = SettingCodec.BooleanCodec,
-        defaultResolver = {
-            rocks.pkb.plektra.BuildConfig.RELEASE_CHANNEL == "nightly" &&
-                !rocks.pkb.plektra.BuildConfig.IS_FDROID_BUILD
-        },
+        defaultResolver = { true },
         title = "On-device language models",
         summary = "Use installed language packs to rank spelling suggestions and predict the next word offline.",
         deepLinkId = SettingLinkIds.LANGUAGE_MODELS,

@@ -27,10 +27,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
@@ -62,6 +64,7 @@ import rocks.pkb.plektra.R
 import rocks.pkb.plektra.backup.BackupManager
 import rocks.pkb.plektra.backup.RestoreManager
 import rocks.pkb.plektra.backup.RestoreInspectionResult
+import rocks.pkb.plektra.clipboard.ClipboardPrivacyPreferences
 import androidx.compose.material3.Surface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,6 +100,12 @@ fun AdvancedSettingsScreen(
     var sensitiveClipboardRetentionTime by remember {
         mutableStateOf(SettingsManager.getSensitiveClipboardRetentionTime(context))
     }
+    var clipboardFullyMaskSensitive by remember {
+        mutableStateOf(ClipboardPrivacyPreferences.isFullyMaskSensitive(context))
+    }
+    var clipboardDeleteCodeAfterPaste by remember {
+        mutableStateOf(ClipboardPrivacyPreferences.isDeleteCodeAfterPaste(context))
+    }
     var shizukuStatus by remember { mutableStateOf(ShizukuStatus.NotConnected) }
     var trackpadProvider by remember { mutableStateOf(SettingsManager.getTrackpadProvider(context)) }
     var experimentalCandidatesViewEnabled by remember {
@@ -121,6 +130,12 @@ fun AdvancedSettingsScreen(
                 }
                 "sensitive_clipboard_retention_time" -> {
                     sensitiveClipboardRetentionTime = SettingsManager.getSensitiveClipboardRetentionTime(context)
+                }
+                ClipboardPrivacyPreferences.KEY_FULLY_MASK_SENSITIVE -> {
+                    clipboardFullyMaskSensitive = ClipboardPrivacyPreferences.isFullyMaskSensitive(context)
+                }
+                ClipboardPrivacyPreferences.KEY_DELETE_CODE_AFTER_PASTE -> {
+                    clipboardDeleteCodeAfterPaste = ClipboardPrivacyPreferences.isDeleteCodeAfterPaste(context)
                 }
                 "trackpad_provider" -> {
                     trackpadProvider = SettingsManager.getTrackpadProvider(context)
@@ -195,6 +210,8 @@ fun AdvancedSettingsScreen(
             swipeIncrementalThreshold = SettingsManager.getSwipeIncrementalThreshold(context)
             clipboardRetentionTime = SettingsManager.getClipboardRetentionTime(context)
             sensitiveClipboardRetentionTime = SettingsManager.getSensitiveClipboardRetentionTime(context)
+            clipboardFullyMaskSensitive = ClipboardPrivacyPreferences.isFullyMaskSensitive(context)
+            clipboardDeleteCodeAfterPaste = ClipboardPrivacyPreferences.isDeleteCodeAfterPaste(context)
         }
     }
 
@@ -427,7 +444,32 @@ fun AdvancedSettingsScreen(
                                 it to stringResource(R.string.clipboard_retention_time_minutes, it)
                             },
                             onSelected = { SettingsManager.setSensitiveClipboardRetentionTime(context, it) },
+                            info = stringResource(R.string.clipboard_privacy_system_sync_note),
                             modifier = Modifier.settingRow(SettingLinkIds.ADVANCED_SENSITIVE_CLIPBOARD_RETENTION_TIME)
+                        )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.clipboard_fully_mask_sensitive_title),
+                            description = stringResource(R.string.clipboard_fully_mask_sensitive_description),
+                            checked = clipboardFullyMaskSensitive,
+                            icon = Icons.Filled.VisibilityOff,
+                            accentRole = SettingsAccentRole.SECONDARY,
+                            linkId = SettingLinkIds.ADVANCED_CLIPBOARD_FULLY_MASK_SENSITIVE,
+                            onCheckedChange = { enabled ->
+                                clipboardFullyMaskSensitive = enabled
+                                ClipboardPrivacyPreferences.setFullyMaskSensitive(context, enabled)
+                            }
+                        )
+                        SettingsToggleRow(
+                            title = stringResource(R.string.clipboard_delete_code_after_paste_title),
+                            description = stringResource(R.string.clipboard_delete_code_after_paste_description),
+                            checked = clipboardDeleteCodeAfterPaste,
+                            icon = Icons.Filled.DeleteOutline,
+                            accentRole = SettingsAccentRole.SECONDARY,
+                            linkId = SettingLinkIds.ADVANCED_CLIPBOARD_DELETE_CODE_AFTER_PASTE,
+                            onCheckedChange = { enabled ->
+                                clipboardDeleteCodeAfterPaste = enabled
+                                ClipboardPrivacyPreferences.setDeleteCodeAfterPaste(context, enabled)
+                            }
                         )
 
                         SettingsToggleRow(
@@ -595,7 +637,8 @@ private fun ClipboardRetentionSetting(
     value: Long,
     options: List<Pair<Long, String>>,
     onSelected: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    info: String? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedLabel = options.firstOrNull { it.first == value }?.second
@@ -603,7 +646,20 @@ private fun ClipboardRetentionSetting(
     Surface(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!info.isNullOrEmpty()) {
+                    SettingsInfoButton(title = title, text = info)
+                }
+            }
             Text(description, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             androidx.compose.foundation.layout.Box {

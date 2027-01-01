@@ -69,6 +69,7 @@
       "rocks.pkb.plektra.dictionaries.LanguagePackProfileTest",
       "rocks.pkb.plektra.dictionaries.LanguagePackTest",
       "rocks.pkb.plektra.dictionaries.ModelRepositoryManagerTest",
+      "rocks.pkb.plektra.dictionaries.WritingSetupViewModelTest",
       "rocks.pkb.plektra.share.ShareContentTest",
       "rocks.pkb.plektra.share.ShareImageVerificationTest",
       "rocks.pkb.plektra.share.ShareReviewRegressionTest",
@@ -187,6 +188,8 @@
       "rocks.pkb.plektra.training.TypingTrainingReminderPolicyTest",
       "rocks.pkb.plektra.training.TypingTrainingReminderSurfacesTest",
       "rocks.pkb.plektra.training.TypingTrainingSharingLinkTest",
+      "rocks.pkb.plektra.update.EarlyAccessTest",
+      "rocks.pkb.plektra.update.ReleaseNotesTest",
       "rocks.pkb.plektra.update.GitHubReleaseUrlTest",
       "rocks.pkb.plektra.update.UpdateAnnouncementUiTest",
       "rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest",
@@ -294,12 +297,17 @@
     ]
   },
   "instrumented": {
+    "updates": [
+      "rocks.pkb.plektra.update.EarlyAccessTutorialDeviceTest"
+    ],
     "speech": [
       "rocks.pkb.plektra.SpeechDeviceTest"
     ],
     "data-backup": [
       "rocks.pkb.plektra.PastieraBackupDeviceTest",
-      "rocks.pkb.plektra.clipboard.ClipboardHistoryDeviceTest"
+      "rocks.pkb.plektra.clipboard.ClipboardEntryDetailDeviceTest",
+      "rocks.pkb.plektra.clipboard.ClipboardHistoryDeviceTest",
+      "rocks.pkb.plektra.clipboard.ClipboardSystemExpiryDeviceTest"
     ]
   }
 }

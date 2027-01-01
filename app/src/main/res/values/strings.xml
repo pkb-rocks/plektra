@@ -268,7 +268,7 @@
     <string name="auto_correct_keyboard_bar_link_description">Choose where suggestions appear in the keyboard bar.</string>
     <string name="kw_auto_correction_starter_words">start words, starter words, empty field, new sentence, first word, common words, dictionary, suggestions</string>
     <string name="auto_correct_suggestions_personalization_title">Personalized suggestions</string>
-    <string name="auto_correct_suggestions_personalization_description">Learn from your typing for next-word and empty-field suggestions. Turning this off keeps saved words and uses dictionary suggestions only.</string>
+    <string name="auto_correct_suggestions_personalization_description">Learn from your typing for next-word suggestions, starter words, and recurring correction exceptions. Turning this off keeps saved words and uses dictionary suggestions only.</string>
     <string name="auto_correct_add_word_button_title">Show \"Add word\" (+) button</string>
     <string name="auto_correct_add_word_button_description">Show the + button in the suggestions bar for unknown words. Turning this off uses that slot for a third suggestion.</string>
     <string name="auto_correct_auto_learn_title">Learn unknown words automatically</string>
@@ -276,9 +276,15 @@
     <string name="auto_correct_auto_learn_info">A use counts when you finish the word with a space or punctuation, leave it as typed and start the next word. Deleting, correcting or undoing it does not count, and neither do password or private fields, web and email addresses, words with digits, words shorter than three letters or words the dictionary already knows. Uses are counted per language and stay on this device. Removing a learned word from the personal dictionary keeps it from being learned again. Choosing Off or turning off personalized suggestions deletes these counts; learned words stay.</string>
     <string name="auto_correct_auto_learn_off">Off</string>
     <string name="auto_correct_auto_learn_after">After %1$d×</string>
+    <string name="auto_correct_reset_exceptions_title">Reset correction exceptions</string>
+    <string name="auto_correct_reset_exceptions_info">When you undo an automatic correction or retype your wording, Plektra remembers that exception for the current input session. With personalization enabled, the first override stores only a salted local fingerprint as a counter; from the second identical override on, the exception applies permanently. Without personalization, only session protection applies. Password and private fields are never learned.</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">Clear saved correction exceptions on this device? Your personal dictionary stays unchanged.</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Reset</string>
+    <string name="auto_correct_reset_exceptions_done">Correction exceptions reset</string>
+    <string name="kw_auto_correction_reset_exceptions">reset, clear, learned, correction exceptions, auto-replace exceptions, declined corrections, undo, override, personalization, fingerprint, privacy</string>
     <string name="auto_correct_accent_matching_title">Accent &amp; spelling marks</string>
     <string name="auto_correct_auto_replace_title">Automatic correction</string>
-    <string name="auto_correct_auto_replace_description">Use dictionary suggestions to fix likely typos when pressing Space or Enter. Leave this off to keep spelling suggestions without dictionary corrections. Text replacements and capitalization have their own settings.</string>
+    <string name="auto_correct_auto_replace_description">Use dictionary suggestions to fix likely typos when pressing Space or Enter. Turn this off to keep spelling suggestions without automatic dictionary corrections. Text replacements and capitalization have their own settings.</string>
     <string name="auto_correct_auto_replace_requires_suggestions">Requires Experimental suggestions above to be turned on.</string>
     <string name="auto_correct_max_distance_title">Maximum correction distance</string>
     <string name="auto_correct_max_distance_off">Off</string>
@@ -465,8 +471,8 @@
     <string name="hardware_keyboard_detected_device_title">Detected device</string>
     <string name="hardware_keyboard_detected_device_summary">%1$s, %2$s</string>
     <string name="hardware_keyboard_device_bound">Device-bound</string>
-    <string name="keyboard_profile_option_clicks_razr">Clicks for Razr | Razrberry</string>
-    <string name="keyboard_profile_option_clicks_pixel">Clicks for Pixel 9/9 Pro | Clixel</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks for Razr (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks for Pixel 9/9 Pro (Clixel)</string>
     <string name="keyboard_profile_option_clicks_power_converted">Clicks Power Keyboard (converted)</string>
     <string name="hardware_keyboard_behavior_title">Device-specific behaviour</string>
     <string name="hardware_keyboard_profile_titan2_description">Unihertz-specific key handling and layout.</string>
@@ -2205,10 +2211,10 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="typing_training_layout_hint_de">For German, set the screen keyboard to QWERTZ with the Extended ISO style.</string>
     <string name="typing_training_layout_hint_en">For English, set the screen keyboard to QWERTY.</string>
     <string name="typing_training_layout_hint_other">Choose a screen keyboard layout with the letters of this language. Accents often sit on long press, or ignore them above.</string>
-    <string name="typing_training_layout_mismatch">Keyboard in use: %1$s · %2$s. It does not match the recommended layout for this language.</string>
+    <string name="typing_training_layout_mismatch">Keyboard in use: %1$s (%2$s). It does not match the recommended layout for this language.</string>
     <string name="typing_training_start">Start</string>
     <string name="typing_training_stop">Stop and save</string>
-    <string name="typing_training_result">%1$d WPM · %2$d of %3$d words exact</string>
+    <string name="typing_training_result">%1$d WPM, %2$d of %3$d words exact</string>
     <string name="typing_training_sessions">Saved sessions</string>
     <string name="typing_training_no_sessions">No sessions yet.</string>
     <string name="typing_training_export">Export</string>
@@ -2266,11 +2272,11 @@ Each key can be configured as Keycode, Action, Native Ctrl, or None. Use overrid
     <string name="key_correction_reset_done">Calibration removed.</string>
     <string name="key_correction_no_profiles">No calibration yet. Without one, key correction uses default spreads and the word context.</string>
     <string name="key_correction_calibration_explanation">Calibration measures, per key, how far your taps land from its centre, separately for each screen size (folded or unfolded), orientation and layout. Typing-training sessions stay unchanged and can be recalibrated at any time. Offsets are only used when replaying your own sessions shows they reduce mistakes.</string>
-    <string name="key_correction_profile_summary">%1$d sessions · %2$d taps · spread %3$.1f × %4$.1f mm</string>
+    <string name="key_correction_profile_summary">%1$d sessions, %2$d taps, spread %3$.1f × %4$.1f mm</string>
     <string name="key_correction_offsets_enabled">Key offsets active: they reduce mistakes on held-out sessions.</string>
     <string name="key_correction_offsets_disabled">Key offsets off: they did not reduce mistakes on held-out sessions.</string>
     <string name="key_correction_offsets_unvalidated">Key offsets off: at least two sessions are needed to check them.</string>
-    <string name="key_correction_validation">Check on %1$d taps: hit test %2$.1f %% · without offsets %3$.1f %% · with offsets %4$.1f %% wrong</string>
+    <string name="key_correction_validation">Check on %1$d taps: hit test %2$.1f %%, without offsets %3$.1f %%, with offsets %4$.1f %% wrong</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm horizontal, %3$+.1f mm vertical (%4$d taps)</string>
 
     <!-- Update reminders -->

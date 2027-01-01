@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="early_access_title_stable">Ayuda a probar Plektra en Google Play</string>
+    <string name="early_access_title_nightly">Ayuda a probar Plektra Nightly en Google Play</string>
+    <string name="early_access_body_stable">Únete a la prueba cerrada durante 14 días para habilitar la publicación pública en Play Store.</string>
+    <string name="early_access_body_nightly">Únete a la prueba cerrada durante 14 días para habilitar la publicación pública en Play Store.</string>
+    <string name="early_access_backup_note">Se instala en paralelo. Traslada los ajustes mediante copia ZIP.</string>
+    <string name="early_access_join_action">Abrir Google Play Early Access</string>
+    <string name="early_access_backup_zip">Copia (ZIP)</string>
+    <string name="early_access_restore_zip">Restaurar ZIP</string>
+    <string name="early_access_dismiss">Ocultar</string>
+    <string name="early_access_notification_channel">Google Play Early Access</string>
+    <string name="early_access_notification_title">Plektra en Google Play (Early Access)</string>
+    <string name="early_access_notification_body">Ayuda a probar Plektra en Google Play durante 14 días para habilitar la versión pública. Se instala junto a tu app actual.</string>
+</resources>

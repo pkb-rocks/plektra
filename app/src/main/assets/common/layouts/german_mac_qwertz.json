@@ -1,5 +1,5 @@
 {
-  "name": "QWERTZ | Deutsch (Mac)",
+  "name": "QWERTZ Deutsch (Mac)",
   "description": "German QWERTZ with macOS Option and Shift+Option on external keyboards",
   "mappings": {
     "KEYCODE_Q": { "lowercase": "q", "uppercase": "Q" },

@@ -10,7 +10,6 @@ import android.os.Build
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.RoundedCorner
 import android.view.View
 import android.view.ViewGroup
@@ -167,7 +166,8 @@ class StatusBarController(
      * force a re-render because the panel state is internal to the picker and not part of the
      * status snapshot; with an active search the picker moves to a popup above the keyboard.
      */
-    var onEmojiPickerSearchPanelToggled: ((Boolean) -> Unit)? = null
+    internal var panelInput = PanelInput()
+    var onInputPanelToggled: ((Boolean) -> Unit)? = null
     var onEmojiPickerCommittingText: ((CharSequence, () -> Boolean) -> Unit)? = null
 
     var onUndoRequested: (() -> Unit)? = null
@@ -449,6 +449,7 @@ class StatusBarController(
     private val symAndSoftRenderer = SymAndSoftKeyboardSurfaceRenderer(
         context = context,
         host = object : SymAndSoftKeyboardSurfaceRenderer.Host {
+            override val panelInput get() = this@StatusBarController.panelInput
             override val emojiKeyboardContainer: LinearLayout?
                 get() = this@StatusBarController.emojiKeyboardContainer
             override val emojiKeyButtons: MutableList<View>
@@ -1332,32 +1333,6 @@ class StatusBarController(
         return false
     }
 
-    fun handleEmojiPickerSearchKeyDown(
-        event: KeyEvent?,
-        ctrlActive: Boolean,
-        resolveTypedText: ((KeyEvent) -> String?)? = null
-    ): Boolean {
-        if (event == null) return false
-        return emojiPickerView?.handleSearchKeyDown(event, ctrlActive, resolveTypedText) == true
-    }
-
-    fun shouldConsumeEmojiPickerSearchKeyUp(event: KeyEvent?, ctrlActive: Boolean): Boolean {
-        if (event == null) return false
-        return emojiPickerView?.shouldConsumeSearchKeyUp(event, ctrlActive) == true
-    }
-
-    fun disableEmojiPickerSearchInputCapture() {
-        emojiPickerView?.disableSearchInputCapture()
-    }
-
-    fun isEmojiPickerSearchInputActive(): Boolean {
-        return emojiPickerView?.isSearchInputActive() == true
-    }
-
-    fun createEmojiPickerSearchInputConnection(): android.view.inputmethod.InputConnection? {
-        return emojiPickerView?.createSearchInputConnection()
-    }
-
     private fun openSettings() {
         try {
             val intent = Intent(context, SettingsActivity::class.java).apply {
@@ -1491,6 +1466,7 @@ class StatusBarController(
      * Updates the clipboard history view inline in the keyboard container.
      */
     private fun updateClipboardView(
+        snapshot: StatusSnapshot,
         inputConnection: android.view.inputmethod.InputConnection? = null,
         softwareKeyboardHeight: Int? = null
     ) {
@@ -1502,17 +1478,35 @@ class StatusBarController(
         // Reuse the same view to avoid flicker caused by removeAllViews()/recreate on each status update.
         val view = clipboardHistoryView ?: ClipboardHistoryView(context, manager) {
             onSymCloseRequested?.invoke()
-        }.also { clipboardHistoryView = it }
+        }.also {
+            it.editor.input = panelInput
+            clipboardHistoryView = it
+        }
         view.beforePaste = beforeDirectSoftwareEdit
         view.themeOverride = activeThemeColors()
-        if (view.parent !== container && !swappingKeyboardContainerChildren) {
-            withKeyboardContainerSwap {
-                container.removeAllViews()
-                emojiKeyButtons.clear()
-                container.addView(view)
-            }
+        view.onEditPanelVisibilityChanged = { visible ->
+            onInputPanelToggled?.invoke(visible)
         }
-        view.configureSoftwareKeyboardMode(softwareKeyboardHeight)
+        val stacked = softwareKeyboardHeight != null && view.isEditPanelShowing() &&
+            showKeyboardPanel(container, view, snapshot, inputConnection, softwareKeyboardHeight)
+        if (stacked) {
+            view.layoutParams?.let { params ->
+                if (params.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                    params.height = ViewGroup.LayoutParams.MATCH_PARENT
+                    view.layoutParams = params
+                }
+            }
+        } else {
+            dismissKeyboardPanel(view)
+            if (view.parent !== container && !swappingKeyboardContainerChildren) {
+                withKeyboardContainerSwap {
+                    container.removeAllViews()
+                    emojiKeyButtons.clear()
+                    container.addView(view)
+                }
+            }
+            view.configureSoftwareKeyboardMode(softwareKeyboardHeight)
+        }
         view.useHostCloseControl()
         view.setInputConnection(inputConnection)
 
@@ -1543,9 +1537,12 @@ class StatusBarController(
         // Reuse the same view to avoid flicker caused by removeAllViews()/recreate on each status update.
         val view = emojiPickerView ?: EmojiPickerView(context) {
             onSymCloseRequested?.invoke()
-        }.also { emojiPickerView = it }
+        }.also {
+            it.editor.input = panelInput
+            emojiPickerView = it
+        }
         view.onSearchPanelVisibilityChanged = { visible ->
-            onEmojiPickerSearchPanelToggled?.invoke(visible)
+            onInputPanelToggled?.invoke(visible)
         }
         view.onCommittingText = { text, commit ->
             onEmojiPickerCommittingText?.invoke(text, commit) ?: commit()
@@ -1556,7 +1553,7 @@ class StatusBarController(
         val pickerShownAboveSoftwareKeyboard =
             softwareKeyboardHeight != null &&
                 view.isSearchPanelShowing() &&
-                showEmojiPickerSearchPopup(
+                showKeyboardPanel(
                     container,
                     view,
                     snapshot,
@@ -1564,7 +1561,7 @@ class StatusBarController(
                     softwareKeyboardHeight
                 )
         if (!pickerShownAboveSoftwareKeyboard) {
-            dismissEmojiPickerSearchPopup(view)
+            dismissKeyboardPanel(view)
             if (!swappingKeyboardContainerChildren && (needsContainerAttachment || container.childCount != 1)) {
                 withKeyboardContainerSwap {
                     view.reorderingWithinContainer {
@@ -1620,9 +1617,23 @@ class StatusBarController(
         }
     }
 
-    private fun showEmojiPickerSearchPopup(
+    private fun isPanelActive(panel: View): Boolean = when (panel) {
+        is EmojiPickerView -> panel.isSearchPanelShowing()
+        is ClipboardHistoryView -> panel.isEditPanelShowing()
+        else -> false
+    }
+
+    private fun reorderPanel(panel: View, block: () -> Unit) {
+        when (panel) {
+            is EmojiPickerView -> panel.reorderingWithinContainer(block)
+            is ClipboardHistoryView -> panel.reorderingWithinContainer(block)
+            else -> error("Unknown keyboard panel")
+        }
+    }
+
+    private fun showKeyboardPanel(
         container: ViewGroup,
-        picker: EmojiPickerView,
+        picker: View,
         snapshot: StatusSnapshot,
         inputConnection: android.view.inputmethod.InputConnection?,
         softwareKeyboardHeight: Int
@@ -1641,7 +1652,7 @@ class StatusBarController(
 
         if (container.childCount != 1 || container.getChildAt(0) !== keyboardView) {
             withKeyboardContainerSwap {
-                picker.reorderingWithinContainer {
+                reorderPanel(picker) {
                     if (picker.parent === container) {
                         container.removeView(picker)
                     }
@@ -1681,7 +1692,7 @@ class StatusBarController(
             emojiPickerSearchPopupShowPending = true
             layout.post {
                 emojiPickerSearchPopupShowPending = false
-                if (picker.isSearchPanelShowing() && !popup.isShowing && layout.isAttachedToWindow) {
+                if (popup.contentView === picker && isPanelActive(picker) && !popup.isShowing && layout.isAttachedToWindow) {
                     val geometry = applyEmojiPickerSearchGeometry(picker) ?: return@post
                     popup.width = geometry.width
                     popup.height = geometry.height
@@ -1704,8 +1715,8 @@ class StatusBarController(
         layout.post {
             emojiPickerSearchGeometryPending = false
             val popup = emojiPickerSearchPopup ?: return@post
-            val picker = popup.contentView as? EmojiPickerView ?: return@post
-            if (!popup.isShowing || !picker.isSearchPanelShowing()) return@post
+            val picker = popup.contentView ?: return@post
+            if (!popup.isShowing || !isPanelActive(picker)) return@post
             val geometry = applyEmojiPickerSearchGeometry(picker) ?: return@post
             popup.update(0, geometry.bottomOffset, geometry.width, geometry.height)
         }
@@ -1715,7 +1726,7 @@ class StatusBarController(
      * Places the search popup between the visible screen top and the keyboard, measured from the
      * IME window as laid out. Lends keyboard rows to the popup when the space above is too small.
      */
-    private fun applyEmojiPickerSearchGeometry(picker: EmojiPickerView): EmojiSearchPopupGeometry? {
+    private fun applyEmojiPickerSearchGeometry(picker: View): EmojiSearchPopupGeometry? {
         val container = emojiKeyboardContainer ?: return null
         val keyboardView = softwareKeyboardView?.takeIf { it.parent === container } ?: return null
         if (container.height <= 0) return null
@@ -1728,8 +1739,8 @@ class StatusBarController(
         val split = EmojiSearchPopupSplit.resolve(
             spaceAbove = containerTop - safeTop,
             keyboardHeight = keyboardSpace,
-            preferredPopupHeight = EmojiPickerView.configuredHeightPx(context),
-            minimumPopupHeight = picker.minimumSearchHeightPx()
+            preferredPopupHeight = if (picker is ClipboardHistoryView) dpToPx(192f) else EmojiPickerView.configuredHeightPx(context),
+            minimumPopupHeight = (picker as? EmojiPickerView)?.minimumSearchHeightPx() ?: dpToPx(152f)
         )
         (keyboardView.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
             if (params.topMargin != split.keyboardTopInset) {
@@ -1744,12 +1755,12 @@ class StatusBarController(
         )
     }
 
-    private fun dismissEmojiPickerSearchPopup(picker: EmojiPickerView) {
+    private fun dismissKeyboardPanel(picker: View) {
         emojiPickerSearchPopupShowPending = false
         emojiKeyboardContainer?.removeOnLayoutChangeListener(emojiPickerSearchLayoutListener)
         val popup = emojiPickerSearchPopup ?: return
         if (popup.isShowing) {
-            picker.reorderingWithinContainer {
+            reorderPanel(picker) {
                 popup.dismiss()
             }
         }
@@ -1814,7 +1825,13 @@ class StatusBarController(
             isSoftwareKeyboardSymbolPage || isSoftwareKeyboardClipboardPage || isSoftwareKeyboardEmojiPage
         hasTransientSurface = presentation.visibility != SurfaceVisibility.HIDDEN_HARDWARE_ONLY &&
             presentation.contentPanel != ContentPanel.NONE
-        if (!isSoftwareKeyboardEmojiPage) {
+        val showingClipboard = snapshot.clipboardOverlay || snapshot.symPage == 3
+        if (!showingClipboard) clipboardHistoryView?.closeEntryOverlay()
+        val keepPanel = when (emojiPickerSearchPopup?.contentView) {
+            is ClipboardHistoryView -> showingClipboard && isFullSoftwareKeyboardMode
+            else -> isSoftwareKeyboardEmojiPage
+        }
+        if (!keepPanel) {
             dismissEmojiPickerPopup()
         }
         val activeTheme = activeThemeSettings(isFullSoftwareKeyboardMode)
@@ -2041,7 +2058,7 @@ class StatusBarController(
         if (snapshot.clipboardOverlay) {
             // Show clipboard as dedicated overlay (not part of SYM pages)
             updateClipboardView(
-                inputConnection,
+                snapshot, inputConnection,
                 softwareKeyboardHeight = lastSoftwareKeyboardHeight.takeIf { isFullSoftwareKeyboardMode && it > 0 }
             )
             variationsBar?.resetVariationsState()
@@ -2129,7 +2146,7 @@ class StatusBarController(
             if (snapshot.symPage == 3) {
                 // Show clipboard history inline (similar to emoji grid)
                 updateClipboardView(
-                    inputConnection,
+                    snapshot, inputConnection,
                     softwareKeyboardHeight = lastSoftwareKeyboardHeight.takeIf { isFullSoftwareKeyboardMode && it > 0 }
                 )
             } else if (snapshot.symPage == 4) {

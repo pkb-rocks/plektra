@@ -17,8 +17,7 @@ class EmojiPickerViewSearchInputTest {
     @Test
     fun searchKeyDownUsesLayoutResolvedTextBeforeRawUnicode() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
 
         val handled = view.handleSearchKeyDown(
             keyEvent(
@@ -37,8 +36,7 @@ class EmojiPickerViewSearchInputTest {
     @Test
     fun searchKeyDownFallsBackToRawUnicodeWhenNoResolverTextExists() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
 
         val handled = view.handleSearchKeyDown(
             keyEvent(
@@ -57,8 +55,7 @@ class EmojiPickerViewSearchInputTest {
     @Test
     fun searchInputConnectionCtrlASelectsInnerSearchText() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.searchField().setText("zy")
 
         val handled = view.createSearchInputConnection()?.sendKeyEvent(
@@ -81,8 +78,7 @@ class EmojiPickerViewSearchInputTest {
     @Test
     fun searchKeyDownReplacesSelectedSearchText() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.searchField().setText("old")
         view.searchField().selectAll()
 
@@ -102,8 +98,7 @@ class EmojiPickerViewSearchInputTest {
     @Test
     fun searchKeyDownReplacesPendingCtrlASelectionWhenEditTextSelectionCollapsed() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         val searchField = view.searchField()
         searchField.setText("old")
 
@@ -135,8 +130,7 @@ class EmojiPickerViewSearchInputTest {
     @Test
     fun searchBackspaceDeletesSelectedSearchText() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.searchField().setText("old")
         view.searchField().selectAll()
 

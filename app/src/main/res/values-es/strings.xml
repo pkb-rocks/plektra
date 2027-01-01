@@ -117,6 +117,12 @@
     <string name="auto_correct_auto_learn_info">Un uso cuenta cuando terminas la palabra con un espacio o un signo de puntuación, la dejas tal cual y empiezas la palabra siguiente. Borrarla, corregirla o deshacerla no cuenta, ni tampoco los campos de contraseña o privados, las direcciones web y de correo, las palabras con cifras, las palabras de menos de tres letras ni las que el diccionario ya conoce. Los usos se cuentan por idioma y se quedan en este dispositivo. Una palabra aprendida que quitas del diccionario de usuario ya no se vuelve a aprender automáticamente. Elegir Desactivado o desactivar las sugerencias personalizadas borra estos recuentos; las palabras aprendidas se conservan.</string>
     <string name="auto_correct_auto_learn_off">Desactivado</string>
     <string name="auto_correct_auto_learn_after">Tras %1$d×</string>
+    <string name="auto_correct_reset_exceptions_title">Restablecer excepciones de corrección</string>
+    <string name="auto_correct_reset_exceptions_info">Cuando deshaces una corrección automática o vuelves a escribir tu forma original, Plektra recuerda esa excepción durante la sesión de entrada actual. Con la personalización activada, en el primer rechazo se guarda localmente solo una huella con sal como contador; a partir del segundo rechazo idéntico, la excepción se aplica de forma permanente. Sin personalización, solo se aplica la protección de sesión. Nunca se aprende en campos de contraseña ni privados.</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">¿Borrar las excepciones de corrección guardadas en este dispositivo? Tu diccionario personal no cambiará.</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Restablecer</string>
+    <string name="auto_correct_reset_exceptions_done">Excepciones de corrección restablecidas</string>
+    <string name="kw_auto_correction_reset_exceptions">restablecer, borrar, excepciones de corrección, autocorrección, rechazadas, deshacer, personalización, huella, privacidad</string>
     <string name="user_dict_auto_learned_label">Aprendida automáticamente</string>
     <string name="user_dict_auto_learn_link_description">Aquí llegan las palabras que escribes a menudo. Quita una para que no se vuelva a aprender.</string>
     <string name="kw_auto_correction_auto_learn">aprendizaje automático, aprender palabras, palabras desconocidas, palabras nuevas, añadir automáticamente, añadir al diccionario, diccionario personal, diccionario de usuario, palabras escritas, umbral</string>
@@ -676,6 +682,8 @@
     <string name="toast_on_layout_switch_description">Muestra un toast al cambiar de idioma/layout.</string>
     <string name="keyboard_profile_option_titan2elite_qwerty">Titan 2 Elite (QWERTY)</string>
     <string name="keyboard_profile_option_mp01">Minimal Phone (MP01)</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks para Razr (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks para Pixel 9/9 Pro (Clixel)</string>
     <string name="keyboard_currency_symbol_title">Símbolo de moneda</string>
     <string name="keyboard_currency_symbol_description">Símbolo insertado por teclas físicas dedicadas de moneda.</string>
     <string name="starter_launcher_shortcuts_title">Plektra-QuickLauncher</string>
@@ -1028,10 +1036,10 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="typing_training_layout_hint_de">Para alemán, configura el teclado en pantalla en QWERTZ con el estilo Extended ISO.</string>
     <string name="typing_training_layout_hint_en">Para inglés, configura el teclado en pantalla en QWERTY.</string>
     <string name="typing_training_layout_hint_other">Elige un diseño del teclado en pantalla con las letras de este idioma. Los acentos suelen estar en la pulsación larga; también puedes ignorarlos arriba.</string>
-    <string name="typing_training_layout_mismatch">Teclado en uso: %1$s · %2$s. No coincide con el diseño recomendado para este idioma.</string>
+    <string name="typing_training_layout_mismatch">Teclado en uso: %1$s (%2$s). No coincide con el diseño recomendado para este idioma.</string>
     <string name="typing_training_start">Empezar</string>
     <string name="typing_training_stop">Detener y guardar</string>
-    <string name="typing_training_result">%1$d PPM · palabras exactas: %2$d de %3$d</string>
+    <string name="typing_training_result">%1$d PPM, palabras exactas: %2$d de %3$d</string>
     <string name="typing_training_sessions">Sesiones guardadas</string>
     <string name="typing_training_no_sessions">Aún no hay sesiones.</string>
     <string name="typing_training_export">Exportar</string>
@@ -1090,11 +1098,11 @@ Cada tecla puede configurarse como Keycode, Acción, Native Ctrl o Ninguno. Usa 
     <string name="key_correction_reset_done">Calibración eliminada.</string>
     <string name="key_correction_no_profiles">Aún no hay calibración. Sin ella, la corrección de teclas usa dispersiones predeterminadas y el contexto de la palabra.</string>
     <string name="key_correction_calibration_explanation">La calibración mide, para cada tecla, a qué distancia de su centro caen tus toques, por separado para cada tamaño de pantalla (plegado o desplegado), orientación y diseño. Las sesiones de práctica de tecleo no cambian y puedes volver a calibrar en cualquier momento. Los desplazamientos solo se usan si, al reproducir tus propias sesiones, se comprueba que reducen los errores.</string>
-    <string name="key_correction_profile_summary">Sesiones: %1$d · toques: %2$d · dispersión %3$.1f × %4$.1f mm</string>
+    <string name="key_correction_profile_summary">Sesiones: %1$d, toques: %2$d, dispersión %3$.1f × %4$.1f mm</string>
     <string name="key_correction_offsets_enabled">Desplazamientos de teclas activos: reducen los errores en sesiones reservadas para la comprobación.</string>
     <string name="key_correction_offsets_disabled">Desplazamientos de teclas desactivados: no redujeron los errores en sesiones reservadas para la comprobación.</string>
     <string name="key_correction_offsets_unvalidated">Desplazamientos de teclas desactivados: hacen falta al menos dos sesiones para comprobarlos.</string>
-    <string name="key_correction_validation">Comprobación (toques: %1$d): solo zona de la tecla %2$.1f %% · sin desplazamientos %3$.1f %% · con desplazamientos %4$.1f %% de errores</string>
+    <string name="key_correction_validation">Comprobación (toques: %1$d): solo zona de la tecla %2$.1f %%, sin desplazamientos %3$.1f %%, con desplazamientos %4$.1f %% de errores</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm en horizontal, %3$+.1f mm en vertical (toques: %4$d)</string>
 
     <!-- Update reminders -->

@@ -1,0 +1,25 @@
+{
+  "version": "27.01",
+  "title": "Plektra 27.01",
+  "highlights": [
+    "Nuovo stile «Contorno» per la barra della tastiera accanto ad «Arco», con allineamento del testo più stabile mentre cambiano i suggerimenti.",
+    "Supporto per tastiere esterne e Mac con layout Plektra, scorciatoie lingua, scorciatoie Command sensibili al layout e gestione per singola app.",
+    "Modalità E-Ink dedicata con rilevamento automatico di Onyx BOOX, animazioni ridotte e contrasto più netto nel tema ePaper.",
+    "Cronologia degli appunti ridisegnata a due colonne con vista completa e modifica tramite pressione prolungata: i codici OTP sensibili di 6 o 8 cifre sono leggibili per impostazione predefinita, i PIN di 4 cifre restano mascherati, la mascheratura completa è attivabile e la copia di sistema Android viene rimossa solo se l’accesso è consentito e contenuto e orario di copia coincidono chiaramente.",
+    "Impostazioni predefinite più intelligenti per la correzione automatica con parole composte, suggerimenti neurali opzionali, correzione automatica su Spazio e Invio e apprendimento delle correzioni annullate per la sessione e in modo permanente."
+  ],
+  "improvements": [
+    "Minore carico per singola pressione sui tasti fisici, meno ricalcoli del layout della barra e rilascio automatico dei dizionari di suggerimento inutilizzati.",
+    "Ricerca nelle impostazioni più rapida con rendering progressivo e minore sovraccarico per l’accessibilità.",
+    "Assistente integrato per la scelta di lingue di scrittura e modelli linguistici al primo avvio, con pacchetti consigliati su misura.",
+    "Le schermate a schermo intero di Plektra restano in verticale sul Titan 2 Elite e nascondono in modo pulito la barra di stato prima del primo disegno."
+  ],
+  "bugFixes": [
+    "Premere Ctrl+C senza selezione sulla tastiera su schermo non cancella più il testo copiato in precedenza prima di Ctrl+V.",
+    "La digitazione multilingue non trasforma più parole valide come «as» in sigle come «AS» tra i dizionari attivi.",
+    "I codici sensibili scaduti vengono rimossi subito dalla cronologia di Plektra; la copia degli appunti di sistema Android viene cancellata solo se Android consente l’accesso e contenuto e orario di copia coincidono chiaramente, senza garanzia quando l’accesso è limitato.",
+    "Risolto un arresto anomalo durante lo scorrimento in modalità E-Ink e stabilizzate le linee di base del testo negli spazi curvi e scalati della barra.",
+    "Ignorati i tocchi ridondanti quando la modalità attiva di assegnazione del tema tastiera è già selezionata."
+  ],
+  "docsUrl": "https://pkb.rocks/"
+}

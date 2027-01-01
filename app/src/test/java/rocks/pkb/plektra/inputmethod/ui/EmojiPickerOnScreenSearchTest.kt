@@ -105,8 +105,7 @@ class EmojiPickerOnScreenSearchTest {
     @Test
     fun onScreenTextInputRoutesIntoSearchFieldWhileCaptureActive() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
 
         val handled = view.handleSearchTextInput("ha")
 
@@ -117,8 +116,8 @@ class EmojiPickerOnScreenSearchTest {
     @Test
     fun onScreenTextInputFallsThroughWhenCaptureInactive() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", false)
+        view.showSearch()
+        view.disableSearchInputCapture()
 
         val handled = view.handleSearchTextInput("ha")
 
@@ -129,8 +128,7 @@ class EmojiPickerOnScreenSearchTest {
     @Test
     fun onScreenBackspaceDeletesLastSearchCharacter() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.searchField().setText("ha")
         view.searchField().setSelection(2)
 
@@ -143,8 +141,7 @@ class EmojiPickerOnScreenSearchTest {
     @Test
     fun onScreenTextInputInsertsAtSearchCursor() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.searchField().setText("hat")
         view.searchField().setSelection(2)
 
@@ -158,8 +155,7 @@ class EmojiPickerOnScreenSearchTest {
     @Test
     fun onScreenBackspaceDeletesBeforeSearchCursor() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.searchField().setText("haut")
         view.searchField().setSelection(3)
 
@@ -174,8 +170,7 @@ class EmojiPickerOnScreenSearchTest {
     fun enterKeyCommitsTopSearchResultAndClosesPicker() {
         val events = mutableListOf<String>()
         val view = EmojiPickerView(RuntimeEnvironment.getApplication()) { events.add("close") }
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.setPrivateField(
             "lastSearchResults",
             listOf(
@@ -200,8 +195,7 @@ class EmojiPickerOnScreenSearchTest {
     fun enterKeyStaysNeutralWithoutSearchResults() {
         val events = mutableListOf<String>()
         val view = EmojiPickerView(RuntimeEnvironment.getApplication()) { events.add("close") }
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.setPrivateField(
             "lastSearchResults",
             emptyList<EmojiSearchRepository.EmojiSearchResult>()
@@ -260,9 +254,8 @@ class EmojiPickerOnScreenSearchTest {
     fun detachResetsSearchStateQuietly() {
         val toggles = mutableListOf<Boolean>()
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
+        view.showSearch()
         view.onSearchPanelVisibilityChanged = { toggles.add(it) }
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
         view.searchField().setText("rocket")
 
         invokeOnDetachedFromWindow(view)
@@ -277,8 +270,7 @@ class EmojiPickerOnScreenSearchTest {
     fun emojiCommitClearsSearchAndReturnsToBrowseGrid() {
         var closed = false
         val view = EmojiPickerView(RuntimeEnvironment.getApplication()) { closed = true }
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.setPrivateField("isSearchMode", true)
         view.searchField().setText("rocket")
         view.setPrivateField("searchQuery", "rocket")
@@ -357,8 +349,7 @@ class EmojiPickerOnScreenSearchTest {
         SettingsManager.setEmojiPickerStaysOpen(RuntimeEnvironment.getApplication(), true)
         var closed = false
         val view = EmojiPickerView(RuntimeEnvironment.getApplication()) { closed = true }
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.setPrivateField("isSearchMode", true)
         view.searchField().setText("rocket")
         view.setPrivateField("searchQuery", "rocket")
@@ -374,8 +365,7 @@ class EmojiPickerOnScreenSearchTest {
     @Test
     fun detachDuringContainerReorderKeepsSearchState() {
         val view = EmojiPickerView(RuntimeEnvironment.getApplication())
-        view.setPrivateField("isSearchPanelVisible", true)
-        view.setPrivateField("searchInputCaptureEnabled", true)
+        view.showSearch()
         view.searchField().setText("rocket")
 
         view.reorderingWithinContainer {

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Γλώσσες γραφής</string>
+    <string name="writing_setup_more_languages">Περισσότερες</string>
+    <string name="writing_setup_dialog_title">Επιλογή γλωσσών γραφής</string>
+    <string name="writing_setup_done">Τέλος</string>
+    <string name="writing_setup_loading">Έλεγχος πακέτων…</string>
+    <string name="writing_setup_status_active">Ενεργό στη συσκευή</string>
+    <string name="writing_setup_status_dictionaries">Ενεργά τοπικά λεξικά</string>
+    <string name="writing_setup_pack_benefit">Διορθώσεις και προβλέψεις εκτός σύνδεσης στη συσκευή σας.</string>
+    <string name="writing_setup_includes_dicts">Περιλαμβάνει τα λεξικά που λείπουν.</string>
+    <string name="writing_setup_ready_local">Υπάρχει ήδη στη συσκευή σας.</string>
+    <string name="writing_setup_partial_coverage_local">Για %1$s χρησιμοποιούνται τοπικά λεξικά.</string>
+    <string name="writing_setup_partial_coverage_missing">Δεν υπάρχει πακέτο για %1$s. Ελέγξτε τα διαθέσιμα λεξικά στη διαχείριση.</string>
+    <string name="writing_setup_download_and_enable">Λήψη και ενεργοποίηση (%1$s)</string>
+    <string name="writing_setup_update_pack">Ενημέρωση (%1$s)</string>
+    <string name="writing_setup_activate_local">Ενεργοποίηση</string>
+    <string name="writing_setup_retry">Δοκιμή ξανά</string>
+    <string name="writing_setup_use_dictionaries">Χρήση τοπικών λεξικών</string>
+    <string name="writing_setup_continue_without_model">Συνέχεια χωρίς μοντέλο</string>
+    <string name="writing_setup_dictionaries_selected_all">Μπορείτε να κατεβάσετε ένα πακέτο αργότερα.</string>
+    <string name="writing_setup_local_dicts_partial">Τοπικά λεξικά: %1$s. Δεν έχουν εγκατασταθεί: %2$s (έλεγχος διαθεσιμότητας στη διαχείριση).</string>
+    <string name="writing_setup_local_dicts_none">Δεν έχει εγκατασταθεί τοπικό λεξικό. Ελέγξτε διαθέσιμα πακέτα ή λεξικά στη διαχείριση.</string>
+    <string name="writing_setup_unavailable_with_local">Δεν υπάρχει μοντέλο για αυτήν την επιλογή. Τα τοπικά λεξικά είναι έτοιμα.</string>
+    <string name="writing_setup_unavailable_no_local">Δεν υπάρχει μοντέλο για αυτήν την επιλογή.</string>
+    <string name="writing_setup_downloading_generic">Λήψη πακέτου…</string>
+    <string name="writing_setup_download_progress">%1$s από %2$s</string>
+    <string name="writing_setup_verifying">Έλεγχος πακέτου…</string>
+    <string name="writing_setup_continue_while_downloading">Μπορείτε να συνεχίσετε τον οδηγό.</string>
+    <string name="writing_setup_cancel">Ακύρωση</string>
+    <string name="writing_setup_error_network">Η λήψη απέτυχε. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.</string>
+    <string name="writing_setup_error_integrity">Η επαλήθευση πακέτου απέτυχε. Δοκιμάστε ξανά.</string>
+    <string name="writing_setup_error_storage">Αδυναμία αποθήκευσης πακέτου. Ελέγξτε τον χώρο και δοκιμάστε ξανά.</string>
+    <string name="writing_setup_manage_all">Διαχείριση πακέτων</string>
+</resources>

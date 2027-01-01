@@ -117,6 +117,12 @@
     <string name="auto_correct_auto_learn_info">Użycie się liczy, gdy zakończysz słowo spacją lub znakiem interpunkcyjnym, pozostawisz je bez zmian i zaczniesz kolejne słowo. Usunięcie, poprawienie lub cofnięcie słowa się nie liczy, podobnie jak pola haseł i pola prywatne, adresy internetowe i e-mail, słowa z cyframi, słowa krótsze niż trzy litery oraz słowa, które słownik już zna. Użycia są liczone osobno dla każdego języka i pozostają na tym urządzeniu. Nauczone słowo usunięte ze słownika użytkownika nie jest już uczone automatycznie. Wybranie opcji Wyłączone lub wyłączenie spersonalizowanych sugestii usuwa te liczniki; nauczone słowa pozostają.</string>
     <string name="auto_correct_auto_learn_off">Wyłączone</string>
     <string name="auto_correct_auto_learn_after">Po %1$d×</string>
+    <string name="auto_correct_reset_exceptions_title">Resetuj wyjątki korekty</string>
+    <string name="auto_correct_reset_exceptions_info">Gdy cofniesz automatyczną poprawkę lub ponownie wpiszesz swoją formę, Plektra zapamiętuje ten wyjątek na bieżącą sesję pisania. Przy włączonej personalizacji po pierwszym sprzeciwie zapisywany jest lokalnie wyłącznie solony odcisk jako licznik; od drugiego identycznego sprzeciwu wyjątek działa na stałe. Bez personalizacji działa tylko ochrona w bieżącej sesji. Pola haseł i prywatne nigdy nie są zapamiętywane.</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">Usunąć zapisane wyjątki korekty na tym urządzeniu? Twój słownik osobisty pozostanie bez zmian.</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Resetuj</string>
+    <string name="auto_correct_reset_exceptions_done">Zresetowano wyjątki korekty</string>
+    <string name="kw_auto_correction_reset_exceptions">resetuj, wyczyść, wyjątki korekty, autokorekta, odrzucone poprawki, cofnij, personalizacja, odcisk, prywatność</string>
     <string name="user_dict_auto_learned_label">Nauczone automatycznie</string>
     <string name="user_dict_auto_learn_link_description">Tu trafiają słowa, które często wpisujesz. Usuń słowo, aby nie było uczone ponownie.</string>
     <string name="kw_auto_correction_auto_learn">automatyczna nauka, uczenie słów, nieznane słowa, nowe słowa, dodawaj automatycznie, dodaj do słownika, słownik osobisty, słownik użytkownika, wpisane słowa, próg</string>
@@ -676,6 +682,8 @@
     <string name="toast_on_layout_switch_description">Pokazuj toast przy przełączaniu języka/układu.</string>
     <string name="keyboard_profile_option_titan2elite_qwerty">Titan 2 Elite (QWERTY)</string>
     <string name="keyboard_profile_option_mp01">Minimal Phone (MP01)</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks dla Razr (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks dla Pixel 9/9 Pro (Clixel)</string>
     <string name="keyboard_currency_symbol_title">Symbol waluty</string>
     <string name="keyboard_currency_symbol_description">Symbol wstawiany przez dedykowane sprzętowe klawisze waluty.</string>
     <string name="starter_launcher_shortcuts_title">Plektra-QuickLauncher</string>
@@ -1029,10 +1037,10 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="typing_training_layout_hint_de">Dla niemieckiego ustaw klawiaturę ekranową na QWERTZ w stylu Extended ISO.</string>
     <string name="typing_training_layout_hint_en">Dla angielskiego ustaw klawiaturę ekranową na QWERTY.</string>
     <string name="typing_training_layout_hint_other">Wybierz układ klawiatury ekranowej z literami tego języka. Znaki diakrytyczne są często pod długim naciśnięciem; możesz je też zignorować powyżej.</string>
-    <string name="typing_training_layout_mismatch">Używana klawiatura: %1$s · %2$s. Nie pasuje do układu zalecanego dla tego języka.</string>
+    <string name="typing_training_layout_mismatch">Używana klawiatura: %1$s (%2$s). Nie pasuje do układu zalecanego dla tego języka.</string>
     <string name="typing_training_start">Start</string>
     <string name="typing_training_stop">Zakończ i zapisz</string>
-    <string name="typing_training_result">%1$d sł./min · dokładne słowa: %2$d z %3$d</string>
+    <string name="typing_training_result">%1$d sł./min, dokładne słowa: %2$d z %3$d</string>
     <string name="typing_training_sessions">Zapisane sesje</string>
     <string name="typing_training_no_sessions">Brak sesji.</string>
     <string name="typing_training_export">Eksportuj</string>
@@ -1092,11 +1100,11 @@ Każdy klawisz można skonfigurować jako Keycode, Akcja, Native Ctrl lub Brak. 
     <string name="key_correction_reset_done">Kalibracja usunięta.</string>
     <string name="key_correction_no_profiles">Brak kalibracji. Bez niej korekta klawiszy używa domyślnego rozrzutu i kontekstu słowa.</string>
     <string name="key_correction_calibration_explanation">Kalibracja mierzy dla każdego klawisza, jak daleko od jego środka trafiają Twoje dotknięcia, osobno dla każdego rozmiaru ekranu (złożony lub rozłożony), orientacji i układu. Sesje treningu pisania pozostają niezmienione, a kalibrację można w każdej chwili powtórzyć. Przesunięcia są używane tylko wtedy, gdy odtworzenie Twoich własnych sesji pokazuje, że zmniejszają liczbę błędów.</string>
-    <string name="key_correction_profile_summary">Sesje: %1$d · dotknięcia: %2$d · rozrzut %3$.1f × %4$.1f mm</string>
+    <string name="key_correction_profile_summary">Sesje: %1$d, dotknięcia: %2$d, rozrzut %3$.1f × %4$.1f mm</string>
     <string name="key_correction_offsets_enabled">Przesunięcia klawiszy włączone: zmniejszają liczbę błędów w sesjach odłożonych do sprawdzenia.</string>
     <string name="key_correction_offsets_disabled">Przesunięcia klawiszy wyłączone: nie zmniejszyły liczby błędów w sesjach odłożonych do sprawdzenia.</string>
     <string name="key_correction_offsets_unvalidated">Przesunięcia klawiszy wyłączone: do sprawdzenia potrzeba co najmniej dwóch sesji.</string>
-    <string name="key_correction_validation">Test (dotknięcia: %1$d): sam obszar klawisza %2$.1f %% · bez przesunięć %3$.1f %% · z przesunięciami %4$.1f %% błędów</string>
+    <string name="key_correction_validation">Test (dotknięcia: %1$d): sam obszar klawisza %2$.1f %%, bez przesunięć %3$.1f %%, z przesunięciami %4$.1f %% błędów</string>
     <string name="key_correction_offset_row">%1$s: %2$+.1f mm w poziomie, %3$+.1f mm w pionie (dotknięcia: %4$d)</string>
 
     <!-- Update reminders -->

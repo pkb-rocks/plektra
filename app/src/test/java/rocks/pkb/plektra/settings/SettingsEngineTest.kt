@@ -10,7 +10,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
-import rocks.pkb.plektra.BuildConfig
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.backup.PreferenceSchemas
 
@@ -196,11 +195,9 @@ class SettingsEngineTest {
     fun `compound, neural LM, and Slot-2 phrase specs enforce safe defaults and effectiveness rules`() {
         val defaultEngine = newEngine()
 
-        // Direct Nightly enables compound auto-replace and neural reranking by default.
-        val nightlyDefault = BuildConfig.RELEASE_CHANNEL == "nightly" && !BuildConfig.IS_FDROID_BUILD
         assertTrue(defaultEngine.get(PlektraSettingsCatalog.compoundSuggestionsEnabled))
-        assertEquals(nightlyDefault, defaultEngine.get(PlektraSettingsCatalog.compoundAutocorrectEnabled))
-        assertEquals(nightlyDefault, defaultEngine.get(PlektraSettingsCatalog.neuralLmRerankEnabled))
+        assertTrue(defaultEngine.get(PlektraSettingsCatalog.compoundAutocorrectEnabled))
+        assertTrue(defaultEngine.get(PlektraSettingsCatalog.neuralLmRerankEnabled))
         assertFalse(defaultEngine.get(PlektraSettingsCatalog.multiWordSlot2Enabled))
 
         // Enable all 4 and verify password/restricted suppression
@@ -245,10 +242,12 @@ class SettingsEngineTest {
         val prefs = TrackingSharedPreferences()
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.getSharedPreferences("plektra_prefs", Context.MODE_PRIVATE)).thenReturn(prefs)
-        val defaults = BuildConfig.RELEASE_CHANNEL == "nightly" && !BuildConfig.IS_FDROID_BUILD
-        assertEquals(defaults, SettingsManager.getCompoundAutocorrectEnabled(context))
-        assertEquals(defaults, SettingsManager.getNeuralLmRerankEnabled(context))
+        assertTrue(SettingsManager.getCompoundAutocorrectEnabled(context))
+        assertTrue(SettingsManager.getNeuralLmRerankEnabled(context))
+        assertTrue(SettingsManager.isAutoReplaceOnSpaceEnterActive(context))
         for (explicit in listOf(false, true)) {
+            prefs.values["auto_replace_on_space_enter"] = explicit
+            assertEquals(explicit, SettingsManager.isAutoReplaceOnSpaceEnterActive(context))
             prefs.values[PlektraSettingsCatalog.compoundAutocorrectEnabled.storageKey] = explicit
             prefs.values[PlektraSettingsCatalog.neuralLmRerankEnabled.storageKey] = explicit
             val engine = newEngine(prefs.values)

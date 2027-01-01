@@ -1785,7 +1785,7 @@ class AospKeyboardView @JvmOverloads constructor(
 
     private fun accessibilityLabel(key: Key): String {
         if (ctrlLayerActive()) ctrlPreviewLabels[modifierPreviewKeyCodeFor(key)]?.let {
-            return "${displayLabel(key.spec)} · ${SoftwareKeyboardActionLabels.display(it)}"
+            return "${displayLabel(key.spec)}, ${SoftwareKeyboardActionLabels.display(it)}"
         }
         previewLabelFor(key)?.let { return SoftwareKeyboardActionLabels.display(it) }
         symPageLabelFor(key)?.let { return SoftwareKeyboardActionLabels.display(it) }

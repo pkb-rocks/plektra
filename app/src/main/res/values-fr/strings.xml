@@ -114,6 +114,12 @@
     <string name="auto_correct_auto_learn_info">Une utilisation compte lorsque vous terminez le mot par une espace ou une ponctuation, le laissez tel quel et commencez le mot suivant. Le supprimer, le corriger ou l\'annuler ne compte pas, pas plus que les champs de mot de passe ou privés, les adresses web et e-mail, les mots contenant des chiffres, les mots de moins de trois lettres ou les mots que le dictionnaire connaît déjà. Les utilisations sont comptées par langue et restent sur cet appareil. Un mot appris retiré du dictionnaire utilisateur n\'est plus appris automatiquement. Choisir Désactivé ou désactiver les suggestions personnalisées supprime ces comptages ; les mots appris restent.</string>
     <string name="auto_correct_auto_learn_off">Désactivé</string>
     <string name="auto_correct_auto_learn_after">Après %1$d×</string>
+    <string name="auto_correct_reset_exceptions_title">Réinitialiser les exceptions de correction</string>
+    <string name="auto_correct_reset_exceptions_info">Lorsque vous annulez une correction automatique ou ressaisissez votre graphie, Plektra mémorise cette exception pour la session de saisie en cours. Avec la personnalisation activée, le premier refus enregistre localement uniquement une empreinte salée comme compteur ; à partir du deuxième refus identique, l’exception s’applique durablement. Sans personnalisation, seule la protection de session s’applique. Les champs de mot de passe et privés ne sont jamais appris.</string>
+    <string name="auto_correct_reset_exceptions_confirm_message">Effacer les exceptions de correction enregistrées sur cet appareil ? Votre dictionnaire personnel reste inchangé.</string>
+    <string name="auto_correct_reset_exceptions_confirm_action">Réinitialiser</string>
+    <string name="auto_correct_reset_exceptions_done">Exceptions de correction réinitialisées</string>
+    <string name="kw_auto_correction_reset_exceptions">réinitialiser, effacer, exceptions de correction, correction automatique, refusées, annuler, personnalisation, empreinte, confidentialité</string>
     <string name="user_dict_auto_learned_label">Appris automatiquement</string>
     <string name="user_dict_auto_learn_link_description">Les mots que vous saisissez souvent arrivent ici. Retirez-en un pour qu\'il ne soit plus appris.</string>
     <string name="kw_auto_correction_auto_learn">apprentissage automatique, apprendre des mots, mots inconnus, nouveaux mots, ajouter automatiquement, ajouter au dictionnaire, dictionnaire personnel, dictionnaire utilisateur, mots saisis, seuil</string>
@@ -617,6 +623,8 @@
     <string name="keyboard_profile_option_q25">BlackBerry Q25</string>
     <string name="keyboard_profile_option_titan2">Unihertz Titan 2</string>
     <string name="keyboard_profile_option_mp01">Minimal Phone (MP01)</string>
+    <string name="keyboard_profile_option_clicks_razr">Clicks pour Razr (Razrberry)</string>
+    <string name="keyboard_profile_option_clicks_pixel">Clicks pour Pixel 9/9 Pro (Clixel)</string>
     <string name="emoji_picker_search_label">Search</string>
     <string name="emoji_picker_search_placeholder">Search emoji...</string>
     <string name="emoji_picker_no_results">No emoji found</string>
@@ -1028,10 +1036,10 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="typing_training_layout_hint_de">Pour l’allemand, réglez le clavier à l’écran sur QWERTZ avec le style Extended ISO.</string>
     <string name="typing_training_layout_hint_en">Pour l’anglais, réglez le clavier à l’écran sur QWERTY.</string>
     <string name="typing_training_layout_hint_other">Choisissez une disposition du clavier à l’écran contenant les lettres de cette langue. Les accents se trouvent souvent sur un appui long ; vous pouvez aussi les ignorer ci-dessus.</string>
-    <string name="typing_training_layout_mismatch">Clavier utilisé : %1$s · %2$s. Il ne correspond pas à la disposition recommandée pour cette langue.</string>
+    <string name="typing_training_layout_mismatch">Clavier utilisé : %1$s (%2$s). Il ne correspond pas à la disposition recommandée pour cette langue.</string>
     <string name="typing_training_start">Démarrer</string>
     <string name="typing_training_stop">Arrêter et enregistrer</string>
-    <string name="typing_training_result">%1$d MPM · mots exacts : %2$d sur %3$d</string>
+    <string name="typing_training_result">%1$d MPM, mots exacts : %2$d sur %3$d</string>
     <string name="typing_training_sessions">Sessions enregistrées</string>
     <string name="typing_training_no_sessions">Aucune session pour l’instant.</string>
     <string name="typing_training_export">Exporter</string>
@@ -1090,11 +1098,11 @@ Chaque touche peut être configurée comme Keycode, Action, Native Ctrl ou Aucun
     <string name="key_correction_reset_done">Calibrage supprimé.</string>
     <string name="key_correction_no_profiles">Pas encore de calibrage. Sans lui, la correction des touches utilise des dispersions par défaut et le contexte du mot.</string>
     <string name="key_correction_calibration_explanation">Le calibrage mesure, pour chaque touche, l’écart entre vos appuis et son centre, séparément pour chaque taille d’écran (plié ou déplié), orientation et disposition. Les sessions d’entraînement restent inchangées et vous pouvez recalibrer à tout moment. Les décalages ne sont utilisés que si la relecture de vos propres sessions montre qu’ils réduisent les erreurs.</string>
-    <string name="key_correction_profile_summary">Sessions : %1$d · appuis : %2$d · dispersion %3$.1f × %4$.1f mm</string>
+    <string name="key_correction_profile_summary">Sessions : %1$d, appuis : %2$d, dispersion %3$.1f × %4$.1f mm</string>
     <string name="key_correction_offsets_enabled">Décalages de touches actifs : ils réduisent les erreurs sur des sessions mises de côté pour la vérification.</string>
     <string name="key_correction_offsets_disabled">Décalages de touches désactivés : ils n’ont pas réduit les erreurs sur des sessions mises de côté pour la vérification.</string>
     <string name="key_correction_offsets_unvalidated">Décalages de touches désactivés : il faut au moins deux sessions pour les vérifier.</string>
-    <string name="key_correction_validation">Vérification (appuis : %1$d) : zone de touche seule %2$.1f %% · sans décalages %3$.1f %% · avec décalages %4$.1f %% d’erreurs</string>
+    <string name="key_correction_validation">Vérification (appuis : %1$d) : zone de touche seule %2$.1f %%, sans décalages %3$.1f %%, avec décalages %4$.1f %% d’erreurs</string>
     <string name="key_correction_offset_row">%1$s : %2$+.1f mm à l’horizontale, %3$+.1f mm à la verticale (appuis : %4$d)</string>
 
     <!-- Update reminders -->

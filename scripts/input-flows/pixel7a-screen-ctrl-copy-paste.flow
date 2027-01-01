@@ -1,0 +1,32 @@
+# Pixel 7a with a Latin QWERTY layout, visible Ctrl key and start-of-field auto-capitalization.
+# Use a synthetic note and clipboard value. This flow replaces the system clipboard.
+screen press plektra_key_q
+screen press plektra_key_space
+expect "Q "
+screen press plektra_key_ctrl
+screen press plektra_key_a
+screen press plektra_key_ctrl
+screen press plektra_key_c
+screen press plektra_key_backspace
+expect ""
+screen press plektra_key_ctrl
+screen press plektra_key_v
+expect "Q "
+
+# Verify that Ctrl+C at a collapsed cursor preserves the known clipboard in a filled field.
+screen press plektra_key_ctrl
+screen press plektra_key_c
+screen press plektra_key_ctrl
+screen press plektra_key_v
+expect "Q Q "
+
+# Repeat with an empty field, without performing another real copy.
+screen press plektra_key_ctrl
+screen press plektra_key_a
+screen press plektra_key_backspace
+expect ""
+screen press plektra_key_ctrl
+screen press plektra_key_c
+screen press plektra_key_ctrl
+screen press plektra_key_v
+expect "Q "

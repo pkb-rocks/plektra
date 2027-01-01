@@ -662,6 +662,10 @@ fun KeyboardSetupScreen(
             }
         }
 
+        EarlyAccessNotice(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
         // Test field
         SmoothCaretTextField(
             value = testText,

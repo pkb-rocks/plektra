@@ -9,7 +9,7 @@
     <string name="packs_enable">Utiliser les modèles installés</string>
     <string name="packs_input_styles">Gérer les langues de saisie</string>
     <string name="packs_offline">Impossible de rechercher des mises à jour. Les packs installés fonctionnent toujours hors ligne.</string>
-    <string name="pack_details">%1$s · %2$s</string>
+    <string name="pack_details">%1$s (%2$s)</string>
     <string name="pack_install">Télécharger et utiliser</string>
     <string name="pack_update">Mettre à jour</string>
     <string name="pack_update_available">Mise à jour disponible</string>

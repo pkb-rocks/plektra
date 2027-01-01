@@ -311,13 +311,18 @@ class SuggestionControllerAutoLearnTest {
         assertNull(count("didnt"))
         assertNoLearnedWord()
 
-        // Undone replacement: the original comes back, completes at the next space and counts.
-        repeat(3) {
+        // Restoring the original is one use. The next two instances must remain
+        // untouched in this session and count only once the next word begins.
+        input.type(controller, "didnt ")
+        assertTrue(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, input))
+        assertTrue(input.text.endsWith("didnt"))
+        input.type(controller, " next ")
+        assertEquals(1, count("didnt"))
+        repeat(2) {
             input.type(controller, "didnt ")
-            assertTrue(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, input))
-            assertTrue(input.text.endsWith("didnt"))
-            input.type(controller, " n")
-            input.type(controller, "ext ")
+            assertTrue(input.text.endsWith("didnt "))
+            assertFalse(controller.handleBackspaceUndo(KeyEvent.KEYCODE_DEL, input))
+            input.type(controller, "next ")
         }
         assertEquals(listOf("didnt" to true), repository.addedWords)
     }

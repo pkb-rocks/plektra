@@ -261,10 +261,16 @@ object AdditionalSubtypeUtils {
                 ?: LayoutFileStore.getLayoutMetadata(context, layoutName)
             )?.name
             ?.takeIf { it.isNotBlank() }
-            ?.substringBefore(" | ")
+            ?.substringBefore('|')
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
             ?: layoutName
 
-        return "$languageLabel · $layoutLabel"
+        return if ('(' in layoutLabel) {
+            "$languageLabel, $layoutLabel"
+        } else {
+            "$languageLabel ($layoutLabel)"
+        }
     }
 
     private fun stableSubtypeId(locale: String, layout: String): Int {

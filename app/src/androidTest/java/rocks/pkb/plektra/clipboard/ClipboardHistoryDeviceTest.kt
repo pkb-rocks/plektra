@@ -4,12 +4,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.allViews
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -23,6 +28,8 @@ import rocks.pkb.plektra.R
 import rocks.pkb.plektra.SettingsActivity
 import rocks.pkb.plektra.SettingsManager
 import rocks.pkb.plektra.inputmethod.ui.ClipboardHistoryView
+import rocks.pkb.plektra.keyboardThemePresets
+import rocks.pkb.plektra.toKeyboardThemeColors
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
@@ -68,15 +75,15 @@ class ClipboardHistoryDeviceTest {
                     "CREATE TRIGGER reject_delete BEFORE DELETE ON CLIPBOARD BEGIN SELECT RAISE(ABORT, 'blocked'); END"
                 )
             }.get(10, TimeUnit.SECONDS)
-            history.delete(queued.id, true, retention)
+            history.delete(queued, true, retention)
             assertEquals(ClipboardHistory.Operation.DELETE, failures.poll(10, TimeUnit.SECONDS))
             assertTrue(history.snapshot.entries.any { it.id == queued.id })
 
             worker.submit { database.writableDatabase.execSQL("DROP TRIGGER reject_delete") }
                 .get(10, TimeUnit.SECONDS)
-            history.delete(queued.id, true, retention)
+            history.delete(queued, true, retention)
             val remaining = awaitSnapshot(snapshots) { it.entries.size == 1 }
-            history.togglePinned(remaining.entries.single().id, retention)
+            history.togglePinned(remaining.entries.single(), retention)
             awaitSnapshot(snapshots) { it.entries.singleOrNull()?.isPinned == true }
             worker.submit {
                 database.close()
@@ -101,6 +108,23 @@ class ClipboardHistoryDeviceTest {
 
     @Test
     fun systemClipboardIsMaskedAndPastesIntoTheEditorWhileLockBlocksAccess() {
+        verifyCard("pixel-secret", code = false)
+    }
+
+    @Test
+    fun otpOnLightThemeStaysReadableUnlessFullMaskIsEnabled() {
+        verifyCard("582904", code = true)
+    }
+
+    @Test fun eightDigitOtpCanBeFullyMaskedAndRevealedByHolding() {
+        verifyCard("05829041", code = true, fullyMasked = true)
+    }
+
+    @Test fun fourDigitPinIsHiddenEvenWithDefaultSettings() {
+        verifyCard("0712", code = true)
+    }
+
+    private fun verifyCard(value: String, code: Boolean, fullyMasked: Boolean = false) {
         val name = "clipboard-device-${UUID.randomUUID()}.db"
         val preferenceNames = mutableSetOf<String>()
         val isolated = object : ContextWrapper(context) {
@@ -130,7 +154,7 @@ class ClipboardHistoryDeviceTest {
             lateinit var editor: EditText
             scenario.onActivity { activity ->
                 originalClip = clipboard.primaryClip
-                clipboard.setPrimaryClip(ClipData.newPlainText("device-test", "pixel-secret").apply {
+                clipboard.setPrimaryClip(ClipData.newPlainText("device-test", value).apply {
                     description.extras = android.os.PersistableBundle().apply {
                         putBoolean("android.content.extra.IS_SENSITIVE", true)
                     }
@@ -138,29 +162,107 @@ class ClipboardHistoryDeviceTest {
                 manager.onCreate()
                 managerStarted = true
                 editor = EditText(activity).apply { showSoftInputOnFocus = false }
-                val view = ClipboardHistoryView(activity, manager)
+                val theme = if (code) {
+                    keyboardThemePresets().first { it.name == "Plektra Light" }.toKeyboardThemeColors()
+                } else SettingsManager.getEffectiveKeyboardTheme(
+                    isolated,
+                    SettingsManager.KeyboardThemeTarget.SOFTWARE
+                ).toKeyboardThemeColors()
+                val themed = object : ContextWrapper(activity) {
+                    override fun getSharedPreferences(key: String, mode: Int) =
+                        isolated.getSharedPreferences(key, mode)
+                }
+                ClipboardPrivacyPreferences.setFullyMaskSensitive(themed, fullyMasked)
+                val view = ClipboardHistoryView(themed, manager).apply {
+                    themeOverride = theme
+                }
                 activity.setContentView(LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(editor)
-                    addView(view, LinearLayout.LayoutParams(-1, 600))
+                    addView(
+                        LinearLayout(activity).apply {
+                            setBackgroundColor(theme.background)
+                            addView(view, LinearLayout.LayoutParams(-1, -1))
+                        },
+                        LinearLayout.LayoutParams(-1, 600)
+                    )
                 })
                 editor.requestFocus()
                 view.setInputConnection(editor.onCreateInputConnection(EditorInfo()))
             }
-            val snapshot = awaitSnapshot(snapshots) { it.entries.any { entry -> entry.text == "pixel-secret" } }
-            val secret = snapshot.entries.single { it.text == "pixel-secret" }
+            val snapshot = awaitSnapshot(snapshots) { it.entries.any { entry -> entry.text == value } }
+            val secret = snapshot.entries.single { it.text == value }
             assertTrue(secret.isSensitive)
             val device = UiDevice.getInstance(instrumentation)
-            assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.clipboard_sensitive_preview))), 10_000))
-            assertFalse(device.hasObject(By.text("pixel-secret")))
+            // The card exposes one spoken description. Its child labels are visual only.
+            assertEquals(code, secret.isPossibleCode)
+            val otp = code && value.length in listOf(6, 8)
+            val readable = otp && !fullyMasked
+            val preview = when {
+                readable -> value
+                fullyMasked || value.length < 5 -> "••••••"
+                else -> value.first() + "••••••" + value.last()
+            }
+            val spoken = when {
+                readable -> value
+                fullyMasked || value.length < 5 -> context.getString(R.string.clipboard_privacy_a11y_fully_masked)
+                else -> context.getString(R.string.clipboard_privacy_a11y_masked_bounds, value.take(1), value.takeLast(1))
+            }
+            assertTrue(device.wait(Until.hasObject(By.descContains(spoken)), 10_000))
+            assertEquals(readable, device.hasObject(By.descContains(value)))
+            if (!readable) assertFalse(device.hasObject(By.text(value)))
+            scenario.onActivity { assertEquals("", editor.text.toString()) }
 
+            scenario.onActivity { activity ->
+                val labels = activity.window.decorView.allViews.filterIsInstance<TextView>()
+                    .filter { it.isShown }.map { it.text.toString() }.toList()
+                assertTrue(preview in labels)
+                if (code) {
+                    val row = activity.window.decorView.allViews.filterIsInstance<SensitiveClipboardCardView>()
+                        .single { it.isShown && it.boundEntry == secret }
+                    val surface = requireNotNull((row.background as GradientDrawable).color).defaultColor
+                    val texts = row.allViews.filterIsInstance<TextView>().filter { it.isShown }.toList()
+                    val time = ClipboardPrivacyUi.formatCopyTime(activity, secret.timeStamp)
+                    val timeView = texts.single { it.text.contains(time) }
+                    val lines = requireNotNull(timeView.layout)
+                    assertTrue("Full copy time", (0 until lines.lineCount).all { lines.getEllipsisCount(it) == 0 })
+                    val badge = if (otp) R.string.clipboard_privacy_otp_label else R.string.clipboard_privacy_possible_code_label
+                    assertTrue(context.getString(badge) in labels)
+                    for (label in texts) {
+                        val fill = (label.background as? GradientDrawable)?.color?.defaultColor
+                        val background = if (fill == null) surface else ColorUtils.compositeColors(fill, surface)
+                        assertTrue("Code card contrast", ColorUtils.calculateContrast(label.currentTextColor, background) >= 4.5)
+                    }
+                }
+                assertEquals(readable, value in labels)
+            }
+
+            val card = requireNotNull(device.findObject(By.descContains(spoken))).visibleCenter
+            val downTime = SystemClock.uptimeMillis()
+            fun send(action: Int) {
+                val event = MotionEvent.obtain(
+                    downTime, SystemClock.uptimeMillis(), action, card.x.toFloat(), card.y.toFloat(), 0
+                )
+                try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+            }
+            send(MotionEvent.ACTION_DOWN)
+            try {
+                if (readable) SystemClock.sleep(900)
+                assertTrue(device.wait(Until.hasObject(By.descContains(value)), 5_000))
+            } finally {
+                send(MotionEvent.ACTION_UP)
+            }
+            assertTrue(device.wait(Until.hasObject(By.descContains(spoken)), 5_000))
+            assertEquals(readable, device.hasObject(By.descContains(value)))
+            scenario.onActivity { assertEquals("", editor.text.toString()) }
+            assertTrue(device.click(card.x, card.y))
+            assertTrue(device.wait(Until.hasObject(By.clazz(EditText::class.java).text(value)), 5_000))
             scenario.onActivity {
-                manager.pasteEntry(secret.id, editor.onCreateInputConnection(EditorInfo()))
-                assertEquals("pixel-secret", editor.text.toString())
+                assertEquals(value, editor.text.toString())
                 editor.setText("")
                 accessible.set(false)
                 manager.refreshAccessState()
-                manager.pasteEntry(secret.id, editor.onCreateInputConnection(EditorInfo()))
+                manager.pasteEntry(secret, editor.onCreateInputConnection(EditorInfo()))
                 assertEquals("", editor.text.toString())
             }
             assertTrue(device.wait(Until.hasObject(By.text(context.getString(R.string.clipboard_locked_state))), 10_000))
@@ -171,9 +273,10 @@ class ClipboardHistoryDeviceTest {
             }
             val copied = awaitSnapshot(snapshots) { it.entries.any { entry -> entry.text == "pixel-normal" } }
                 .entries.single { it.text == "pixel-normal" }
-            scenario.onActivity { manager.toggleClipPinned(copied.id) }
-            awaitSnapshot(snapshots) { it.entries.any { entry -> entry.id == copied.id && entry.isPinned } }
-            scenario.onActivity { manager.removeEntry(copied.id, force = true) }
+            scenario.onActivity { manager.toggleClipPinned(copied) }
+            val pinned = awaitSnapshot(snapshots) { it.entries.any { entry -> entry.id == copied.id && entry.isPinned } }
+                .entries.single { it.id == copied.id }
+            scenario.onActivity { manager.removeEntry(pinned, force = true) }
             awaitSnapshot(snapshots) { it.entries.none { entry -> entry.id == copied.id } }
         } finally {
             scenario.onActivity {

@@ -117,8 +117,14 @@ internal fun LanguagePackList(
                     }
                     val size = if (model.downloadBytes > 0) model.downloadBytes else model.installed?.sizeBytes ?: 0L
                     val license = model.available?.license ?: model.installed?.license.orEmpty()
+                    val formattedSize = DictionaryRepositoryManager.formatFileSize(size)
+                    val detailsText = if (license.isNotBlank()) {
+                        stringResource(R.string.pack_details, formattedSize, license)
+                    } else {
+                        formattedSize
+                    }
                     Text(
-                        stringResource(R.string.pack_details, DictionaryRepositoryManager.formatFileSize(size), license),
+                        detailsText,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (model.dictionary != null) {

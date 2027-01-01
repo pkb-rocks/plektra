@@ -40,6 +40,14 @@ interface DictionaryRepository {
         } else {
             effectiveFrequency(entry.copy(frequency = 1))
         }
+    /** Case-sensitive, independent of rank and frequency. */
+    fun containsSpelling(word: String): Boolean {
+        val normalized = WordNormalization.normalizeForDictionary(word, Locale.ROOT)
+        val spelling = WordNormalization.normalizeApostrophes(word)
+        return isReady && topByNormalized(normalized, Int.MAX_VALUE).any {
+            WordNormalization.normalizeApostrophes(it.word) == spelling
+        }
+    }
     fun getExactWordFrequency(word: String): Int
     fun getExactWordFrequency(word: String, usePersonalization: Boolean): Int =
         getExactWordFrequency(word)
@@ -386,6 +394,13 @@ class AndroidDictionaryRepository(
             return effectiveFrequency(entry)
         }
         return neutralizedUserFrequency
+    }
+
+    override fun containsSpelling(word: String): Boolean {
+        if (!isReady) return false
+        val bucket = normalizedIndex[normalize(word)] ?: return false
+        val spelling = WordNormalization.normalizeApostrophes(word)
+        return bucket.any { WordNormalization.normalizeApostrophes(it.word) == spelling }
     }
 
     /**

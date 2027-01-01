@@ -14,13 +14,12 @@ internal data class ClipboardRetention(val normalMinutes: Long, val sensitiveMin
     fun normalCutoff(now: Long): Long =
         if (normalMinutes > 0) now - normalMinutes * 60_000L else Long.MIN_VALUE
 
-    fun sensitiveCutoff(now: Long): Long = now - sensitiveMillis
-
     fun isExpired(entry: ClipboardHistoryEntry, now: Long): Boolean =
-        if (entry.isSensitive) entry.timeStamp <= sensitiveCutoff(now)
+        if (entry.isSensitive) expiresAt(entry) <= now
         else !entry.isPinned && entry.timeStamp <= normalCutoff(now)
 
     fun expiresAt(entry: ClipboardHistoryEntry): Long = when {
+        entry.isPossibleCode -> entry.timeStamp + 60_000L
         entry.isSensitive -> entry.timeStamp + sensitiveMillis
         !entry.isPinned && normalMinutes > 0 -> entry.timeStamp + normalMinutes * 60_000L
         else -> Long.MAX_VALUE

@@ -26,7 +26,7 @@
     <string name="app_appearance_title">Apparence</string>
     <string name="auto_correct_add_word_button_description">Affiche le bouton + dans la barre de suggestions pour les mots inconnus. Le désactiver libère cette place pour une troisième suggestion.</string>
     <string name="auto_correct_add_word_button_title">Afficher le bouton « Ajouter un mot » (+)</string>
-    <string name="auto_correct_suggestions_personalization_description">Apprend de votre saisie pour suggérer le mot suivant et des mots dans les champs vides. Le désactiver conserve les mots enregistrés et utilise uniquement le dictionnaire.</string>
+    <string name="auto_correct_suggestions_personalization_description">Apprend de votre saisie pour suggérer le mot suivant, des mots de départ et des exceptions de correction durables. Le désactiver conserve les mots enregistrés et utilise uniquement le dictionnaire.</string>
     <string name="auto_correct_suggestions_personalization_title">Suggestions personnalisées</string>
     <string name="corner_calibration_description">Étalonnage avancé du contour arrondi de l’écran.</string>
     <string name="hardware_only_mode_description">Plektra n’affiche rien dans aucune application : ni barre, clavier à l’écran, pages SYM, sélecteur d’émojis, presse-papiers ni badge du curseur, même via une touche ou un raccourci. La saisie physique fonctionne toujours, y compris les modificateurs, raccourcis et couches SYM matérielles. Utile avec TalkBack ou pour saisir uniquement au clavier.</string>

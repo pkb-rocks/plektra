@@ -46,6 +46,8 @@ class SuggestionControllerDictionaryReleaseTest {
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
         SettingsManager.getPreferences(context).edit().clear().commit()
+        // Isolate demand from the visible strip and explicit text rules.
+        SettingsManager.setAutoReplaceOnSpaceEnter(context, false)
         SettingsManager.setAutoCorrectEnabledLanguages(context, setOf("en"))
         AutoCorrector.loadCorrections(context.assets, context)
     }
@@ -213,7 +215,8 @@ class SuggestionControllerDictionaryReleaseTest {
     @Test
     fun autoReplaceKeepsDictionariesWhileSuggestionsAreHidden() {
         SettingsManager.setSuggestionsEnabled(context, false)
-        SettingsManager.setAutoReplaceOnSpaceEnter(context, true)
+        SettingsManager.getPreferences(context).edit().remove("auto_replace_on_space_enter").commit()
+        assertTrue(SettingsManager.isAutoReplaceOnSpaceEnterActive(context))
         val controller = newController()
         controller.updateDictionaryDemand()
         assertTrue(created.single().finished.await(2, TimeUnit.SECONDS))

@@ -26,7 +26,7 @@
     <string name="app_appearance_title">Տեսք</string>
     <string name="auto_correct_add_word_button_description">Անծանոթ բառերի համար առաջարկների գոտում ցույց է տալիս + կոճակը։ Անջատելիս այդ տեղում ցուցադրվում է երրորդ առաջարկը։</string>
     <string name="auto_correct_add_word_button_title">Ցույց տալ «Ավելացնել բառ» (+) կոճակը</string>
-    <string name="auto_correct_suggestions_personalization_description">Սովորում է ձեր մուտքագրումից՝ հաջորդ բառը և դատարկ դաշտերում բառեր առաջարկելու համար։ Անջատելիս պահված բառերը պահպանվում են, և օգտագործվում են միայն բառարանի առաջարկները։</string>
+    <string name="auto_correct_suggestions_personalization_description">Սովորում է ձեր մուտքագրումից՝ հաջորդ բառը, մեկնարկային բառերը և մշտական ուղղման բացառությունները հիշելու համար։ Անջատելիս պահված բառերը պահպանվում են, և օգտագործվում են միայն բառարանի առաջարկները։</string>
     <string name="auto_correct_suggestions_personalization_title">Անհատականացված առաջարկներ</string>
     <string name="corner_calibration_description">Էկրանի կլորացված եզրագծի ընդլայնված չափաբերում։</string>
     <string name="hardware_only_mode_description">Plektra-ն որևէ հավելվածում ոչինչ չի ցուցադրում՝ ո՛չ գոտի, էկրանային ստեղնաշար, SYM էջեր, էմոջիների ընտրիչ, փոխանակման բուֆեր, ո՛չ կուրսորի նշան, նույնիսկ ստեղնով կամ դյուրանցմամբ բացելիս։ Ֆիզիկական ստեղնաշարը շարունակում է աշխատել՝ ներառյալ փոփոխիչները, դյուրանցումները և ապարատային SYM շերտերը։ Օգտակար է TalkBack-ի հետ կամ միայն ստեղնաշարով մուտքագրելիս։</string>

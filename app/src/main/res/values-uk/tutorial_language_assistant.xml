@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writing_setup_title">Мови введення</string>
+    <string name="writing_setup_more_languages">Ще</string>
+    <string name="writing_setup_dialog_title">Оберіть мови введення</string>
+    <string name="writing_setup_done">Готово</string>
+    <string name="writing_setup_loading">Перевірка пакетів…</string>
+    <string name="writing_setup_status_active">Активно на пристрої</string>
+    <string name="writing_setup_status_dictionaries">Активні локальні словники</string>
+    <string name="writing_setup_pack_benefit">Офлайн-виправлення та підказки локально на пристрої.</string>
+    <string name="writing_setup_includes_dicts">Включає відсутні словники.</string>
+    <string name="writing_setup_ready_local">Уже збережено на пристрої.</string>
+    <string name="writing_setup_partial_coverage_local">Для %1$s використовуються локальні словники.</string>
+    <string name="writing_setup_partial_coverage_missing">Немає пакета для %1$s. Перевірте доступні словники в керуванні.</string>
+    <string name="writing_setup_download_and_enable">Завантажити й увімкнути (%1$s)</string>
+    <string name="writing_setup_update_pack">Оновити (%1$s)</string>
+    <string name="writing_setup_activate_local">Увімкнути</string>
+    <string name="writing_setup_retry">Спробувати ще раз</string>
+    <string name="writing_setup_use_dictionaries">Використовувати локальні словники</string>
+    <string name="writing_setup_continue_without_model">Продовжити без моделі</string>
+    <string name="writing_setup_dictionaries_selected_all">Пакет можна завантажити пізніше будь-коли.</string>
+    <string name="writing_setup_local_dicts_partial">Локальні словники: %1$s. Не встановлено: %2$s (перевірте доступність у керуванні).</string>
+    <string name="writing_setup_local_dicts_none">Локальний словник не встановлено. Перевірте доступні пакети або словники в керуванні.</string>
+    <string name="writing_setup_unavailable_with_local">Для цього вибору немає мовної моделі. Локальні словники готові.</string>
+    <string name="writing_setup_unavailable_no_local">Для цього вибору немає мовної моделі.</string>
+    <string name="writing_setup_downloading_generic">Завантаження пакета…</string>
+    <string name="writing_setup_download_progress">%1$s із %2$s</string>
+    <string name="writing_setup_verifying">Перевірка пакета…</string>
+    <string name="writing_setup_continue_while_downloading">Можна продовжувати перегляд посібника.</string>
+    <string name="writing_setup_cancel">Скасувати</string>
+    <string name="writing_setup_error_network">Помилка завантаження. Перевірте з’єднання та повторіть.</string>
+    <string name="writing_setup_error_integrity">Не вдалося перевірити пакет. Спробуйте ще раз.</string>
+    <string name="writing_setup_error_storage">Не вдалося зберегти пакет. Перевірте вільне місце та повторіть.</string>
+    <string name="writing_setup_manage_all">Керування пакетами</string>
+</resources>

@@ -1,0 +1,25 @@
+{
+  "version": "27.01",
+  "title": "Plektra 27.01",
+  "highlights": [
+    "Nuevo estilo de barra de teclado «Contorno» junto a «Arco», con una alineación de texto más estable cuando cambian las sugerencias.",
+    "Compatibilidad con teclados externos y de Mac con distribuciones de Plektra, atajos de idioma, atajos de Command adaptados a la distribución y comportamiento por aplicación.",
+    "Modo E-Ink dedicado con detección automática de Onyx BOOX, menos animaciones y mayor contraste en el tema ePaper.",
+    "Historial del portapapeles rediseñado en dos columnas con vista completa y edición al mantener pulsado: los códigos OTP sensibles de 6 u 8 dígitos se muestran visibles por defecto, los PIN de 4 dígitos siguen ocultos, el ocultamiento total se puede activar y la copia del sistema Android se borra solo si hay acceso y coinciden el contenido y la hora de copia.",
+    "Valores predeterminados más inteligentes para la autocorrección con palabras compuestas, sugerencias neuronales opcionales, corrección automática con Espacio y Enter, y aprendizaje de correcciones anuladas durante la sesión y de forma permanente."
+  ],
+  "improvements": [
+    "Menor carga por pulsación en teclados físicos, menos recálculos de la barra y liberación automática de diccionarios de sugerencias sin uso.",
+    "Búsqueda de ajustes más rápida con renderizado diferido y menor sobrecarga de accesibilidad.",
+    "Asistente integrado de idiomas y modelos de lenguaje en la configuración inicial con recomendaciones de paquetes adaptadas.",
+    "Las pantallas completas de Plektra permanecen en vertical en el Titan 2 Elite y ocultan limpiamente la barra de estado antes del primer dibujado."
+  ],
+  "bugFixes": [
+    "Pulsar Ctrl+C sin selección en el teclado en pantalla ya no borra el texto copiado anteriormente antes de Ctrl+V.",
+    "La escritura multilingüe ya no convierte palabras válidas como «as» en siglas como «AS» entre diccionarios activos.",
+    "Los códigos sensibles caducados se eliminan de inmediato del historial de Plektra; la copia del sistema Android también se borra solo si Android permite el acceso y coinciden con claridad el contenido y la hora de copia, sin garantía cuando Android restringe el acceso.",
+    "Se corrigió un cierre inesperado al desplazarse en modo E-Ink y se estabilizó la línea base del texto en las ranuras curvas y escaladas de la barra.",
+    "Se ignoran los toques redundantes cuando el modo activo de asignación de tema del teclado ya está seleccionado."
+  ],
+  "docsUrl": "https://pkb.rocks/"
+}

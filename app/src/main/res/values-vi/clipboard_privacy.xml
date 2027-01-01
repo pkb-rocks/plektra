@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sensitive clipboard settings -->
+    <string name="clipboard_fully_mask_sensitive_title">Che hoàn toàn mục nhạy cảm</string>
+    <string name="clipboard_fully_mask_sensitive_description">Ẩn toàn bộ ký tự của mục nhạy cảm, kể cả mã OTP.</string>
+    <string name="clipboard_delete_code_after_paste_title">Xóa mã có thể là OTP sau khi dán</string>
+    <string name="clipboard_delete_code_after_paste_description">Xóa mã nhạy cảm 4 đến 8 chữ số sau khi xác nhận đã dán và xóa bản sao hệ thống tương ứng.</string>
+    <string name="clipboard_privacy_system_sync_note">Khi mục nhạy cảm hết hạn hoặc bị xóa, Plektra cũng xóa bảng nhớ tạm Android nếu nội dung và thời điểm sao chép còn khớp. Nếu quyền truy cập bị chặn hoặc có bản sao khác đang hoạt động, nó được giữ nguyên. Vì Android không kiểm tra và xóa nguyên tử, một bản sao đồng thời có thể xảy ra song song.</string>
+    <string name="kw_clipboard_fully_mask_sensitive">bảng nhớ tạm nhạy cảm ẩn che mật khẩu mã pin otp quyền riêng tư clipboard</string>
+    <string name="kw_clipboard_delete_code_after_paste">bảng nhớ tạm nhạy cảm mã 2fa otp pin xóa dán tự động</string>
+
+    <!-- Sensitive clipboard entry labels -->
+    <string name="clipboard_privacy_sensitive_label">Nhạy cảm</string>
+    <string name="clipboard_privacy_otp_label">OTP</string>
+    <string name="clipboard_privacy_possible_code_label">PIN hoặc mã</string>
+    <string name="clipboard_privacy_retention_remaining">Trong lịch sử: %1$s</string>
+    <string name="clipboard_privacy_retention_until_deleted">Trong lịch sử cho đến khi xóa</string>
+    <string name="clipboard_privacy_retention_expiring">Đang xóa khỏi lịch sử…</string>
+    <string name="clipboard_privacy_duration_seconds_short">%1$d giây</string>
+    <string name="clipboard_privacy_duration_minutes_short">%1$d phút</string>
+    <string name="clipboard_privacy_duration_hours_short">%1$d giờ</string>
+    <string name="clipboard_privacy_duration_hours_minutes_short">%1$d giờ %2$d phút</string>
+
+    <!-- Normal entry detail and edit overlay -->
+    <string name="clipboard_entry_detail_title">Mục bảng nhớ tạm</string>
+    <string name="clipboard_entry_edit_title">Chỉnh sửa mục</string>
+    <string name="clipboard_entry_edit_action">Chỉnh sửa</string>
+    <string name="clipboard_entry_edit_save">Lưu</string>
+    <string name="clipboard_entry_edit_cancel">Hủy</string>
+    <string name="clipboard_entry_edit_hint">Văn bản</string>
+    <string name="clipboard_entry_pinned_badge">Đã ghim</string>
+    <string name="clipboard_entry_edit_failed">Không thể cập nhật mục này.</string>
+
+    <!-- TalkBack & accessibility labels -->
+    <string name="clipboard_privacy_sensitive_a11y">Mục nhạy cảm</string>
+    <string name="clipboard_privacy_otp_a11y">Mã dùng một lần</string>
+    <string name="clipboard_privacy_possible_code_a11y">Có thể là mã hoặc PIN</string>
+    <string name="clipboard_privacy_a11y_fully_masked">Đã che hoàn toàn</string>
+    <string name="clipboard_privacy_a11y_masked">Đã che</string>
+    <string name="clipboard_privacy_a11y_masked_bounds">Đã che, từ %1$s đến %2$s</string>
+    <string name="clipboard_privacy_a11y_visible_value">Giá trị: %1$s</string>
+    <string name="clipboard_privacy_a11y_revealed_value">Đang hiện: %1$s</string>
+    <string name="clipboard_privacy_a11y_copied_at">Đã sao chép lúc %1$s</string>
+    <string name="clipboard_privacy_a11y_retention_remaining">Còn %1$s trong lịch sử bảng nhớ tạm</string>
+    <string name="clipboard_privacy_pinned_a11y">Đã ghim: %1$s</string>
+    <string name="clipboard_privacy_action_paste">Dán</string>
+    <string name="clipboard_privacy_action_details">Chi tiết và tùy chọn</string>
+    <string name="clipboard_privacy_action_reveal">Hiện tạm thời</string>
+    <string name="clipboard_privacy_action_hide">Ẩn</string>
+    <string name="clipboard_privacy_reveal_button_desc">Nhấn giữ để hiện</string>
+    <string name="clipboard_privacy_hide_button_desc">Ẩn</string>
+    <string name="clipboard_privacy_delete_button_desc">Xóa</string>
+    <string name="clipboard_privacy_a11y_revealed_announcement">Đã hiện tạm thời</string>
+    <string name="clipboard_privacy_a11y_hidden_announcement">Đã ẩn</string>
+
+    <plurals name="clipboard_privacy_a11y_seconds">
+        <item quantity="other">%1$d giây</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_minutes">
+        <item quantity="other">%1$d phút</item>
+    </plurals>
+    <plurals name="clipboard_privacy_a11y_hours">
+        <item quantity="other">%1$d giờ</item>
+    </plurals>
+    <string name="clipboard_privacy_a11y_hours_minutes">%1$s %2$s</string>
+</resources>

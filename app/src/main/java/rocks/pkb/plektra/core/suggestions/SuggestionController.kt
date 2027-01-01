@@ -124,6 +124,9 @@ class SuggestionController(
         },
         priorityArbiter = priorityArbiter
     )
+    private val correctionExceptions = AutoReplaceExceptions {
+        appContext.takeIf { isEnabled() && isStorageAvailable() }
+    }
     private var autoReplaceController = createAutoReplaceController()
     private val ownedNGramStore = if (nextWordPredictorOverride == null) UserNGramStore(appContext) else null
     private val nextWordPredictor = nextWordPredictorOverride ?: NextWordPredictor(checkNotNull(ownedNGramStore))
@@ -168,6 +171,19 @@ class SuggestionController(
             suggestionEngine = suggestionEngine,
             settingsProvider = settingsProvider,
             knownWordProvider = { word -> isKnownWordInActiveDictionaries(word) },
+            exceptions = correctionExceptions,
+            otherSpellingProtected = { word ->
+                activeExtraSuggestionEngines().any { extra ->
+                    if (!extra.repository.isReady) {
+                        // A dictionary reload can leave the secondary language cold
+                        // when the suggestion strip is hidden.
+                        scheduleRepositoryLoad(extra.repository, refreshAfterLoad = false)
+                        true
+                    } else {
+                        extra.repository.containsSpelling(word)
+                    }
+                }
+            },
             accentPromotionAllowed = { word, personalized ->
                 (listOf(dictionaryRepository) + activeExtraSuggestionEngines().map { it.repository })
                     .allowsAccentPromotion(word, personalized)
@@ -749,10 +765,8 @@ class SuggestionController(
         // Clear last replacement if user types new characters
         autoReplaceController.clearLastReplacement()
         
-        // Clear rejected words when user types a new letter (allows re-correction)
         if (text.any { Punctuation.normalizeApostrophe(it).isLetterOrDigit() }) {
             confirmPendingUnknownWord(inputConnection)
-            autoReplaceController.clearRejectedWords()
             pendingAddUserWord = null
             neutralSentenceStart = false
         }
@@ -819,7 +833,7 @@ class SuggestionController(
                 DeferredPunctuationSpaceTracker.restoreAfterRejection()
             }
             unknownWordLearner.discard()
-            autoReplaceController.clearLastReplacement()
+            autoReplaceController.clearPendingEdits()
             resetSuggestions()
             return AutoReplaceController.ReplaceResult(replaced = false, committed = accepted)
         }
@@ -908,6 +922,7 @@ class SuggestionController(
     ) {
         if (selectionPreview != null) resetSuggestions()
         if (!isEnabled()) return
+        autoReplaceController.clearPendingEdits()
         cursorRunnable?.let { cursorHandler.removeCallbacks(it) }
         cursorRunnable = null
         cancelPendingWordSuggestions()
@@ -1373,10 +1388,10 @@ class SuggestionController(
     }
 
     /** Leaving or switching the field ends a use that has not been confirmed yet. */
-    fun onInputFinished() {
+    fun onInputFinished(endSession: Boolean = true) {
         unknownWordLearner.discard()
-        autoReplaceController.clearLastReplacement()
-        autoReplaceController.clearRejectedWords()
+        autoReplaceController.clearPendingEdits()
+        if (endSession) correctionExceptions.finishSession()
         onContextReset()
     }
 

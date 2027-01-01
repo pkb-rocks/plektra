@@ -38,17 +38,19 @@ internal data class WritingStyle(val locale: String, val layout: String) {
     }
 
     companion object {
-        fun current(context: Context): WritingStyle {
+        fun current(context: Context): WritingStyle =
+            active(context) ?: WritingStyle(
+                context.applicationContext.resources.configuration.locales[0].toLanguageTag(),
+                SettingsManager.getKeyboardLayout(context)
+            )
+
+        fun active(context: Context): WritingStyle? {
             val current = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
             val subtype = if (current?.substringBefore('/') == context.packageName) {
                 context.getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype
             } else null
-            val locale = subtype?.localeString()?.takeIf(String::isNotBlank)
-                ?: context.applicationContext.resources.configuration.locales[0].toLanguageTag()
-            val layout = if (subtype != null) {
-                AdditionalSubtypeUtils.resolveInputStyleLayout(context.assets, context, subtype)
-            } else SettingsManager.getKeyboardLayout(context)
-            return WritingStyle(locale, layout)
+            val locale = subtype?.localeString()?.takeIf(String::isNotBlank) ?: return null
+            return WritingStyle(locale, AdditionalSubtypeUtils.resolveInputStyleLayout(context.assets, context, subtype))
         }
     }
 }

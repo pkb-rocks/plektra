@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="early_access_title_stable">Βοηθήστε στη δοκιμή του Plektra στο Google Play</string>
+    <string name="early_access_title_nightly">Βοηθήστε στη δοκιμή του Plektra Nightly στο Google Play</string>
+    <string name="early_access_body_stable">Συμμετάσχετε στην κλειστή δοκιμή για 14 ημέρες για τη δημόσια κυκλοφορία στο Play Store.</string>
+    <string name="early_access_body_nightly">Συμμετάσχετε στην κλειστή δοκιμή για 14 ημέρες για τη δημόσια κυκλοφορία στο Play Store.</string>
+    <string name="early_access_backup_note">Εγκαθίσταται παράλληλα. Μεταφέρετε ρυθμίσεις μέσω αντιγράφου ZIP.</string>
+    <string name="early_access_join_action">Άνοιγμα Google Play Early Access</string>
+    <string name="early_access_backup_zip">Αντίγραφο (ZIP)</string>
+    <string name="early_access_restore_zip">Επαναφορά ZIP</string>
+    <string name="early_access_dismiss">Απόκρυψη</string>
+    <string name="early_access_notification_channel">Google Play Early Access</string>
+    <string name="early_access_notification_title">Plektra στο Google Play (Early Access)</string>
+    <string name="early_access_notification_body">Δοκιμάστε το Plektra στο Google Play για 14 ημέρες για τη δημόσια κυκλοφορία. Εγκαθίσταται παράλληλα με την τρέχουσα εφαρμογή.</string>
+</resources>

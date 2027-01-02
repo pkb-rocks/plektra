@@ -610,9 +610,69 @@ class KeyboardVisibilityControllerTest {
         assertTrue(h.candidatesShown.none { it })
     }
 
+    @Test
+    fun blockedSurfaceWithHiddenWindowGuardAttachesPlaceholderForActiveEditorOnly() {
+        val h = Harness().apply {
+            blocked = true
+            keepHiddenWindowWhenBlocked = true
+        }
+        assertTrue(h.controller.usesBlockedPlaceholderWindow())
+        assertFalse(h.controller.allowsSurface())
+        assertTrue(h.controller.onEvaluateInputViewShown(false))
+
+        h.controller.onKeyboardBarConfigurationChanged()
+        h.runNext()
+        assertEquals(1, h.inputAttachments)
+        assertEquals(h.placeholderView, h.attachedInputViews.last())
+        assertEquals(0, h.refreshes)
+        assertEquals(1, h.showRequests)
+
+        h.rendered = RenderedSurface.BLOCKED_PLACEHOLDER
+        h.inputShown = true
+        h.controller.onImeWindowVisibilityChanged(true)
+        h.drain()
+        assertEquals("placeholder window stays open while editor is active", 0, h.hideRequests)
+
+        // Leaving the editable field closes the placeholder so Space-as-Home still works outside text fields.
+        h.active = false
+        assertFalse(h.controller.onEvaluateInputViewShown(false))
+        h.controller.onKeyboardBarConfigurationChanged()
+        assertEquals(1, h.hideRequests)
+
+        // Returning to an editable field and unblocking restores the normal bar.
+        h.active = true
+        h.blocked = false
+        h.rendered = RenderedSurface.BLOCKED_PLACEHOLDER
+        h.controller.onKeyboardBarConfigurationChanged()
+        h.runNext()
+        assertTrue("unblocking swaps out the placeholder for the real bar",
+            h.attachedInputViews.last() !== h.placeholderView)
+        assertTrue(h.refreshes > 0)
+    }
+
+    @Test
+    fun blockedSurfaceWithHiddenWindowGuardReplacesVisibleNormalBarWithPlaceholder() {
+        val h = Harness().apply {
+            keepHiddenWindowWhenBlocked = true
+            rendered = RenderedSurface.FULL_INPUT_VIEW
+            inputShown = true
+        }
+        h.controller.onImeWindowVisibilityChanged(true)
+
+        h.blocked = true
+        h.controller.onImeWindowVisibilityChanged(true)
+        h.runNext()
+        h.runNext()
+        assertEquals(h.placeholderView, h.attachedInputViews.last())
+        assertEquals(0, h.hideRequests)
+    }
+
     private inner class Harness {
         var allowPersistent = true
         var blocked = false
+        var keepHiddenWindowWhenBlocked = false
+        val placeholderView = android.view.View(context)
+        val attachedInputViews = mutableListOf<android.view.View>()
         var active = true
         var connection: InputConnection? = mock(InputConnection::class.java)
         var inputShown = false
@@ -643,7 +703,10 @@ class KeyboardVisibilityControllerTest {
             isInputViewShown = { inputShown },
             renderedSurface = { rendered },
             setRequestedInputViewShown = { requestedInputShown += it },
-            attachInputView = { inputAttachments++ },
+            attachInputView = { view ->
+                inputAttachments++
+                attachedInputViews += view
+            },
             attachCandidatesView = { candidatesAttachments++ },
             setCandidatesSurfaceActive = {},
             setCandidatesViewShown = { candidatesShown += it },
@@ -659,7 +722,9 @@ class KeyboardVisibilityControllerTest {
             requestShowInputView = { showRequests++ },
             refreshStatusBar = { refreshes++ },
             allowsPersistentSurface = { allowPersistent },
-            isSurfaceBlocked = { blocked }
+            isSurfaceBlocked = { blocked },
+            keepHiddenInputWindowWhenBlocked = { keepHiddenWindowWhenBlocked },
+            createBlockedPlaceholderView = { placeholderView }
         )
         fun runNext() = actions.removeAt(0).second.invoke()
         fun hasImmediateActions() = actions.any { it.first == 0L }

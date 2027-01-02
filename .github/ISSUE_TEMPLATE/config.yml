@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/pkb-rocks/plektra/blob/main/SECURITY.md
+    about: Do not report security vulnerabilities in public issues; follow SECURITY.md (email pzauner@pastiera.eu).
   - name: Plektra discussions
     url: https://github.com/pkb-rocks/plektra/discussions
     about: Use discussions for open-ended questions, ideas, and community feedback.

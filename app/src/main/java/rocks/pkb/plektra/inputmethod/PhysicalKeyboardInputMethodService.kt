@@ -409,6 +409,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private val bounceKeyFilter = BounceKeyFilter()
     private val clicksPowerShiftTapFilter = ClicksPowerShiftTapFilter()
     private val accidentalKeyPressFilter = AccidentalKeyPressFilter()
+    private val touchArrowFilter = TouchArrowFilter()
     private val physicalKeyResolver = PhysicalKeyResolver()
     private val clicksPowerButtonEventMapper = ClicksPowerButtonEventMapper()
     private val hardwareAdapterRegistry = HardwareAdapterRegistry()
@@ -4236,6 +4237,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         AutoSpaceTracker.clear()
         DeferredPunctuationSpaceTracker.startField(info)
         bounceKeyFilter.reset()
+        if (!restarting) touchArrowFilter.forgetTyping()
         clicksPowerShiftTapFilter.reset()
         accidentalKeyPressFilter.reset()
         cancelPendingSelectionDrivenUiWork()
@@ -5313,8 +5315,27 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
     }
 
+    /** Built-in keys in a text field only: external keyboards and lists keep their arrows. */
+    private fun filtersTouchArrows(device: InputDevice?): Boolean =
+        device != null && !device.isExternal &&
+            (currentInputEditorInfo?.inputType ?: android.text.InputType.TYPE_NULL) !=
+            android.text.InputType.TYPE_NULL
+
+    private fun reportSuppressedTouchArrow(keyCode: Int, event: KeyEvent, action: String, debugAction: String) {
+        KeyboardEventTracker.notifyHardwareEdge(event, fromIme = true, displayKeyCode = keyCode)
+        traceHardwareKey(keyCode, event)
+        traceKeyDecision(action, "touch_arrows", "suppressed", keyCode)
+        notifyDebugKeyEvent(keyCode = keyCode, event = event, action = debugAction, origin = "touch_arrows")
+    }
+
     override fun onKeyDown(keyCode_: Int, event_: KeyEvent?): Boolean {
         val inputDevice = DeviceSpecific.inputDevice(event_)
+        // Before panel routing, so the keyboard's own text fields are protected too.
+        if (event_ != null && filtersTouchArrows(inputDevice) && touchArrowFilter.shouldConsumeKeyDown(
+                keyCode_, event_.eventTime, event_.repeatCount, inputDevice?.name)) {
+            reportSuppressedTouchArrow(keyCode_, event_, "down", "KEY_DOWN_SUPPRESSED")
+            return true
+        }
         val standardKeyboard = usesStandardKeyboardAdapter(event_, inputDevice)
         val profileEvent = if (standardKeyboard) DeviceSpecific.RemappedHardwareEvent(keyCode_, event_)
             else DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
@@ -6147,6 +6168,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     override fun onKeyUp(keyCode_: Int, event_: KeyEvent?): Boolean {
         val inputDevice = DeviceSpecific.inputDevice(event_)
+        // Also without a text field: the field may have closed since the press was dropped.
+        if (event_ != null && inputDevice?.isExternal == false &&
+            touchArrowFilter.shouldConsumeKeyUp(keyCode_, event_.eventTime, inputDevice.name)) {
+            reportSuppressedTouchArrow(keyCode_, event_, "up", "KEY_UP_SUPPRESSED")
+            return true
+        }
         val standardKeyboard = usesStandardKeyboardAdapter(event_, inputDevice)
         val profileEvent = if (standardKeyboard) DeviceSpecific.RemappedHardwareEvent(keyCode_, event_)
             else DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)

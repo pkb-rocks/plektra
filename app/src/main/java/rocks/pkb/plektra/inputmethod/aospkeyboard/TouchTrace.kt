@@ -92,7 +92,7 @@ data class HardwareKeyDecision(
     val uptimeMs: Long,
     /** `down`, `up` or `long_press`. */
     val action: String,
-    /** `accidental_keys`, `remap`, `clicks_shift_bounce` or `bounce_keys`. */
+    /** `touch_arrows`, `accidental_keys`, `remap`, `clicks_shift_bounce` or `bounce_keys`. */
     val stage: String,
     /** `suppressed`, `replay` (held number-row tap re-sent on release), `remapped` or `consumed`. */
     val decision: String,

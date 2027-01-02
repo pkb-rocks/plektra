@@ -262,7 +262,7 @@ internal class DirectBootKeyboardConfig(private val context: Context) {
                     "physical_keyboard_profile_override", "physical_keyboard_currency_symbol", "emoji_style",
                     "sym_mappings_custom", "sym_mappings_page2_custom", "sym_pages_config",
                     "restore_sym_page", "sym_edit_shortcuts",
-                    "long_press_modifier", "long_press_threshold",
+                    "long_press_modifier", "long_press_threshold", "multi_tap_timeout_ms",
                     "shift_tap_latches", "alt_tap_latches", "ctrl_tap_latches",
                     "alt_latch_stays_on_space", "ctrl_latch_stays_on_space",
                     "smart_alt_off_after_opening", "smart_ctrl_off_after_shortcut",

@@ -10,7 +10,6 @@ import rocks.pkb.plektra.data.layout.LayoutMappingRepository
 import rocks.pkb.plektra.data.mappings.AltModifierMappingResolver
 import rocks.pkb.plektra.inputmethod.BounceKeyFilter
 import rocks.pkb.plektra.inputmethod.DeviceSpecific
-import rocks.pkb.plektra.inputmethod.MultiTapController
 
 /** Read-only device and mapping facts for `scripts/input_flow.py`. */
 object InputFlowProbe {
@@ -125,7 +124,7 @@ object InputFlowProbe {
                 .forEach { bounce.put(KeyEvent.keyCodeToString(it), delay) }
         }
         return JSONObject().apply {
-            put("multiTapTimeoutMs", MultiTapController.TIMEOUT_MS)
+            put("multiTapTimeoutMs", SettingsManager.getMultiTapTimeoutMs(context))
             put("bounceKeysDelayMs", bounce)
             put("layoutSetting", SettingsManager.getKeyboardLayout(context))
             put("physicalProfileOverride", SettingsManager.getPhysicalKeyboardProfileOverride(context))

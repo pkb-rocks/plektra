@@ -400,6 +400,11 @@ class KeyboardBarConfigurationTest {
                 error("Unexpected deletion by code point")
         }
 
+        fun reset() {
+            editor.setText("word ")
+            editor.setSelection(editor.text.length)
+        }
+
         fun assertSuggestion(expected: String) {
             assertEquals(listOf("commit:$expected", "commit: "), calls)
             assertEquals("word $expected ", editor.text.toString())
@@ -686,6 +691,8 @@ class KeyboardBarConfigurationTest {
         assertTrue(visibleLabels(root).containsAll(variations))
         recorder.assertVariation(slotViews(root, variations)[1], 'e', "é")
 
+        // Labels follow the word at the cursor, so leave the capitalised variation text behind.
+        recorder.reset()
         controller.update(snapshot().copy(variations = variations, suggestions = words), inputConnection = recorder.connection)
         val labels = visibleLabels(root)
         assertTrue(labels.containsAll(words))

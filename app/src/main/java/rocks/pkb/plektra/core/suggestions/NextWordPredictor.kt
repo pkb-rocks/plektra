@@ -125,21 +125,28 @@ class NextWordPredictor(
     ): List<SuggestionResult> {
         val localeTag = locale.toLanguageTag()
         // A read can return an old SQLite snapshot even after the deletion has finished.
-        val (generation, hidden) = synchronized(lock) {
+        // Snapshot pending before reading store: learnNormalized persists to store before
+        // removing from pending, so reading in the opposite order ensures a just-learned entry
+        // is never missed during the handoff between the two.
+        val (generation, hidden, overlay) = synchronized(lock) {
             if (stopped) return emptyList()
-            deletionGeneration to deletions.filter { it.appliesTo(localeTag, prefix) }
+            Triple(
+                deletionGeneration,
+                deletions.filter { it.appliesTo(localeTag, prefix) },
+                pending.mapNotNull { (key, value) ->
+                    if (key.localeTag != localeTag || key.prefix != prefix) null
+                    else UserNGramStore.Prediction(key.word, value.count, value.lastUsed)
+                }
+            )
         }
         val rows = store.predict(localeTag, prefix, limit + hidden.size)
-        val overlay = synchronized(lock) {
+        val shouldRetry = synchronized(lock) {
             if (stopped || generation != deletionGeneration) return emptyList()
             // The rows may predate the delete or already include a subsequent re-learn.
             // Re-read once outside the lock instead of guessing which snapshot SQLite returned.
-            if (retryAfterDelete && hidden.any { it !in deletions }) return@synchronized null
-            pending.mapNotNull { (key, value) ->
-                if (key.localeTag != localeTag || key.prefix != prefix) null
-                else UserNGramStore.Prediction(key.word, value.count, value.lastUsed)
-            }
-        } ?: return predictForPrefix(locale, prefix, limit, retryAfterDelete = false)
+            retryAfterDelete && hidden.any { it !in deletions }
+        }
+        if (shouldRetry) return predictForPrefix(locale, prefix, limit, retryAfterDelete = false)
         val stored = rows.filterNot { row -> hidden.any { it.word.equals(row.word, ignoreCase = true) } }
         return mergePredictions(stored, overlay)
             .take(limit)

@@ -2,6 +2,7 @@
 """Check Gradle-generated variant contracts without compiling variant app code."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -86,7 +87,7 @@ def main():
     for flavor, kind in variants:
         title = flavor[0].upper() + flavor[1:] + kind.title()
         tasks.extend((f':app:generate{title}BuildConfig', f':app:process{title}MainManifest'))
-    command = [str(ROOT / 'gradlew'), *tasks, '--console=plain', '--max-workers=2',
+    command = [os.environ.get('PLEKTRA_RELEASE_GRADLE', str(ROOT / 'gradlew')), *tasks, '--console=plain', '--max-workers=2',
                '-PPLEKTRA_UNSIGNED_RELEASE_BUILD=true', *args.gradle_arg]
     if args.fdroid:
         command.append('-PPLEKTRA_FDROID_BUILD=true')

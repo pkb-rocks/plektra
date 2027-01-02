@@ -88,11 +88,11 @@ export ANDROID_HOME="${ANDROID_HOME:-$(release_sdk_root)}"
 gradle_args+=(-PPLEKTRA_GIT_COMMIT="$commit" -PPLEKTRA_GIT_DIRTY=false)
 cd "$root_dir"
 if [[ "$skip_unit_tests" == false ]]; then
-  ./gradlew ":app:test${task_flavor}ReleaseUnitTest" "${gradle_args[@]}"
+  "${PLEKTRA_RELEASE_GRADLE:-./gradlew}" ":app:test${task_flavor}ReleaseUnitTest" "${gradle_args[@]}"
 else
-  printf 'Skipping unit tests; use only after the relevant checks have passed.\n'
+  printf 'Unit tests are required separately before publication.\n'
 fi
-./gradlew ":app:assemble${task_flavor}Release" "${gradle_args[@]}"
+"${PLEKTRA_RELEASE_GRADLE:-./gradlew}" ":app:assemble${task_flavor}Release" "${gradle_args[@]}"
 
 [[ -f "$gradle_apk" ]] || fail "Gradle did not create the expected unsigned APK: $gradle_apk"
 if "$apksigner" verify "$gradle_apk" >/dev/null 2>&1; then

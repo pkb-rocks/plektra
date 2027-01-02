@@ -17,7 +17,7 @@ UNSORTED = 'unsorted'
 CATALOG = ROOT / 'ci/test-topics.json'
 SOURCES = {'unit': ('test', 'testDebug'), 'instrumented': ('androidTest',)}
 VARIANTS = ('StableDebug', 'StableRelease', 'NightlyDebug', 'NightlyRelease',
-            'PlayStableDebug', 'PlayNightlyDebug',
+            'PlayStableDebug', 'PlayNightlyDebug', 'PlayStableRelease', 'PlayNightlyRelease',
             'StableNoAccessibilityDebug', 'NightlyNoAccessibilityDebug')
 
 AGE_TEST = ('rocks.pkb.plektra.training.AgeEncryptorTest',
@@ -253,7 +253,7 @@ def main():
     # A failed compilation must not pass on XML left by an earlier run.
     if result_dir.exists():
         shutil.rmtree(result_dir)
-    command = [str(ROOT / 'gradlew'), f':app:{task}', '--console=plain', '--max-workers=2']
+    command = [os.environ.get('PLEKTRA_RELEASE_GRADLE', str(ROOT / 'gradlew')), f':app:{task}', '--console=plain', '--max-workers=2']
     if filtered:
         for name in expected:
             command.extend(('--tests', name))

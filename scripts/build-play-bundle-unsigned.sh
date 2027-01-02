@@ -60,17 +60,9 @@ export ANDROID_HOME="${ANDROID_HOME:-$(release_sdk_root)}"
 args+=(-PPLEKTRA_GIT_COMMIT="$commit" -PPLEKTRA_GIT_DIRTY=false)
 cd "$root_dir"
 if [[ "$skip_unit_tests" == false ]]; then
-  ./gradlew ":app:test${task}DebugUnitTest" "${args[@]}"
-  ./gradlew ":app:bundle${task}Release" "${args[@]}"
-else
-  # The pair already ran the shared suite. Exercise the actual Play code paths
-  # in the same Gradle invocation that compiles and packages the release.
-  ./gradlew ":app:test${task}ReleaseUnitTest" \
-    --tests rocks.pkb.plektra.FlavorBuildConfigTest \
-    --tests rocks.pkb.plektra.ImeIdentityTest \
-    --tests rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest \
-    ":app:bundle${task}Release" "${args[@]}"
+  "${PLEKTRA_RELEASE_GRADLE:-./gradlew}" ":app:test${task}DebugUnitTest" "${args[@]}"
 fi
+"${PLEKTRA_RELEASE_GRADLE:-./gradlew}" ":app:bundle${task}Release" "${args[@]}"
 bundle="$root_dir/app/build/outputs/bundle/${flavor}Release/app-${flavor}-release.aab"
 [[ -f "$bundle" ]] || { echo "Bundle not found: $bundle" >&2; exit 1; }
 manifest=$("$java" -jar "$bundletool" dump manifest --bundle="$bundle")

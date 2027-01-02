@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check, prepare, sign or prepare GitHub drafts for a Stable/Nightly pair."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import time
 from contextlib import contextmanager, ExitStack
 from datetime import datetime, timezone
 import getpass
@@ -23,10 +25,13 @@ SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 VARIANTS = ('full', 'no-accessibility')
 RECIPE_DIR = ROOT / 'fdroiddata/metadata'
-NIGHTLY_FLAVOR_SMOKE_CLASSES = (
+CHANNEL_SMOKE_CLASSES = (
     'rocks.pkb.plektra.FlavorBuildConfigTest',
     'rocks.pkb.plektra.ImeIdentityTest',
     'rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest',
+)
+NIGHTLY_FLAVOR_SMOKE_CLASSES = (
+    *CHANNEL_SMOKE_CLASSES,
     'rocks.pkb.plektra.settings.SettingsEngineTest',
     'rocks.pkb.plektra.training.TypingTrainingSharingLinkTest',
 )
@@ -92,11 +97,12 @@ def version_stamp(releases, write=False):
     path.write_bytes(data)
 
 
-def reproduce(commit, jobs, approved):
+def reproduce(commit, jobs, approved, verified=None):
     """Independently rebuild approved unsigned packages without Gradle output caching."""
-    env = dict(os.environ)
-    env['GRADLE_OPTS'] = env.get('GRADLE_OPTS', '') + ' -Dorg.gradle.caching=false'
     with build_tree(commit) as tree, tempfile.TemporaryDirectory(prefix='plektra-rebuild-') as tmp:
+        env = build_env(tree, '1')
+        env['GRADLE_OPTS'] = env.get('GRADLE_OPTS', '') + ' -Dorg.gradle.caching=false'
+        env['PLEKTRA_REBUILD'] = 'true'
         for path, command in jobs.items():
             output = Path(tmp) / path.name
             helper = tree / 'scripts' / command[0].name
@@ -105,6 +111,8 @@ def reproduce(commit, jobs, approved):
             actual = sums([output], output.parent).split()[0]
             if actual != approved[path]:
                 raise ValueError(f'Rebuild mismatch: {path.name}: {actual} != {approved[path]}')
+            if verified:
+                verified(path)
             print(f'{actual}  {path.name}', flush=True)
     if revision() != commit:
         raise ValueError('Source changed during reproduction')
@@ -150,6 +158,14 @@ def qa_checks(releases, commit):
          *(arg for cls in NIGHTLY_FLAVOR_SMOKE_CLASSES for arg in ('--class', cls)),
          *(f'--gradle-arg={arg}' for arg in (*common, '-PPLEKTRA_UNSIGNED_RELEASE_BUILD=true',
                                              '-Pplektra.typingTrainingUploadUrl=https://plektra.pkb.rocks'))],
+        *([SCRIPTS / 'ci-tests.py', 'run', '--variant', f'Play{channel}Release',
+           *(arg for cls in CHANNEL_SMOKE_CLASSES for arg in ('--class', cls)),
+           *(f'--gradle-arg={arg}' for arg in (*common, '-PPLEKTRA_UNSIGNED_RELEASE_BUILD=true',
+                                               '-PPLEKTRA_FDROID_BUILD=false',
+                                               '-Pplektra.typingTrainingUploadUrl='))]
+          for channel in ('Stable', 'Nightly')),
+        [SCRIPTS / 'release-gradle.py', ':app:lintStableDebug', '--console=plain', *common],
+        [SCRIPTS / 'check-lint.py', 'app/build/reports/lint-results-stableDebug.xml'],
     ]
 
 
@@ -164,36 +180,100 @@ def _qa_env():
     return env
 
 
-def ensure_qa_verified(directory, plan, commit, qa_commands, get_tree):
-    """Run the canonical release QA gate once per plan and persist a tamper-checked receipt."""
-    cache = directory / '.verified' / 'release-qa'
-    receipt = cache / 'receipt'
-    if cache.parent.is_symlink() or cache.is_symlink() or receipt.is_symlink():
-        raise ValueError(f'Unexpected symlink for {cache}')
-    if receipt.is_file() and receipt.read_text() == plan + '\n':
-        return
-    if cache.exists():
-        raise ValueError('Prepared QA receipt differs from plan')
-    tree = get_tree()
-    env = _qa_env()
-    bundle_proc = subprocess.run(
-        [sys.executable, tree / 'scripts' / 'ci-lm-bundles.py'],
-        cwd=tree, env=env, capture_output=True, text=True, check=True)
-    bundles_dir = bundle_proc.stdout.strip().splitlines()[-1] if bundle_proc.stdout.strip() else ''
-    if not bundles_dir:
-        raise ValueError('ci-lm-bundles.py did not return a verified bundle directory')
-    for command in qa_commands:
-        script = tree / 'scripts' / command[0].name
-        cmd_env = {**env, 'PLEKTRA_LM_BUNDLES_DIR': bundles_dir} if '--require-v3-models' in command else env
-        subprocess.run([sys.executable, script, *command[1:]], cwd=tree, env=cmd_env, check=True)
-        if revision() != commit:
-            raise ValueError('Source changed during preparation')
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
-        stage = Path(tmp) / 'verified'
-        stage.mkdir()
-        (stage / 'receipt').write_text(plan + '\n')
-        stage.rename(cache)
+def run_qa(commit, qa_commands):
+    with build_tree(commit) as tree:
+        env = build_env(tree, '2')
+        result = subprocess.run([sys.executable, tree / 'scripts/ci-lm-bundles.py'],
+                                cwd=tree, env=env, capture_output=True, text=True, check=True)
+        if not result.stdout.strip():
+            raise ValueError('Missing verified model bundle directory')
+        for script, *args in qa_commands:
+            cmd_env = env
+            if '--require-v3-models' in args:
+                cmd_env = dict(env, PLEKTRA_LM_BUNDLES_DIR=result.stdout.strip().splitlines()[-1])
+            command = [tree / 'scripts' / script.name, *args]
+            if script.name != 'release-gradle.py':
+                command.insert(0, sys.executable)
+            subprocess.run(command, cwd=tree, env=cmd_env, check=True)
+            if revision() != commit:
+                raise ValueError('Source changed during QA')
+
+
+def build_env(tree, slot):
+    return dict(_qa_env(), PLEKTRA_RELEASE_SLOT=slot,
+                PLEKTRA_RELEASE_GRADLE=str(tree / 'scripts/release-gradle.py'))
+
+
+def rebuild_all(base, commit):
+    """Only reduce coverage when the previous monthly release is an ancestor."""
+    year, month = map(int, base.split('.'))
+    previous = f'v{year if month > 1 else year - 1:02d}.{month - 1 if month > 1 else 12:02d}'
+    tag = 'refs/tags/' + previous
+    try:
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=ROOT, stderr=subprocess.DEVNULL)
+        if git('rev-parse', '--is-shallow-repository').strip() != b'false':
+            return True
+        ancestor = git('rev-parse', '--verify', tag + '^{commit}').decode().strip()
+        git('merge-base', '--is-ancestor', ancestor, commit)
+        if ('PLEKTRA_VERSION_NAME=' + previous[1:]).encode() not in git(
+                'show', ancestor + ':gradle/release.properties').splitlines():
+            return True
+        changed = git('diff', '--name-only', '--no-renames', '-z', ancestor, commit).split(b'\0')
+    except (subprocess.CalledProcessError, UnicodeError):
+        return True
+    return any(path and build_sensitive(os.fsdecode(path)) for path in changed)
+
+
+def build_sensitive(path):
+    if path == 'gradle/release.properties':
+        return False
+    if path.startswith(('docs/', 'fastlane/', '.github/release-templates/')) or path.endswith('.md'):
+        return False
+    # Treat unknown files and source-set build rules as build changes.
+    return not re.fullmatch(r'app/src/[^/]+/(?:java|kotlin|res|assets)/.+\.(?:kt|java|xml|png|webp|json|txt|ttf)', path)
+
+
+def require_proof(path, data, *, create=False):
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError(f'Unexpected proof symlink: {path}')
+    if create and not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        save(path, data)
+    if not path.is_file() or path.read_bytes() != data:
+        raise ValueError(f'Missing or stale release proof: {path}')
+
+
+def proofs(directory, jobs, expected):
+    digest = hashlib.sha256(expected).hexdigest()
+    scope = json.loads((directory / 'release.json').read_bytes())['rebuild']
+    folder = directory / '.verified'
+    qa = folder / 'qa', f'qa {digest}\n'.encode()
+    rebuilds = {
+        path: (folder / (path.name + '.reproduced'), f'reproduced {digest} {path.name}\n'.encode())
+        for path in jobs if scope == 'all' or path.parent.name == 'fdroid'
+    }
+    return qa, rebuilds
+
+
+def require_delivery(directory, jobs, expected):
+    qa, rebuilds = proofs(directory, jobs, expected)
+    for proof in (qa, *rebuilds.values()):
+        require_proof(*proof)
+
+
+def verify_rebuilds(directory, commit, jobs, expected):
+    _, checks = proofs(directory, jobs, expected)
+    pending = {}
+    for path, (proof, data) in checks.items():
+        if proof.exists() or proof.is_symlink():
+            require_proof(proof, data)
+        else:
+            pending[path] = jobs[path]
+    if pending:
+        def verified(path):
+            require_proof(*checks[path], create=True)
+        reproduce(commit, pending, approved_hashes(directory, expected), verified)
 
 
 def revision():
@@ -252,17 +332,91 @@ def approved_hashes(directory, expected):
             (line.split('  ', 1) for line in expected.decode().splitlines())}
 
 
+def signed_path(path):
+    folder = path.parent.parent / 'github' if path.parent.name == 'fdroid' else path.parent
+    return folder / path.name.replace('-unsigned.', '.')
+
+
+def signing_approval(directory, jobs, expected, sign=False):
+    proof = directory / '.verified/signing'
+    any_signed = any(signed_path(path).exists() for path in jobs)
+    require_proof(proof, hashlib.sha256(expected).hexdigest().encode() + b'\n',
+                  create=sign and not any_signed)
+
+
+def signed_batch(directory, jobs, expected, *, create=False):
+    """Neither delivery path may race a failed or incomplete signing round."""
+    outputs = [signed_path(path) for path in jobs]
+    data = hashlib.sha256(expected).hexdigest() + '\n' + sums(outputs, directory)
+    require_proof(directory / '.verified/signed-batch', data.encode(), create=create)
+
+
+def play_tool(channel):
+    return [os.environ.get('PLEKTRA_YKMAN_PYTHON', sys.executable),
+            SCRIPTS / 'sign-play-bundle-piv.py', '--channel', channel]
+
+
+def play_identity(channel):
+    return json.loads(subprocess.check_output([*play_tool(channel), '--public-identity']))
+
+
+def verification_cache(path, approved, checksum):
+    # Only trust receipts from this local checkout, never an imported release directory.
+    root = path.parents[2]
+    if root.parent != ROOT / 'release' or not (ROOT / '.git').exists():
+        return None
+    private = Path(subprocess.check_output(
+        ['git', 'rev-parse', '--absolute-git-dir'], cwd=ROOT, text=True).strip())
+    identity = play_identity(path.parents[1].name)['fingerprint'] if path.suffix == '.aab' else ''
+    key = json.dumps([approved[root / 'release.json'], approved[path], identity, checksum.decode()])
+    return private / 'plektra-verified' / hashlib.sha256(key.encode()).hexdigest()
+
+
+def verify_signature(signed, channel, releases):
+    if signed.suffix == '.apk':
+        verifier = [SCRIPTS / f'verify-plektra-{channel}-rotation-apk.sh', signed, releases[channel][1]]
+    else:
+        verifier = [*play_tool(channel), '--verify', signed]
+    subprocess.run(verifier, check=True, stdout=sys.stderr)
+
+
+def verify_signed(path, source, signed, releases, approved, *, record=False):
+    channel = path.parents[1].name
+    before = sums([signed], signed.parent).encode()
+    cache = verification_cache(path, approved, before)
+    if cache and (cache.exists() or cache.is_symlink()):
+        require_proof(cache, before)
+        return before
+    verify_signature(signed, channel, releases)
+    verify_payload(source, signed)
+    if sums([signed], signed.parent).encode() != before:
+        raise ValueError(f'Signed output changed during verification: {signed}')
+    if cache and record:
+        require_proof(cache, before, create=True)
+    return before
+
+
+def bundle_sidecar(signed, data, create):
+    checksum = signed.with_suffix('.aab.sha256')
+    if checksum.is_symlink():
+        raise ValueError(f'Unexpected checksum symlink: {checksum}')
+    if not checksum.exists():
+        if not create:
+            raise ValueError(f'Missing {checksum.name}. Resume the sign stage to restore it.')
+        save(checksum, data)
+    if not checksum.is_file() or checksum.read_bytes() != data:
+        raise ValueError(f'Bundle checksum mismatch: {checksum}')
+
+
 def sign_or_verify(inputs, releases, sign, approved):
-    python = os.environ.get('PLEKTRA_YKMAN_PYTHON', sys.executable)
     pin = None
     bundle_hashes = {}
     for path in inputs:
         channel = path.parent.parent.name
-        output_dir = path.parent.parent / 'github' if path.parent.name == 'fdroid' else path.parent
-        signed = output_dir / path.name.replace('-unsigned.', '.')
+        signed = signed_path(path)
         if signed.is_symlink() or path.is_symlink() or not path.is_file():
             raise ValueError(f'Unexpected signing path: {path}')
-        tool = [python, SCRIPTS / 'sign-play-bundle-piv.py', '--channel', channel]
+        tool = play_tool(channel)
         with tempfile.TemporaryDirectory(prefix='plektra-input-') as tmp:
             source = Path(tmp) / path.name
             shutil.copyfile(path, source)
@@ -291,26 +445,9 @@ def sign_or_verify(inputs, releases, sign, approved):
                     subprocess.run([*tool, source, signed], check=True)
             if not signed.is_file() or signed.is_symlink():
                 raise ValueError(f'Missing signed file: {signed}')
-            if path.suffix == '.apk':
-                verifier = [SCRIPTS / f'verify-plektra-{channel}-rotation-apk.sh', signed, releases[channel][1]]
-            else:
-                verifier = [*tool, '--verify', signed]
-                before = sums([signed], signed.parent).encode()
-            subprocess.run(verifier, check=True, stdout=sys.stderr)
-            verify_payload(source, signed)
+            data = verify_signed(path, source, signed, releases, approved, record=sign)
             if signed.suffix == '.aab':
-                checksum = signed.with_suffix('.aab.sha256')
-                data = sums([signed], signed.parent).encode()
-                if data != before:
-                    raise ValueError(f'Bundle changed during verification: {signed}')
-                if checksum.is_symlink():
-                    raise ValueError(f'Unexpected checksum symlink: {checksum}')
-                if not checksum.exists():
-                    if not sign:
-                        raise ValueError(f'Missing {checksum.name}. Resume the sign stage to restore it.')
-                    save(checksum, data)
-                if not checksum.is_file() or checksum.read_bytes() != data:
-                    raise ValueError(f'Bundle checksum mismatch: {checksum}')
+                bundle_sidecar(signed, data, sign)
                 bundle_hashes[channel] = data.decode().split()[0]
     return bundle_hashes
 
@@ -359,15 +496,24 @@ def materialize(path, plan, produce):
         raise ValueError(f'Prepared checksums differ for {path}')
 
 
-def prepared(directory, releases, jobs, prepare=False):
+def prepared(directory, releases, jobs, prepare=False, full=False, before_build=None):
     commit = revision()
     qa = qa_checks(releases, commit)
-    config = {'source': 'git-archive', 'abi': 'arm64-v8a', 'bundled_lm': False, 'direct_nightly_upload': 'https://plektra.pkb.rocks',
-              'other_upload': '', 'unit_suite': 'StableDebug', 'v3_models': True,
-              'qa': [[str(arg) for arg in cmd] for cmd in qa],
-              'commands': [[str(arg) for arg in cmd] for cmd in jobs.values()]}
-    metadata = json.dumps({'commit': commit, 'releases': releases, 'config': config}, indent=2).encode()
     record = directory / 'release.json'
+    if record.is_symlink():
+        raise ValueError('Unexpected plan symlink')
+    # Store only paths relative to the source and release roots.
+    def portable(command):
+        return [command[0].name, *(str(arg.relative_to(directory)) if isinstance(arg, Path) else arg
+                                   for arg in command[1:])]
+    config = {'source': 'git-archive', 'abi': 'arm64-v8a', 'bundled_lm': False,
+              'qa': [portable(cmd) for cmd in qa],
+              'commands': [portable(cmd) for cmd in jobs.values()]}
+    if record.exists() and json.loads(record.read_bytes()).get('rebuild') == 'all':
+        full = True
+    scope = 'all' if full or rebuild_all(releases['stable'][0], commit) else 'fdroid'
+    metadata = json.dumps({'commit': commit, 'releases': releases, 'config': config,
+                           'rebuild': scope}, indent=2).encode()
     checksums = directory / 'SHA256SUMS.unsigned.txt'
     if any(p.is_symlink() for p in (directory.parent, directory, record, checksums)):
         raise ValueError('Unexpected release symlink')
@@ -392,7 +538,7 @@ def prepared(directory, releases, jobs, prepare=False):
                 tree = stack.enter_context(build_tree(commit))
             helper = tree / 'scripts' / command[0].name
             subprocess.run([helper, *(output if arg == path else arg for arg in command[1:])],
-                           cwd=tree, check=True)
+                           cwd=tree, env=build_env(tree, '1'), check=True)
             if revision() != commit:
                 raise ValueError('Source changed during preparation')
         producers[path] = build
@@ -426,15 +572,10 @@ def prepared(directory, releases, jobs, prepare=False):
     for path in producers:
         if path.parent.is_symlink() or path.parent.parent.is_symlink():
             raise ValueError(f'Unexpected symlink for {path}')
+    if pending and before_build:
+        before_build()
     tree = None
     with ExitStack() as stack:
-        def get_tree():
-            nonlocal tree
-            if tree is None:
-                tree = stack.enter_context(build_tree(commit))
-            return tree
-        if pending:
-            ensure_qa_verified(directory, plan, commit, qa, get_tree)
         for path, producer in producers.items():
             materialize(path, plan, producer if pending else None)
     expected = sums(files, directory).encode()
@@ -447,11 +588,68 @@ def prepared(directory, releases, jobs, prepare=False):
     return commit, files, assets, expected
 
 
+def pipeline(directory, releases, jobs, stage, full=False, serial=False):
+    start = time.monotonic()
+    coordinator = Path(os.environ.get('PLEKTRA_GRADLE_COORDINATOR') or
+                       Path.home() / 'gits/GitHub/agent-config/tools/android-gradle')
+    if not coordinator.is_file() and os.environ.get('PLEKTRA_GRADLE_COORDINATOR'):
+        raise ValueError(f'Missing Gradle coordinator: {coordinator}')
+    parallel = coordinator.is_file() and not serial
+    with tempfile.TemporaryDirectory(prefix='plektra-lanes-') as tmp, ThreadPoolExecutor(1) as pool:
+        if coordinator.is_file():
+            os.environ['PLEKTRA_GRADLE_COORDINATOR'] = str(coordinator.resolve())
+        os.environ['PLEKTRA_RELEASE_ADMISSION'] = str(Path(tmp) / 'admission')
+        commit = revision()
+        qa = qa_checks(releases, commit)
+        pending = None
+
+        def start_qa():
+            nonlocal pending
+            if stage == 'prepare' and parallel and not (directory / '.verified/qa').exists():
+                pending = pool.submit(run_qa, commit, qa)
+
+        source, files, _, expected = prepared(directory, releases, jobs,
+                                               stage in ('prepare', 'package'), full, start_qa)
+        if source != commit:
+            raise ValueError('Source changed before packaging')
+        print(f'Signing ready after {time.monotonic()-start:.1f}s. '
+              f'SHA256SUMS.unsigned.txt SHA-256: {hashlib.sha256(expected).hexdigest()}', flush=True)
+        if stage == 'package':
+            return
+        proof, _ = proofs(directory, jobs, expected)
+        if stage in ('prepare', 'qa') and pending is None:
+            if proof[0].exists() or proof[0].is_symlink():
+                require_proof(*proof)
+            elif parallel:
+                pending = pool.submit(run_qa, commit, qa)
+            else:
+                run_qa(commit, qa)
+                require_proof(*proof, create=True)
+        if pending is not None:
+            def record_qa():
+                pending.result()
+                require_proof(*proof, create=True)
+            recorded = pool.submit(record_qa)
+        if stage in ('prepare', 'reproduce'):
+            verify_rebuilds(directory, commit, jobs, expected)
+        if pending is not None:
+            recorded.result()
+        if revision() != commit or sums(files, directory).encode() != expected:
+            raise ValueError('Source or packages changed during release checks')
+        if stage == 'prepare':
+            require_delivery(directory, jobs, expected)
+            print(f'All release checks passed after {time.monotonic()-start:.1f}s.', flush=True)
+
+
 def verified_play_bundles(base: str, stamp: str) -> dict[str, dict]:
     releases = versions(base, stamp)
+    version_stamp(releases)
     directory = ROOT / 'release' / releases['nightly'][0]
     jobs = dict(builds(base, stamp, releases, directory))
-    commit, _, _, expected = prepared(directory, releases, jobs)
+    commit, files, _, expected = prepared(directory, releases, jobs)
+    require_delivery(directory, jobs, expected)
+    signing_approval(directory, jobs, expected)
+    signed_batch(directory, jobs, expected)
     bundles = [path for path in jobs if path.suffix == '.aab']
     hashes = sign_or_verify(bundles, releases, False, approved_hashes(directory, expected))
     result = {}
@@ -461,12 +659,18 @@ def verified_play_bundles(base: str, stamp: str) -> dict[str, dict]:
         signed = path.with_name(path.name.replace('-unsigned.', '.'))
         result[channel] = dict(path=signed, version=version, code=int(code), commit=commit,
                                sha256=hashes[channel])
+    if revision() != commit or sums(files, directory).encode() != expected:
+        raise ValueError('Release changed during verification')
+    require_delivery(directory, jobs, expected)
+    signed_batch(directory, jobs, expected)
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument('stage', choices=('stamp', 'check', 'prepare', 'reproduce', 'sign', 'drafts'))
+    parser.add_argument('stage', choices=('stamp', 'check', 'package', 'qa', 'prepare', 'reproduce', 'sign', 'drafts'))
+    parser.add_argument('--full-rebuild', action='store_true', help='Require all eight rebuilds from the first package')
+    parser.add_argument('--serial', action='store_true', help='Run packaging and QA sequentially')
     parser.add_argument('base', nargs='?')
     parser.add_argument('--timestamp')
     parser.add_argument('--nightly-only', action='store_true', help='Stamp a standalone Nightly for this month')
@@ -474,6 +678,8 @@ def main():
     parser.add_argument('--nightly-notes', type=Path)
     parser.add_argument('--execute', metavar='APPROVAL', help='SHA-256 of both previewed GitHub plans')
     args = parser.parse_args()
+    if args.full_rebuild and args.stage not in ('prepare', 'package'):
+        parser.error('Choose --full-rebuild when starting prepare or package')
     notes = {'stable': args.stable_notes, 'nightly': args.nightly_notes}
     if args.execute is not None or any(notes.values()):
         if args.stage != 'drafts' or not all(notes.values()):
@@ -504,8 +710,7 @@ def main():
                 print(channel, tag, code)
         print('Include gradle/release.properties in the release commit before tagging.')
         return
-    if args.stage == 'prepare':
-        version_stamp(releases)
+    version_stamp(releases)
     directory = ROOT / 'release' / releases['nightly'][0]
     jobs = dict(builds(args.base, args.timestamp, releases, directory))
     if args.stage != 'drafts':
@@ -518,22 +723,27 @@ def main():
         if not directory.exists():
             return
 
-    commit, files, assets, expected = prepared(directory, releases, jobs, args.stage == 'prepare')
-    if args.stage == 'reproduce':
-        reproduce(commit, jobs, approved_hashes(directory, expected))
+    if args.stage in ('prepare', 'package', 'qa', 'reproduce'):
+        pipeline(directory, releases, jobs, args.stage, args.full_rebuild, args.serial)
         return
-    if args.stage == 'prepare':
-        return
+    commit, files, assets, expected = prepared(directory, releases, jobs)
+    if args.stage == 'drafts':
+        require_delivery(directory, jobs, expected)
+        signed_batch(directory, jobs, expected)
     if args.stage == 'check':
-        print('Prepared inputs match.')
+        print('Signing inputs match.', hashlib.sha256(expected).hexdigest())
+        require_delivery(directory, jobs, expected)
+        print('QA and rebuilds verified.')
         return
     if args.stage == 'sign':
         print(expected.decode(), flush=True)
+        print('SHA256SUMS.unsigned.txt SHA-256:', hashlib.sha256(expected).hexdigest(), flush=True)
         if (not sys.stdin.isatty() or not sys.stdout.isatty()
                 or input('Sign four direct APKs, two F-Droid APKs and two Play bundles? [y/N] ') != 'y'):
             raise ValueError('Interactive signing approval required')
         if sums(files, directory).encode() != expected:
             raise ValueError('Inputs changed during approval')
+    signing_approval(directory, jobs, expected, args.stage == 'sign')
     hashes = sign_or_verify(jobs, releases, args.stage == 'sign', approved_hashes(directory, expected))
     for channel, paths in assets.items():
         folder = paths[0].parent
@@ -551,6 +761,11 @@ def main():
                 listing[channel] = dict(tag=releases[channel][2], commit=commit,
                                         github=[str(p) for p in [*paths, final]],
                                         play=dict(path=str(bundle), sha256=hashes[channel]))
+    signed_batch(directory, jobs, expected, create=args.stage == 'sign')
+    if args.stage == 'drafts':
+        if revision() != commit or sums(files, directory).encode() != expected:
+            raise ValueError('Release changed during verification')
+        require_delivery(directory, jobs, expected)
     if drafts:
         prepare_drafts(drafts, args.execute)
     elif listing:

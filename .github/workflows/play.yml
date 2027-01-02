@@ -47,11 +47,29 @@ jobs:
             --require-v3-models --gradle-arg=--build-cache
       - name: Check generated variant contracts
         run: python3 scripts/ci-variants.py
-      - name: Build and verify both unsigned Play packages
+      - name: Test both Play release flavors
         run: |
           stamp=$(date -u +%Y%m%d.%H%M%S)
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          [[ "$VERSION" =~ ^[0-9]{2}\.(0[1-9]|1[0-2])$ ]] || exit 2
+          version_code=$((10#${VERSION:0:2} * 1000000 + 10#${VERSION:3:2} * 10000))
+          info=$(PLEKTRA_NIGHTLY_TIMESTAMP="$stamp" scripts/nightly-version.sh "$VERSION")
+          for channel in Stable Nightly; do
+            python3 scripts/ci-tests.py run --variant "Play${channel}Release" \
+              --class rocks.pkb.plektra.FlavorBuildConfigTest \
+              --class rocks.pkb.plektra.ImeIdentityTest \
+              --class rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest \
+              --gradle-arg=-PPLEKTRA_UNSIGNED_RELEASE_BUILD=true \
+              --gradle-arg="-PPLEKTRA_VERSION_NAME=$VERSION" \
+              --gradle-arg="-PPLEKTRA_VERSION_CODE=$version_code" \
+              --gradle-arg="-PPLEKTRA_NIGHTLY_VERSION_CODE=$(echo "$info" | sed -n 's/^version_code=//p')" \
+              --gradle-arg="-PPLEKTRA_NIGHTLY_VERSION_SUFFIX=-nightly.$(echo "$info" | sed -n 's/^nightly_suffix=//p')" \
+              --gradle-arg=-Pplektra.typingTrainingUploadUrl=
+          done
+      - name: Build and verify both unsigned Play packages
+        run: |
           scripts/build-play-bundle-unsigned.sh stable "$VERSION" release/play/stable-unsigned.aab --skip-unit-tests
-          scripts/build-play-bundle-unsigned.sh nightly "$VERSION" release/play/nightly-unsigned.aab "$stamp" --skip-unit-tests
+          scripts/build-play-bundle-unsigned.sh nightly "$VERSION" release/play/nightly-unsigned.aab "$STAMP" --skip-unit-tests
       - uses: actions/upload-artifact@v4
         with:
           name: plektra-play-unsigned-${{ inputs.version_name }}

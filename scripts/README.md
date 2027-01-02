@@ -20,10 +20,14 @@ Publication and Play distribution remain maintainer actions.
 python3 scripts/release.py stamp
 # Include gradle/release.properties in the reviewed upstream release commit.
 python3 scripts/release.py prepare
+# In another terminal once prepare reports signing readiness:
+python3 scripts/release.py sign
+# After prepare finishes:
 python3 scripts/release.py check
-python3 scripts/release.py reproduce
 ```
 
+Signing can overlap QA and independent rebuilds. GitHub and Play require all
+receipts. Start with `prepare --full-rebuild` to force all eight comparisons.
 The version file supplies both channels through signing and draft creation.
 Use the same commit when resuming an interrupted job. Only matching verified jobs are reused.
 

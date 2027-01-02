@@ -79,6 +79,7 @@ def main():
     parser.add_argument('--channel', choices=('stable', 'nightly'), required=True)
     parser.add_argument('--rsa-sign', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--verify', action='store_true')
+    parser.add_argument('--public-identity', action='store_true')
     parser.add_argument('input', nargs='?', type=Path)
     parser.add_argument('output', nargs='?', type=Path)
     args = parser.parse_args()
@@ -86,6 +87,10 @@ def main():
         sys.stdout.buffer.write(hardware_signature(args.channel, sys.stdin.buffer.read()))
         return
     data, _, _, _, _ = signing_identity(args.channel)
+    if args.public_identity:
+        print(json.dumps(dict(certificate=data['certificate'], fingerprint=data['certificate_sha256'],
+                              device=hashlib.sha256(str(data['token_serial']).encode()).hexdigest())))
+        return
     if not args.input or not args.input.is_file():
         parser.error('Input bundle is required')
     java = Path(os.environ['JAVA_HOME']) / 'bin/java' if os.environ.get('JAVA_HOME') else 'java'

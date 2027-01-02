@@ -1,0 +1,22 @@
+#!/bin/bash
+set +x
+set -eu
+umask 077
+ulimit -c 0
+unset PYTHONPATH PYTHONHOME
+d=$(mktemp -d)
+trap 'rm -f "$d/mobil.pyz"; rmdir "$d"' EXIT
+printf '%s' '@APP@' | /usr/bin/openssl base64 -A -d > "$d/mobil.pyz"
+if [[ $# == 1 && "$1" == --check ]]; then
+  python3 -I -B "$d/mobil.pyz" --check
+  exit
+fi
+[[ $# == 0 && -t 0 && -t 1 && -t 2 ]] || { echo 'Zum Signieren im Mac-Terminal starten. Nur prüfen mit --check.' >&2; exit 1; }
+for py in "${PLEKTRA_YKMAN_PYTHON:-}" /{opt/homebrew,usr/local}/opt/{ykman,yubikey-manager}/libexec/bin/python{,3} "$HOME/.local/share/uv/tools/yubikey-manager/bin/python" "$(command -v python3 || true)"; do
+  if [[ -x "$py" ]] && "$py" -I -B -c 'from ykman.device import list_all_devices; from yubikit.piv import PivSession, KEY_TYPE, SLOT, PIN_POLICY, TOUCH_POLICY; import cryptography' 2>/dev/null; then
+    "$py" -I -B "$d/mobil.pyz"
+    exit
+  fi
+done
+echo 'Python von ykman über PLEKTRA_YKMAN_PYTHON angeben.' >&2
+exit 1

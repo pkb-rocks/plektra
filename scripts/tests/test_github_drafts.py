@@ -73,7 +73,8 @@ class DraftTest(unittest.TestCase):
             asset = Path(command[command.index('--input') + 1])
             self.assertEqual(parse_qs(url.query), {'name': [asset.name]})
             self.assertNotIn(asset.name, [row['name'] for row in self.assets[rid]])
-            row = dict(name=asset.name, size=asset.stat().st_size, state='uploaded',
+            row = dict(id=len(self.assets[rid])+1, created_at='2026-12-12T12:00:00Z',
+                       name=asset.name, size=asset.stat().st_size, state='uploaded',
                        digest='sha256:' + hashlib.sha256(asset.read_bytes()).hexdigest())
             self.assets[rid].append(row)
             if self.interrupt == asset.name:
@@ -157,6 +158,17 @@ class DraftTest(unittest.TestCase):
         gh.prepare_drafts(self.drafts, self.approval)
         self.assertFalse(self.writes)
         self.assertEqual(json.loads(self.out.getvalue()), self.preview)
+
+    def test_listing_order_is_independent_of_upload_order(self):
+        gh.prepare_drafts(self.drafts, self.approval)
+        self.writes.clear()
+        self.assets[1].reverse()
+        gh.prepare_drafts(self.drafts, self.approval)
+        full = next(row for row in self.assets[1] if row['name'] == 'full.apk')
+        for change in ({'id': 42}, {'id': None}, {'created_at': '2026-12-12T12:00:01Z'}):
+            with patch.dict(full, change), self.assertRaises(ValueError):
+                gh.prepare_drafts(self.drafts, self.approval)
+        self.assertFalse(self.writes)
 
     def test_missing_asset_is_reconciled_without_replacing_others(self):
         gh.prepare_drafts(self.drafts, self.approval)

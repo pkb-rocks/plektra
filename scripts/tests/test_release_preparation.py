@@ -44,6 +44,8 @@ class ReleaseTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        self.enterContext(patch.dict(os.environ))
+        self.enterContext(patch.object(release, 'rebuild_all', return_value=True))
         self.enterContext(patch.object(release, 'candidate_recipe',
                                       side_effect=lambda channel, tag, commit: f'{channel} {tag} {commit}'))
         recipes = self.root / 'recipes'
@@ -73,7 +75,7 @@ class ReleaseTest(unittest.TestCase):
         for path, (helper, *args) in self.jobs.items():
             self.assertIn('--skip-unit-tests', args)
             copy = scripts / helper.name
-            copy.write_text(helper.read_text().replace('./gradlew ', "printf '%s\\n' "))
+            copy.write_text(helper.read_text().replace('"${PLEKTRA_RELEASE_GRADLE:-./gradlew}" ', "printf '%s\\n' "))
             # 1) Release pipeline invocation passes --skip-unit-tests (single packaging Gradle call).
             result = subprocess.run(['bash', copy, *args], env={**os.environ, 'HOME': str(self.root),
                                     'ANDROID_SDK_ROOT': str(self.root),
@@ -92,13 +94,8 @@ class ReleaseTest(unittest.TestCase):
                 self.assertEqual(1, flags.count(flag), (path, flag))
             code = 'NIGHTLY_VERSION_CODE=1797076800' if nightly else 'VERSION_CODE=26120000'
             self.assertEqual(1, flags.count('-PPLEKTRA_' + code))
-            if path.suffix == '.aab':
-                self.assertIn(':app:testPlay' + ('Nightly' if nightly else 'Stable') + 'ReleaseUnitTest', flags)
-                self.assertIn('rocks.pkb.plektra.FlavorBuildConfigTest', flags)
-                self.assertIn('rocks.pkb.plektra.update.UpdateCheckerFlavorLogicTest', flags)
-                self.assertEqual(3, flags.count('--tests'))
-            else:
-                self.assertFalse(any(f.startswith(':app:test') for f in flags))
+            self.assertFalse(any(f.startswith(':app:test') for f in flags))
+            self.assertNotIn('--tests', flags)
             task = 'Nightly' if nightly else 'Stable'
             if 'no-accessibility' in path.name:
                 task += 'NoAccessibility'
@@ -301,7 +298,11 @@ class ReleaseTest(unittest.TestCase):
             if len(command) > 1 and str(command[1]).endswith('ci-lm-bundles.py'):
                 qa_seen.append('ci-lm-bundles')
                 return subprocess.CompletedProcess(command, 0, stdout=str(root / 'bundles') + '\n', stderr='')
-            if len(command) > 1 and str(command[1]).endswith(('ci-variants.py', 'ci-tests.py')):
+            if str(command[0]).endswith('release-gradle.py'):
+                self.assertIn(':app:lintStableDebug', command)
+                qa_seen.append(('lint', ()))
+                return
+            if len(command) > 1 and str(command[1]).endswith(('ci-variants.py', 'ci-tests.py', 'check-lint.py')):
                 self.assertEqual('true', kwargs['env']['PLEKTRA_REQUIRE_AGE_CLI'])
                 qa_seen.append((Path(command[1]).name, tuple(command[2:])))
                 if '--require-v3-models' in command:
@@ -312,7 +313,7 @@ class ReleaseTest(unittest.TestCase):
                 output = next(p for p in command if isinstance(p, Path) and p.suffix in ('.apk', '.aab'))
                 output.parent.mkdir(parents=True, exist_ok=True)
                 with zipfile.ZipFile(output, 'w') as package:
-                    package.writestr('assets/plektra-sbom.cdx.json', b'{}')
+                    package.writestr(zipfile.ZipInfo('assets/plektra-sbom.cdx.json'), b'{}')
                 return
             if 'fdroid' in str(command):
                 self.assertIn('github', str(command))
@@ -337,21 +338,11 @@ class ReleaseTest(unittest.TestCase):
              patch.object(out, 'isatty', return_value=True), patch('builtins.input', return_value='n') as approve:
             run('check')
             calls.assert_not_called()
-            run('prepare')
+            run('package')
+            self.assertFalse(qa_seen)
             for channel, (_, _, tag) in self.releases.items():
                 manifest, = (root / 'release' / self.releases['nightly'][0] / channel / 'fdroid').glob('*.yml')
                 self.assertEqual(manifest.read_text(), f'{channel} {tag} abc')
-            # Canonical QA gate ran once: bundle resolution + 2x variants + StableDebug v3 + NightlyRelease smoke.
-            self.assertEqual(5, len(qa_seen))
-            self.assertEqual('ci-lm-bundles', qa_seen[0])
-            self.assertEqual(['ci-variants.py', 'ci-variants.py', 'ci-tests.py', 'ci-tests.py'],
-                             [entry[0] for entry in qa_seen[1:]])
-            self.assertIn('--require-v3-models', qa_seen[3][1])
-            self.assertIn('NightlyRelease', qa_seen[4][1])
-            calls.reset_mock()
-            run('prepare')
-            calls.assert_not_called()
-            run('check')
             calls.reset_mock()
             with self.assertRaises(ValueError):
                 run('sign')
@@ -366,6 +357,38 @@ class ReleaseTest(unittest.TestCase):
                 run('sign')
                 prompt.assert_called_once()
                 self.assertEqual(8, calls.call_count)
+            directory = root / 'release' / self.releases['nightly'][0]
+            self.assertNotIn(str(root), (directory / 'release.json').read_text())
+            def blocked():
+                with self.assertRaisesRegex(ValueError, 'proof'):
+                    run('drafts')
+                with self.assertRaisesRegex(ValueError, 'proof'):
+                    release.verified_play_bundles('26.12', STAMP)
+            blocked()
+            run('qa')
+            blocked()
+            self.assertEqual('ci-lm-bundles', qa_seen[0])
+            self.assertEqual(['ci-variants.py'] * 2 + ['ci-tests.py'] * 4 + ['lint', 'check-lint.py'],
+                             [entry[0] for entry in qa_seen[1:]])
+            self.assertIn('--require-v3-models', qa_seen[3][1])
+            self.assertIn('NightlyRelease', qa_seen[4][1])
+            for index, variant in enumerate(('PlayStableRelease', 'PlayNightlyRelease'), 5):
+                self.assertIn(variant, qa_seen[index][1])
+                self.assertEqual(qa_seen[index][1].count('--class'), 3)
+                for name in release.CHANNEL_SMOKE_CLASSES:
+                    self.assertIn(name, qa_seen[index][1])
+            run('reproduce')
+            checks = directory / '.verified'
+            self.assertEqual(len(list(checks.glob('*.reproduced'))), 8)
+            for path in (checks / 'qa', checks / 'signing', checks / 'signed-batch', *checks.glob('*.reproduced')):
+                saved = path.read_bytes()
+                path.write_bytes(b'wrong release')
+                blocked()
+                path.write_bytes(saved)
+            calls.reset_mock()
+            run('prepare')
+            run('check')
+            calls.assert_not_called()
             out.seek(0)
             out.truncate()
             bundles = release.verified_play_bundles('26.12', STAMP)
@@ -475,7 +498,7 @@ class ReleaseTest(unittest.TestCase):
                 patch.object(subprocess, 'run', side_effect=fake):
             with self.assertRaises(subprocess.CalledProcessError):
                 release.prepared(directory, self.releases, jobs, True)
-            self.assertEqual(5, len(qa_runs))
+            self.assertEqual([], qa_runs)
             self.assertEqual(7, len(completed))
             self.assertFalse(list(jobs)[-1].exists())
             revision.return_value = 'def'
@@ -486,8 +509,8 @@ class ReleaseTest(unittest.TestCase):
                 release.prepared(directory, self.releases, {p: [a for a in cmd if a != '--skip-unit-tests']
                                                              for p, cmd in jobs.items()}, True)
             release.prepared(directory, self.releases, jobs, True)
-            # Resumed prepare must not re-run the already verified QA gate.
-            self.assertEqual(5, len(qa_runs))
+            # Package recovery is independent of QA.
+            self.assertEqual([], qa_runs)
             self.assertEqual(completed, [path.name for path in jobs])
             next(iter(jobs)).write_bytes(b'corrupt')
             with self.assertRaisesRegex(ValueError, 'checksums'):

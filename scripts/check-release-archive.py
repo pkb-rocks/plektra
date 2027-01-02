@@ -22,6 +22,8 @@ def check(path, version, code, fdroid, package=None):
         names = archive.namelist()
         if len(set(names)) != len(names):
             raise ValueError('Duplicate ZIP entry')
+        if archive.testzip() is not None:
+            raise ValueError('Corrupt release archive')
         if any(n.upper().startswith('META-INF/') and n.upper().endswith(('.SF', '.RSA', '.DSA', '.EC'))
                for n in names):
             raise ValueError('Unexpected JAR signature')

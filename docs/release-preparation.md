@@ -21,7 +21,11 @@ python3 scripts/release.py prepare
 python3 scripts/release.py check
 ```
 
-Before preparation, `check` prints the plan without building. Afterwards it validates the commit, build commands and unsigned checksums. The release tools reject the withdrawn Nightly, downgrades against the reference recipes and reused codes on a different commit.
+Start `prepare` once. It builds the eight unsigned packages first on the packaging lane. As soon as it prints `Signing ready`, compare the displayed digest of `SHA256SUMS.unsigned.txt` and start `sign` in another terminal. Keep `prepare` running. It reports elapsed time to signing readiness and to completion of all checks for this invocation. Resuming measures only the remaining work.
+
+The packaging and QA lanes use separate archives of the same commit. With the local `android-gradle` coordinator installed at `~/gits/GitHub/agent-config/tools/android-gradle` or specified by absolute path in `PLEKTRA_GRADLE_COORDINATOR`, they use slots 1 and 2. Reserve both slots for the pair. R8 uses a 6 GiB heap, QA uses 4 GiB, and both compile Kotlin in process. Before each Gradle invocation a shared lock allows overlap only with sufficient Linux memory and cgroup headroom, low memory pressure and quiet swap. Use `prepare --serial` to sequence the lanes explicitly. Without the coordinator, preparation runs sequentially with the project wrapper.
+
+Before preparation, `check` prints the plan without building. Afterwards it validates the commit, build commands, unsigned checksums, QA and rebuild receipts. During QA it can report matching signing inputs and still exit nonzero because delivery is blocked. The release tools reject the withdrawn Nightly, downgrades against the reference recipes and reused codes on a different commit.
 
 The new directory `release/<nightly-version>/` contains the commit and
 versions, unsigned checksums and two channel directories, each with
@@ -36,10 +40,10 @@ properties stay in the original checkout. Set ANDROID_HOME or ANDROID_SDK_ROOT
 if the SDK is outside the standard location. Each build explicitly sets and
 checks the commit and clean state in generated BuildConfig.
 
-The pair runs one full StableDebug suite with the [nine public model tests](../ci/README.md#public-lm-bundles-and-mandatory-model-tests) and age interoperability. The first run downloads and verifies the eight model bundles unless PLEKTRA_LM_BUNDLES_DIR points at an existing local collection. Generated manifests and build flags cover every flavor. NightlyRelease and both Play releases also exercise their channel-specific code.
+The pair runs one full StableDebug suite with the [nine public model tests](../ci/README.md#public-lm-bundles-and-mandatory-model-tests) and age interoperability. The first run downloads and verifies the eight model bundles unless PLEKTRA_LM_BUNDLES_DIR points at an existing local collection. Both direct and F-Droid variant checks cover all generated manifests and build flags. StableDebug lint must pass the reviewed error baseline. NightlyRelease and both Play releases also exercise their channel-specific code.
 The helpers check package, version, debuggability, accessibility service,
 signature absence and embedded SBOM. APK checks include native alignment
-and Nightly JNI constructors. Play uses bundletool validation. Builds pin
+and ONNX JNI constructors. Play uses bundletool validation. Builds pin
 `arm64-v8a` and disable bundled language models. The archive checks enforce
 both constraints. Generated BuildConfig checks require an empty training URL
 except for direct Nightly and Nightly F-Droid, where voluntary sharing uses
@@ -53,20 +57,43 @@ timestamp in the same checkout. The command records the commit, versions and
 build commands in `release.json` before starting. Each successful job stores
 a SHA-256 receipt and its output together under `.verified/`. The visible
 file is a hard link to that output. Keep the directory on a filesystem that
-supports hard links, and keep the receipts local. An interrupted job runs
+supports hard links. For a transfer to another trusted checkout of the same commit, copy the complete release directory including hidden files with hard links preserved (for example via tar or `rsync -aH`). Use a fresh destination and the same release tags. Compare the digest printed by `sign` to the independently retained digest from the builder before approving. To return signatures, transfer the signed APKs, AABs, their checksums and both `.verified/signing` and `.verified/signed-batch` without replacing the builder’s QA receipts. Keep release directories private. Local receipts detect stale or changed inputs and assume trusted builders and storage. An interrupted job runs
 again. Completed jobs are reused only if the plan, hashes and linked files
 match. A changed commit or configuration requires a fresh timestamp.
 Investigate mismatched files before proceeding.
 
-## Rebuild independently
+## Resume QA and reproduction
+
+Repeat `prepare` to finish outstanding work. For separate scheduled steps use `package` to build just the signing inputs, then `qa` and `reproduce` against those inputs. The QA receipt and one receipt per reproduced file bind to the SHA-256 of the entire unsigned manifest, including the release plan. Missing work can resume. Mismatched proofs stop the run. Both GitHub drafts and Play uploads (individual and paired) revalidate these receipts and the signing approval before access to either service.
+
+The default byte comparison covers the two F-Droid APKs when the previous calendar month's Stable tag is available, matches its version file and is an ancestor in a complete checkout. Only changes to ordinary application sources, resources, selected assets, documentation, release notes and the version stamp qualify for this smaller run. Build rules, wrappers, scripts, workflows, unrecognized paths, missing tags, shallow history or uncertain ancestry select all eight. Use `prepare --full-rebuild` or `package --full-rebuild` at the start to require all eight explicitly. The scope is frozen in `release.json` before building.
+
+To resume just the independent rebuilds:
 
 ```sh
 python3 scripts/release.py reproduce
 ```
 
-This extracts the same commit again and rebuilds all six APKs and both AABs in a new directory with the Gradle build cache disabled. It compares each unsigned file against the prepared SHA-256 list and stops on a mismatch. The source archives and SBOMs are covered by the preparation checksums. The separate [F-Droid verification](fdroid.md) checks the developer-signed reference APK against an independently built package.
+This extracts the same commit again and rebuilds outstanding targets in a new directory with the Gradle build cache disabled. It compares each unsigned file against the prepared SHA-256 list and stops on a mismatch. The source archives and SBOMs are covered by the preparation checksums. The separate [F-Droid verification](fdroid.md) checks the developer-signed reference APK against an independently built package.
 
 AGP includes R8 diagnostics in Play bundles. The Play release tasks omit the elapsed build time and worker count from that report before packaging. The R8 version, options, optimization statistics and DEX checksums remain available. The archive check rejects bundles containing either runtime metric. The comparison covers every byte, including the remaining metadata.
+
+## Sign over a low-bandwidth connection
+
+Once signing inputs are ready, choose the mobile or local signing route. For mobile signing use the trusted build checkout with JDK 21 on PATH for the signing bridge, Android SDK 36, the existing Play upload certificate manifest, and a Python interpreter with ykman. The build itself still uses JDK 17. On the builder run
+
+```sh
+export PLEKTRA_YKMAN_PYTHON=/absolute/path/to/ykman/python
+python3 scripts/mobile-sign.py prepare --ssh-target ACCOUNT@HOST
+```
+
+Use the SSH address reachable from the signing machine. If an existing automation login needs to run as the owner of the checkout, add `--run-as OWNER` (requires preconfigured noninteractive sudo). The tool grants no additional access. It prints a command pinned to the starter SHA-256. Transfer that command through a trusted channel. Run it in a local terminal on the signing machine with Bash, SSH, OpenSSL, shasum and ykman installed. Append `--check` to test the complete request stream without accessing a device. Only the small starter, job data and signatures cross SSH. The starter contains a release-specific plan and connection details. Keep it private.
+
+The builder opens all eight signing sessions before approval. The client checks every request against the plan, allowing only the fresh JDK CMS timestamp to vary. Check the commit, unsigned manifest digest and pending targets. Approve once. Enter the PIN once per run when requested. Each slot still enforces its own PIN and touch policy. A PIN failure aborts immediately. The PIN stays in the client process and the batch clears its reference on exit. The client verifies each returned signature against its pinned certificate. Disconnect the key when prompted.
+
+The desktop completes verification independently of SSH. Inspect `.verified/mobile-verification.log` for success and run `release.py drafts` once QA and reproduction have finished. On interruption, rerun the same pinned command. Completed signatures are checked and reused. Incomplete files stay in private staging. The checkout caches successful signature and payload checks under its Git directory, bound to the release plan, unsigned hash, exact signed bytes and signer identity. After a transfer, a checkout without that local cache performs the checks again. Both delivery routes require the completed signed batch and matching checksums.
+
+Run `python3 scripts/tests/mobile_integration.py` with cryptography, JDK 21 and the SDK to exercise both signing formats, interruption after the first response, recovery, payload comparison and cache invalidation with temporary test keys.
 
 ## Approve local signing
 
@@ -88,7 +115,7 @@ same copy for payload comparison. Device interaction remains separate. All pendi
 Nightly APKs share one hidden PIN prompt through the existing pipe-based
 signer. Other signatures retain their own prompts. Confirm every requested
 physical touch. A failure stops the batch without automatic PIN retries. Resolve the
-cause before repeating the command. Existing outputs must pass signature and
+cause before repeating the command. Existing outputs must match the signing approval for these inputs and pass signature and
 payload verification before reuse. If a signed bundle exists but its
 `.aab.sha256` file is missing, repeat `sign`. After verifying the bundle the
 helper creates the missing checksum without signing again. Conflicting

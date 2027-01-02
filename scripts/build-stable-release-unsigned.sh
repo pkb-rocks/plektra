@@ -88,11 +88,11 @@ gradle_args=(
   -PPLEKTRA_GITHUB_REPOSITORY="$github_repository"
 )
 if [[ "$skip_unit_tests" == false ]]; then
-  ./gradlew ":app:test${task_flavor}DebugUnitTest" "${gradle_args[@]}"
+  "${PLEKTRA_RELEASE_GRADLE:-./gradlew}" ":app:test${task_flavor}DebugUnitTest" "${gradle_args[@]}"
 else
-  printf 'Skipping unit tests; use only after the relevant checks have passed.\n'
+  printf 'Unit tests are required separately before publication.\n'
 fi
-./gradlew ":app:assemble${task_flavor}Release" "${gradle_args[@]}"
+"${PLEKTRA_RELEASE_GRADLE:-./gradlew}" ":app:assemble${task_flavor}Release" "${gradle_args[@]}"
 
 [[ -f "$apk" ]] || fail "Gradle did not create the expected unsigned APK"
 
@@ -123,6 +123,7 @@ if [[ "$variant" == "full" && "$service_present" == false ]]; then
   fail "full APK is missing its accessibility service"
 fi
 python3 "$root_dir/scripts/check-apk-native-alignment.py" "$apk"
+python3 "$root_dir/scripts/ci-onnx-jni.py" --apkanalyzer "$apkanalyzer" "$apk"
 python3 "$root_dir/scripts/check-release-archive.py" "$commit" "$apk" "$version_name" "$version_code" "$fdroid"
 if [[ -n "$output_apk" ]]; then
   cp -- "$apk" "$output_apk"

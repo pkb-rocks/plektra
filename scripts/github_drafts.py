@@ -106,7 +106,13 @@ class Draft:
                     or row.get('digest') != self.hashes[name]
                     or row['size'] != (self.folder / name).stat().st_size):
                 raise ValueError(f'Unexpected or incomplete asset for {self.tag}: {name}')
-        apks = [n for n in names if n.endswith('.apk')]
+        # List responses can be alphabetical. Recover upload order, breaking
+        # ties between assets created in the same second by their GitHub IDs.
+        apk_rows = [r for r in rows if r['name'].endswith('.apk')]
+        if (any(not r.get('created_at') or type(r.get('id')) is not int for r in apk_rows)
+                or len({r['id'] for r in apk_rows}) != len(apk_rows)):
+            raise ValueError(f'Cannot verify APK upload order for {self.tag}')
+        apks = [r['name'] for r in sorted(apk_rows, key=lambda r: (r['created_at'], r['id']))]
         if apks != [n for n in self.hashes if n.endswith('.apk')][:len(apks)]:
             raise ValueError(f'Full APK must come first for {self.tag}')
         return set(names)

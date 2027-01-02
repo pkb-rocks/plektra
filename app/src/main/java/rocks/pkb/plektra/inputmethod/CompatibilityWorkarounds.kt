@@ -157,3 +157,55 @@ internal class ClicksPowerShiftTapFilter {
         const val MINIMUM_TAP_INTERVAL_MS = 80L
     }
 }
+
+/**
+ * Drops arrow keys that the touch-sensitive keys of the Zinwa P26 report when a finger slides
+ * over them while typing. The firmware sends these arrows from the separate [TOUCH_DEVICE].
+ * Swipes move the cursor again once typing pauses for [holdMs]. Modifiers don't count as typing,
+ * so Shift plus a swipe can still select text.
+ */
+internal class TouchArrowFilter(private val holdMs: Long = 600L) {
+    private var lastTypingAt: Long? = null
+    private val suppressed = mutableSetOf<Int>()
+
+    fun shouldConsumeKeyDown(keyCode: Int, eventTime: Long, repeatCount: Int, deviceName: String?): Boolean {
+        if (deviceName != TOUCH_DEVICE) {
+            noteTyping(keyCode, eventTime)
+            return false
+        }
+        if (!isArrow(keyCode)) return false
+        // A repeat follows the decision made for its press.
+        if (repeatCount > 0) return keyCode in suppressed
+        // The release of an earlier press may never have arrived. The new press owns its release.
+        suppressed -= keyCode
+        val last = lastTypingAt ?: return false
+        if (eventTime - last >= holdMs) return false
+        suppressed += keyCode
+        return true
+    }
+
+    fun shouldConsumeKeyUp(keyCode: Int, eventTime: Long, deviceName: String?): Boolean {
+        if (deviceName == TOUCH_DEVICE) return suppressed.remove(keyCode)
+        noteTyping(keyCode, eventTime)
+        return false
+    }
+
+    /** Starts a new field. Dropped presses stay known, so their releases are dropped too. */
+    fun forgetTyping() {
+        lastTypingAt = null
+    }
+
+    private fun noteTyping(keyCode: Int, eventTime: Long) {
+        when (BounceKeyFilter.categoryFor(keyCode)) {
+            BounceKeyFilter.Category.MODIFIER, BounceKeyFilter.Category.UNSUPPORTED -> Unit
+            else -> lastTypingAt = eventTime
+        }
+    }
+
+    private fun isArrow(keyCode: Int) =
+        keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+
+    companion object {
+        const val TOUCH_DEVICE = "touch_kbd"
+    }
+}

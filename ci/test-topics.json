@@ -250,7 +250,8 @@
       "rocks.pkb.plektra.inputmethod.KeyEventTextOutputTest",
       "rocks.pkb.plektra.inputmethod.LongPressTimerTraceTest",
       "rocks.pkb.plektra.inputmethod.MultiTapControllerTest",
-      "rocks.pkb.plektra.inputmethod.SymEditShortcutsTest"
+      "rocks.pkb.plektra.inputmethod.SymEditShortcutsTest",
+      "rocks.pkb.plektra.inputmethod.TouchArrowFilterTest"
     ],
     "speech": [
       "rocks.pkb.plektra.inputmethod.NotificationHelperTest",
@@ -287,6 +288,7 @@
       "rocks.pkb.plektra.inputmethod.SoftwareKeypadPolicyTest",
       "rocks.pkb.plektra.inputmethod.SoftwareKeypadServiceIntegrationTest",
       "rocks.pkb.plektra.inputmethod.SymEditShortcutsServiceTest",
+      "rocks.pkb.plektra.inputmethod.TouchArrowFilterServiceTest",
       "rocks.pkb.plektra.inputmethod.TextReplacementActiveLanguageServiceTest",
       "rocks.pkb.plektra.inputmethod.TypingTrainingTraceGateTest",
       "rocks.pkb.plektra.inputmethod.bar.ContourGeometryTest",

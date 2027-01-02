@@ -432,6 +432,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     /** Trace seq of the raw hardware key being handled; 0 outside typing training. */
     private var tracedKeySeq = 0L
     private var replayCauseSeq = 0L
+    // a replayed trigger key bypasses the key filters that already saw it
+    private var screenTrackpadReplaying = false
+    private lateinit var screenTrackpadController: ScreenTrackpadController
+    /**
+     * True between onStartInput and onFinishInput/onUnbindInput. InputMethodService keeps the
+     * previous EditorInfo after a finish, so the screen trackpad must not trust it outside a session.
+     */
+    private var inputStarted = false
     private val uiHandler = Handler(Looper.getMainLooper())
     private val languageSwitches = SubtypeCycler.Sequence(
         uiHandler,
@@ -2148,6 +2156,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         // A keypad opened on a hardware keyboard is field-scoped and must not survive a restart.
         SettingsManager.endFieldScopedVirtualKeyboard(this)
         if (lockedAtCreate) directBootSurfaceMode = SettingsManager.resolveEffectiveSoftwareKeyboardMode(this)
+        // Screen trackpad and Trackpad Gestures are never both on; repair prefs written by
+        // an older build or a restored backup before either controller reads them.
+        rocks.pkb.plektra.TrackpadFeatureExclusivity.reconcile(this)?.let { turnedOff ->
+            Log.i(TAG, "Trackpad features were both on; turned off $turnedOff")
+        }
         clearAltOnSpaceEnabled = SettingsManager.getClearAltOnSpace(this)
         physicalKeyboardProfileOverride = SettingsManager.getPhysicalKeyboardProfileOverride(this)
 
@@ -2170,6 +2183,27 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 markSelectionUpdateSkipAfterCommit()
             }
         }
+        // overlay trackpad controller
+        screenTrackpadController = ScreenTrackpadController(
+            service = this,
+            handler = uiHandler,
+            inputConnectionProvider = { currentInputConnection },
+            isShiftActive = { modifierStateController.shiftHeldByUser || shiftLayerLatched },
+            isEditableFieldFocused = {
+                inputStarted && currentInputConnection != null &&
+                    (currentInputEditorInfo?.inputType ?: EditorInfo.TYPE_NULL) != EditorInfo.TYPE_NULL
+            },
+            replayKey = { keyCode, downEvent, upEvent -> replayScreenTrackpadTriggerKey(keyCode, downEvent, upEvent) },
+            isTerminalApp = {
+                inputStarted &&
+                    SettingsManager.isScreenTrackpadTerminalApp(this, currentInputEditorInfo?.packageName)
+            },
+            hasStartedInputConnection = {
+                ScreenTrackpadTerminalApps.hasStartedInputConnection(
+                    inputStarted, currentInputConnection, currentInputBinding?.connection
+                )
+            }
+        )
         typingSoundPlayer = TypingSoundPlayer(this).apply { reload() }
         textInputController = TextInputController(
             context = this,
@@ -3477,6 +3511,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         panelInput?.close()
         serviceCreated = false
         languageSwitches.clearPending()
+        if (::screenTrackpadController.isInitialized) screenTrackpadController.deactivate()
         disableSmoothCaretExperiment()
         if (::smoothCaretOverlayController.isInitialized) smoothCaretOverlayController.release()
         caretBadgeController.destroy()
@@ -3563,6 +3598,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
     private fun completeDirectBootHandoff() {
         // onCreate wrote these to memory only.
         SettingsManager.endFieldScopedVirtualKeyboard(this)
+        rocks.pkb.plektra.TrackpadFeatureExclusivity.reconcile(this)
         // Switching the storage notifies no listener; the surface follows the credential settings here.
         val surfaceMode = SettingsManager.resolveEffectiveSoftwareKeyboardMode(this)
         if (directBootSurfaceMode != null && surfaceMode != directBootSurfaceMode) scheduleKeyboardSurfaceTransition(surfaceMode)
@@ -4169,6 +4205,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         pendingKeyboardSurfaceTransition = null
         isInputViewActive = false
         if (::keyboardVisibilityController.isInitialized) keyboardVisibilityController.onInputUnbound()
+        inputStarted = false
+        if (::screenTrackpadController.isInitialized) screenTrackpadController.deactivate()
         traceImeVisibility("onUnbindInput")
         super.onUnbindInput()
     }
@@ -4224,6 +4262,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         super.onStartInput(info, restarting)
         multiTapController.finalizeCycle()
+        inputStarted = true
         if (::textExpansionController.isInitialized) textExpansionController.clear()
         if (
             !restarting ||
@@ -4421,6 +4460,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         pendingKeyboardSurfaceTransition = null
         super.onFinishInput()
         caretBadgeController.onEditorGone()
+        // The text field session ended: a lost key-up must not leave the overlay up.
+        inputStarted = false
+        if (::screenTrackpadController.isInitialized) screenTrackpadController.deactivate()
         if (::textExpansionController.isInitialized) textExpansionController.clear()
         keyboardVisibilityController.cancelPendingSurfaceTransition()
         hardwareKeypadAutoOpen.settle()
@@ -4605,6 +4647,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         pendingKeyboardSurfaceTransition?.let(uiHandler::removeCallbacks)
         pendingKeyboardSurfaceTransition = null
         super.onWindowHidden()
+        if (::screenTrackpadController.isInitialized) screenTrackpadController.deactivate()
         if (::candidatesBarController.isInitialized) {
             candidatesBarController.dismissEmojiPickerPopups()
         }
@@ -5055,6 +5098,29 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         )
     }
 
+    // re-dispatch a swallowed trigger key that turned out to be a tap or a chord
+    /**
+     * Re-dispatches a trigger key that the screen trackpad swallowed but that turned out to be a
+     * plain tap (or a chord), so it gets its normal behaviour. [upEvent] is null when only the
+     * down must be replayed (the real up will follow through the normal path).
+     */
+    private fun replayScreenTrackpadTriggerKey(keyCode: Int, downEvent: KeyEvent, upEvent: KeyEvent?) {
+        screenTrackpadReplaying = true
+        try {
+            val downHandled = onKeyDown(keyCode, downEvent)
+            if (downHandled) {
+                if (upEvent != null) onKeyUp(keyCode, upEvent)
+            } else {
+                currentInputConnection?.let { inputConnection ->
+                    inputConnection.sendKeyEvent(downEvent)
+                    if (upEvent != null) inputConnection.sendKeyEvent(upEvent)
+                }
+            }
+        } finally {
+            screenTrackpadReplaying = false
+        }
+    }
+
     private fun replayProtectedNumberKey(
         keyCode: Int,
         replay: AccidentalKeyPressFilter.KeyUpResult.ReplayTap
@@ -5320,7 +5386,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             else DeviceSpecific.remapHardwareKeyEvent(keyCode_, event_, physicalKeyboardProfileOverride)
         // A panel edit is local to the IME. Bypass training, shortcuts, delayed taps and host editing.
         if (routePanelKeyDown(keyCode_, event_, profileEvent, standardKeyboard)) return true
-        if (!replayingProtectedNumberKey) {
+        if (!replayingProtectedNumberKey && !screenTrackpadReplaying) {
             KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
         }
         if (traceHardwareKey(keyCode_, event_)) return true
@@ -5331,7 +5397,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         val perfStart = ImePerfLogger.mark()
         try {
-        if (!replayingProtectedNumberKey) {
+        if (!replayingProtectedNumberKey && !screenTrackpadReplaying) {
             val accidentalInput = accidentalKeyInput(keyCode_, event_, inputDevice)
             accidentalKeyPressFilter.shouldConsumeKeyDown(
                 keyCode = keyCode_,
@@ -5366,7 +5432,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 nativeEnterKeys.remove(enter)
             } else if (enter in consumedEnterKeys || enter in nativeEnterKeys) return true
         }
-        clicksPowerShiftTapFilter.shouldConsumeKeyDown(
+        if (!screenTrackpadReplaying) clicksPowerShiftTapFilter.shouldConsumeKeyDown(
             isClicksPowerKeyboard = !standardKeyboard && DeviceSpecific.resolveInputProfile(
                 event,
                 physicalKeyboardProfileOverride
@@ -5384,7 +5450,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             )
             return true
         }
-        bounceKeyFilter.shouldConsumeKeyDown(this, keyCode, event)?.let { suppressed ->
+        if (!screenTrackpadReplaying) bounceKeyFilter.shouldConsumeKeyDown(this, keyCode, event)?.let { suppressed ->
             // The filter ignores Android repeats. A suppressed Enter must never become a send action.
             if (keyCode == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.add(enterKey(event))
             traceKeyDecision(
@@ -5398,6 +5464,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 origin = "bounce_keys",
                 outputKeyCodeName = suppressed.debugOutput()
             )
+            return true
+        }
+        // trigger key handling (hold / tap activation)
+        if (!screenTrackpadReplaying && ::screenTrackpadController.isInitialized &&
+            screenTrackpadController.onKeyDown(keyCode, event, keyCode_, event_)
+        ) {
             return true
         }
 
@@ -6160,11 +6232,11 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 return true
             }
         }
-        if (!replayingProtectedNumberKey) {
+        if (!replayingProtectedNumberKey && !screenTrackpadReplaying) {
             KeyboardEventTracker.notifyHardwareEdge(event_, fromIme = true, displayKeyCode = profileEvent.keyCode)
         }
         if (traceHardwareKey(keyCode_, event_)) return true
-        if (!replayingProtectedNumberKey) {
+        if (!replayingProtectedNumberKey && !screenTrackpadReplaying) {
             when (val result = accidentalKeyPressFilter.onKeyUp(keyCode_, event_)) {
                 is AccidentalKeyPressFilter.KeyUpResult.Suppressed -> {
                     traceKeyDecision("up", "accidental_keys", "suppressed", keyCode_, result.event.reason.debugName)
@@ -6204,7 +6276,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
             return true
         }
-        clicksPowerShiftTapFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->
+        if (!screenTrackpadReplaying) clicksPowerShiftTapFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->
             traceKeyDecision("up", "clicks_shift_bounce", "suppressed", keyCode, deltaMs = suppressed.deltaMs)
             notifyDebugKeyEvent(
                 keyCode = keyCode,
@@ -6215,7 +6287,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             )
             return true
         }
-        bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->
+        if (!screenTrackpadReplaying) bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->
             traceKeyDecision(
                 "up", "bounce_keys", "suppressed", keyCode, suppressed.category.debugName,
                 deltaMs = suppressed.deltaMs, thresholdMs = suppressed.thresholdMs
@@ -6240,6 +6312,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
         if (consumedSymEditKeys.remove(keyCode_)) {
             notifyDebugKeyEvent(keyCode, event, "KEY_UP", origin = "ime_service")
+            return true
+        }
+        // trigger key release (replays a plain tap)
+        if (!screenTrackpadReplaying && ::screenTrackpadController.isInitialized &&
+            screenTrackpadController.onKeyUp(keyCode, event, keyCode_, event_)
+        ) {
             return true
         }
 

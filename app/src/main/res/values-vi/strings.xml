@@ -55,6 +55,8 @@
     <string name="static_variation_base_layer_description">Chuyển hàng tĩnh trên cùng giữa bộ ký hiệu mặc định và bộ ngoặc/ký tự đặc biệt thay thế. Lớp Shift và Alt vẫn độc lập.</string>
     <string name="static_variation_layer_sticky_title">Lớp dính</string>
     <string name="static_variation_layer_sticky_description">Khi lớp Shift/Alt được khóa bằng nhấn đúp, giữ lớp đó hoạt động sau khi chọn một ký hiệu từ lớp đó.</string>
+    <string name="variation_email_shortcuts_title">Phím tắt email trên thanh biến thể</string>
+    <string name="variation_email_shortcuts_description">Hiển thị nhanh tên miền email và @ trong trường email thay cho các ký tự biến thể tĩnh.</string>
     <string name="swipe_to_move_cursor">Vuốt để di chuyển con trỏ</string>
     <string name="info_title">Thông tin</string>
     <string name="info_description">Cài đặt được lưu tự động và áp dụng ngay cho bộ gõ.</string>

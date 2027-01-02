@@ -97,6 +97,8 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         private val CURSOR_UPDATE_RETRY_DELAYS_MS = longArrayOf(80L, 250L, 600L, 1200L)
         private const val KEYBOARD_SURFACE_TRANSITION_DELAY_MS = 32L
         private const val KEYBOARD_DEVICE_SURFACE_TRANSITION_DELAY_MS = 250L
+        // Linux evdev KEY_ENTER scan code (mapped to PhysicalKeyboardKey.enter by Flutter/Android).
+        private const val LINUX_KEY_ENTER_SCAN_CODE = 28
         private const val DISCORD_PACKAGE_NAME = "com.discord"
         private const val FACEBOOK_MESSENGER_PACKAGE_NAME = "com.facebook.orca"
         private val MESSENGER_ENTER_BEHAVIOR_PACKAGES = setOf(
@@ -208,6 +210,14 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
 
     // Each keyboard owns its key-up, even if a different Enter is pressed in the meantime.
     private val consumedEnterKeys = mutableSetOf<EnterKey>()
+    // Enter presses whose release also needs to clear long-press and text expansion state.
+    private val consumedEnterDownTimes = mutableMapOf<EnterKey, Long>()
+
+    private fun markEnterKeyUpConsumed(event: KeyEvent) {
+        val enter = enterKey(event)
+        consumedEnterKeys.add(enter)
+        consumedEnterDownTimes[enter] = event.downTime
+    }
     // Let Android deliver the original pair to the editor, but never a repeat.
     private val nativeEnterKeys = mutableSetOf<EnterKey>()
     private data class LanguageSwitchKey(val deviceId: Int, val code: Int)
@@ -1306,6 +1316,34 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         return true
     }
 
+    /**
+     * Synthesizes a hardware-compatible Enter [KeyEvent] using the [SystemClock.uptimeMillis]
+     * timebase and Linux `KEY_ENTER` scan code (28), so frameworks like Flutter that inspect
+     * [KeyEvent.getScanCode] for `PhysicalKeyboardKey.enter` recognize it even when the source
+     * key was remapped (e.g., Right Shift → Enter) or synthesized without a scan code.
+     */
+    private fun buildEnterSendKeyEvent(
+        action: Int,
+        metaState: Int,
+        event: KeyEvent?,
+        now: Long
+    ): KeyEvent {
+        val deviceId = event?.deviceId?.takeIf { it >= 0 } ?: android.view.KeyCharacterMap.VIRTUAL_KEYBOARD
+        val source = event?.source?.takeIf { it != 0 } ?: InputDevice.SOURCE_KEYBOARD
+        return KeyEvent(
+            now,
+            now,
+            action,
+            KeyEvent.KEYCODE_ENTER,
+            0,
+            metaState,
+            deviceId,
+            LINUX_KEY_ENTER_SCAN_CODE,
+            0,
+            source
+        )
+    }
+
     private fun performPlainEnterSend(
         keyCode: Int,
         inputConnection: InputConnection,
@@ -1313,9 +1351,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         outputKeyCodeName: String
     ): Boolean {
         inputConnection.finishComposingText()
-        val now = System.currentTimeMillis()
-        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0, 0)
-        val up = KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0, 0)
+        val now = SystemClock.uptimeMillis()
+        val down = buildEnterSendKeyEvent(KeyEvent.ACTION_DOWN, 0, event, now)
+        val up = buildEnterSendKeyEvent(KeyEvent.ACTION_UP, 0, event, now)
         val downPerformed = inputConnection.sendKeyEvent(down)
         val upPerformed = inputConnection.sendKeyEvent(up)
         val performed = downPerformed && upPerformed
@@ -1347,10 +1385,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         outputKeyCodeName: String
     ): Boolean {
         inputConnection.finishComposingText()
-        val now = System.currentTimeMillis()
+        val now = SystemClock.uptimeMillis()
         val metaState = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
-        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0, metaState)
-        val up = KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0, metaState)
+        val down = buildEnterSendKeyEvent(KeyEvent.ACTION_DOWN, metaState, event, now)
+        val up = buildEnterSendKeyEvent(KeyEvent.ACTION_UP, metaState, event, now)
         val downPerformed = inputConnection.sendKeyEvent(down)
         val upPerformed = inputConnection.sendKeyEvent(up)
         val performed = downPerformed && upPerformed
@@ -4872,7 +4910,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         panelKeys.keys.removeAll { it.forwarded && (deviceId == null || it.deviceId == deviceId) }
         clicksDelivery.cancel(deviceId) { down ->
             val code = down.keyCode
-            if (code == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.remove(enterKey(down))
+            if (code == KeyEvent.KEYCODE_ENTER) {
+                consumedEnterKeys.remove(enterKey(down))
+                consumedEnterDownTimes.remove(enterKey(down))
+            }
             if (clicksPowerShiftTapFilter.shouldConsumeKeyUp(code, down) != null ||
                 bounceKeyFilter.shouldConsumeKeyUp(code, down) != null
             ) return@cancel
@@ -4892,6 +4933,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         consumedLanguageSwitchKeys.removeAll { it.deviceId == deviceId }
         panelKeys.keys.removeAll { it.deviceId == deviceId }
         consumedEnterKeys.removeAll { it.deviceId == deviceId }
+        consumedEnterDownTimes.keys.removeAll { it.deviceId == deviceId }
         nativeEnterKeys.removeAll { it.deviceId == deviceId }
         alternateCharacterManager.cancelDevicePresses(deviceId) {}
         multiTapController.cancelDevice(deviceId)
@@ -5363,6 +5405,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             val enter = enterKey(event)
             if ((event?.repeatCount ?: 0) == 0) {
                 consumedEnterKeys.remove(enter)
+                consumedEnterDownTimes.remove(enter)
                 nativeEnterKeys.remove(enter)
             } else if (enter in consumedEnterKeys || enter in nativeEnterKeys) return true
         }
@@ -5499,7 +5542,10 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             ::textExpansionController.isInitialized &&
             textExpansionController.handleKeyDown(keyCode)
         ) {
-            if (keyCode == KeyEvent.KEYCODE_ENTER) consumedEnterKeys.add(enterKey(event))
+            if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                if (event != null) markEnterKeyUpConsumed(event)
+                else consumedEnterKeys.add(enterKey(null))
+            }
             return true
         }
 
@@ -5888,6 +5934,7 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                 ctrlActiveBeforePrelude
             )
         ) {
+            if (event != null) markEnterKeyUpConsumed(event)
             return true
         }
         
@@ -5975,6 +6022,9 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
                     typedText = layoutTextForKey
                 ) { updateStatusBarText() }
             ) {
+                if (keyCode == KeyEvent.KEYCODE_ENTER && event != null) {
+                    markEnterKeyUpConsumed(event)
+                }
                 return true
             }
         }
@@ -6079,7 +6129,12 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
         }
 
         return when (routingDecision) {
-            InputEventRouter.EditableFieldRoutingResult.Consume -> true
+            InputEventRouter.EditableFieldRoutingResult.Consume -> {
+                if (keyCode == KeyEvent.KEYCODE_ENTER && event != null) {
+                    markEnterKeyUpConsumed(event)
+                }
+                true
+            }
             InputEventRouter.EditableFieldRoutingResult.CallSuper -> super.onKeyDown(keyCode, event)
             InputEventRouter.EditableFieldRoutingResult.Continue -> super.onKeyDown(keyCode, event)
         }
@@ -6201,8 +6256,22 @@ class PhysicalKeyboardInputMethodService : InputMethodService(), ClicksAccessibi
             return false
         }
         if (keyCode == KeyEvent.KEYCODE_ENTER && consumedEnterKeys.remove(enterKey(event))) {
-            bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
-            return true
+            val expectedDownTime = consumedEnterDownTimes.remove(enterKey(event))
+            if (expectedDownTime == null) {
+                bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
+                return true
+            }
+            if (event == null || event.downTime == expectedDownTime) {
+                bounceKeyFilter.shouldConsumeKeyUp(keyCode, event)
+                if (::symLayoutController.isInitialized) {
+                    symLayoutController.handleKeyUp(keyCode, shiftPressed)
+                }
+                notifyDebugKeyEvent(keyCode, event, "KEY_UP", origin = "ime_service")
+                if (::textExpansionController.isInitialized) {
+                    textExpansionController.scheduleRefresh()
+                }
+                return true
+            }
         }
         clicksPowerShiftTapFilter.shouldConsumeKeyUp(keyCode, event)?.let { suppressed ->
             traceKeyDecision("up", "clicks_shift_bounce", "suppressed", keyCode, deltaMs = suppressed.deltaMs)

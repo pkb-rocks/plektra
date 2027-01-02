@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -33,6 +34,27 @@ class ClipboardButtonFactory : StatusBarButtonFactory {
         private const val TAG_BADGE = "clipboard_badge"
         private const val TAG_FLASH_OVERLAY = "clipboard_flash"
         private const val TAG_ANIMATOR = "clipboard_animator"
+
+        internal fun applyBadgeStyle(badge: TextView, surfaceColor: Int, iconColor: Int) {
+            val palette = ClipboardBadgeColors.resolve(surfaceColor, iconColor)
+            val strokePx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                1f,
+                badge.context.resources.displayMetrics
+            ).toInt().coerceAtLeast(1)
+            val pillRadiusPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                999f,
+                badge.context.resources.displayMetrics
+            )
+            badge.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(palette.backgroundColor)
+                cornerRadius = pillRadiusPx
+                setStroke(strokePx, palette.borderColor)
+            }
+            badge.setTextColor(palette.textColor)
+        }
     }
     
     override fun create(context: Context, size: Int, callbacks: StatusBarCallbacks): ButtonCreationResult {
@@ -107,16 +129,18 @@ class ClipboardButtonFactory : StatusBarButtonFactory {
     }
     
     private fun createBadge(context: Context): TextView {
-        val padding = dpToPx(context, 2f)
+        val horizontalPadding = dpToPx(context, 4f)
+        val verticalPadding = dpToPx(context, 1f)
+        val minSize = dpToPx(context, 14f)
         return TextView(context).apply {
-            background = null
-            setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             rocks.pkb.plektra.ui.theme.PlektraFonts.apply(this, rocks.pkb.plektra.ui.theme.PlektraFonts.Weight.BOLD)
             gravity = Gravity.CENTER
-            setPadding(padding, padding, padding, padding)
-            minWidth = 0
-            minHeight = 0
+            includeFontPadding = false
+            setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
+            minWidth = minSize
+            minHeight = minSize
+            applyBadgeStyle(this, StatusBarButtonStyles.NORMAL_COLOR, Color.WHITE)
             visibility = View.GONE
         }
     }
